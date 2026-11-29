@@ -169,6 +169,21 @@ foreach ($lang in $Languages) {
         if ($families.Count -ge $MaxFontFamilies) {
             $sample = (@($families) | Select-Object -First 12) -join ', '
             $fontFailures += "${label}: Qt read $($families.Count) font families (limit $MaxFontFamilies). First: $sample"
+            # What started it: the log lines just before Qt began reading family
+            # after family, and the family and script it looked up a fallback for.
+            $lines = @(Get-Content -LiteralPath $fontLog -ErrorAction SilentlyContinue)
+            $seen = New-Object System.Collections.Generic.HashSet[string]
+            $sweep = -1
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '^\s*[\d.]+\s+qt\.qpa\.fonts: "([^"]*)"\s*$' -and $seen.Add($Matches[1]) -and $seen.Count -eq 6) { $sweep = $i; break }
+            }
+            if ($sweep -ge 0) {
+                Write-Host "  ${label}: before Qt read every family:"
+                $before = @($lines[0..$sweep] | Where-Object { $_ -notmatch 'qt\.text\.font\.db' -and $_ -notmatch 'qt\.qpa\.fonts: "[^"]*"\s*$' })
+                $before | Select-Object -Last 15 | ForEach-Object { Write-Host ('    ' + $(if ($_.Length -gt 300) { $_.Substring(0, 300) + '...' } else { $_ })) }
+            }
+            $lines | Where-Object { $_ -match 'fallbacksForFamily' } | ForEach-Object { $_.Substring(0, [Math]::Min(220, $_.Length)) } |
+                Select-Object -First 6 | ForEach-Object { Write-Host "    lookup: $_" }
         }
         if ($aliasPass -gt 0) { $fontFailures += "${label}: an inexact font request started Qt's all-fonts alias pass ($aliasPass)." }
         if ($families.Count -lt $MaxFontFamilies) { Write-Host ("  {0}: {1}" -f $label, ((@($families) | Sort-Object) -join ', ')) }

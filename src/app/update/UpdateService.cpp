@@ -21,7 +21,7 @@
 namespace atlas::app {
 namespace {
 
-QNetworkRequest request(const QString& url, const QString& version, const char* accept) {
+QNetworkRequest makeRequest(const QString& url, const QString& version, const char* accept) {
     QNetworkRequest request{QUrl{url}};
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AtlasReader/%1").arg(version));
     request.setRawHeader("Accept", accept);
@@ -70,7 +70,7 @@ void UpdateService::check(bool userAsked) {
     if (!network_) network_ = std::make_unique<QNetworkAccessManager>();
     offer_.reset();
     setState(QStringLiteral("checking"));
-    QNetworkReply* reply = network_->get(request(QString::fromLatin1(kReleasesUrl), currentVersion_, "application/vnd.github+json"));
+    QNetworkReply* reply = network_->get(makeRequest(QString::fromLatin1(kReleasesUrl), currentVersion_, "application/vnd.github+json"));
     reply_ = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, userAsked] { finishCheck(reply, userAsked); });
 }
@@ -133,7 +133,7 @@ void UpdateService::downloadAndInstall() {
     emit progressChanged();
     setState(QStringLiteral("downloading"));
     // The published checksum first: a setup is never downloaded without one.
-    QNetworkReply* reply = network_->get(request(offer_->checksumUrl, currentVersion_, "application/octet-stream"));
+    QNetworkReply* reply = network_->get(makeRequest(offer_->checksumUrl, currentVersion_, "application/octet-stream"));
     reply_ = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         reply->deleteLater();
@@ -159,7 +159,7 @@ void UpdateService::downloadSetup() {
         setState(QStringLiteral("downloadFailed"));
         return;
     }
-    QNetworkRequest setupRequest = request(offer_->setupUrl, currentVersion_, "application/octet-stream");
+    QNetworkRequest setupRequest = makeRequest(offer_->setupUrl, currentVersion_, "application/octet-stream");
     setupRequest.setTransferTimeout(120'000);
     QNetworkReply* reply = network_->get(setupRequest);
     reply_ = reply;

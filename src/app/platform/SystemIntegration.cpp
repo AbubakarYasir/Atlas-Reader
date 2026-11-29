@@ -69,10 +69,10 @@ void SystemIntegration::refresh() {
     const QString machine = recordedInstallPath(QStringLiteral("HKEY_LOCAL_MACHINE"));
     const bool forUser = !user.isEmpty() && normalizedDirectory(user) == here;
     const bool forMachine = !forUser && !machine.isEmpty() && normalizedDirectory(machine) == here;
-    const bool installed = forUser || forMachine;
+    const bool isInstalled = forUser || forMachine;
     const bool isDefault = atlasIsDefaultForPdf();
-    if (installed == installed_ && forMachine == allUsers_ && isDefault == defaultPdfReader_) return;
-    installed_ = installed;
+    if (isInstalled == installed_ && forMachine == allUsers_ && isDefault == defaultPdfReader_) return;
+    installed_ = isInstalled;
     allUsers_ = forMachine;
     defaultPdfReader_ = isDefault;
     emit changed();

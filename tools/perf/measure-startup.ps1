@@ -155,6 +155,7 @@ foreach ($lang in $Languages) {
             QT_MESSAGE_PATTERN      = '%{time process} %{category}: %{message}'
             QT_FORCE_STDERR_LOGGING = '1'
             ATLAS_FONT_WARMUP       = 'hold'
+            ATLAS_FONT_TRACE        = '1'
         } $fontLog $scenario.Doc $fontProfile
         $families = New-Object System.Collections.Generic.HashSet[string]
         $aliasPass = 0
@@ -184,6 +185,8 @@ foreach ($lang in $Languages) {
             }
             $lines | Where-Object { $_ -match 'fallbacksForFamily' } | ForEach-Object { $_.Substring(0, [Math]::Min(220, $_.Length)) } |
                 Select-Object -First 6 | ForEach-Object { Write-Host "    lookup: $_" }
+            # Text items on screen at the first lookup (ATLAS_FONT_TRACE, src/app/diagnostics).
+            $lines | Where-Object { $_ -match '^ATLAS_FONT_TRACE' } | Select-Object -First 60 | ForEach-Object { Write-Host "    $_" }
         }
         if ($aliasPass -gt 0) { $fontFailures += "${label}: an inexact font request started Qt's all-fonts alias pass ($aliasPass)." }
         if ($families.Count -lt $MaxFontFamilies) { Write-Host ("  {0}: {1}" -f $label, ((@($families) | Sort-Object) -join ', ')) }

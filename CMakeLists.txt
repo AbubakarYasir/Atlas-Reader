@@ -181,6 +181,8 @@ add_library(atlas_app_support STATIC
     src/app/fonts/InterfaceFonts.h
     src/app/diagnostics/AccessibilityDump.cpp
     src/app/diagnostics/AccessibilityDump.h
+    src/app/diagnostics/FontFallbackTrace.cpp
+    src/app/diagnostics/FontFallbackTrace.h
     src/app/diagnostics/ShellMetrics.cpp
     src/app/diagnostics/ShellMetrics.h
     src/app/logging/Logging.cpp

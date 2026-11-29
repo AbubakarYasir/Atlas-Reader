@@ -2,6 +2,7 @@
 #include "app/bookmarks/BookmarkModel.h"
 #include "app/bookmarks/BookmarkService.h"
 #include "app/diagnostics/AccessibilityDump.h"
+#include "app/diagnostics/FontFallbackTrace.h"
 #include "app/diagnostics/ShellMetrics.h"
 #include "app/fonts/InterfaceFonts.h"
 #include "app/library/LibraryController.h"
@@ -94,6 +95,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationVersion(QStringLiteral(ATLAS_VERSION_STRING));
 
     atlas::logging::configureLogging();
+    atlas::diagnostics::installFontFallbackTrace(); // CI font check only
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

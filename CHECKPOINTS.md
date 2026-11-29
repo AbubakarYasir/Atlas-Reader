@@ -223,6 +223,12 @@ On real pen/touch hardware, draw short, long and fast strokes while scrolling, z
 - **N7-LIB-03 Edit details:** clearly separate Atlas-only title/author/tags from PDF metadata. Permit selected metadata/XMP edits with preview through N5 safe save; preserve unrelated metadata and refuse unsafe protected-original writes.
 - **N7-LIB-04 Rename file:** separate action with extension protected, collision/error recovery, and retained book identity/research. No hidden rename when editing the display title.
 - Sorting, filters, safe rename, collections and tags (C09, C10, C21).
+- **Reading aids for scanned books** (from the [Librera study](docs/research/LIBRERA_READER_STUDY.md); all view-only, per book, remembered, never written into the PDF):
+  - **N7-READ-01 Crop margins:** hide blank page margins while reading (one page or all pages; reuses the Fit Visible content box), with a manual adjust and reset. Search, selection, links and bookmarks still use the real page.
+  - **N7-READ-02 Split two-page scans:** show a scanned spread as two pages, cut at the detected gutter (blank vertical band; 50 % fallback with a manual adjust); right page first when Reverse View is on. Page numbers, search hits, bookmarks and future annotations map to the source page and position.
+  - **N7-READ-03 Page offset:** for a PDF without printed page labels, the reader sets which page is "page 1"; page box, Go To, contents, bookmarks and exports show the shifted number and the real page. Printed labels always win when present.
+  - **N7-READ-04 Scan readability:** contrast, brightness and thicker text for faded scans, beside the existing reading colours; a view filter only.
+  - **N7-READ-05 Per-book direction:** Reverse View and page display remembered per book, alongside page and zoom.
 - Open With, drag and drop, clipboard, long and Unicode paths, session-end safety; settings; privacy-safe logs and diagnostic bundle.
 
 ### Automated QA
@@ -231,10 +237,11 @@ On real pen/touch hardware, draw short, long and fast strokes while scrolling, z
 - Sorting with ties, missing metadata, 10k entries and RTL; rename collision and recovery; collections that survive rescans and moves.
 - Launch, Open With, drag and drop, clipboard and long-path behavior; settings defaults and reset; log redaction.
 - Full Index/Reader/Bookmarks regression suite.
+- Reading aids: margin detection on blank, dark, image-only and rotated pages; gutter detection on single pages, spreads, a shadowed gutter and right-to-left books; every split or cropped view maps search, selection, links and bookmarks back to the source page; page offset with and without printed labels; source hash unchanged.
 
 ### Owner review
 
-Print to a real printer, edit permitted metadata, rename a book, build a collection, open through Windows entry points and drag-and-drop, review settings, and preview a diagnostic bundle. Confirm the source hash is unchanged and logs are private.
+Read two scanned Arabic books with crop margins, split spreads and a page offset; print to a real printer, edit permitted metadata, rename a book, build a collection, open through Windows entry points and drag-and-drop, review settings, and preview a diagnostic bundle. Confirm the source hash is unchanged and logs are private.
 
 ### Stop gate
 
@@ -290,7 +297,7 @@ Repeat the matrix above personally in English, Arabic and Urdu, focusing on read
 
 **Goal:** prove the feature-complete build on real hardware and package it.
 
-Large libraries; long PDFs; 10k+ bookmark trees; SSD and HDD/external drives; pen and touch; multiple DPIs and monitors; a physical printer; interrupted saves, conflicts and offline folders; long sessions; install/upgrade candidate; SBOM, notices and security review; network-observed offline run (C05, C14, C22).
+Large libraries; long PDFs; 10k+ bookmark trees; a **library compatibility check** (opt-in: Atlas opens every book in the owner's library in the background with a time limit per book, records pages, outline, first-page text and errors to a local log, continues after a crash, and lists failed books to open; titles and paths never leave the computer, learned from the [Librera study](docs/research/LIBRERA_READER_STUDY.md)); SSD and HDD/external drives; pen and touch; multiple DPIs and monitors; a physical printer; interrupted saves, conflicts and offline folders; long sessions; install/upgrade candidate; SBOM, notices and security review; network-observed offline run (C05, C14, C22).
 
 Moved from N4: tiled rendering for pages beyond 8,192 px (clip renders); untagged-document prompt and tagged reading order for screen readers; one shared in-memory copy of each PDF for pages, thumbnails and text (today up to three).
 

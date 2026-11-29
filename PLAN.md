@@ -118,6 +118,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Keep three separate actions: edit Atlas-local book details; preview/save permitted metadata into the PDF; rename the physical file with its extension protected. Explain the scope before applying and preserve research identity. Missing, corrupt, source-program and generic metadata must have tested fallbacks. Existing profiles receive an explicit migration rule and can choose either display mode.
 - Sort (filename, title, author, last opened), filters with one-step clear, safe filename rename separate from metadata editing.
 - Local collections and tags that never move or delete files.
+- **Reading aids for scanned books** (learned from Librera, [study](docs/research/LIBRERA_READER_STUDY.md)): view-only crop margins; split two-page scans at the detected gutter (right page first for right-to-left books); a page offset for books without printed page labels; a scan readability filter (contrast, brightness, thicker text); reading direction and page display remembered per book. All view-only: the PDF never changes and research stays on the source page.
 - Windows integration: Open With, drag and drop, clipboard, long and Unicode paths, and no lost work when Windows shuts down or the session ends.
 - Preferences window like Foxit's (searchable category list; Ctrl+K): General · Languages · Skins · Page Display · Reading · Accessibility · History · Documents · Commenting · Print · Security · Library (Atlas) · Backup (Atlas). Quick Access Toolbar customization; Set as default PDF reader; offline User Guide (F1) and Command Line Help.
 - Privacy-safe rotating logs; a diagnostic bundle the user generates and previews.
@@ -140,8 +141,8 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 
 **Owner direction (2026-11-01): Atlas will cover every feature of Foxit PDF Editor at some point.** What a reader and research tool needs is in 2.0 (sections 4.1–4.7); everything else is planned in eleven after-2.0 tracks, each a `2.x` release line with its own review ([AFTER_2_0.md](docs/AFTER_2_0.md)); the command-by-command map is [FOXIT_PARITY.md §3](docs/FOXIT_PARITY.md#3-complete-foxit-feature-catalogue-and-atlas-plan):
 
-- **A Reading Plus:** tab groups and split view, reflow and Text Viewer, read aloud, rulers/guides, loupe/magnifier, compare, page transitions, multiple windows
-- **B More formats:** EPUB · CBZ/CBR · DRM-free AZW3/MOBI/PRC · KFX feasibility
+- **A Reading Plus:** tab groups and split view, reflow and Text Viewer, read aloud (Arabic/Urdu sentence-aware), rulers/guides, loupe/magnifier, compare, page transitions, multiple windows, bookmarks ribbon, offline dictionary lookup
+- **B More formats:** EPUB · CBZ/CBR · DRM-free AZW3/MOBI/PRC · KFX feasibility · DjVu feasibility
 - **C Pages, Create, Convert:** all Organize commands, watermark/header/footer/Bates, create and combine, export to images, text, Office and HTML
 - **D Edit and rich annotations:** text/object/image editing, links, cross references, articles, stamps, measure, attachments, layers, 3D and multimedia
 - **E Forms:** filling, authoring, form data, sandboxed JavaScript
@@ -149,7 +150,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - **G OCR, accessibility authoring, standards:** offline OCR (English/Arabic/Urdu), autotag and checker, PDF/A, preflight, optimizer
 - **H Automate and customize:** Action Wizard, batch, ribbon/shortcut customization, portfolio, binder, Windows/Office integration, signed plug-ins
 - **I Review and share:** e-mail, shared-folder and e-mail reviews, Tracker, comment status
-- **J Connected (opt-in):** cloud places, document-management systems, e-signature services, rights management, on-device-first assistants, updates
+- **J Connected (opt-in):** cloud places, document-management systems, e-signature services, rights management, on-device-first assistants, updates, sync through a synced folder, OPDS catalogues
 - **K Platforms:** Android → Linux → macOS → iOS/iPadOS
 
 Until those ship, 2.0 shows honest "not supported yet" states, for example for forms, XFA, attachments and signatures (detected but not validated).
@@ -187,7 +188,8 @@ Other products we learn from:
 | Foxit | Responsive desktop reading, complete bookmark editing | Equal editing depth plus local fallback |
 | SumatraPDF | Instant startup, minimal friction | Startup and simple reading are measured from N1 |
 | Xournal++ | Pen-first feel, separate local layer | Live ink never waits on PDF saving |
-| Librera / Okular | Library flow, open multi-platform reading | A research library, not a file picker |
+| Librera | Reading aids for scans (crop, split, page offset), read aloud, sync without a server, engine self-test ([study, 2026-11-30](docs/research/LIBRERA_READER_STUDY.md)) | Adopt the ideas, never the code (GPL/AGPL); Arabic/Urdu done properly |
+| Okular | Library flow, open multi-platform reading | A research library, not a file picker |
 
 At the end of each stage we run the same tasks on the same files in a relevant mature product and record version, task, result and what Atlas must improve. Comparisons never become marketing claims without measurements.
 
@@ -226,6 +228,7 @@ At the end of each stage we run the same tasks on the same files in a relevant m
 | **2026-11-03** | **What Save writes into the PDF** ([ADR-0009](docs/decisions/ADR-0009-outline-safe-save.md), Proposed until `N5 PASS`). Save makes the PDF outline the tree the reader sees (Atlas-only, pending and changed bookmarks are written; untouched PDF bookmarks stay byte-identical in meaning); a PDF bookmark deleted in Atlas stays in the PDF unless the save preview's removal is ticked; notes and tags stay in Atlas. Reason: Foxit users expect Ctrl+S to keep what they see, and Atlas never deletes the PDF's own work by accident. Owner may switch the default to "embed only on request". |
 | **2026-11-03** | **Atlas bookmarks file, schema 1.0.0** ([docs/formats/atlas-bookmarks.md](docs/formats/atlas-bookmarks.md), JSON Schema and fixtures; final with `N5 PASS`). The one lossless bookmark export: nested bookmarks with exact titles, notes, tags and location envelopes; storage state as provenance; document hints that never bind a file. Readers accept 1.x and ignore unknown members; a newer major is refused; a damaged file is refused whole. Markdown and CSV are export-only conveniences. Imports are always Atlas's own bookmarks until saved. |
 | **2026-11-03** | **Quick Access Save moves to N5.4; Auto Create Bookmarks is N5.3 slice 4.** Save has nothing to do until safe save exists (no PDF writes before N5.4), so a Save button would be dead; Undo/Redo ship now for bookmark edits. Auto Create needs heading detection with a preview, so it gets its own slice. |
+| **2026-11-30** | **Ideas adopted from Librera Reader** ([study](docs/research/LIBRERA_READER_STUDY.md)). Owner: study Librera and adopt what fits; learn its approach, never its code (GPL-3.0 / MuPDF AGPL-3.0). Before 2.0 (N7, view-only): crop margins, split two-page scans, page offset when a PDF has no printed labels (this brings back the N4 "academic offset" for scans only; printed labels still come first), scan readability filter, per-book reading direction. N10: local compatibility check of the owner's library. After 2.0: read-aloud details (Track A, C11), bookmarks ribbon and offline dictionary (A5, A6), EPUB text-anchor locations and engine candidate (F1), DjVu feasibility (F5), folder of images as a book (C2), sync through a synced folder and OPDS (J6, J7). N5 scope unchanged. |
 | **2026-11-07** | **Screen readers on Qt 6.10** ([ADR-0010](docs/decisions/ADR-0010-screen-reader-interfaces.md), Proposed until `N5 PASS`). Keep Qt 6.10.3 and fix Narrator's tree state, list focus and dialog names through Qt Quick's private accessibility API instead of upgrading to 6.12 now. Reason: 6.12 fixes only the tree state and would re-open the pinned PDF engine qualification. |
 
 Every change to scope, priority or release gates is added here with its reason.

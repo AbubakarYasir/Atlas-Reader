@@ -4,6 +4,12 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## Plan: ideas adopted from Librera Reader — 2026-11-30
+
+- Studied Librera Reader (Android, GPL) and recorded what it does in [docs/research/LIBRERA_READER_STUDY.md](docs/research/LIBRERA_READER_STUDY.md); no code is used.
+- Added to the plan before 2.0 (N7): crop blank margins, split two-page scans, a page offset for scans without printed page numbers, a readability filter for faded scans, reading direction remembered per book. N10: a local compatibility check of your own library.
+- Added after 2.0: better read aloud for Arabic and Urdu, a bookmarks ribbon, offline dictionary lookup, EPUB location fallback, DjVu feasibility, a folder of images as a book, sync through a synced folder, OPDS catalogues.
+
 ## N1–N5 repair pass — 2026-11-04 (in progress)
 
 - 2026-11-08 — SnapShot copied the blue selection box into every image (owner report); the box is now removed before the page is captured. Regression test in `atlas_reader_viewport_render`.

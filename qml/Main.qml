@@ -71,6 +71,7 @@ ApplicationWindow {
         case "preferences": preferencesDialog.openPage("general"); return
         case "skins": backstage.page = "skins"; backstage.visible = true; return
         case "about": aboutDialog.open(); return
+        case "checkUpdates": updateDialog.checkNow(); return
         case "fullScreen": AppState.fullScreen = !AppState.fullScreen; return
         case "exit": root.close(); return
         case "closeAll": readerController.closeAll(); return
@@ -205,7 +206,10 @@ ApplicationWindow {
             if (item) item.openPage(page)
             else active = true
         }
-        onLoaded: item.openPage(requestedPage)
+        onLoaded: {
+            item.checkUpdatesRequested.connect(updateDialog.checkNow)
+            item.openPage(requestedPage)
+        }
     }
     ReaderDialogs { id: readerDialogs; z: 50 }
 
@@ -238,6 +242,7 @@ ApplicationWindow {
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }
             else if (qaShow.indexOf("preferences") === 0) preferencesDialog.openPage(qaShow.split(":")[1] || "general")
             else if (qaShow === "about") aboutDialog.open()
+            else if (qaShow === "welcome") welcomeDialog.open()
             else if (qaShow === "highcontrast") { Theme.qaHighContrast = true; preferences.navPanel = "bookmarks" }
             else if (qaShow.indexOf("display:") === 0 && root.activeViewport) {
                 const parts = qaShow.split(":")
@@ -267,6 +272,23 @@ ApplicationWindow {
         onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(root.contentItem, file), file)
     }
     AboutDialog { id: aboutDialog }
+    // ADR-0011: first start, updates, and the default-reader state when the
+    // user comes back from Windows Settings.
+    WelcomeDialog { id: welcomeDialog; parent: root.contentItem }
+    UpdateDialog { id: updateDialog; parent: root.contentItem }
+    Timer {
+        interval: 700
+        running: atlasShowWelcome
+        onTriggered: welcomeDialog.open()
+    }
+    Connections {
+        target: updates
+        function onUpdateFound() { if (!welcomeDialog.opened) updateDialog.open() }
+    }
+    Connections {
+        target: Qt.application
+        function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive) atlasSystem.refresh() }
+    }
 
     // Window border and resize edges for the custom frame.
     Rectangle {
@@ -342,6 +364,7 @@ ApplicationWindow {
             backstageOpen: backstage.visible
             onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
             onAboutRequested: aboutDialog.open()
+            onCheckUpdatesRequested: updateDialog.checkNow()
             onPreferencesRequested: (page) => preferencesDialog.openPage(page)
             onFindRequested: if (reader.currentTab) reader.currentTab.openFind()
             onBookmarkRequested: if (reader.currentTab) reader.currentTab.addBookmarkHere()

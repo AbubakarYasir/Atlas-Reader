@@ -4,6 +4,7 @@
 
 #include <QGuiApplication>
 #include <QTemporaryDir>
+#include <QTimeZone>
 
 #include <iostream>
 #include <stdexcept>
@@ -61,6 +62,14 @@ int main(int argc, char** argv) {
             prefs.setIdentityName(QString(1000, QLatin1Char('x')));
             require(prefs.identityName().size() == 256, "Identity text is capped.");
             prefs.setIdentityName(QStringLiteral("  أبو بكر ياسر  "));
+            // ADR-0011: welcome once; automatic update checks off until chosen.
+            require(!prefs.welcomeShown() && !prefs.autoCheckUpdates() && !prefs.lastUpdateCheck().isValid()
+                        && prefs.skippedUpdate().isEmpty(),
+                    "A new profile has seen no welcome and checks for updates only when asked.");
+            prefs.setWelcomeShown(true);
+            prefs.setAutoCheckUpdates(true);
+            prefs.setSkippedUpdate(QStringLiteral("2.0.0-beta.3"));
+            prefs.setLastUpdateCheck(QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()));
             prefs.setRememberPosition(false);
             prefs.savePosition(book, 7, 1.0, 1, 1);
             require(prefs.positionFor(book).isEmpty(), "With remembering off, nothing is saved.");
@@ -73,6 +82,9 @@ int main(int argc, char** argv) {
                     "Identity persists exactly as typed.");
             require(!prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options persist.");
             require(prefs.navPanel() == QStringLiteral("signatures"), "The Signatures panel stays open across restarts.");
+            require(prefs.welcomeShown() && prefs.autoCheckUpdates() && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
+                        && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
+                    "Welcome and update choices persist.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

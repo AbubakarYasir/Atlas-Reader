@@ -4,6 +4,7 @@
 // reading colours). Stored locally in the profile as preferences.ini; command
 // line overrides apply to the session only and are never written back.
 
+#include <QDateTime>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -40,6 +41,10 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool recheckOnReturn READ recheckOnReturn WRITE setRecheckOnReturn NOTIFY securityChanged)
     Q_PROPERTY(bool showDocumentStatus READ showDocumentStatus WRITE setShowDocumentStatus NOTIFY securityChanged)
     Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
+    // ADR-0011: the welcome dialog was shown once; updates are checked only
+    // when asked unless the user turned on automatic checks (off by default).
+    Q_PROPERTY(bool welcomeShown READ welcomeShown WRITE setWelcomeShown NOTIFY welcomeChanged)
+    Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY updatesChanged)
 
 public:
     explicit AppPreferences(QString settingsFile, QObject* parent = nullptr);
@@ -94,6 +99,15 @@ public:
     void setRecheckOnReturn(bool value);
     [[nodiscard]] bool showDocumentStatus() const { return showDocumentStatus_; }
     void setShowDocumentStatus(bool value);
+    [[nodiscard]] bool welcomeShown() const { return welcomeShown_; }
+    void setWelcomeShown(bool value);
+    [[nodiscard]] bool autoCheckUpdates() const { return autoCheckUpdates_; }
+    void setAutoCheckUpdates(bool value);
+    [[nodiscard]] QDateTime lastUpdateCheck() const { return lastUpdateCheck_; }
+    void setLastUpdateCheck(const QDateTime& when);
+    // A version the user chose to skip; newer ones are still offered.
+    [[nodiscard]] QString skippedUpdate() const { return skippedUpdate_; }
+    void setSkippedUpdate(const QString& version);
     [[nodiscard]] QStringList pinnedFiles() const { return pinnedFiles_; }
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
     // Last reading position per file (History): page, zoom, fit, display.
@@ -118,6 +132,8 @@ public:
 
 signals:
     void identityChanged();
+    void welcomeChanged();
+    void updatesChanged();
     void securityChanged();
     void languageChanged();
     void themeChanged();
@@ -160,6 +176,10 @@ private:
     bool recheckOnReturn_{true};
     bool showDocumentStatus_{true};
     QStringList pinnedFiles_;
+    bool welcomeShown_{};
+    bool autoCheckUpdates_{};
+    QDateTime lastUpdateCheck_;
+    QString skippedUpdate_;
     bool persist_{true};
 };
 

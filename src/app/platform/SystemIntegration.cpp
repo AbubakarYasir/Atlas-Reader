@@ -1,0 +1,95 @@
+#include "app/platform/SystemIntegration.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QSettings>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#include <shobjidl.h>
+#endif
+
+namespace atlas::app {
+namespace {
+
+[[maybe_unused]] QString normalizedDirectory(const QString& path) {
+    const QFileInfo info{path};
+    const QString canonical = info.canonicalFilePath();
+    return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical).toLower();
+}
+
+// The folder setup recorded in this registry hive, or "" when none.
+[[maybe_unused]] QString recordedInstallPath(const QString& hive) {
+    const QSettings key{hive + QStringLiteral("\\Software\\DerekSol\\Atlas Reader"), QSettings::NativeFormat};
+    return key.value(QStringLiteral("InstallPath")).toString();
+}
+
+#ifdef Q_OS_WIN
+bool atlasIsDefaultForPdf() {
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool uninitialize = SUCCEEDED(init); // S_FALSE also needs a matching call
+    bool result = false;
+    IApplicationAssociationRegistration* registration = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ApplicationAssociationRegistration, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&registration)))) {
+        LPWSTR progId = nullptr;
+        if (SUCCEEDED(registration->QueryCurrentDefault(L".pdf", AT_FILEEXTENSION, AL_EFFECTIVE, &progId)) && progId) {
+            result = QString::fromWCharArray(progId).compare(QLatin1String(SystemIntegration::kProgId), Qt::CaseInsensitive) == 0;
+            CoTaskMemFree(progId);
+        }
+        registration->Release();
+    }
+    if (uninitialize) CoUninitialize();
+    return result;
+}
+#endif
+
+} // namespace
+
+// Not read here: asking Windows costs time that belongs after the first frame.
+SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent} {}
+
+bool SystemIntegration::supported() const {
+#ifdef Q_OS_WIN
+    return true;
+#else
+    return false;
+#endif
+}
+
+void SystemIntegration::refresh() {
+#ifdef Q_OS_WIN
+    const QString here = normalizedDirectory(QCoreApplication::applicationDirPath());
+    const QString user = recordedInstallPath(QStringLiteral("HKEY_CURRENT_USER"));
+    const QString machine = recordedInstallPath(QStringLiteral("HKEY_LOCAL_MACHINE"));
+    const bool forUser = !user.isEmpty() && normalizedDirectory(user) == here;
+    const bool forMachine = !forUser && !machine.isEmpty() && normalizedDirectory(machine) == here;
+    const bool installed = forUser || forMachine;
+    const bool isDefault = atlasIsDefaultForPdf();
+    if (installed == installed_ && forMachine == allUsers_ && isDefault == defaultPdfReader_) return;
+    installed_ = installed;
+    allUsers_ = forMachine;
+    defaultPdfReader_ = isDefault;
+    emit changed();
+#endif
+}
+
+bool SystemIntegration::openDefaultAppsSettings() {
+#ifdef Q_OS_WIN
+    if (!installed_) return false;
+    // Windows 11 opens Atlas's own page; older Windows opens Default apps.
+    const wchar_t* uri = allUsers_ ? L"ms-settings:defaultapps?registeredAppMachine=Atlas%20Reader"
+                                   : L"ms-settings:defaultapps?registeredAppUser=Atlas%20Reader";
+    const auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", uri, nullptr, nullptr, SW_SHOWNORMAL));
+    return status > 32;
+#else
+    return false;
+#endif
+}
+
+} // namespace atlas::app

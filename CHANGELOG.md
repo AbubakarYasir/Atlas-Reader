@@ -4,6 +4,15 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## Installer, updates and default PDF reader — 2026-11-30 (for 2.0.0-beta.3)
+
+- New Windows installer (`atlas-reader-<version>-setup-x64.exe`): installs for you without administrator rights (or for all users), adds Atlas Reader to the Start menu and to Settings → Apps with DerekSol's details, and offers to make it your PDF reader. A newer installer updates the installed copy in place; uninstall keeps your books, bookmarks, settings and backups ([ADR-0011](docs/decisions/ADR-0011-installer-updates-default-app.md)).
+- First start: a welcome dialog with **Set as Default** (Windows asks you to confirm in Settings) and an optional daily update check. Both are also in Preferences → General.
+- Help → **Check for Updates** (also in the Command Center): asks GitHub for the list of releases, offers a newer version, downloads its installer, checks its SHA-256 and updates in place. Nothing is checked unless you ask or turn on automatic checks.
+- Double-clicking another PDF while Atlas is open opens it as a tab in the same window.
+- The Visual C++ runtime now ships beside the program, so Atlas starts on a PC that never installed it.
+- Installers and releases are built only when a stage ends or a review build is asked for.
+
 ## Plan: ideas adopted from Librera Reader — 2026-11-30
 
 - Studied Librera Reader (Android, GPL) and recorded what it does in [docs/research/LIBRERA_READER_STUDY.md](docs/research/LIBRERA_READER_STUDY.md); no code is used.

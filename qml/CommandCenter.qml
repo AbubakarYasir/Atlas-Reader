@@ -29,6 +29,7 @@ Item {
         { id: "addFolder", key: "library.addFolder", keys: "Ctrl+Shift+O", icon: "folder_add", doc: false },
         { id: "library", key: "nav.library", keys: "", icon: "library", doc: false },
         { id: "preferences", key: "prefs.title", keys: "Ctrl+K", icon: "settings", doc: false },
+        { id: "checkUpdates", key: "updates.check", keys: "", icon: "arrow_sync", doc: false },
         { id: "skins", key: "prefs.skins", keys: "", icon: "paint_brush", doc: false },
         { id: "about", key: "cmd.about", keys: "", icon: "info", doc: false },
         { id: "fullScreen", key: "cmd.fullScreen", keys: "F11", icon: "full_screen_maximize", doc: false },

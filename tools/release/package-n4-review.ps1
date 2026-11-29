@@ -78,6 +78,22 @@ foreach ($dll in @('Qt6Core.dll','Qt6Gui.dll','Qt6Quick.dll','Qt6Pdf.dll','Qt6Sv
     if (-not (Test-Path -LiteralPath (Join-Path $stage $dll))) { throw "Missing packaged runtime: $dll" }
 }
 if (Test-Path -LiteralPath (Join-Path $stage 'pdfium.dll')) { throw 'Standalone PDFium is qualification-only.' }
+# Visual C++ runtime beside the executable (Microsoft's app-local deployment), so
+# Atlas starts on a PC that never installed the redistributable (ADR-0011).
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$crt = $null
+if (Test-Path -LiteralPath $vswhere) {
+    $vsRoot = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+    if ($vsRoot) {
+        $crt = Get-ChildItem -Path (Join-Path $vsRoot 'VC\Redist\MSVC\*\x64') -Directory -Filter 'Microsoft.VC14*.CRT' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+    }
+}
+if (-not $crt) { throw 'Visual C++ runtime (VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT) not found; it must ship with Atlas.' }
+Get-ChildItem -LiteralPath $crt.FullName -Filter '*.dll' | Copy-Item -Destination $stage
+foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $stage $dll))) { throw "Missing Visual C++ runtime: $dll" }
+}
 
 # First-party qpdf 12.4.1 CLI (structure and security checks, N5), in its own folder.
 if ($QpdfBin) {

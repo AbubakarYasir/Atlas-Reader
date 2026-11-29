@@ -402,3 +402,13 @@ Still needs the owner (2026-11-08): startup on the owner PC, listening to
 Narrator itself (UI Automation is verified in CI), real 200 % on a physical
 screen, and the N5 owner review. Done since: Foxit menu capture, package smoke
 test, keyboard review, rendered Windows review, high contrast.
+
+### Release packaging for beta.3 (owner request, 2026-11-30)
+
+| Item | Status |
+|---|---|
+| Installer, in-place update, uninstall keeps the profile ([ADR-0011](../decisions/ADR-0011-installer-updates-default-app.md)) | Implemented; CI installs, starts, updates and uninstalls it on `main` and requested review builds only |
+| Default PDF reader: setup task, welcome dialog, Preferences → General | Implemented; Windows asks the user to confirm. Owner check: click *Set as Default* on a real PC and double-click a PDF |
+| Update check (manual; daily only when turned on) and SHA-256-verified install | Implemented; `atlas_update_feed` tests the offer and checksum rules. Owner check: from beta.3 to the next release |
+| One window per profile | Implemented; `atlas_single_instance` |
+| Startup font check with a book open | Open (cause being traced: the CI step now prints what made Qt read every family) |

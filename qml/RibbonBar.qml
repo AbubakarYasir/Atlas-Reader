@@ -21,6 +21,7 @@ Rectangle {
 
     signal fileRequested()
     signal aboutRequested()
+    signal checkUpdatesRequested()
     signal preferencesRequested(string page)
     signal findRequested()
     signal bookmarkRequested()
@@ -375,6 +376,11 @@ Rectangle {
                 iconName: "info"
                 text: I18n.t("cmd.about")
                 onClicked: ribbon.aboutRequested()
+            }
+            RibbonButton {
+                iconName: "arrow_sync"
+                text: I18n.t("updates.check")
+                onClicked: ribbon.checkUpdatesRequested()
             }
             RibbonButton {
                 iconName: "open"

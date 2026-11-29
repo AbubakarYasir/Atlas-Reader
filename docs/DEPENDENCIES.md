@@ -6,7 +6,8 @@ Atlas reuses mature open-source work when it clearly improves reliability or spe
 
 | Component | Version / pin | Role | License | Boundary |
 |---|---|---|---|---|
-| Qt (Core, Gui, Qml, Quick, QuickControls2, Pdf) | 6.10.3, dynamic | UI, platform, PDF reading | LGPLv3 (per module; verify each) | Presentation/infrastructure; Qt PDF only inside adapters |
+| Qt (Core, Gui, Network, Qml, Quick, QuickControls2, Pdf) | 6.10.3, dynamic | UI, platform, PDF reading; Network only for the user-requested update check and the one-window hand-over ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)) | LGPLv3 (per module; verify each) | Presentation/infrastructure; Qt PDF only inside adapters |
+| Microsoft Visual C++ runtime | from the build's Visual Studio (`VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT`) | C++ runtime beside `atlas_reader.exe` (app-local), so Atlas starts on a PC without the redistributable | Microsoft Visual Studio redistributable terms | Copied by `package-n4-review.ps1`; never modified |
 | qpdf CLI | 12.4.1, official MSVC64 package (SHA-256 pinned) | PDF structure/security/writes; bundled in `qpdf/` beside the app from N5.1 (capability check) | Apache-2.0 | PDF infrastructure adapter |
 | SQLite + FTS5 | 3.53.4#1, vcpkg baseline `9e2895bf6afb246396d85232ba70fcfa1fa67ba1`, `x64-windows-static-md` | Index, search, local state | Public domain | Repository layer only |
 | Atlas Naskh, Atlas Nastaliq (built from Noto Naskh Arabic, Noto Nastaliq Urdu, Noto Sans) | pinned sources and build script, see `assets/fonts/README.md` | Arabic and Urdu interface and content | OFL-1.1 | Derived fonts; loaded at startup from bundled resources |
@@ -74,7 +75,7 @@ IDE choice is free (Qt Creator for QML profiling, Visual Studio for MSVC debuggi
 
 ## 6. Packaging
 
-The installer is chosen in N11 (candidates: CPack, NSIS, WiX after a terms review). It is compared on upgrade/repair/uninstall, optional file association, signing, CI automation and maintenance. Packaging never owns settings or data formats.
+The installer is **Inno Setup 6** ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md), owner decision 2026-11-30, moved forward from N11): `installer/atlas-reader.iss`, built by `tools/release/build-installer.ps1` only for stage releases and requested review builds. It is a build tool (Inno Setup licence: free, commercial use allowed); only its setup stub ships, inside the installer. Per-user install without administrator rights, update in place by a fixed AppId, Installed apps entry with DerekSol's details, Default-apps registration, uninstall that keeps every profile file. N11 keeps signing and the qualification of upgrades from every earlier beta. Packaging never owns settings or data formats.
 
 ## 7. Updates
 

@@ -45,6 +45,10 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     recheckOnReturn_ = settings.value(QStringLiteral("recheckOnReturn"), true).toBool();
     showDocumentStatus_ = settings.value(QStringLiteral("showDocumentStatus"), true).toBool();
     pinnedFiles_ = settings.value(QStringLiteral("pinnedFiles")).toStringList();
+    welcomeShown_ = settings.value(QStringLiteral("welcomeShown"), false).toBool();
+    autoCheckUpdates_ = settings.value(QStringLiteral("autoCheckUpdates"), false).toBool();
+    lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
+    skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
     navPanelWidth_ = std::clamp(settings.value(QStringLiteral("navPanelWidth"), 240).toInt(), 160, 480);
     if (recentFiles_.size() > kMaxRecentFiles) recentFiles_.resize(kMaxRecentFiles);
     applyLayoutDirection();
@@ -162,6 +166,32 @@ void AppPreferences::setRightPanel(const QString& panel) {
     rightPanel_ = normalized;
     save();
     emit rightPanelChanged();
+}
+
+void AppPreferences::setWelcomeShown(bool value) {
+    if (value == welcomeShown_) return;
+    welcomeShown_ = value;
+    save();
+    emit welcomeChanged();
+}
+
+void AppPreferences::setAutoCheckUpdates(bool value) {
+    if (value == autoCheckUpdates_) return;
+    autoCheckUpdates_ = value;
+    save();
+    emit updatesChanged();
+}
+
+void AppPreferences::setLastUpdateCheck(const QDateTime& when) {
+    lastUpdateCheck_ = when.toUTC();
+    save();
+}
+
+void AppPreferences::setSkippedUpdate(const QString& version) {
+    if (version == skippedUpdate_) return;
+    skippedUpdate_ = version;
+    save();
+    emit updatesChanged();
 }
 
 void AppPreferences::setDefaultPageDisplay(int value) {
@@ -343,6 +373,10 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("recheckOnReturn"), recheckOnReturn_);
     settings.setValue(QStringLiteral("showDocumentStatus"), showDocumentStatus_);
     settings.setValue(QStringLiteral("pinnedFiles"), pinnedFiles_);
+    settings.setValue(QStringLiteral("welcomeShown"), welcomeShown_);
+    settings.setValue(QStringLiteral("autoCheckUpdates"), autoCheckUpdates_);
+    settings.setValue(QStringLiteral("lastUpdateCheck"), lastUpdateCheck_.isValid() ? lastUpdateCheck_.toString(Qt::ISODate) : QString{});
+    settings.setValue(QStringLiteral("skippedUpdate"), skippedUpdate_);
 }
 
 void AppPreferences::applyLayoutDirection() const {

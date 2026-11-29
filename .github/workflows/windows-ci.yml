@@ -670,6 +670,65 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # ADR-0011: the installer is built only for stage releases (main) and review
+      # builds asked for by hand, never on ordinary pushes.
+      - name: Installer - build, install, update in place, uninstall (main and review builds)
+        if: matrix.configuration == 'Release' && ((github.head_ref || github.ref_name) == 'main' || (github.event_name == 'workflow_dispatch' && inputs.review_build))
+        shell: pwsh
+        run: |
+          $stage = @(Get-ChildItem artifacts -Recurse -Filter atlas_reader.exe | Where-Object { $_.Directory.Name -ne 'qpdf' })[0].Directory.FullName
+          ./tools/release/build-installer.ps1 -StageDirectory $stage -OutputDirectory artifacts/installer
+          $setup = @(Get-ChildItem artifacts/installer -Filter '*-setup-x64.exe')[0].FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'Atlas Reader installed'
+          $keep = Join-Path $env:APPDATA 'Atlas Reader\Atlas Reader Native\installer-check-keep.txt'
+          New-Item -ItemType Directory -Force (Split-Path $keep) | Out-Null
+          Set-Content -LiteralPath $keep -Value 'research that uninstall must keep'
+          function Install([string]$extra) {
+            $p = Start-Process $setup -PassThru -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOLAUNCH=1 /LOG=`"$env:RUNNER_TEMP\setup.log`" $extra"
+            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup exited with $($p.ExitCode)" }
+          }
+          Install "/DIR=`"$dir`""
+          foreach ($f in 'atlas_reader.exe', 'qpdf\qpdf.exe', 'vcruntime140.dll', 'msvcp140.dll', 'qt.conf', 'unins000.exe') {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir $f))) { throw "Installed copy is missing $f" }
+          }
+          if (Test-Path -LiteralPath (Join-Path $dir 'samples')) { throw 'Review samples must not be installed.' }
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E2170307-521C-4CB3-ABDA-68CEB6666BAE}_is1'
+          $entry = Get-ItemProperty -LiteralPath $uninstallKey
+          if ($entry.Publisher -ne 'DerekSol' -or $entry.DisplayName -ne 'Atlas Reader' -or -not $entry.DisplayVersion) { throw 'Installed apps entry is wrong.' }
+          if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').'Atlas Reader' -ne 'Software\DerekSol\Atlas Reader\Capabilities') { throw 'Not registered for Default apps.' }
+          if ((Get-ItemProperty 'HKCU:\Software\DerekSol\Atlas Reader\Capabilities\FileAssociations').'.pdf' -ne 'AtlasReader.PDF') { throw 'PDF capability missing.' }
+          if ((Get-ItemProperty 'HKCU:\Software\Classes\AtlasReader.PDF\shell\open\command').'(default)' -notmatch 'atlas_reader\.exe" "%1"$') { throw 'Open command is wrong.' }
+          if ($null -eq (Get-ItemProperty 'HKCU:\Software\Classes\.pdf\OpenWithProgids').'AtlasReader.PDF') { throw 'Not offered in Open with.' }
+          $metrics = Join-Path $env:RUNNER_TEMP 'installed.jsonl'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $run = Start-Process (Join-Path $dir 'atlas_reader.exe') -PassThru -ArgumentList "--profile-directory `"$env:RUNNER_TEMP\installed-profile`" --metrics-file `"$metrics`" --quit-after-ms 6000"
+          if (-not $run.WaitForExit(90000)) { $run.Kill(); throw 'Installed app did not exit.' }
+          if ($run.ExitCode -ne 0 -or -not (Select-String -Path $metrics -Pattern 'first_frame' -Quiet)) { throw 'Installed app did not start.' }
+          # A second setup over the first updates in place: same folder, no prompt.
+          Install ''
+          if ((Get-ItemProperty 'HKCU:\Software\DerekSol\Atlas Reader').InstallPath -ne $dir) { throw 'Update did not reuse the installed folder.' }
+          & (Join-Path $dir 'unins000.exe') /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path -LiteralPath (Join-Path $dir 'atlas_reader.exe')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep -Seconds 2
+          if (Test-Path -LiteralPath (Join-Path $dir 'atlas_reader.exe')) { throw 'Uninstall left the program behind.' }
+          if (Test-Path -LiteralPath $uninstallKey) { throw 'Uninstall left the Installed apps entry.' }
+          if ($null -ne (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'Atlas Reader') { throw 'Uninstall left the Default apps registration.' }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\AtlasReader.PDF') { throw 'Uninstall left the PDF file type.' }
+          if (-not (Test-Path -LiteralPath $keep)) { throw 'Uninstall deleted the profile.' }
+          Write-Host "Installer: installed, started, updated in place and uninstalled; the profile was kept. $((Get-Item $setup).Length) bytes."
+
+      - name: Upload installer (main and review builds)
+        if: matrix.configuration == 'Release' && ((github.head_ref || github.ref_name) == 'main' || (github.event_name == 'workflow_dispatch' && inputs.review_build))
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-reader-setup-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            artifacts/installer/*-setup-x64.exe
+            artifacts/installer/*-setup-x64.exe.sha256
+          if-no-files-found: error
+          retention-days: 90
+
       # Last, so a failure here never withholds the review evidence or package.
       - name: Startup font check (Qt must not read every installed font before the first frame)
         if: matrix.configuration == 'Release'

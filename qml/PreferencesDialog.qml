@@ -10,9 +10,10 @@ Popup {
 
     property string page: "general"
     property var snapshot: ({})
+    signal checkUpdatesRequested()
 
     readonly property var categories: [
-        { id: "general", key: "prefs.general", words: "startup restore tabs touch mouse" },
+        { id: "general", key: "prefs.general", words: "startup restore tabs touch mouse default pdf reader updates version" },
         { id: "documents", key: "prefs.documents", words: "open restore position page last view" },
         { id: "history", key: "prefs.history", words: "recent history clear" },
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو" },
@@ -41,7 +42,8 @@ Popup {
             defaultPageDisplay: preferences.defaultPageDisplay, defaultZoom: preferences.defaultZoom,
             rememberPosition: preferences.rememberPosition, matchCase: preferences.searchMatchCase,
             wholeWords: preferences.searchWholeWords,
-            recheckOnReturn: preferences.recheckOnReturn, showDocumentStatus: preferences.showDocumentStatus
+            recheckOnReturn: preferences.recheckOnReturn, showDocumentStatus: preferences.showDocumentStatus,
+            autoCheckUpdates: preferences.autoCheckUpdates
         }
         identityName.text = preferences.identityName
         identityOrganization.text = preferences.identityOrganization
@@ -62,6 +64,7 @@ Popup {
         preferences.searchWholeWords = snapshot.wholeWords
         preferences.recheckOnReturn = snapshot.recheckOnReturn
         preferences.showDocumentStatus = snapshot.showDocumentStatus
+        preferences.autoCheckUpdates = snapshot.autoCheckUpdates
     }
     // Identity is typed, not previewed: it is kept only on OK.
     function accept() {
@@ -80,7 +83,7 @@ Popup {
     padding: 0
     closePolicy: Popup.NoAutoClose
     Shortcut { sequence: "Esc"; enabled: dialog.opened; onActivated: { dialog.restore(); dialog.close() } }
-    onAboutToShow: { capture(); searchField.text = "" }
+    onAboutToShow: { capture(); searchField.text = ""; atlasSystem.refresh() }
 
 
     background: Rectangle {
@@ -223,6 +226,37 @@ Popup {
                                 text: I18n.t("appearance.touch")
                                 checked: preferences.touchMode
                                 onToggled: preferences.touchMode = checked
+                            }
+                        }
+                        // ADR-0011: default PDF reader and updates.
+                        GroupBox {
+                            Layout.fillWidth: true
+                            visible: atlasSystem.supported
+                            title: I18n.t("defaultApp.group")
+                            DefaultReaderCard { anchors.fill: parent }
+                        }
+                        GroupBox {
+                            Layout.fillWidth: true
+                            title: I18n.t("updates.group")
+                            ColumnLayout {
+                                anchors.fill: parent
+                                AtlasCheckBox {
+                                    text: I18n.t("updates.auto")
+                                    checked: preferences.autoCheckUpdates
+                                    onToggled: preferences.autoCheckUpdates = checked
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: I18n.t("updates.autoHint")
+                                    color: Theme.muted
+                                    wrapMode: Text.WordWrap
+                                }
+                                AtlasButton {
+                                    iconName: "arrow_sync"
+                                    text: I18n.t("updates.check")
+                                    onClicked: dialog.checkUpdatesRequested()
+                                }
                             }
                         }
                     }

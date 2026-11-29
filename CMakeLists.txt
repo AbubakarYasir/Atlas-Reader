@@ -17,7 +17,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Concurrent Gui Quick QuickPrivate Qml QuickControls2 Pdf Svg)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Concurrent Gui Network Quick QuickPrivate Qml QuickControls2 Pdf Svg)
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 qt_standard_project_setup(REQUIRES 6.10)
 
@@ -187,9 +187,17 @@ add_library(atlas_app_support STATIC
     src/app/logging/Logging.h
     src/app/settings/AppPreferences.cpp
     src/app/settings/AppPreferences.h
+    src/app/platform/SingleInstance.cpp
+    src/app/platform/SingleInstance.h
+    src/app/platform/SystemIntegration.cpp
+    src/app/platform/SystemIntegration.h
+    src/app/update/ReleaseFeed.cpp
+    src/app/update/ReleaseFeed.h
+    src/app/update/UpdateService.cpp
+    src/app/update/UpdateService.h
 )
 target_include_directories(atlas_app_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(atlas_app_support PUBLIC Qt6::Core Qt6::Gui Qt6::Quick PRIVATE Qt6::QuickPrivate)
+target_link_libraries(atlas_app_support PUBLIC Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Network Qt6::Quick PRIVATE Qt6::QuickPrivate)
 atlas_enable_warnings(atlas_app_support)
 
 add_library(atlas_library_ui STATIC
@@ -262,6 +270,7 @@ set(ATLAS_QML_FILES
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
     qml/SkinsPanel.qml qml/PreferencesDialog.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml
 )
 # Place every QML file at the module root so the module's qmldir (and its
 # singletons) is the implicit import of each file.
@@ -292,7 +301,7 @@ qt_add_qml_module(atlas_reader
 target_compile_definitions(atlas_reader PRIVATE ATLAS_VERSION_STRING="${ATLAS_VERSION_STRING}")
 target_link_libraries(atlas_reader
     PRIVATE atlas_core atlas_app_support atlas_library_ui atlas_reader_ui atlas_bookmark_ui
-    Qt6::Core Qt6::Gui Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Svg
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Svg
 )
 atlas_enable_warnings(atlas_reader)
 if(MSVC)
@@ -502,6 +511,17 @@ target_link_libraries(atlas_app_preferences_tests PRIVATE atlas_app_support)
 atlas_enable_warnings(atlas_app_preferences_tests)
 add_test(NAME atlas_app_preferences COMMAND atlas_app_preferences_tests)
 set_tests_properties(atlas_app_preferences PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(atlas_update_feed_tests tests/app/update_feed_tests.cpp)
+target_link_libraries(atlas_update_feed_tests PRIVATE atlas_app_support)
+atlas_enable_warnings(atlas_update_feed_tests)
+add_test(NAME atlas_update_feed COMMAND atlas_update_feed_tests)
+
+add_executable(atlas_single_instance_tests tests/app/single_instance_tests.cpp)
+target_link_libraries(atlas_single_instance_tests PRIVATE atlas_app_support)
+atlas_enable_warnings(atlas_single_instance_tests)
+add_test(NAME atlas_single_instance COMMAND atlas_single_instance_tests)
+set_tests_properties(atlas_single_instance PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_executable(atlas_tree_item_accessible_tests tests/app/tree_item_accessible_tests.cpp)
 target_link_libraries(atlas_tree_item_accessible_tests PRIVATE atlas_app_support Qt6::Qml Qt6::Quick)

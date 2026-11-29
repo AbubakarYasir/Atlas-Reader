@@ -81,11 +81,13 @@ Semantic Versioning, all on the `2.0.0` line until stable:
 - Corrective builds: `2.0.0-beta.3+1`, or the next beta when behavior changes. **Never retag different bytes.**
 - After 2.0: feature releases `2.x` and platform releases, ordered in [AFTER_2_0.md](AFTER_2_0.md).
 
+**Stage releases** (owner, 2026-11-30): when a stage passes (`N# PASS`), its branch is merged to `main`, tagged `v2.0.0-beta.N` and published as a GitHub **pre-release** with the installer (`atlas-reader-<version>-setup-x64.exe`), the portable zip and a `.sha256` for each. Installers and releases are built **only then**, or for a review build asked for by hand, never for each step. A newer installer updates an installed Atlas in place ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)).
+
 Every distributable records: commit, source version, compiler and Windows SDK, Qt, PDF engine and dependency versions with the vcpkg baseline, build configuration, test totals, a relevant benchmark summary, known limitations, SHA-256, third-party notices and SBOM, and owner status.
 
 **Publisher:** DerekSol ([dereksol.com](https://dereksol.com)). The Windows executable carries DerekSol as company, copyright and description (`assets/windows/atlas_reader.rc.in`), and About shows DerekSol's contact.
 
-**Code signing:** Windows shows "Unknown publisher" for any program that is not signed with an Authenticode code-signing certificate, whatever its file details say. Removing it needs a certificate issued to DerekSol (an OV/EV certificate from a certificate authority, or Microsoft Trusted Signing / Azure Artifact Signing, which verifies the business). Once DerekSol has one, release builds are signed with `signtool sign /fd SHA256 /tr <timestamp URL> /td SHA256` in CI with the certificate kept in GitHub secrets, never in the repository. Planned for N11 (installer); earlier if the certificate is ready.
+**Code signing:** Windows shows "Unknown publisher" for any program that is not signed with an Authenticode code-signing certificate, whatever its file details say. Removing it needs a certificate issued to DerekSol (an OV/EV certificate from a certificate authority, or Microsoft Trusted Signing / Azure Artifact Signing, which verifies the business). Once DerekSol has one, release builds are signed with `signtool sign /fd SHA256 /tr <timestamp URL> /td SHA256` in CI with the certificate kept in GitHub secrets, never in the repository. Planned for N11; earlier if the certificate is ready. Until then the installer is unsigned and Windows SmartScreen warns "Windows protected your PC" (More info → Run anyway); release notes say so.
 
 **Status words** are used exactly: Planned · Implemented · Verified · Accepted · Released. The README advertises only Released features or clearly labeled beta behavior.
 

@@ -6,10 +6,13 @@
 #include "app/fonts/InterfaceFonts.h"
 #include "app/library/LibraryController.h"
 #include "app/logging/Logging.h"
+#include "app/platform/SingleInstance.h"
+#include "app/platform/SystemIntegration.h"
 #include "app/reader/PageThumbnailProvider.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 #include "app/settings/AppPreferences.h"
+#include "app/update/UpdateService.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -199,6 +202,20 @@ int main(int argc, char* argv[]) {
     const QString profileDirectory = parser.isSet(profileDirectoryOption)
         ? QDir::cleanPath(parser.value(profileDirectoryOption))
         : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+
+    // QA and measurement runs (CI) keep their own window and never show the
+    // welcome dialog or check for updates.
+    const bool qaRun = effectiveQuitAfterMs > 0 || parser.isSet(screenshotFileOption) || parser.isSet(showOption)
+        || parser.isSet(benchmarkShellOption) || parser.isSet(metricsFileOption);
+    QStringList startupFiles;
+    for (const auto& file : parser.positionalArguments()) startupFiles.append(QFileInfo{file}.absoluteFilePath());
+    // One window per user and profile: a second start (double-clicking another
+    // PDF) hands its files to the running Atlas and quits (ADR-0011).
+    atlas::app::SingleInstance singleInstance(profileDirectory);
+    if (!qaRun) {
+        if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
+        if (!singleInstance.listen()) qCInfo(atlas::logging::startup) << "Another start could not reach this window";
+    }
     atlas::app::LibraryController libraryController(
         filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
     atlas::app::ReaderController readerController(filesystemPath(profileDirectory));
@@ -212,6 +229,9 @@ int main(int argc, char* argv[]) {
     atlas::app::AppPreferences preferences(QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini")));
     if (parser.isSet(languageOption)) preferences.overrideLanguage(parser.value(languageOption));
     if (parser.isSet(themeOption)) preferences.overrideThemeMode(parser.value(themeOption));
+    // Installed or portable, default PDF reader, updates (ADR-0011).
+    atlas::app::SystemIntegration systemIntegration;
+    atlas::app::UpdateService updates(QGuiApplication::applicationVersion(), preferences, systemIntegration);
 
     // Declared after the objects it exposes so it is destroyed first: QML
     // bindings never see a destroyed context object during shutdown.
@@ -248,6 +268,9 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("libraryController"), &libraryController);
     engine.rootContext()->setContextProperty(QStringLiteral("readerController"), &readerController);
     engine.rootContext()->setContextProperty(QStringLiteral("bookmarkService"), &bookmarkService);
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasSystem"), &systemIntegration);
+    engine.rootContext()->setContextProperty(QStringLiteral("updates"), &updates);
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasShowWelcome"), !qaRun && !preferences.welcomeShown());
     // Pages panel thumbnails (engine owns the provider).
     auto* thumbnails = new atlas::app::PageThumbnailProvider;
     QObject thumbnailConnections; // destroyed before the engine deletes the provider
@@ -275,9 +298,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Files passed on the command line (Open with…, drag onto the icon).
-    for (const auto& file : parser.positionalArguments()) {
-        readerController.openLocalFile(QUrl::fromLocalFile(QFileInfo{file}.absoluteFilePath()));
-    }
+    for (const QString& file : startupFiles) readerController.openLocalFile(QUrl::fromLocalFile(file));
 
     if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
         bool widthValid = false;
@@ -288,6 +309,15 @@ int main(int argc, char* argv[]) {
             window->resize(requestedWidth, requestedHeight);
         }
         metrics.attach(window);
+        // Files from a later start open here as tabs, and the window comes forward.
+        QObject::connect(&singleInstance, &atlas::app::SingleInstance::filesReceived, window,
+                         [window, &readerController](const QStringList& files) {
+            for (const QString& file : files) readerController.openLocalFile(QUrl::fromLocalFile(file));
+            if (window->visibility() == QWindow::Minimized) window->showNormal();
+            window->show();
+            window->raise();
+            window->requestActivate();
+        });
         const QString screenshotPath = parser.value(screenshotFileOption);
         if (!screenshotPath.isEmpty()) {
             bool screenshotDelayValid = false;
@@ -319,12 +349,15 @@ int main(int argc, char* argv[]) {
     };
     QObject::connect(&contentFonts, &atlas::fonts::ContentFonts::readyChanged, &app, reportFonts);
     if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
-        QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&contentFonts, reportFonts] {
+        QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&contentFonts, reportFonts, &updates, &systemIntegration, qaRun] {
             if (contentFonts.ready()) {
                 reportFonts(); // nothing to read (off, or not Windows)
             } else {
                 contentFonts.start();
             }
+            systemIntegration.refresh();
+            // An automatic update check, when turned on, waits until Atlas is idle.
+            if (!qaRun) QTimer::singleShot(8000, &updates, &atlas::app::UpdateService::checkIfDue);
         }, Qt::SingleShotConnection);
     }
 

@@ -144,4 +144,13 @@ restart recovery, cancellable worker exchange, conservative ambiguous matching,
 bookmark Add/Rename UI correction, accessibility announcements, and honest review
 version labelling. No N5 PASS has been recorded.
 
+## Review rehearsal — 2026-11-21
+
+Status: **Verified** (engineering); **Accepted** only with the owner's `N5 PASS`.
+
+- The nine checks of the [review guide](../N5_REVIEW.md) were run end to end on the Qt 6.10.3 build with real key presses (xdotool), and the saved PDFs read back with pypdf and qpdf: add, name with mixed Arabic and English including vowel marks, move, nest, rename, delete, undo, redo, save with Enter; encrypted A015 saved and still asks for both passwords; damaged A008 refused with the reason; signed A018 unchanged; a bookmark changed and one added in another program reconciled ("1 new, 1 updated", conflict menu Keep My Version / Use the PDF's Version); Command Center Auto Create undone in one step; Arabic and Urdu flows.
+- Seven defects found that way are fixed, each with a test or a CI check: keyboard lost after the rename field and after the title-bar search; Enter on default buttons; announcements dropped by Qt; damaged file mislabelled; stale title in Export/Import; the guide's password sample.
+- Windows CI on every Release run repeats the keyboard part through UI Automation in EN/AR/UR (`windows-uia-review.ps1`, `Check-Editing`: Ctrl+B, type, Enter, Delete, Ctrl+Z, Alt+Q, Esc, Ctrl+S, Enter, file hash changes).
+- Startup and fonts: see the closure ledger, "Release candidate — 2026-12-05".
+
 Owner clarification (2026-11-04): UI-LANG-01 and UI-SIZE-01 in the closure ledger block N5 completion. Common Arabic/Urdu wording, joined text/marks, and measured existing context-menu/dialog sizing must be checked in the Windows build; do not defer these defects to N9.

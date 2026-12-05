@@ -2,12 +2,15 @@
 
 <!-- atlas-status: N5|in-progress -->
 
-This is an N5 **inspection build**, not an accepted release. Use it to inspect the
-bookmark experience while the engineering closure ledger remains open. Automated
-results cover the cases named in that ledger; they do not prove every hardware or
-accessibility scenario.
+This is the N5 **review build** (`2.0.0-beta.2-n5-review.3`), not an accepted release.
+The engineering checks in the [repair closure ledger](baselines/N1_N5_CLOSURE.md) are
+closed or listed there as yours (see its "Release candidate — 2026-12-05" section). All
+nine checks below were run by engineering with real key presses before this build was
+handed over; what remains is what only you can judge.
 
-> **Status:** N5 acceptance remains blocked until the [repair closure ledger](baselines/N1_N5_CLOSURE.md) passes. You can inspect this requested build now; a successful visual review does not silently close unverified engineering checks.
+> **Status:** ready for your review. Automated results do not prove every hardware or accessibility scenario, so these stay with you: the nine checks, the installer checks, **listening** to Narrator (what it is told is verified; how it sounds is not), Windows at a real 200 % on a physical screen, and the startup timing with your own library.
+
+**New since the last build you saw:** the Arabic and Urdu interface fonts are Atlas Naskh and Atlas Nastaliq (the same Noto letter shapes with Latin letters built in), so English words inside Arabic screens are in Noto Sans. Startup no longer reads every installed font; a book title with characters from another script or emoji may show those characters a moment after the window appears. There is an installer, a welcome dialog, *Set as Default* and *Check for Updates*.
 
 Accessibility review explicitly includes Windows Narrator: complete an edit, save and import workflow; verify control names, focus, selected/expanded state and error announcements. A skipped Narrator check is unverified, not PASS.
 
@@ -30,6 +33,11 @@ Accessibility review explicitly includes Windows Narrator: complete an edit, sav
 8. **Languages and accessibility, including Narrator.** Repeat checks 1, 4 and 7 briefly in العربية and اردو (Ctrl+K): dialogs mirror, ordinary actions use understandable Arabic/Urdu, and Urdu is in Nastaliq. Familiar borrowed software terms and file-format names are intentional. Check joined letters and vowel marks, including بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ, and long mixed-language bookmark names. Do one edit-and-save with the keyboard only; try Windows 200% scale, high contrast and dark mode. With Narrator, check the selected bookmark, open/closed branches, focus and save/error announcements. Report skipped checks as SKIPPED.
 9. **Workspace clarity.** Compare the Bookmarks panel, its menu, Ctrl+B, F2, the title-bar search and Save with Foxit side by side. Compare menu row spacing, widths and dialog sizes at the same display scale. Commands must fit, and a menu taller than the window must visibly scroll. Check that commands are easy to find and the document remains the main focus. Atlas uses its own licensed assets.
 
+10. **Startup with your library.** In the extracted folder, right-click an empty area → *Open in Terminal* and run:
+    `powershell -ExecutionPolicy Bypass -File .\measure-startup.ps1 -Exe .\atlas_reader.exe -ProfileTemplate "$env:APPDATA\Atlas Reader\Atlas Reader Native"`
+    It starts Atlas hidden a few times on a **copy** of your profile (your own is not touched) and prints "Slowest warm first frame". Under 800 ms passes; please paste the tables if it is slower.
+11. **Installer** (new). Run `atlas-reader-…-setup-x64.exe`: it installs without asking for administrator rights, Atlas appears in the Start menu and in Settings → Apps as *Atlas Reader* by DerekSol. In the welcome dialog press **Set as Default** and confirm in Windows; double-click a PDF: it opens in Atlas, and a second PDF opens as a tab in the same window. Run the same setup again: it updates in place without questions. Uninstall: your library and bookmarks are still there when you install again. (Windows will say "Unknown publisher" until DerekSol has a code-signing certificate.)
+
 If an interrupted save asks for recovery, open **Review recovery**. **Keep current file** retains the PDF currently on disk; **Restore original** replaces it with the verified original backup. Both choices preserve copies of the two versions before resolving the hold. **Show backups** opens those files for inspection. Close and reopen the book afterwards to review bookmark conflicts. **Cancel** keeps saving blocked. If validation fails, the hold stays in place; do not delete the backups.
 
 ## Your reply
@@ -45,6 +53,8 @@ N5 REVIEW · build commit: <from BUILD-INFO.json>
 7 Export/import: …
 8 Languages/accessibility: …
 9 Comparison notes: …
+10 Startup with my library: … ms
+11 Installer and default reader: …
 Overall: N5 PASS / FAIL
 Notes and screenshots:
 ```

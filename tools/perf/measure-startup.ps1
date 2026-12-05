@@ -126,6 +126,11 @@ $counts.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { Write
 if (-not $Document) {
     $candidate = Join-Path $PSScriptRoot '..\..\tests\fixtures\pdf\generated\A003_outlines_links.pdf'
     if (Test-Path -LiteralPath $candidate) { $Document = (Resolve-Path -LiteralPath $candidate).Path }
+    else {
+        # Inside a review package the script sits beside the samples folder.
+        $packaged = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'samples') -Filter '*.pdf' -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($packaged.Count -gt 0) { $Document = $packaged[0].FullName }
+    }
 }
 $fontFailures = @()
 $fontRows = @()
@@ -147,7 +152,8 @@ foreach ($lang in $Languages) {
     $fontProfile = "fonts-$lang"
     if ($hostileRoot) { Invoke-Atlas $lang (Join-Path $work "fonts-$lang-index.jsonl") @{} $null '' $fontProfile $hostileRoot }
     $scenarios = @(@{ Name = 'library'; Doc = '' })
-    if ($hostileBook) { $scenarios += @{ Name = 'document'; Doc = $hostileBook } }
+    # 'recent' shows the library again once that book is in the recent-files list.
+    if ($hostileBook) { $scenarios += @{ Name = 'document'; Doc = $hostileBook }; $scenarios += @{ Name = 'recent'; Doc = '' } }
     foreach ($scenario in $scenarios) {
         $fontLog = Join-Path $work ("fonts-$lang-" + $scenario.Name + '.log')
         Invoke-Atlas $lang (Join-Path $work ("fonts-$lang-" + $scenario.Name + '.jsonl')) @{

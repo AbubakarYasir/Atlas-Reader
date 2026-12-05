@@ -34,6 +34,8 @@ $notices = Join-Path $stage 'notices'
 New-Item -ItemType Directory -Path $docs,$samples,$notices -Force | Out-Null
 Copy-Item -LiteralPath $sourceExe -Destination (Join-Path $stage 'atlas_reader.exe')
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
+# Startup measurement the owner can run on a copy of their own profile (review guide, check 10).
+Copy-Item -LiteralPath (Join-Path $repo 'tools/perf/measure-startup.ps1') -Destination (Join-Path $stage 'measure-startup.ps1')
 $buildDirectory = Split-Path (Split-Path $sourceExe)
 $sqliteNotice = Join-Path $buildDirectory 'vcpkg_installed/x64-windows-static-md/share/sqlite3/copyright'
 if (-not (Test-Path -LiteralPath $sqliteNotice)) { throw 'Pinned SQLite notice is missing from this build.' }
@@ -59,7 +61,7 @@ Run **atlas_reader.exe**. Use copies of your books for testing.
 Read the [plain-language review guide](docs/$reviewGuide) before testing saves.
 The build identity is in BUILD-INFO.json; file hashes are in SHA256SUMS.txt.
 The samples are synthetic, redistributable fixtures; their provenance is in samples/PROVENANCE.md.
-N5 acceptance remains subject to the open checks in docs/baselines/N1_N5_CLOSURE.md.
+What remains for your review is listed in the guide and in docs/baselines/N1_N5_CLOSURE.md.
 "@ | Set-Content -LiteralPath (Join-Path $stage 'START-HERE.md') -Encoding utf8
 foreach ($fixture in @('A001_simple_text.pdf','A002_geometry_labels.pdf','A003_outlines_links.pdf','A006_unicode_semantics.pdf','A008_password_rc4_40.pdf','A015_encrypted_outline_rc4_40.pdf','A010_certification_structure.pdf','A012_xyz_destinations.pdf','A016_malformed_outline.pdf','A017_signed_approval.pdf','A018_self_signed.pdf')) {
     Copy-Item -LiteralPath (Join-Path $repo "tests/fixtures/pdf/generated/$fixture") -Destination $samples

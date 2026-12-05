@@ -9,11 +9,11 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | | |
 |---|---|
 | Active stage | **N5: Bookmarks + document safety**, planned `2.0.0-beta.3` |
-| Active sub-stage | **N1–N5 repair audit** (integrated recovery, cyclic-outline and rotated-navigation repairs under local Windows verification); [closure ledger](docs/baselines/N1_N5_CLOSURE.md), no N6 work |
+| Active sub-stage | **N5 owner review**: the N1–N5 repair pass is complete and verified in CI ([closure ledger](docs/baselines/N1_N5_CLOSURE.md), "Release candidate — 2026-12-05"); no N6 work |
 | Done | N4 Reader **Accepted** (`N4 PASS`, 2026-11-02; [acceptance](docs/baselines/N4_ACCEPTANCE.md)) |
 | Branch | `native-v2-n5-bookmarks-safety`, from `main` after the `2.0.0-beta.2` release |
 | Released | `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
-| Next owner review | **N5, pending repairs and verification:** [N5 review guide](docs/N5_REVIEW.md); local inspection build delivered; startup target miss, Arabic/Urdu and menu-size qualification, and accessibility/storage gates remain open |
+| Next owner review | **N5, ready for the owner:** [N5 review guide](docs/N5_REVIEW.md) with review build `2.0.0-beta.2-n5-review.3` (portable zip and installer). What only the owner can judge is listed in the guide: the nine checks, the installer and default-reader checks, listening to Narrator, real 200 % on a physical screen, and the startup timing on the real library. `N5 PASS` approves the merge and the `2.0.0-beta.3` release |
 | Evidence | [N5 evidence ledger](docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md) |
 
 ## Roadmap

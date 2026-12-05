@@ -113,7 +113,7 @@ Every pushed handoff states: branch and PR · local and remote SHA (equal) · wo
 
 ## N5 repair delivery
 
-The repair candidate identifies itself as `2.0.0-beta.2-n5-review.2`. Package metadata
+The repair candidate identifies itself as `2.0.0-beta.2-n5-review.3`. Package metadata
 must equal the executable's ProductVersion. N5 packaging requires qpdf plus its
 pinned notices, selects N5 instructions, includes outline/security fixtures and
 records the executable hash and source commit. Clean-PATH smoke clears development

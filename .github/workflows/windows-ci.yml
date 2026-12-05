@@ -285,7 +285,7 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DPDFium_DIR="$env:PDFium_DIR"
           -DATLAS_ENABLE_PDFIUM_PROBE=ON
-          "-DATLAS_PRERELEASE:STRING=beta.2-n5-review.2"
+          "-DATLAS_PRERELEASE:STRING=beta.2-n5-review.3"
           -DATLAS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
@@ -528,7 +528,7 @@ jobs:
 
           @(
             'Atlas Reader Native inherited N2 PDF qualification probes'
-            'Version: 2.0.0-beta.2-n5-review.2'
+            'Version: 2.0.0-beta.2-n5-review.3'
             'Checkpoint evidence origin: N2 PDF engine qualification spike'
             "Implementation head SHA: $env:ATLAS_IMPLEMENTATION_SHA"
             "Checkout SHA: $env:ATLAS_CHECKOUT_SHA"
@@ -609,7 +609,7 @@ jobs:
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
             -Checkpoint 'N5' `
-            -Version '2.0.0-beta.2-n5-review.2' `
+            -Version '2.0.0-beta.2-n5-review.3' `
             -Purpose 'CI smoke test only; not uploaded'
           $zip = Join-Path $out 'atlas-reader-review-windows-x64.zip'
           $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
@@ -656,7 +656,7 @@ jobs:
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
             -Checkpoint 'N5' `
-            -Version '2.0.0-beta.2-n5-review.2' `
+            -Version '2.0.0-beta.2-n5-review.3' `
             -Purpose 'Owner review build; the stage is in progress'
 
       - name: Upload owner review package (on request)
@@ -691,7 +691,9 @@ jobs:
           foreach ($f in 'atlas_reader.exe', 'qpdf\qpdf.exe', 'vcruntime140.dll', 'msvcp140.dll', 'qt.conf', 'unins000.exe') {
             if (-not (Test-Path -LiteralPath (Join-Path $dir $f))) { throw "Installed copy is missing $f" }
           }
-          if (Test-Path -LiteralPath (Join-Path $dir 'samples')) { throw 'Review samples must not be installed.' }
+          foreach ($f in 'samples', 'docs', 'START-HERE.md', 'SHA256SUMS.txt', 'measure-startup.ps1') {
+            if (Test-Path -LiteralPath (Join-Path $dir $f)) { throw "Review-only $f must not be installed." }
+          }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E2170307-521C-4CB3-ABDA-68CEB6666BAE}_is1'
           $entry = Get-ItemProperty -LiteralPath $uninstallKey
           if ($entry.Publisher -ne 'DerekSol' -or $entry.DisplayName -ne 'Atlas Reader' -or -not $entry.DisplayVersion) { throw 'Installed apps entry is wrong.' }

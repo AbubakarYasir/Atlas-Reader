@@ -259,7 +259,7 @@ Recovery uses a versioned journal beside profile backups, not a destructive data
 migration. Bookmark exchange uses the existing worker and an isolated editor snapshot;
 the published exchange format stays 1.0.0. Ambiguous external matches are held without
 guessing. The owner requested a runnable inspection build while engineering closure
-continues. Its version is `2.0.0-beta.2-n5-review.2`; this does not accept N5, authorize
+continues. Its version is `2.0.0-beta.2-n5-review.3`; this does not accept N5, authorize
 N6, or authorize merging PR #8. See the [closure ledger](docs/baselines/N1_N5_CLOSURE.md).
 
 The integrated audit also repairs cyclic outline loading and rotated destinations.

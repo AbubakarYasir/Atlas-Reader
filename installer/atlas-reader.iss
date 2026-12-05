@@ -88,8 +88,10 @@ Name: "defaultapp"; Description: "{cm:DefaultAppTask}"
 Name: "desktopicon"; Description: "{cm:DesktopIconTask}"; Flags: unchecked
 
 [Files]
-; The staged release folder, without the review-only files.
-Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "\samples\*,\docs\*,\START-HERE.md,\SHA256SUMS.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The staged release folder, without the review-only files. The folders are
+; excluded by name: excluding only their files ("\samples\*") would still
+; create them empty, because of createallsubdirs.
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "\samples,\docs,\START-HERE.md,\SHA256SUMS.txt,\measure-startup.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:AppDescription}"

@@ -1,10 +1,12 @@
 # Atlas Reader — Plan to 2.0
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N6|in-progress -->
 
 This is the single source of direction: what Atlas is, what Windows 2.0 must contain, what comes later, and how we judge quality. Order and status live in [CHECKPOINTS.md](CHECKPOINTS.md). The detailed contracts live in the [docs folder](docs/README.md).
 
-**Owner:** Abu Bakar (`AbubakarYasir`) · **Current version:** `2.0.0-beta.1` · **Active stage:** N4 Reader · **Target:** Windows 11, then other platforms after 2.0 · **Interface languages:** English (default), Arabic, Urdu · **Content:** any language
+**Owner:** Abu Bakar (`AbubakarYasir`) · **Released version:** `2.0.0-beta.2` · **Active stage:** N5 repair and verification · **Target:** Windows 11, then other platforms after 2.0 · **Interface languages:** English (default), Arabic, Urdu · **Content:** any language
+
+2026-11-04: owner authorized the [N1–N5 closure pass](docs/baselines/N1_N5_CLOSURE.md), including corrected signed N5 history. No feature expansion or N6 work; deferred features retain their named stages. N5 is not yet ready for acceptance.
 
 ## 1. North star
 
@@ -38,7 +40,7 @@ What makes Atlas different is the combination:
 | **Replaceable engines** | PDF libraries sit behind Atlas-owned interfaces; vendor types never reach the core |
 | **Portable core** | Shared rules contain no Windows-only types, so Android/macOS/iOS stay possible |
 | **Evidence before claims** | Planned → Implemented → Verified → Accepted → Released are distinct states |
-| **Offline by default, private always** | No accounts, telemetry, uploads or update checks in 2.0. After 2.0, connected features (cloud places, e-signature services, assistants, updates) are opt-in, explain what leaves the computer, and never need an Atlas account |
+| **Offline by default, private always** | No accounts, telemetry or uploads in 2.0; an update check only when the user asks or turns on automatic checks ([ADR-0011](docs/decisions/ADR-0011-installer-updates-default-app.md)). After 2.0, connected features (cloud places, e-signature services, assistants, updates) are opt-in, explain what leaves the computer, and never need an Atlas account |
 | **Focus beats feature count** | A feature that threatens the four core steps carries a higher burden of proof |
 
 ## 3. When goals conflict
@@ -66,7 +68,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Background, progressive, cancellable scanning; safe overlapping folders; protection against junction/symlink loops.
 - Guarded document identity: moves and renames keep research; copies stay separate; ambiguous matches are never guessed.
 - Clear per-book states: available, locked, read-only/restricted, signed, offline, missing, cloud placeholder, unreadable, changed, unsupported.
-- Filename-first names (extension kept separately and protected); embedded title and author shown as secondary.
+- Current N3–N5 build: filename-first names, with extension kept separate and embedded title/author secondary. Latest owner direction for N7: selectable name source, defaulting to a usable internal book title with filename fallback; see §4.5.
 - Search across metadata, with a documented Arabic/Unicode normalization policy; Favorites, Recents and folders.
 - Global **Command Center** in the title-bar search box (`Alt+Q`, Foxit's key) for commands, books and bookmarks [N5].
 - The Library is the pinned first document tab (Foxit's *Start* tab) [N4.3].
@@ -112,8 +114,11 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Printing: printer choice, preview, page and label ranges, copies, orientation, paper size, scaling, grayscale. The source file stays byte-identical.
 - Covers: generated from page one, with correct cache invalidation and a fallback for locked or offline books.
 - Book details panel that separates PDF values from Atlas-local values; selected metadata editing with preview through the N5 safe-save path.
+- Library name source preference: **Book title** (default) or **File name**. Book-title mode uses an explicit user-edited Atlas title, otherwise usable embedded title, otherwise filename stem. File-name mode always uses the filename stem. Show the other distinct name and author in details; keep extension in the format badge/details. Display preference changes never rename files or write PDF metadata.
+- Keep three separate actions: edit Atlas-local book details; preview/save permitted metadata into the PDF; rename the physical file with its extension protected. Explain the scope before applying and preserve research identity. Missing, corrupt, source-program and generic metadata must have tested fallbacks. Existing profiles receive an explicit migration rule and can choose either display mode.
 - Sort (filename, title, author, last opened), filters with one-step clear, safe filename rename separate from metadata editing.
 - Local collections and tags that never move or delete files.
+- **Reading aids for scanned books** (learned from Librera, [study](docs/research/LIBRERA_READER_STUDY.md)): view-only crop margins; split two-page scans at the detected gutter (right page first for right-to-left books); a page offset for books without printed page labels; a scan readability filter (contrast, brightness, thicker text); reading direction and page display remembered per book. All view-only: the PDF never changes and research stays on the source page.
 - Windows integration: Open With, drag and drop, clipboard, long and Unicode paths, and no lost work when Windows shuts down or the session ends.
 - Preferences window like Foxit's (searchable category list; Ctrl+K): General · Languages · Skins · Page Display · Reading · Accessibility · History · Documents · Commenting · Print · Security · Library (Atlas) · Backup (Atlas). Quick Access Toolbar customization; Set as default PDF reader; offline User Guide (F1) and Command Line Help.
 - Privacy-safe rotating logs; a diagnostic bundle the user generates and previews.
@@ -130,14 +135,14 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - **Content in any language:** every text field, bookmark, note, tag, annotation and search box accepts any Unicode script through the Windows keyboard/IME, stores it byte-exact, renders it with system font fallback, and searches it with a documented per-script normalization (Arabic/Urdu letter variants, diacritics, tatweel; case folding for Latin).
 - Keyboard-only operation for every core task; Narrator/UI Automation names, roles and states; visible focus; 100% and 200% scale; high contrast; reduced motion; never color alone.
 - Performance budgets from [QUALITY.md](docs/QUALITY.md) met on named hardware.
-- Installer, upgrade and uninstall that never delete books or research; optional file association [N11].
+- Installer, upgrade and uninstall that never delete books or research; optional, user-confirmed default PDF reader [installer from N5/beta.3, ADR-0011; signing and upgrade qualification N11].
 
 ## 5. After 2.0 and never
 
 **Owner direction (2026-11-01): Atlas will cover every feature of Foxit PDF Editor at some point.** What a reader and research tool needs is in 2.0 (sections 4.1–4.7); everything else is planned in eleven after-2.0 tracks, each a `2.x` release line with its own review ([AFTER_2_0.md](docs/AFTER_2_0.md)); the command-by-command map is [FOXIT_PARITY.md §3](docs/FOXIT_PARITY.md#3-complete-foxit-feature-catalogue-and-atlas-plan):
 
-- **A Reading Plus:** tab groups and split view, reflow and Text Viewer, read aloud, rulers/guides, loupe/magnifier, compare, page transitions, multiple windows
-- **B More formats:** EPUB · CBZ/CBR · DRM-free AZW3/MOBI/PRC · KFX feasibility
+- **A Reading Plus:** tab groups and split view, reflow and Text Viewer, read aloud (Arabic/Urdu sentence-aware), rulers/guides, loupe/magnifier, compare, page transitions, multiple windows, bookmarks ribbon, offline dictionary lookup
+- **B More formats:** EPUB · CBZ/CBR · DRM-free AZW3/MOBI/PRC · KFX feasibility · DjVu feasibility
 - **C Pages, Create, Convert:** all Organize commands, watermark/header/footer/Bates, create and combine, export to images, text, Office and HTML
 - **D Edit and rich annotations:** text/object/image editing, links, cross references, articles, stamps, measure, attachments, layers, 3D and multimedia
 - **E Forms:** filling, authoring, form data, sandboxed JavaScript
@@ -145,7 +150,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - **G OCR, accessibility authoring, standards:** offline OCR (English/Arabic/Urdu), autotag and checker, PDF/A, preflight, optimizer
 - **H Automate and customize:** Action Wizard, batch, ribbon/shortcut customization, portfolio, binder, Windows/Office integration, signed plug-ins
 - **I Review and share:** e-mail, shared-folder and e-mail reviews, Tracker, comment status
-- **J Connected (opt-in):** cloud places, document-management systems, e-signature services, rights management, on-device-first assistants, updates
+- **J Connected (opt-in):** cloud places, document-management systems, e-signature services, rights management, on-device-first assistants, updates, sync through a synced folder, OPDS catalogues
 - **K Platforms:** Android → Linux → macOS → iOS/iPadOS
 
 Until those ship, 2.0 shows honest "not supported yet" states, for example for forms, XFA, attachments and signatures (detected but not validated).
@@ -183,7 +188,8 @@ Other products we learn from:
 | Foxit | Responsive desktop reading, complete bookmark editing | Equal editing depth plus local fallback |
 | SumatraPDF | Instant startup, minimal friction | Startup and simple reading are measured from N1 |
 | Xournal++ | Pen-first feel, separate local layer | Live ink never waits on PDF saving |
-| Librera / Okular | Library flow, open multi-platform reading | A research library, not a file picker |
+| Librera | Reading aids for scans (crop, split, page offset), read aloud, sync without a server, engine self-test ([study, 2026-11-30](docs/research/LIBRERA_READER_STUDY.md)) | Adopt the ideas, never the code (GPL/AGPL); Arabic/Urdu done properly |
+| Okular | Library flow, open multi-platform reading | A research library, not a file picker |
 
 At the end of each stage we run the same tasks on the same files in a relevant mature product and record version, task, result and what Atlas must improve. Comparisons never become marketing claims without measurements.
 
@@ -217,6 +223,15 @@ At the end of each stage we run the same tasks on the same files in a relevant m
 | **2026-11-02** | **N4 build complete; small items moved.** N4.4 and N4.5 are implemented. Items that write files or need later features moved with named owners: Open a Copy, image menu, Destinations panel, single-key accelerators, Preferences → Full Screen/Reading → N7; search in comments → N6; >8,192 px tiling, tagged reading order, one shared PDF copy → N10. Reason: keep N4 read-only and reviewable now ([CHECKPOINTS.md](CHECKPOINTS.md)). |
 | **2026-11-02** | **DerekSol is the publisher; N4 merged before review.** Owner: the software is built by DerekSol and should say so (executable details, About, repository); the repository becomes private; merge N4 into `main` now that its build is complete and delete the stage branch. The review gate stays: `2.0.0-beta.2` is tagged only after `N4 PASS`. Code signing (to remove "Unknown publisher") needs a DerekSol certificate, planned with N11. |
 | **2026-11-02** | **N4 Accepted; `2.0.0-beta.2` released.** Owner `N4 PASS`, accepting the open items listed in [N4 acceptance](docs/baselines/N4_ACCEPTANCE.md) as carried forward. N5 starts. |
+| **2026-11-03** | **Bookmark overlay format** ([ADR-0008](docs/decisions/ADR-0008-bookmark-overlay-and-location-envelope.md), Proposed until `N5 PASS`). The overlay lives in the profile database (schema 5) with explicit storage states, a base snapshot of the PDF outline, tombstones and a versioned text location envelope. Reason: one consistent snapshot for backup, foreign keys to document identity, and SQL-enforced "no false Embedded". |
+| **2026-11-03** | **Review builds only on request.** Owner: build and upload the review package only when asked (Windows CI → Run workflow), not on every push; N2 workflows upload evidence only on failure or by hand. Reason: the account's artifact storage filled up (about 300 MB per push). |
+| **2026-11-03** | **What Save writes into the PDF** ([ADR-0009](docs/decisions/ADR-0009-outline-safe-save.md), Proposed until `N5 PASS`). Save makes the PDF outline the tree the reader sees (Atlas-only, pending and changed bookmarks are written; untouched PDF bookmarks stay byte-identical in meaning); a PDF bookmark deleted in Atlas stays in the PDF unless the save preview's removal is ticked; notes and tags stay in Atlas. Reason: Foxit users expect Ctrl+S to keep what they see, and Atlas never deletes the PDF's own work by accident. Owner may switch the default to "embed only on request". |
+| **2026-11-03** | **Atlas bookmarks file, schema 1.0.0** ([docs/formats/atlas-bookmarks.md](docs/formats/atlas-bookmarks.md), JSON Schema and fixtures; final with `N5 PASS`). The one lossless bookmark export: nested bookmarks with exact titles, notes, tags and location envelopes; storage state as provenance; document hints that never bind a file. Readers accept 1.x and ignore unknown members; a newer major is refused; a damaged file is refused whole. Markdown and CSV are export-only conveniences. Imports are always Atlas's own bookmarks until saved. |
+| **2026-11-03** | **Quick Access Save moves to N5.4; Auto Create Bookmarks is N5.3 slice 4.** Save has nothing to do until safe save exists (no PDF writes before N5.4), so a Save button would be dead; Undo/Redo ship now for bookmark edits. Auto Create needs heading detection with a preview, so it gets its own slice. |
+| **2026-11-30** | **Ideas adopted from Librera Reader** ([study](docs/research/LIBRERA_READER_STUDY.md)). Owner: study Librera and adopt what fits; learn its approach, never its code (GPL-3.0 / MuPDF AGPL-3.0). Before 2.0 (N7, view-only): crop margins, split two-page scans, page offset when a PDF has no printed labels (this brings back the N4 "academic offset" for scans only; printed labels still come first), scan readability filter, per-book reading direction. N10: local compatibility check of the owner's library. After 2.0: read-aloud details (Track A, C11), bookmarks ribbon and offline dictionary (A5, A6), EPUB text-anchor locations and engine candidate (F1), DjVu feasibility (F5), folder of images as a book (C2), sync through a synced folder and OPDS (J6, J7). N5 scope unchanged. |
+| **2026-11-30** | **Installer, in-place updates and default PDF reader from beta.3** ([ADR-0011](docs/decisions/ADR-0011-installer-updates-default-app.md), Proposed until `N5 PASS`). Owner: every stage release (beta.3 onwards) ships a Windows installer as well as the zip; a newer installer updates the installed Atlas instead of a reinstall; setup offers to make Atlas the PDF reader and lists it in Settings → Apps with DerekSol's details; Atlas asks on first start with a one-click button. Windows requires the user to confirm the default, so the button opens Atlas's Default-apps page. Update checks happen only when asked or turned on (offline by default). Installers and releases are built **only at stage end** or for a requested review build, never per step. Moved forward from N11; N11 keeps signing and upgrade qualification. |
+| **2026-12-05** | **N5 Accepted; `2.0.0-beta.3` released** with the first installer. The owner reviewed build `cf3f49d` on his PC and accepted the stage in his own words, with the open items in [N5 acceptance](docs/baselines/N5_ACCEPTANCE.md) carried forward. ADR-0009, ADR-0010 and ADR-0011 are Accepted. N6 is next and has not started. |
+| **2026-11-07** | **Screen readers on Qt 6.10** ([ADR-0010](docs/decisions/ADR-0010-screen-reader-interfaces.md), Proposed until `N5 PASS`). Keep Qt 6.10.3 and fix Narrator's tree state, list focus and dialog names through Qt Quick's private accessibility API instead of upgrading to 6.12 now. Reason: 6.12 fixes only the tree state and would re-open the pinned PDF engine qualification. |
 
 Every change to scope, priority or release gates is added here with its reason.
 
@@ -235,3 +250,24 @@ Every change to scope, priority or release gates is added here with its reason.
 | Libraries, tools, licenses | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) |
 | After 2.0 | [docs/AFTER_2_0.md](docs/AFTER_2_0.md) |
 | Rules for coding agents | [AGENTS.md](AGENTS.md) |
+
+## N1–N5 repair implementation, 2026-11-04
+
+Explicit recovery can retain the current PDF after preserving both versions; independent
+signed-fixture verification and a real Windows navigation memory series qualify that
+repair without adding a signing feature or changing engines.
+Recovery uses a versioned journal beside profile backups, not a destructive database
+migration. Bookmark exchange uses the existing worker and an isolated editor snapshot;
+the published exchange format stays 1.0.0. Ambiguous external matches are held without
+guessing. The owner requested a runnable inspection build while engineering closure
+continues. Its version is `2.0.0-beta.2-n5-review.3`; this does not accept N5, authorize
+N6, or authorize merging PR #8. See the [closure ledger](docs/baselines/N1_N5_CLOSURE.md).
+
+The integrated audit also repairs cyclic outline loading and rotated destinations.
+The owner requested local verification after GitHub refused to start Actions for
+account billing reasons. Local evidence does not turn unavailable cloud checks or
+unverified Narrator, real display settings and physical media faults into passes.
+
+Owner clarification 2026-11-04: Arabic/Urdu readability, common software wording, and measured Foxit context-menu/dialog/control sizing are mandatory repairs of existing N1–N5 UI before N5 completion. See DESIGN.md and closure items UI-LANG-01/UI-SIZE-01; no later-stage features are authorized.
+
+2026-11-04 owner clarification: library name display must be selectable, defaulting to the internal book title rather than forcing filenames. N7 owns the preference and details/rename actions alongside library covers. N3 acceptance explicitly deferred covers; N4 page thumbnails are separate. Current N5 behavior remains filename-first until that planned implementation.

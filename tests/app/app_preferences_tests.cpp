@@ -4,6 +4,7 @@
 
 #include <QGuiApplication>
 #include <QTemporaryDir>
+#include <QTimeZone>
 
 #include <iostream>
 #include <stdexcept>
@@ -49,9 +50,41 @@ int main(int argc, char** argv) {
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},
                     "Clear History keeps pinned files only.");
             require(prefs.positionFor(book).isEmpty(), "Clear History forgets reading positions.");
+            // N5.3 Identity and Security: exact text in any script, defaults on.
+            require(prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options default on.");
+            prefs.setIdentityName(QStringLiteral("  أبو بكر ياسر  "));
+            prefs.setIdentityOrganization(QStringLiteral("ڈیرک سول"));
+            prefs.setIdentityEmail(QStringLiteral("reader@example.org"));
+            prefs.setRecheckOnReturn(false);
+            prefs.setNavPanel(QStringLiteral("nonsense"));
+            require(prefs.navPanel().isEmpty(), "Unknown navigation panels are closed.");
+            prefs.setNavPanel(QStringLiteral("signatures"));
+            prefs.setIdentityName(QString(1000, QLatin1Char('x')));
+            require(prefs.identityName().size() == 256, "Identity text is capped.");
+            prefs.setIdentityName(QStringLiteral("  أبو بكر ياسر  "));
+            // ADR-0011: welcome once; automatic update checks off until chosen.
+            require(!prefs.welcomeShown() && !prefs.autoCheckUpdates() && !prefs.lastUpdateCheck().isValid()
+                        && prefs.skippedUpdate().isEmpty(),
+                    "A new profile has seen no welcome and checks for updates only when asked.");
+            prefs.setWelcomeShown(true);
+            prefs.setAutoCheckUpdates(true);
+            prefs.setSkippedUpdate(QStringLiteral("2.0.0-beta.3"));
+            prefs.setLastUpdateCheck(QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()));
             prefs.setRememberPosition(false);
             prefs.savePosition(book, 7, 1.0, 1, 1);
             require(prefs.positionFor(book).isEmpty(), "With remembering off, nothing is saved.");
+        }
+        {
+            atlas::app::AppPreferences prefs{file};
+            require(prefs.identityName() == QStringLiteral("  أبو بكر ياسر  ") &&
+                        prefs.identityOrganization() == QStringLiteral("ڈیرک سول") &&
+                        prefs.identityEmail() == QStringLiteral("reader@example.org"),
+                    "Identity persists exactly as typed.");
+            require(!prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options persist.");
+            require(prefs.navPanel() == QStringLiteral("signatures"), "The Signatures panel stays open across restarts.");
+            require(prefs.welcomeShown() && prefs.autoCheckUpdates() && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
+                        && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
+                    "Welcome and update choices persist.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

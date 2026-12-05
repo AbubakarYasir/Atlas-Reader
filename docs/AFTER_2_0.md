@@ -34,7 +34,9 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 |---|---|---|
 | C17 | Side-by-side reading and **tab groups** (new horizontal/vertical group, move tabs, split view vertical/horizontal/spreadsheet), independent positions | Shared memory budget; keyboard pane switching; never edits the wrong document |
 | C18 | Reflow view and **Text Viewer** (font, colours, find) for qualified text PDFs, with return to the source page | Tagged multi-column, Arabic/Urdu/bidi, tables and footnotes corpus; no invented or omitted content |
-| C11 | Offline **read aloud** with installed Windows voices (current page, from page, pause, stop, speed) | No document transmission; honest state when no Arabic/Urdu voice is installed |
+| C11 | Offline **read aloud** with installed Windows voices (current page, from page, pause, stop, speed); from the [Librera study](research/LIBRERA_READER_STUDY.md): sentence-aware reading that also breaks on Arabic ؟ ؛ ، and Urdu ۔, an unfinished sentence carried to the next page, resume from a text anchor that survives layout changes, the sentence being read highlighted, sleep timer, pronunciation rules (plain or regular expression; pause, skip, stop), running headers/footers and crop margins skipped, record to an audio file (always a new file) | No document transmission; honest state when no Arabic/Urdu voice is installed; Arabic/Urdu sentence corpus |
+| A5 | **Bookmarks ribbon:** an optional strip of the book's bookmarks above the page; one press adds a quick bookmark | Same overlay states as the panel; keyboard-operable |
+| A6 | **Look up a word** in installed offline dictionaries (StarDict-style files the user adds); a web dictionary opens in the browser only when the user picks it | Never sends text by itself; Arabic/Urdu dictionaries |
 | A1 | **Rulers, guides, line weights, layout grid** (units: points, picas, mm, cm, inches) | Accessible, keyboard-operable |
 | A2 | **Loupe and magnifier** tools | Smooth at 60 fps on reference hardware |
 | A3 | **Compare documents** (text and visual differences, results view, next/previous change Ctrl+. / Ctrl+,) | Arabic/Urdu text comparison; large-document memory |
@@ -42,14 +44,15 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 
 ## Track B: More formats
 
-Every admitted format shares the Library rules: filename-first name, protected extension, the same Favorites/Recents/search/identity, distinct states for unsupported/damaged/encrypted/DRM/missing, off-thread parsing with bounded memory, and Arabic/accessibility gates. **An extension is never "supported" just because it's recognized.**
+Every admitted format shares the Library rules: selectable title/filename display (N7 book-title default with safe filename fallback), protected extension, the same Favorites/Recents/search/identity, distinct states for unsupported/damaged/encrypted/DRM/missing, off-thread parsing with bounded memory, and Arabic/accessibility gates. **An extension is never "supported" just because it's recognized.**
 
 | ID | Formats | Level | Binding limits |
 |---|---|---|---|
-| F1 | EPUB | Reflowable, non-DRM, full reading; fixed-layout gated separately | Scripts and network disabled; layout/sanitizer chosen by ADR; durable locations after reflow |
+| F1 | EPUB | Reflowable, non-DRM, full reading; fixed-layout gated separately; optional in-text footnotes | Scripts and network disabled; layout/sanitizer chosen by ADR (candidate: foliate-js, MIT); durable locations after reflow: exact location first, then a text anchor near the estimated place ([Librera study](research/LIBRERA_READER_STUDY.md)) |
 | F2 | CBZ, CBR | Image-sequence reading, covers, spreads, RTL manga | Traversal, decompression bombs and corrupt entries tested; CBR needs a separately licensed RAR route |
 | F3 | AZW3, MOBI, PRC | User-owned, DRM-free, at the fidelity proven | Content detection over extension; DRM always unsupported; established-reader comparison |
 | F4 | KFX | Feasibility ADR only; support only if lawful non-DRM evidence passes | Never a DRM bypass; never advertised by extension alone |
+| F5 | DjVu | Feasibility ADR first: common for classical Arabic scans; the usual library (DjVuLibre) is GPL-2.0, so a licence decision comes before any support | Never ships a GPL engine without the owner's licence decision |
 
 Each format goes through: qualification (lawful fixtures, open-source candidates, licenses, threat model, capability matrix) → Library admission → reader → interoperability and preservation → owner review and `F# PASS`.
 
@@ -59,7 +62,7 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 |---|---|---|
 | E1 | **Organize:** insert (file, folder, open files, clipboard, blank, scanner), delete, extract, reverse, rearrange, move, duplicate, replace, split (document/pages), swap, interleave, rotate, crop, resize, flatten | Silently move research to the wrong page; call cropping "removal" |
 | C1 | **Page furniture:** watermark, background, header & footer, Bates numbering, format page numbers (page labels), page thumbnails embed/remove | Damage existing content; lose page labels |
-| C2 | **Create:** from files (images, text), clipboard, blank, template, combine files (with bookmarks per file), saved web page (offline) | Fetch remote content without consent |
+| C2 | **Create:** from files (images, text), a folder of images read as a book, clipboard, blank, template, combine files (with bookmarks per file), saved web page (offline) | Fetch remote content without consent |
 | X2 | **Export:** all images, pages to PNG/JPEG/TIFF, text/Markdown/RTF; then Office (Word, Excel, PowerPoint) and HTML through an open-source converter (ADR) | Reorder Arabic/Urdu text; claim fidelity without a corpus |
 
 ## Track D: Edit content and rich annotations
@@ -127,6 +130,8 @@ Atlas stays **offline by default**. Each connected feature is off until the user
 | J3 | **E-signature services** (DocuSign and similar) and Microsoft Information Protection / RMS / AIP labels, security watermarks, batch encrypt | No credential storage outside the OS vault |
 | J4 | **Assistants:** summarize, ask, translate — **on-device models first**; a cloud model only with explicit per-document consent | Never uploads by default; Arabic/Urdu quality gate |
 | J5 | **Updates** check, online help and tutorials, notifications | Opt-in; signed updates |
+| J6 | **Sync reading state** (progress, bookmarks overlay, tags) between the user's PCs through a folder they already sync (OneDrive, Google Drive, Dropbox); each PC writes only its own files, merged by newest change with a guard for wrong clocks and tombstones for deletions ([Librera study](research/LIBRERA_READER_STUDY.md)) | No Atlas server or account; never moves or deletes books; conflicts follow the N5 rules |
+| J7 | **OPDS catalogues** (browse, search and download from online libraries such as Calibre-Web and Project Gutenberg) | Opt-in; downloads go to a folder the user chooses; no tracking |
 
 ## Track K: Platforms
 

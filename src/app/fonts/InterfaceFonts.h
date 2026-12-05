@@ -62,6 +62,12 @@ public:
     // Call once the first frame is on screen.
     void start();
 
+    // The families interface text is drawn in. A text item can be laid out
+    // once in the family it had before its text changed (QML updates `text`
+    // before a `font.family` bound to it), so until ready a character is kept
+    // only when every one of these families has it.
+    void setInterfaceFamilies(const QStringList& families) { interfaceFamilies_ = families; }
+
     // `text` as it can be shown in `family` right now: unchanged once ready,
     // or when every character is in the family's own font; otherwise without
     // the characters that would send Qt looking through other fonts.
@@ -83,6 +89,7 @@ private:
     int familiesRead_ = 0;
     qsizetype next_ = 0;
     QStringList families_;
+    QStringList interfaceFamilies_;
     QTimer timer_;
     QHash<QString, QRawFont> rawFonts_;
     QHash<QString, QHash<char32_t, bool>> needsOther_;

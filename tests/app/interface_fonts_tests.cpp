@@ -102,6 +102,14 @@ void contentIsShownWithoutCharactersItsFontLacks() {
     require(held.shown(emoji, naskh) == QStringLiteral("AB"), "emoji was not left out");
     require(held.shown(emojiForm, naskh) == fromCodePoints({0x41, 0xFE0F, 0x42}), "emoji-form character was not left out");
 
+    // A text item may still be in another interface family when its text
+    // changes: a character is kept only if all of them have it.
+    ContentFonts strict(ContentFonts::Mode::Hold);
+    strict.setInterfaceFamilies({naskh, QString::fromLatin1(atlas::fonts::urduFamily)});
+    require(strict.shown(arabic, naskh) == arabic, "Arabic is in both bundled fonts and must stay");
+    require(strict.shown(mixed, QString::fromLatin1(atlas::fonts::urduFamily)) == arabic + fromCodePoints({0x20, 0x20, 0x78}),
+            "a character missing from one interface family was kept");
+
     ContentFonts off(ContentFonts::Mode::Off);
     require(off.ready(), "off mode is ready at once");
     require(off.shown(mixed, naskh) == mixed, "ready content must be shown unchanged");

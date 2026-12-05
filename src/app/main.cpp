@@ -87,6 +87,8 @@ int main(int argc, char* argv[]) {
                                             : fontWarmupSetting == QLatin1String("hold")
                                                 ? atlas::fonts::ContentFonts::Mode::Hold
                                                 : atlas::fonts::ContentFonts::Mode::Idle);
+    contentFonts.setInterfaceFamilies({systemFontFamily, QString::fromLatin1(atlas::fonts::arabicFamily),
+                                       QString::fromLatin1(atlas::fonts::urduFamily)});
     atlas::accessibility::installTreeItemAccessibility(); // before any QML exists
     metrics_fontsRegistered = MetricsClock::now();
 

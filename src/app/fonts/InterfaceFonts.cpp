@@ -148,7 +148,11 @@ QString ContentFonts::shown(const QString& text, const QString& family) {
     const QList<uint> characters = text.toUcs4();
     for (qsizetype i = 0; i < characters.size(); ++i) {
         const bool emojiForm = i + 1 < characters.size() && characters.at(i + 1) == 0xFE0F;
-        if (emojiForm || needsOtherFont(static_cast<char32_t>(characters.at(i)), family)) {
+        bool needs = emojiForm || needsOtherFont(static_cast<char32_t>(characters.at(i)), family);
+        for (qsizetype f = 0; !needs && f < interfaceFamilies_.size(); ++f) {
+            needs = needsOtherFont(static_cast<char32_t>(characters.at(i)), interfaceFamilies_.at(f));
+        }
+        if (needs) {
             dropped = true;
         } else {
             kept.append(QChar::fromUcs4(static_cast<char32_t>(characters.at(i))));

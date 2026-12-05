@@ -85,7 +85,9 @@ $crt = $null
 if (Test-Path -LiteralPath $vswhere) {
     $vsRoot = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
     if ($vsRoot) {
-        $crt = Get-ChildItem -Path (Join-Path $vsRoot 'VC\Redist\MSVC\*\x64') -Directory -Filter 'Microsoft.VC14*.CRT' -ErrorAction SilentlyContinue |
+        # The wildcard must reach the CRT folder itself: Get-ChildItem returns the items a
+        # wildcard path matches, not their children, so a -Filter on '...\x64' finds nothing.
+        $crt = Get-ChildItem -Path (Join-Path $vsRoot 'VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT') -Directory -ErrorAction SilentlyContinue |
             Sort-Object FullName -Descending | Select-Object -First 1
     }
 }

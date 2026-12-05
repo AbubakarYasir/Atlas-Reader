@@ -23,6 +23,7 @@
 
   -ProfileTemplate <folder> measures with a copy of an existing profile (a real
   library) instead of an empty one; the folder itself is never written to.
+  -MyLibrary does the same with this Windows user's own Atlas profile.
   A last table shows when the idle font read finished and what characters from
   other scripts cost afterwards, compared with leaving it all to Qt.
 #>
@@ -36,7 +37,8 @@ param(
     [int]$MaxFontFamilies = 40,
     [string]$FontCheckFile = '',
     [switch]$EnforceFonts,
-    [string]$ProfileTemplate = ''
+    [string]$ProfileTemplate = '',
+    [switch]$MyLibrary
 )
 $ErrorActionPreference = 'Stop'
 $exePath = (Resolve-Path $Exe).Path
@@ -71,6 +73,12 @@ function Read-Metric([string]$File, [string]$Name) {
     return $null
 }
 
+if ($MyLibrary -and -not $ProfileTemplate) {
+    # The profile Atlas uses for this Windows user. Named by a switch so the same
+    # command works from Command Prompt and PowerShell (no variable to expand).
+    $ProfileTemplate = Join-Path $env:APPDATA 'Atlas Reader\Atlas Reader Native'
+    if (-not (Test-Path -LiteralPath $ProfileTemplate)) { throw "No Atlas profile at $ProfileTemplate. Start Atlas once and add your library first." }
+}
 if ($ProfileTemplate) {
     $templatePath = (Resolve-Path -LiteralPath $ProfileTemplate).Path
     foreach ($lang in $Languages) { Copy-Item -LiteralPath $templatePath -Destination (Join-Path $work "profile-$lang") -Recurse }

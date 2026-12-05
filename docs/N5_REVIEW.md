@@ -34,7 +34,7 @@ Accessibility review explicitly includes Windows Narrator: complete an edit, sav
 9. **Workspace clarity.** Compare the Bookmarks panel, its menu, Ctrl+B, F2, the title-bar search and Save with Foxit side by side. Compare menu row spacing, widths and dialog sizes at the same display scale. Commands must fit, and a menu taller than the window must visibly scroll. Check that commands are easy to find and the document remains the main focus. Atlas uses its own licensed assets.
 
 10. **Startup with your library.** In the extracted folder, right-click an empty area → *Open in Terminal* and run:
-    `powershell -ExecutionPolicy Bypass -File .\measure-startup.ps1 -Exe .\atlas_reader.exe -ProfileTemplate "$env:APPDATA\Atlas Reader\Atlas Reader Native"`
+    `powershell -ExecutionPolicy Bypass -File .\measure-startup.ps1 -Exe .\atlas_reader.exe -MyLibrary`
     It starts Atlas hidden a few times on a **copy** of your profile (your own is not touched) and prints "Slowest warm first frame". Under 800 ms passes; please paste the tables if it is slower.
 11. **Installer** (new). Run `atlas-reader-…-setup-x64.exe`: it installs without asking for administrator rights, Atlas appears in the Start menu and in Settings → Apps as *Atlas Reader* by DerekSol. In the welcome dialog press **Set as Default** and confirm in Windows; double-click a PDF: it opens in Atlas, and a second PDF opens as a tab in the same window. Run the same setup again: it updates in place without questions. Uninstall: your library and bookmarks are still there when you install again. (Windows will say "Unknown publisher" until DerekSol has a code-signing certificate.)
 

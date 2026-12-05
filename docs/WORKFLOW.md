@@ -2,9 +2,9 @@
 
 The goal is fast progress without losing discipline. Atlas is built stage by stage ([CHECKPOINTS.md](../CHECKPOINTS.md)), never on one long branch that becomes impossible to review.
 
-## Current repair workflow (2026-11-04)
+## N5 repair workflow (2026-11-04, closed 2026-12-05)
 
-Active branch: `native-v2-n5-bookmarks-safety`, PR #8 Draft. The owner's explicit
+N5 was accepted and released as `2.0.0-beta.3` on 2026-12-05; PR #8 is merged and the stage branch deleted. The rules below applied to that branch and stay as the record. The owner's explicit
 repair authorization permits correcting the affected N5 history using an exact-head
 force-with-lease after a verified backup. Main and release tags are preserved.
 Use repository-local owner identity and SSH signing with the registered public key;
@@ -62,7 +62,7 @@ Documentation-only changes don't bump the product version, but they still need t
 ## 4. Push, pull requests and merge
 
 1. Push the branch. It is not "on GitHub" until `git rev-parse HEAD` equals `git rev-parse origin/<branch>`.
-2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6 (merged); N5 is PR #8 (Draft).
+2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6 and N5 was PR #8 (both merged); N6 gets its own PR.
 3. CI must pass on the **exact** head; an older green run doesn't count.
 4. After **`N# PASS`**: update the ADR and status files, merge stage → `main`, verify ancestry, tag the release, delete the stage branch, then open the next stage branch from the merge commit. The owner may direct an earlier merge when a stage's build is complete (N4, 2026-11-02); the review then runs on `main`, and the release tag still waits for `N# PASS`.
 5. Never force-push a published branch without explicit owner permission; prefer corrective commits.
@@ -113,10 +113,10 @@ Every pushed handoff states: branch and PR · local and remote SHA (equal) · wo
 
 ## N5 repair delivery
 
-The repair candidate identifies itself as `2.0.0-beta.2-n5-review.3`. Package metadata
+The N5 repair candidates identified themselves as `2.0.0-beta.2-n5-review.N`; the release is `2.0.0-beta.3`. Package metadata
 must equal the executable's ProductVersion. N5 packaging requires qpdf plus its
 pinned notices, selects N5 instructions, includes outline/security fixtures and
 records the executable hash and source commit. Clean-PATH smoke clears development
 Qt and qpdf overrides and explicitly captures Qt warnings on stderr. Upload a final
-review package only on request, never on every intermediate push. Keep PR #8 Draft;
-N5 acceptance and a release remain owner decisions.
+review package only on request, never on every intermediate push. Acceptance and a
+release are owner decisions (N5: accepted 2026-12-05).

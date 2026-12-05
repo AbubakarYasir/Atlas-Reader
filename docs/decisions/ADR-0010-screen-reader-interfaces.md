@@ -1,6 +1,6 @@
 # ADR-0010 — Screen-reader interfaces on Qt 6.10 (Qt Quick private API)
 
-- **Status:** Proposed (implemented in the N5 repair pass; becomes Accepted with `N5 PASS`)
+- **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-07
 - **Checkpoint:** N5 repair pass (closure ledger N4-04)
 

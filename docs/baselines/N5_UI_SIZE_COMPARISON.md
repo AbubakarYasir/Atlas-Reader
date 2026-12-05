@@ -1,6 +1,6 @@
 # N5 UI size comparison with Foxit (UI-SIZE-01)
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N5|accepted -->
 
 Atlas sizes come from the accessibility dump (`--show a11y:<surface>@<file>`,
 on-screen rectangles, 100% scale, 1280×820 window, Linux Qt 6.4 scratch build;

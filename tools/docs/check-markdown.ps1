@@ -50,9 +50,7 @@ $liveStatusFiles = @(
     'AGENTS.md',
     'CHANGELOG.md',
     'docs/README.md',
-    'docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md',
-    'docs/N5_REVIEW.md',
-    'docs/baselines/N5_UI_SIZE_COMPARISON.md'
+    'docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md'
 )
 
 $expectedStatus = $null
@@ -84,6 +82,10 @@ $acceptedHistoryFiles = @{
     'docs/baselines/N3_LIBRARY_INDEX_EVIDENCE.md' = 'N3|accepted'
     'docs/baselines/N4_READER_FOUNDATION_EVIDENCE.md' = 'N4|accepted'
     'docs/N4_REVIEW.md' = 'N4|accepted'
+    'docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md' = 'N5|accepted'
+    'docs/baselines/N5_UI_SIZE_COMPARISON.md' = 'N5|accepted'
+    'docs/baselines/N1_N5_CLOSURE.md' = 'N5|accepted'
+    'docs/N5_REVIEW.md' = 'N5|accepted'
 }
 foreach ($acceptedHistory in $acceptedHistoryFiles.GetEnumerator()) {
     $acceptedHistoryText = Get-Content -LiteralPath (Join-Path $repoRoot $acceptedHistory.Key) -Raw

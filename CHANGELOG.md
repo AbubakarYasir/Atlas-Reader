@@ -1,8 +1,15 @@
 # Changelog
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N6|in-progress -->
 
 All notable changes to Atlas Reader Native are documented here.
+
+## 2.0.0-beta.3: Bookmarks and document safety accepted — 2026-12-05
+
+- The owner accepted N5 ([acceptance](docs/baselines/N5_ACCEPTANCE.md)). Atlas Reader `2.0.0-beta.3` edits bookmarks, keeps them locally when a PDF may not be changed, and saves them into PDFs with a verified backup and recovery.
+- First release with a Windows installer (`atlas-reader-2.0.0-beta.3-setup-x64.exe`) beside the portable zip; later installers update in place. Windows says "Unknown publisher" until the installer is signed.
+- Starts in about 0.5–0.6 s on a PC with 2,661 font files (about 2 s before).
+- `main` builds the accepted beta package and installer; N6 (ink and annotations) is next.
 
 ## Installer, updates and default PDF reader — 2026-11-30 (for 2.0.0-beta.3)
 

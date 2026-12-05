@@ -1,6 +1,6 @@
 # ADR-0011 — Windows installer, in-place updates and default PDF reader
 
-- **Status:** Proposed (implemented for `2.0.0-beta.3`; becomes Accepted with `N5 PASS`)
+- **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-30
 - **Checkpoint:** N5 release (`v2.0.0-beta.3`); moved forward from N11 by the owner
 

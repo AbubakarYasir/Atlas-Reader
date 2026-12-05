@@ -1,6 +1,6 @@
 # N5 Bookmarks + Document Safety: Owner Review Guide
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N5|accepted -->
 
 This is the N5 **review build** (`2.0.0-beta.2-n5-review.3`), not an accepted release.
 The engineering checks in the [repair closure ledger](baselines/N1_N5_CLOSURE.md) are

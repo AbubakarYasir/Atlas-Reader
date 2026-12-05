@@ -1,6 +1,6 @@
 # Atlas Reader — Checkpoints to Windows 2.0
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N6|in-progress -->
 
 This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.md); test methods and speed budgets are in [docs/QUALITY.md](docs/QUALITY.md).
 
@@ -8,13 +8,13 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 
 | | |
 |---|---|
-| Active stage | **N5: Bookmarks + document safety**, planned `2.0.0-beta.3` |
-| Active sub-stage | **N5 owner review**: the N1–N5 repair pass is complete and verified in CI ([closure ledger](docs/baselines/N1_N5_CLOSURE.md), "Release candidate — 2026-12-05"); no N6 work |
-| Done | N4 Reader **Accepted** (`N4 PASS`, 2026-11-02; [acceptance](docs/baselines/N4_ACCEPTANCE.md)) |
-| Branch | `native-v2-n5-bookmarks-safety`, from `main` after the `2.0.0-beta.2` release |
-| Released | `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
-| Next owner review | **N5, ready for the owner:** [N5 review guide](docs/N5_REVIEW.md) with review build `2.0.0-beta.2-n5-review.3` (portable zip and installer). What only the owner can judge is listed in the guide: the nine checks, the installer and default-reader checks, listening to Narrator and real 200 % on a physical screen. Startup with the owner's real library passed on 2026-12-05 (slowest 615 ms). `N5 PASS` approves the merge and the `2.0.0-beta.3` release |
-| Evidence | [N5 evidence ledger](docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md) |
+| Active stage | **N6: Ink + annotations**, planned `2.0.0-beta.4` |
+| Active sub-stage | **Not started.** The first N6 sub-stage is set here before any code |
+| Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
+| Branch | `main` after the `2.0.0-beta.3` release; the N6 stage branch is opened from it |
+| Released | `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
+| Next owner review | End of N6, with one review build and one short guide |
+| Evidence | [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md) |
 
 ## Roadmap
 
@@ -25,8 +25,8 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | N2 | PDF engine qualification | `2.0.0-alpha.2` | **Accepted** 2026-09-27 |
 | N3 | Library and index | `2.0.0-beta.1` | **Accepted; Released** 2026-09-28 |
 | N4 | Reader | `2.0.0-beta.2` | **Accepted; Released** 2026-11-02 |
-| N5 | Bookmarks + document safety | `2.0.0-beta.3` | **In progress** |
-| N6 | Ink + annotations | `2.0.0-beta.4` | Not started |
+| N5 | Bookmarks + document safety | `2.0.0-beta.3` | **Accepted; Released** 2026-12-05 |
+| N6 | Ink + annotations | `2.0.0-beta.4` | **Next** (not started) |
 | N7 | Everyday tools | `2.0.0-beta.5` | Not started |
 | N8 | Backup, restore + migration | `2.0.0-beta.6` | Not started |
 | N9 | English/Arabic/Urdu + accessibility qualification | `2.0.0-beta.7` | Not started |
@@ -147,7 +147,9 @@ Owner records **`N4 PASS`** after required fixes, when the reader is comfortable
 
 ---
 
-## N5 — Bookmarks + document safety (`2.0.0-beta.3`) ← **active**
+## N5 — Bookmarks + document safety (`2.0.0-beta.3`) ✅ Accepted 2026-12-05 · Released
+
+Accepted by the owner on 2026-12-05 ([acceptance](docs/baselines/N5_ACCEPTANCE.md)); open items carried forward are listed there.
 
 **Goal:** make deep research navigation Atlas's signature, safe on every kind of PDF. Contract: [DATA_AND_SAFETY.md](docs/DATA_AND_SAFETY.md).
 
@@ -186,7 +188,7 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 
 ---
 
-## N6 — Ink + annotations (`2.0.0-beta.4`)
+## N6 — Ink + annotations (`2.0.0-beta.4`) ← **active**
 
 **Goal:** writing that feels direct and saves as standard PDF annotations where permitted.
 

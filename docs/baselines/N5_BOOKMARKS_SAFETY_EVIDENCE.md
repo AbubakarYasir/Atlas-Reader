@@ -1,6 +1,6 @@
 # N5 Bookmarks and Document Safety: Evidence Ledger
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N5|accepted -->
 
 Evidence for N5 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n5--bookmarks--document-safety-200-beta3)); contract in [DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md). Entries are added as work lands; statuses use Planned · Implemented · Verified · Accepted · Released.
 

@@ -1,6 +1,6 @@
 # N1–N5 repair closure ledger
 
-<!-- atlas-status: N5|in-progress -->
+<!-- atlas-status: N5|accepted -->
 
 Started 2026-11-04. This ledger tracks the authorized repair pass, not acceptance.
 Historical green tests do not qualify the repaired head. N5 remains unaccepted;

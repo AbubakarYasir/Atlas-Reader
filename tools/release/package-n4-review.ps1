@@ -8,7 +8,7 @@ param(
     [string]$PackageName = 'atlas-reader-review-windows-x64',
     [string]$QpdfBin = '',
     [string]$QpdfCompliance = '',
-    [string]$Version = '2.0.0-beta.3',
+    [string]$Version = '2.0.0-beta.3.1',
     [string]$Checkpoint = 'N4',
     [string]$Purpose = 'Owner review build'
 )

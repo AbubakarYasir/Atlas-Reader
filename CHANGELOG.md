@@ -4,6 +4,18 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## 2.0.0-beta.3.1: update to beta 3 — 2026-12-06
+
+Repairs found by the owner in the installed beta 3. Installed copies are offered this update by Help → Check for Updates, and by the automatic check where it is on.
+
+- **Bookmarks work on any PDF you open.** Atlas no longer asks you to "add this book's folder": a PDF opened from anywhere is remembered as a book by itself, takes bookmarks straight away and appears in **Recently opened** and **All books**. If its folder is added later, the book joins that folder and keeps its bookmarks.
+- **Books that are gone no longer look ready.** After a scan, a deleted or moved file shows **Missing**, and books in a folder that cannot be reached show **Folder offline**; Open is off for both. Nothing about them is deleted, so they come back when the files do.
+- **Adding a folder such as Documents works.** A folder with a subfolder Windows will not open used to add no books at all; the books that can be read are now added. One folder or file failing no longer stops the whole scan, and the exact cause is written to `atlas-problems.log` in the profile folder.
+- **Ctrl+= and Ctrl+-** zoom the page wherever the focus is (bookmarks panel, ribbon), and with the number pad's + and −.
+- **Update checks:** choose Every day, Every 3 days (default), Every week or Never, on first start and in Preferences → General, which also shows when Atlas last checked.
+- The thin light line around the window now takes the title bar's colour.
+- Corrective builds are numbered `beta.3.1`, `beta.3.2`, … so installed copies see them as newer.
+
 ## 2.0.0-beta.3: Bookmarks and document safety accepted — 2026-12-05
 
 - The owner accepted N5 ([acceptance](docs/baselines/N5_ACCEPTANCE.md)). Atlas Reader `2.0.0-beta.3` edits bookmarks, keeps them locally when a PDF may not be changed, and saves them into PDFs with a verified backup and recovery.

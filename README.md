@@ -12,7 +12,7 @@ Atlas Reader is built and published by **[DerekSol](https://dereksol.com)**. Nee
 
 [The plan](PLAN.md) · [Progress](CHECKPOINTS.md) · [Design](docs/DESIGN.md) · [For developers](docs/README.md)
 
-The current release is [`2.0.0-beta.3`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3): the library, the reader and bookmark editing with safe saving, with a Windows installer. Windows shows "Unknown publisher" until the installer is signed.
+The current release is [`2.0.0-beta.3.1`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) (beta 3 with its first update): the library, the reader and bookmark editing with safe saving, with a Windows installer. Windows shows "Unknown publisher" until the installer is signed.
 
 ## What Atlas 2.0 will be
 

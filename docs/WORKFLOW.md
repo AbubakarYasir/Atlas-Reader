@@ -78,7 +78,7 @@ Semantic Versioning, all on the `2.0.0` line until stable:
 - `2.0.0-alpha.N`: engineering qualification (N0–N2, done).
 - `2.0.0-beta.N`: each usable stage (N3 → beta.1 … N9 → beta.7).
 - `2.0.0-rc.N`: N10. `2.0.0`: N11, byte-equivalent to the accepted RC.
-- Corrective builds: `2.0.0-beta.3+1`, or the next beta when behavior changes. **Never retag different bytes.**
+- Corrective builds: `2.0.0-beta.3.1`, `2.0.0-beta.3.2`, … (an update to that beta, not a new stage). SemVer ignores `+1` build metadata, so a `+1` build would never be offered to installed copies; the extra number outranks the beta it repairs. **Never retag different bytes.**
 - After 2.0: feature releases `2.x` and platform releases, ordered in [AFTER_2_0.md](AFTER_2_0.md).
 
 **Stage releases** (owner, 2026-11-30): when a stage passes (`N# PASS`), its branch is merged to `main`, tagged `v2.0.0-beta.N` and published as a GitHub **pre-release** with the installer (`atlas-reader-<version>-setup-x64.exe`), the portable zip and a `.sha256` for each. Installers and releases are built **only then**, or for a review build asked for by hand, never for each step. A newer installer updates an installed Atlas in place ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)).

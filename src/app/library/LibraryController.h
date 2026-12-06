@@ -76,8 +76,8 @@ public:
     [[nodiscard]] QVariantList pendingProposals() const;
 
     Q_INVOKABLE void addRoot(const QUrl& folder);
-    // Adds the folder that holds this file (bookmarks: "add this book's folder").
-    Q_INVOKABLE void addFolderOf(const QString& filePath);
+    // The lists again from the database (a book was just opened on its own).
+    Q_INVOKABLE void refresh();
     Q_INVOKABLE void rescan();
     Q_INVOKABLE void setFavorite(const QString& documentId, bool favorite);
     Q_INVOKABLE void openInReader(const QString& documentId);
@@ -105,6 +105,8 @@ signals:
 
 private:
     void requestRefresh();
+    void checkOpenedFiles();
+    void logProblem(const QString& message) const;
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& message);
     void startScan();
@@ -113,6 +115,7 @@ private:
     [[nodiscard]] static QString availabilityName(atlas::document::Availability availability);
     [[nodiscard]] static QString pathToQString(const std::filesystem::path& path);
 
+    QString problemLogPath_;
     atlas::index::SqliteLibraryIndex index_;
     std::shared_ptr<const atlas::index::NativeLibraryEnumerator> enumerator_;
     atlas::index::LibraryScanner scanner_;

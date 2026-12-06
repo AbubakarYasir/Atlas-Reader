@@ -285,7 +285,7 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DPDFium_DIR="$env:PDFium_DIR"
           -DATLAS_ENABLE_PDFIUM_PROBE=ON
-          "-DATLAS_PRERELEASE:STRING=beta.3"
+          "-DATLAS_PRERELEASE:STRING=beta.3.1"
           -DATLAS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
@@ -528,7 +528,7 @@ jobs:
 
           @(
             'Atlas Reader Native inherited N2 PDF qualification probes'
-            'Version: 2.0.0-beta.3'
+            'Version: 2.0.0-beta.3.1'
             'Checkpoint evidence origin: N2 PDF engine qualification spike'
             "Implementation head SHA: $env:ATLAS_IMPLEMENTATION_SHA"
             "Checkout SHA: $env:ATLAS_CHECKOUT_SHA"
@@ -579,19 +579,19 @@ jobs:
             -CheckoutSha $env:ATLAS_CHECKOUT_SHA `
             -QpdfBin $env:QPDF_BIN `
             -QpdfCompliance $env:QPDF_COMPLIANCE `
-            -PackageName 'atlas-reader-2.0.0-beta.3-windows-x64' `
+            -PackageName 'atlas-reader-2.0.0-beta.3.1-windows-x64' `
             -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3' `
+            -Version '2.0.0-beta.3.1' `
             -Purpose 'Accepted beta: N5 accepted by the owner on 2026-12-05'
 
       - name: Upload accepted beta package (main)
         if: matrix.configuration == 'Release' && (github.head_ref || github.ref_name) == 'main'
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-reader-2.0.0-beta.3-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
+          name: atlas-reader-2.0.0-beta.3.1-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            artifacts/beta/atlas-reader-2.0.0-beta.3-windows-x64.zip
-            artifacts/beta/atlas-reader-2.0.0-beta.3-windows-x64.zip.sha256
+            artifacts/beta/atlas-reader-2.0.0-beta.3.1-windows-x64.zip
+            artifacts/beta/atlas-reader-2.0.0-beta.3.1-windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -610,7 +610,7 @@ jobs:
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
             -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3' `
+            -Version '2.0.0-beta.3.1' `
             -Purpose 'CI smoke test only; not uploaded'
           $zip = Join-Path $out 'atlas-reader-review-windows-x64.zip'
           $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
@@ -657,7 +657,7 @@ jobs:
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
             -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3' `
+            -Version '2.0.0-beta.3.1' `
             -Purpose 'Owner review build; the stage is in progress'
 
       - name: Upload owner review package (on request)

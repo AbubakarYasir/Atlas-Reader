@@ -19,7 +19,6 @@ Rectangle {
     required property var view          // ReaderViewport
     required property var bookmarks     // BookmarkModel
     signal toastRequested(string text)
-    signal addFolderRequested()
     signal autoCreateRequested()
     signal exportRequested()
     signal importRequested()
@@ -292,21 +291,6 @@ Rectangle {
             text: I18n.t("recovery.review")
             onClicked: panel.recoveryRequested()
         }
-
-        // Not in the library: one click adds the book's folder; the panel
-        // re-opens the bookmarks when the scan finishes (ReaderTab).
-        AtlasButton {
-            Layout.leftMargin: Theme.sm
-            Layout.rightMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
-            Layout.alignment: Qt.AlignLeft
-            visible: panel.bookmarks.status === "readOnly" && panel.bookmarks.statusReason === "notInLibrary"
-            enabled: !libraryController.scanning
-            text: libraryController.scanning ? I18n.t("bookmarks.addingFolder") : I18n.t("bookmarks.addFolder")
-            iconName: "folder_add"
-            onClicked: panel.addFolderRequested()
-        }
-
 
         Label {
             Layout.fillWidth: true

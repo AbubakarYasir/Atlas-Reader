@@ -19,6 +19,7 @@ struct LibraryIngestionSummary final {
     std::size_t reconciliationProposalsAdded{};
     std::size_t repeatedCandidatesSkipped{};
     std::size_t inspectionFailures{};
+    std::size_t rootFailures{};
 };
 
 // Converts bounded scan discoveries into either a new stable Atlas document or

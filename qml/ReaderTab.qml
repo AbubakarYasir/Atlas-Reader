@@ -109,13 +109,11 @@ Rectangle {
         function onScrollChanged() { if (!positionTimer.running) positionTimer.start() }
         function onLayoutChanged() { positionTimer.restart() }
     }
-    // After "Add this book's folder", open the bookmarks again once the scan ends.
+    // A book opened on its own is remembered when its bookmarks open: show it
+    // in the library lists ("Recently opened", "All books") straight away.
     Connections {
-        target: libraryController
-        function onScanningChanged() {
-            if (!libraryController.scanning && bookmarkModel.status === "readOnly" && bookmarkModel.statusReason === "notInLibrary")
-                tab.attachBookmarks()
-        }
+        target: bookmarkModel
+        function onStatusChanged() { if (bookmarkModel.status !== "loading") libraryController.refresh() }
     }
     // ---- N5.4 Save into the PDF (Ctrl+S, Quick Access Save, ADR-0009)
     property bool saveAsked: false          // the preview was shown for this book
@@ -551,7 +549,6 @@ Rectangle {
                 view: view
                 bookmarks: bookmarkModel
                 onToastRequested: (text) => tab.toastRequested(text)
-                onAddFolderRequested: libraryController.addFolderOf(tab.sourcePath)
                 onAutoCreateRequested: tab.openAutoBookmarks()
                 onExportRequested: tab.exportBookmarks()
                 onImportRequested: tab.importBookmarks()

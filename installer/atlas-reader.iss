@@ -1,7 +1,7 @@
 ; Atlas Reader for Windows — installer (Inno Setup 6). Decision: ADR-0011.
 ;
 ; Built by tools/release/build-installer.ps1 from a staged release folder:
-;   ISCC.exe /DAppVersion=2.0.0-beta.3 /DAppNumericVersion=2.0.0.3 /DStageDir=<folder> /DOutputDir=<folder> atlas-reader.iss
+;   ISCC.exe /DAppVersion=2.0.0-beta.3.1 /DAppNumericVersion=2.0.0.301 /DStageDir=<folder> /DOutputDir=<folder> atlas-reader.iss
 ;
 ; Never change AppId, the ProgID or the registry paths: Windows and this setup
 ; find the earlier installation by them, which is what makes a newer installer
@@ -11,7 +11,7 @@
   #error AppVersion is required (for example /DAppVersion=2.0.0-beta.3)
 #endif
 #ifndef AppNumericVersion
-  #error AppNumericVersion is required (for example /DAppNumericVersion=2.0.0.3)
+  #error AppNumericVersion is required (for example /DAppNumericVersion=2.0.0.301)
 #endif
 #ifndef StageDir
   #error StageDir is required: the staged release folder that holds atlas_reader.exe

@@ -141,6 +141,18 @@ public:
     [[nodiscard]] std::vector<std::string> documentsAtPath(const std::filesystem::path& source) const;
     [[nodiscard]] std::vector<LibraryRecord> recentlyOpened(std::size_t limit = 20) const;
 
+    // Books opened from outside every library folder (File > Open, a double
+    // click in Explorer). They are kept under a built-in root that is never
+    // scanned and never listed as a folder, so bookmarks, favourites and
+    // "Recently opened" work for any PDF without asking for a folder.
+    static constexpr std::string_view openedFilesRootId{"atlas:opened-files"};
+    void registerOpenedFile(std::string documentId, const std::filesystem::path& source);
+    // A folder scan found a file that was first opened on its own: the book
+    // moves under that folder and keeps its ID, bookmarks and history.
+    bool adoptOpenedFile(std::string rootId, const std::filesystem::path& source, std::int64_t scanGeneration);
+    [[nodiscard]] std::vector<IndexedLocationRecord> openedFiles() const;
+    void setDocumentAvailability(std::string documentId, atlas::document::Availability availability);
+
 private:
     [[nodiscard]] std::vector<LibraryRecord> searchWith(std::string query, bool prefix) const;
     struct Impl;

@@ -9,6 +9,12 @@
 
 namespace atlas::app {
 namespace {
+[[nodiscard]] int normalizedUpdateDays(int days) {
+    return days == 0 || days == 1 || days == 3 || days == 7 ? days : 3;
+}
+} // namespace
+
+namespace {
 // Navigation pane panels (Foxit left rail); anything else means "closed".
 QString knownNavPanel(const QString& panel) {
     return panel == QStringLiteral("pages") || panel == QStringLiteral("bookmarks") || panel == QStringLiteral("signatures")
@@ -46,7 +52,10 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     showDocumentStatus_ = settings.value(QStringLiteral("showDocumentStatus"), true).toBool();
     pinnedFiles_ = settings.value(QStringLiteral("pinnedFiles")).toStringList();
     welcomeShown_ = settings.value(QStringLiteral("welcomeShown"), false).toBool();
-    autoCheckUpdates_ = settings.value(QStringLiteral("autoCheckUpdates"), false).toBool();
+    // Earlier builds stored an on/off switch that started off; "on" meant daily.
+    updateCheckDays_ = settings.contains(QStringLiteral("updateCheckDays"))
+        ? normalizedUpdateDays(settings.value(QStringLiteral("updateCheckDays")).toInt())
+        : settings.value(QStringLiteral("autoCheckUpdates"), false).toBool() ? 1 : 3;
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
     navPanelWidth_ = std::clamp(settings.value(QStringLiteral("navPanelWidth"), 240).toInt(), 160, 480);
@@ -176,8 +185,14 @@ void AppPreferences::setWelcomeShown(bool value) {
 }
 
 void AppPreferences::setAutoCheckUpdates(bool value) {
-    if (value == autoCheckUpdates_) return;
-    autoCheckUpdates_ = value;
+    if (value == autoCheckUpdates()) return;
+    setUpdateCheckDays(value ? 3 : 0);
+}
+
+void AppPreferences::setUpdateCheckDays(int days) {
+    days = normalizedUpdateDays(days);
+    if (days == updateCheckDays_) return;
+    updateCheckDays_ = days;
     save();
     emit updatesChanged();
 }
@@ -185,6 +200,7 @@ void AppPreferences::setAutoCheckUpdates(bool value) {
 void AppPreferences::setLastUpdateCheck(const QDateTime& when) {
     lastUpdateCheck_ = when.toUTC();
     save();
+    emit updatesChanged();
 }
 
 void AppPreferences::setSkippedUpdate(const QString& version) {
@@ -374,7 +390,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("showDocumentStatus"), showDocumentStatus_);
     settings.setValue(QStringLiteral("pinnedFiles"), pinnedFiles_);
     settings.setValue(QStringLiteral("welcomeShown"), welcomeShown_);
-    settings.setValue(QStringLiteral("autoCheckUpdates"), autoCheckUpdates_);
+    settings.setValue(QStringLiteral("updateCheckDays"), updateCheckDays_);
+    settings.remove(QStringLiteral("autoCheckUpdates"));
     settings.setValue(QStringLiteral("lastUpdateCheck"), lastUpdateCheck_.isValid() ? lastUpdateCheck_.toString(Qt::ISODate) : QString{});
     settings.setValue(QStringLiteral("skippedUpdate"), skippedUpdate_);
 }

@@ -39,6 +39,7 @@ IntegratedLibraryScanSummary LibraryScanService::scan(
     for (const auto& root : roots) {
         IntegratedRootScanSummary rootResult;
         rootResult.root = root;
+        try {
         rootResult.generation = index_.beginRootScan(root.id);
         rootResult.scan = scanner_.scan(root.source, cancelled, [&](const auto& batch, const auto& progress) {
             std::vector<DiscoveredLibraryFile> newFiles;
@@ -53,6 +54,10 @@ IntegratedLibraryScanSummary LibraryScanService::scan(
                     root.id, path, rootResult.generation, std::move(availableIdentity));
                 if (observation.state == IndexedLocationObservationState::unchanged
                     || observation.state == IndexedLocationObservationState::identityInitialized) {
+                    ++rootResult.knownLocationsSeen;
+                } else if (observation.state == IndexedLocationObservationState::unlinked
+                           && index_.adoptOpenedFile(root.id, path, rootResult.generation)) {
+                    // Opened on its own earlier: the same book, now under this folder.
                     ++rootResult.knownLocationsSeen;
                 } else if (newPathsPublished.insert(libraryPathKey(path)).second) {
                     const bool replacement = observation.state == IndexedLocationObservationState::replaced;
@@ -94,6 +99,11 @@ IntegratedLibraryScanSummary LibraryScanService::scan(
             break;
         case LibraryScanOutcome::cancelled:
             break;
+        }
+        } catch (const std::exception& error) {
+            // The folder keeps its last completed scan: nothing is marked missing.
+            rootResult.failure = error.what();
+            rootResult.scan.outcome = LibraryScanOutcome::partial;
         }
 
         result.roots.push_back(std::move(rootResult));

@@ -48,6 +48,23 @@ constexpr int maxSearchResults = 100;
     return result;
 }
 
+// What the Library shows for a book right now. `documents.availability` is what
+// the file was when it was last inspected; whether it can still be reached
+// depends on its folders:
+//   - seen by its folder's latest completed scan                         -> the stored state
+//   - otherwise, a folder that cannot be reached (offline, no permission) -> offline
+//   - otherwise, its folders were scanned completely without finding it   -> missing
+// Nothing is deleted: the book, its place and its bookmarks stay (DATA_AND_SAFETY).
+#define ATLAS_EFFECTIVE_AVAILABILITY \
+    "CASE " \
+    "WHEN NOT EXISTS (SELECT 1 FROM document_locations x WHERE x.document_id = d.document_id) THEN d.availability " \
+    "WHEN EXISTS (SELECT 1 FROM document_locations x JOIN library_roots xr ON xr.root_id = x.root_id " \
+    "  WHERE x.document_id = d.document_id AND xr.availability IN ('available', 'partial') " \
+    "  AND x.last_seen_scan_generation >= xr.last_completed_scan_generation) THEN d.availability " \
+    "WHEN EXISTS (SELECT 1 FROM document_locations x JOIN library_roots xr ON xr.root_id = x.root_id " \
+    "  WHERE x.document_id = d.document_id AND xr.availability IN ('offline', 'permission_denied')) THEN 'offline' " \
+    "ELSE 'missing' END"
+
 [[nodiscard]] const char* availabilityName(document::Availability value) {
     switch (value) {
     case document::Availability::available: return "available";
@@ -419,7 +436,19 @@ CREATE TABLE bookmark_node_tags (
 };
 
 SqliteLibraryIndex::SqliteLibraryIndex(std::filesystem::path databasePath)
-    : impl_{std::make_unique<Impl>(databasePath)} {}
+    : impl_{std::make_unique<Impl>(databasePath)} {
+    // Before 2.0.0-beta.4 a newly found file was stored without the number of
+    // the scan that found it (0). Such a row was seen by its folder's last
+    // completed scan at the latest, so it gets that number; the effective
+    // availability (below) can then tell a present file from a missing one.
+    // Idempotent: rows written from now on carry their scan number.
+    std::scoped_lock lock{impl_->mutex};
+    execute(impl_->db,
+        "UPDATE document_locations SET last_seen_scan_generation = "
+        "(SELECT r.last_completed_scan_generation FROM library_roots r WHERE r.root_id = document_locations.root_id) "
+        "WHERE last_seen_scan_generation = 0 AND EXISTS (SELECT 1 FROM library_roots r "
+        "WHERE r.root_id = document_locations.root_id AND r.last_completed_scan_generation > 0)");
+}
 
 SqliteLibraryIndex::~SqliteLibraryIndex() = default;
 
@@ -461,7 +490,7 @@ std::vector<LibraryRootRecord> SqliteLibraryIndex::roots() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
         "SELECT root_id, source_path, availability, scan_generation, last_completed_scan_utc_ms, last_completed_scan_generation "
-        "FROM library_roots ORDER BY root_id"};
+        "FROM library_roots WHERE root_id <> 'atlas:opened-files' ORDER BY root_id"};
     std::vector<LibraryRootRecord> result;
     for (;;) {
         const int step = sqlite3_step(statement.get());
@@ -634,7 +663,9 @@ void SqliteLibraryIndex::upsertRecord(LibraryRecord record, std::string rootId) 
 
         if (!rootId.empty()) {
             Statement locationStatement{impl_->db,
-                "INSERT INTO document_locations(document_id, root_id, source_path) VALUES(?1, ?2, ?3) "
+                // A location added now was observed now: stamp it with the folder's current scan.
+                "INSERT INTO document_locations(document_id, root_id, source_path, last_seen_scan_generation) "
+                "VALUES(?1, ?2, ?3, (SELECT scan_generation FROM library_roots WHERE root_id = ?2)) "
                 "ON CONFLICT(root_id, source_path) DO UPDATE SET source_path = excluded.source_path "
                 "WHERE document_locations.document_id = excluded.document_id"};
             locationStatement.bindText(1, record.id);
@@ -655,7 +686,7 @@ void SqliteLibraryIndex::upsertRecord(LibraryRecord record, std::string rootId) 
 std::vector<LibraryRecord> SqliteLibraryIndex::allRecords() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, d.availability, "
+        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id "
         " ORDER BY l.location_id LIMIT 1) "
         "FROM documents d ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
@@ -684,7 +715,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::recordsForRoot(std::string rootId
     if (rootId.empty()) return allRecords();
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT DISTINCT d.document_id, d.title, d.author, d.availability, l.source_path "
+        "SELECT DISTINCT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", l.source_path "
         "FROM documents d JOIN document_locations l ON l.document_id = d.document_id "
         "WHERE l.root_id = ?1 ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     statement.bindText(1, rootId);
@@ -1023,7 +1054,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::searchWith(std::string query, boo
     if (query.empty()) return {};
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, d.availability, "
+        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
         "FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
         "WHERE documents_fts MATCH ?1 ORDER BY rank LIMIT 100"};
@@ -1073,10 +1104,69 @@ std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesyst
     return result;
 }
 
+void SqliteLibraryIndex::registerOpenedFile(std::string documentId, const std::filesystem::path& source) {
+    {
+        std::scoped_lock lock{impl_->mutex};
+        Statement root{impl_->db,
+            "INSERT INTO library_roots(root_id, source_path, availability) "
+            "VALUES('atlas:opened-files', ':opened-files', 'available') ON CONFLICT(root_id) DO NOTHING"};
+        root.run();
+    }
+    upsertRecord({std::move(documentId), source, {}, {}, atlas::document::Availability::available},
+                 std::string{openedFilesRootId});
+}
+
+bool SqliteLibraryIndex::adoptOpenedFile(
+    std::string rootId, const std::filesystem::path& source, std::int64_t scanGeneration) {
+    if (rootId.empty() || source.empty() || scanGeneration <= 0) return false;
+    std::scoped_lock lock{impl_->mutex};
+    const auto sourceText = pathToUtf8(source);
+    Statement statement{impl_->db,
+        "UPDATE document_locations SET root_id = ?1, source_path = ?2, last_seen_scan_generation = ?3 "
+        "WHERE location_id = (SELECT location_id FROM document_locations "
+        " WHERE root_id = 'atlas:opened-files' AND source_path = ?2 COLLATE NOCASE ORDER BY location_id LIMIT 1)"};
+    statement.bindText(1, rootId);
+    statement.bindText(2, sourceText);
+    statement.bindInteger(3, scanGeneration);
+    statement.run();
+    return sqlite3_changes(impl_->db) == 1;
+}
+
+std::vector<IndexedLocationRecord> SqliteLibraryIndex::openedFiles() const {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "SELECT document_id, root_id, source_path, filesystem_identity, last_seen_scan_generation "
+        "FROM document_locations WHERE root_id = 'atlas:opened-files' ORDER BY location_id"};
+    std::vector<IndexedLocationRecord> result;
+    for (;;) {
+        const int step = sqlite3_step(statement.get());
+        if (step == SQLITE_DONE) break;
+        if (step != SQLITE_ROW) fail(impl_->db, "Reading opened files", step);
+        const auto text = [&](int column) {
+            const auto* value = sqlite3_column_text(statement.get(), column);
+            return value == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(value)};
+        };
+        result.push_back({
+            text(0), text(1), pathFromUtf8(sqlite3_column_text(statement.get(), 2)), text(3),
+            sqlite3_column_int64(statement.get(), 4),
+        });
+    }
+    return result;
+}
+
+void SqliteLibraryIndex::setDocumentAvailability(
+    std::string documentId, atlas::document::Availability availability) {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db, "UPDATE documents SET availability = ?2 WHERE document_id = ?1"};
+    statement.bindText(1, documentId);
+    statement.bindText(2, availabilityName(availability));
+    statement.run();
+}
+
 std::vector<LibraryRecord> SqliteLibraryIndex::favorites() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, d.availability, "
+        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
         "FROM documents d WHERE d.is_favorite = 1 ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     std::vector<LibraryRecord> result;
@@ -1104,7 +1194,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::recentlyOpened(std::size_t limit)
     const auto boundedLimit = static_cast<std::int64_t>(std::min<std::size_t>(limit, 1000));
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, d.availability, "
+        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
         "FROM documents d WHERE d.last_opened_utc_ms IS NOT NULL "
         "ORDER BY d.last_opened_utc_ms DESC, d.document_id LIMIT ?1"};

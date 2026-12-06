@@ -6,10 +6,12 @@
 #include "app/index/SqliteLibraryIndex.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QMutex>
 #include <QSemaphore>
+#include <QUuid>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -125,7 +127,17 @@ void BookmarkService::open(const QString& path, const QVariantList& outline, QOb
         result.base = baseFromOutline(outline, fileRevision(path));
         try {
             storage.ensureOpen();
-            const auto documents = storage.library->documentsAtPath(toPath(path));
+            auto documents = storage.library->documentsAtPath(toPath(path));
+            if (documents.empty() && QFileInfo{path}.isFile()) {
+                // Any PDF the reader opens is a book: it is remembered by itself,
+                // without asking for its folder, so bookmarks work straight away.
+                storage.library->registerOpenedFile(
+                    QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString(), toPath(path));
+                documents = storage.library->documentsAtPath(toPath(path));
+            }
+            if (documents.size() == 1) {
+                storage.library->recordOpened(documents.front(), QDateTime::currentMSecsSinceEpoch());
+            }
             if (documents.empty()) {
                 result.status = BookmarkOpenResult::Status::notInLibrary;
             } else if (documents.size() > 1) {

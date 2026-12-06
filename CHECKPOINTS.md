@@ -12,7 +12,7 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | Active sub-stage | **Not started.** The first N6 sub-stage is set here before any code |
 | Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
 | Branch | `main` after the `2.0.0-beta.3` release; the N6 stage branch is opened from it |
-| Released | `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
+| Released | `2.0.0-beta.3.1` (update to beta 3: owner-found repairs), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
 | Next owner review | End of N6, with one review build and one short guide |
 | Evidence | [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md) |
 

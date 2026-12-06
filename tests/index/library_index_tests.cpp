@@ -240,6 +240,54 @@ void checkScanGenerationSafety() {
     }
 }
 
+void checkBooksInUnreachableFoldersAreNotShownAsAvailable() {
+    TemporaryDirectory temporary;
+    const auto rootPath = temporary.path() / "library";
+    atlas::index::SqliteLibraryIndex index{temporary.path() / "effective.sqlite3"};
+    index.registerRoot({"root", rootPath, atlas::index::LibraryRootAvailability::available});
+    index.upsertRecord({"kept", rootPath / "kept.pdf", "Kept", "", atlas::document::Availability::available}, "root");
+    index.upsertRecord({"gone", rootPath / "gone.pdf", "Gone", "", atlas::document::Availability::available}, "root");
+    const auto stateOf = [&index](const std::string& id) {
+        for (const auto& record : index.allRecords()) if (record.id == id) return record.availability;
+        throw std::runtime_error("record not found: " + id);
+    };
+    require(stateOf("kept") == atlas::document::Availability::available
+            && stateOf("gone") == atlas::document::Availability::available,
+        "Books in a folder that has not completed a scan keep their stored state.");
+
+    // A complete scan that finds only one of the two files.
+    auto generation = index.beginRootScan("root");
+    require(index.markExistingLocationSeen("root", rootPath / "kept.pdf", generation), "kept.pdf must be marked seen");
+    index.finishRootScan("root", generation, atlas::index::LibraryRootAvailability::available, 1000);
+    require(stateOf("kept") == atlas::document::Availability::available, "A book the scan saw stays available.");
+    require(stateOf("gone") == atlas::document::Availability::missing,
+        "A book a complete scan did not find must be shown as missing, not available.");
+    require(index.recordsForRoot("root").size() == 2 && index.search("Gone").size() == 1
+            && index.search("Gone").front().availability == atlas::document::Availability::missing,
+        "A missing book stays in the Library and in search, with its state.");
+
+    // A book added after that scan was observed now and is available.
+    index.upsertRecord({"new", rootPath / "new.pdf", "New", "", atlas::document::Availability::available}, "root");
+    require(stateOf("new") == atlas::document::Availability::available, "A book added after a scan is available.");
+
+    // The folder disappears: every book in it is offline, none is deleted.
+    generation = index.beginRootScan("root");
+    index.finishRootScan("root", generation, atlas::index::LibraryRootAvailability::offline);
+    require(stateOf("kept") == atlas::document::Availability::offline && stateOf("new") == atlas::document::Availability::offline
+            && stateOf("gone") == atlas::document::Availability::offline,
+        "Books in a folder that cannot be reached must be shown as offline.");
+    require(index.allRecords().size() == 3, "An offline folder must not remove books.");
+
+    // The folder is back and a complete scan finds the two files again.
+    generation = index.beginRootScan("root");
+    require(index.markExistingLocationSeen("root", rootPath / "kept.pdf", generation)
+            && index.markExistingLocationSeen("root", rootPath / "new.pdf", generation), "files must be marked seen");
+    index.finishRootScan("root", generation, atlas::index::LibraryRootAvailability::available, 2000);
+    require(stateOf("kept") == atlas::document::Availability::available && stateOf("new") == atlas::document::Availability::available
+            && stateOf("gone") == atlas::document::Availability::missing,
+        "When the folder returns, found books are available again and the absent one is missing.");
+}
+
 void checkMigrationRollback() {
     TemporaryDirectory temporary;
     const auto databasePath = temporary.path() / "rollback.sqlite3";
@@ -429,6 +477,7 @@ int main() {
         checkSchemaAndFts();
         checkFilenameOrdering();
         checkScanGenerationSafety();
+        checkBooksInUnreachableFoldersAreNotShownAsAvailable();
         checkMigrationRollback();
         checkDurableReconciliation();
         checkLaterMigrationRollbackAndRetry();

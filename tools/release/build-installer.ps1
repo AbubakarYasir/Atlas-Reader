@@ -24,10 +24,17 @@ if (-not (Test-Path -LiteralPath $exe)) { throw "No atlas_reader.exe in $stage" 
 $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
 if (-not $Version) { $Version = $exeVersion }
 if ($exeVersion -ne $Version) { throw 'Installer version must match the built executable.' }
-# 2.0.0-beta.3 -> 2.0.0.3; 2.0.0 -> 2.0.0.0 (Windows file versions are four numbers).
+# Windows file versions are four numbers. The fourth is the prerelease number
+# times 100 plus its update: 2.0.0-beta.3 -> 2.0.0.300, 2.0.0-beta.3.1 ->
+# 2.0.0.301, 2.0.0-beta.4 -> 2.0.0.400, 2.0.0 -> 2.0.0.0. (The first beta.3
+# installer was 2.0.0.3, which every later one outranks.)
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$') { throw "Version $Version is not SemVer" }
 $core = '{0}.{1}.{2}' -f $Matches[1], $Matches[2], $Matches[3]
-$last = if ($Matches[4] -and $Matches[4] -match '(\d+)$') { $Matches[1] } else { '0' }
+$last = '0'
+if ($Matches[4] -and $Matches[4] -match '^-[A-Za-z-]+\.(\d+)(?:\.(\d+))?$') {
+    $update = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
+    $last = [string]([int]$Matches[1] * 100 + $update)
+}
 $numeric = "$core.$last"
 
 $iscc = @(

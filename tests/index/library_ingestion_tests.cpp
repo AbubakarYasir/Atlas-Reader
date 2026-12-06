@@ -130,9 +130,48 @@ void checkNewMoveCopyAndReplacementFlow() {
 
 } // namespace
 
+void checkOpenedBooksAndPartlyReadableFolders() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    std::filesystem::create_directories(library / "deep" / "deeper");
+    const auto opened = library / "opened-first.pdf";
+    writeFixture(opened, "opened");
+    writeFixture(library / "deep" / "found.pdf", "found");
+    writeFixture(library / "deep" / "deeper" / "too-deep.pdf", "deep");
+
+    SqliteLibraryIndex index{temporary.path() / "profile.sqlite3"};
+    // The reader opened this PDF before its folder was ever added.
+    index.registerOpenedFile("opened-doc", opened);
+    require(index.roots().empty() && index.openedFiles().size() == 1 && index.allRecords().size() == 1,
+            "A book opened on its own is a book, and adds no folder.");
+
+    index.registerRoot({"root", library, LibraryRootAvailability::available});
+    auto enumerator = std::make_shared<NativeLibraryEnumerator>();
+    // Depth 1: "deeper" cannot be read, so the folder's scan is only partial.
+    LibraryScanner scanner{enumerator, {.batchSize = 2, .maximumDepth = 1, .maximumFiles = 20}};
+    NativeFileIdentityProvider identities;
+    LibraryScanService scanService{scanner, index, identities};
+    FixtureInspector inspector;
+    int nextId = 1;
+    LibraryIngestionService ingestion{scanService, index, inspector, [&] {
+        return "generated-" + std::to_string(nextId++);
+    }};
+    const std::atomic_bool cancelled{false};
+    const auto summary = ingestion.ingest({{"root", library}}, cancelled, 1000);
+    require(summary.scan.roots.front().scan.outcome == LibraryScanOutcome::partial,
+            "The fixture folder is only partly readable.");
+    require(summary.documentsAdded == 1 && index.allRecords().size() == 2,
+            "Books found in a partly readable folder are still added.");
+    require(index.openedFiles().empty() && index.documentsAtPath(opened) == std::vector<std::string>{"opened-doc"}
+                && index.recordsForRoot("root").size() == 2,
+            "A book opened on its own joins its folder and keeps its identity.");
+    require(index.reconciliationProposals().empty(), "Joining a folder raises no question for the user.");
+}
+
 int main() {
     try {
         checkNewMoveCopyAndReplacementFlow();
+        checkOpenedBooksAndPartlyReadableFolders();
     } catch (const std::exception& error) {
         std::cerr << "Library ingestion test failed: " << error.what() << '\n';
         return 1;

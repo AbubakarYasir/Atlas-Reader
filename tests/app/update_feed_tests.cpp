@@ -62,6 +62,9 @@ int main() {
         }
         require(order("v2.0.0-beta.3", "2.0.0-beta.3") == 0, "A leading v is ignored.");
         require(order("2.0.0+build.7", "2.0.0") == 0, "Build metadata is ignored.");
+        require(order("2.0.0-beta.3.1", "2.0.0-beta.3") > 0 && order("2.0.0-beta.4", "2.0.0-beta.3.1") > 0
+                    && order("2.0.0-beta.3+1", "2.0.0-beta.3") == 0,
+                "An update to a beta (beta.3.1) outranks that beta; build metadata (+1) does not.");
         require(!compareVersions(QStringLiteral("2.0"), QStringLiteral("2.0.0")), "An incomplete version is rejected.");
         require(!compareVersions(QStringLiteral("latest"), QStringLiteral("2.0.0")), "A word is not a version.");
         require(order("2.0.0-beta.99999999999999999999", "2.0.0-beta.100000000000000000000") < 0, "Long numbers do not overflow.");

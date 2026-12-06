@@ -22,6 +22,9 @@ struct IntegratedRootScanSummary final {
     std::size_t newFilesFound{};
     std::size_t duplicateNewFilesSkipped{};
     std::size_t replacedLocationsFound{};
+    // Why this folder's scan stopped early, if it did. One folder failing never
+    // stops the other folders; nothing indexed is removed either way.
+    std::string failure;
 };
 
 struct IntegratedLibraryScanSummary final {

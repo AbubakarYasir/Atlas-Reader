@@ -3,9 +3,12 @@
 #include "app/index/LibraryMetadataPolicy.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFuture>
+#include <QMutex>
 #include <QtConcurrentRun>
 #include <QUuid>
 
@@ -33,6 +36,7 @@ namespace {
 
 LibraryController::LibraryController(std::filesystem::path databasePath, QObject* parent)
     : QAbstractListModel{parent},
+      problemLogPath_{pathToQString(databasePath.parent_path() / "atlas-problems.log")},
       index_{std::move(databasePath)},
       enumerator_{std::make_shared<atlas::index::NativeLibraryEnumerator>()},
       scanner_{enumerator_},
@@ -48,17 +52,25 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
         try {
             const auto summary = scanWatcher_.result();
             lastAddedCount_ = static_cast<int>(summary.documentsAdded);
-            statusKey_ = summary.inspectionFailures == 0
+            statusKey_ = summary.inspectionFailures == 0 && summary.rootFailures == 0
                 ? QStringLiteral("complete")
                 : QStringLiteral("completeWithErrors");
+            for (const auto& root : summary.scan.roots) {
+                if (!root.failure.empty()) {
+                    logProblem(QStringLiteral("Scanning %1: %2")
+                        .arg(pathToQString(root.root.source), QString::fromUtf8(root.failure)));
+                }
+            }
         } catch (const std::exception& error) {
             statusKey_ = QStringLiteral("error");
+            logProblem(QStringLiteral("Scan: %1").arg(QString::fromUtf8(error.what())));
             emit operationError(QString::fromUtf8(error.what()));
         }
         requestRefresh();
         emit scanningChanged();
         emit statusChanged();
     });
+    runOnWorker([this] { checkOpenedFiles(); });
     requestRefresh();
 }
 
@@ -163,9 +175,37 @@ void LibraryController::setSelectedRootId(const QString& rootId) {
 int LibraryController::pendingCount() const { return pendingProposals_.size(); }
 QVariantList LibraryController::pendingProposals() const { return pendingProposals_; }
 
-void LibraryController::addFolderOf(const QString& filePath) {
-    if (filePath.isEmpty()) return;
-    addRoot(QUrl::fromLocalFile(QFileInfo{filePath}.absolutePath()));
+void LibraryController::refresh() { requestRefresh(); }
+
+// Worker thread. Books opened on their own are not under a scanned folder, so
+// their files are checked directly: a deleted one shows as missing, never as
+// ready to open, and nothing about it is removed.
+void LibraryController::checkOpenedFiles() {
+    try {
+        for (const auto& location : index_.openedFiles()) {
+            const bool present = QFileInfo{pathToQString(location.source)}.isFile();
+            index_.setDocumentAvailability(location.documentId, present
+                ? atlas::document::Availability::available
+                : atlas::document::Availability::missing);
+        }
+    } catch (const std::exception& error) {
+        logProblem(QStringLiteral("Checking opened files: %1").arg(QString::fromUtf8(error.what())));
+    }
+}
+
+// Any thread. The window shows a short plain message; the exact cause goes
+// here so a problem can be traced afterwards.
+void LibraryController::logProblem(const QString& message) const {
+    qWarning().noquote() << "atlas.library" << message;
+    static QMutex mutex;
+    const QMutexLocker lock{&mutex};
+    QFile file{problemLogPath_};
+    if (file.size() > 1024 * 1024) file.remove();
+    if (!file.open(QIODevice::Append | QIODevice::Text)) return;
+    file.write(QDateTime::currentDateTime().toString(Qt::ISODate).toUtf8());
+    file.write("  ");
+    file.write(message.toUtf8());
+    file.write("\n");
 }
 
 void LibraryController::addRoot(const QUrl& folder) {
@@ -371,6 +411,7 @@ void LibraryController::runOnWorker(std::function<void()> task) {
 }
 
 void LibraryController::reportWorkerError(const QString& message) {
+    logProblem(message);
     QMetaObject::invokeMethod(this, [this, message] { emit operationError(message); }, Qt::QueuedConnection);
 }
 
@@ -382,6 +423,7 @@ void LibraryController::startScan() {
     emit statusChanged();
     emit scanningChanged();
     runOnWorker([this] {
+        checkOpenedFiles();
         try {
             std::vector<atlas::index::LibraryScanRoot> roots;
             for (const auto& root : index_.roots()) roots.push_back({root.id, root.source});
@@ -413,6 +455,7 @@ void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roo
 void LibraryController::setScanPreparationFailed(const QString& message) {
     scanPreparationPending_ = false;
     statusKey_ = QStringLiteral("error");
+    logProblem(QStringLiteral("Preparing a scan: %1").arg(message));
     emit statusChanged();
     emit scanningChanged();
     emit operationError(message);

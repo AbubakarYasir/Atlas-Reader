@@ -490,7 +490,7 @@ std::vector<LibraryRootRecord> SqliteLibraryIndex::roots() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
         "SELECT root_id, source_path, availability, scan_generation, last_completed_scan_utc_ms, last_completed_scan_generation "
-        "FROM library_roots ORDER BY root_id"};
+        "FROM library_roots WHERE root_id <> 'atlas:opened-files' ORDER BY root_id"};
     std::vector<LibraryRootRecord> result;
     for (;;) {
         const int step = sqlite3_step(statement.get());
@@ -1104,10 +1104,69 @@ std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesyst
     return result;
 }
 
+void SqliteLibraryIndex::registerOpenedFile(std::string documentId, const std::filesystem::path& source) {
+    {
+        std::scoped_lock lock{impl_->mutex};
+        Statement root{impl_->db,
+            "INSERT INTO library_roots(root_id, source_path, availability) "
+            "VALUES('atlas:opened-files', ':opened-files', 'available') ON CONFLICT(root_id) DO NOTHING"};
+        root.run();
+    }
+    upsertRecord({std::move(documentId), source, {}, {}, atlas::document::Availability::available},
+                 std::string{openedFilesRootId});
+}
+
+bool SqliteLibraryIndex::adoptOpenedFile(
+    std::string rootId, const std::filesystem::path& source, std::int64_t scanGeneration) {
+    if (rootId.empty() || source.empty() || scanGeneration <= 0) return false;
+    std::scoped_lock lock{impl_->mutex};
+    const auto sourceText = pathToUtf8(source);
+    Statement statement{impl_->db,
+        "UPDATE document_locations SET root_id = ?1, source_path = ?2, last_seen_scan_generation = ?3 "
+        "WHERE location_id = (SELECT location_id FROM document_locations "
+        " WHERE root_id = 'atlas:opened-files' AND source_path = ?2 COLLATE NOCASE ORDER BY location_id LIMIT 1)"};
+    statement.bindText(1, rootId);
+    statement.bindText(2, sourceText);
+    statement.bindInteger(3, scanGeneration);
+    statement.run();
+    return sqlite3_changes(impl_->db) == 1;
+}
+
+std::vector<IndexedLocationRecord> SqliteLibraryIndex::openedFiles() const {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "SELECT document_id, root_id, source_path, filesystem_identity, last_seen_scan_generation "
+        "FROM document_locations WHERE root_id = 'atlas:opened-files' ORDER BY location_id"};
+    std::vector<IndexedLocationRecord> result;
+    for (;;) {
+        const int step = sqlite3_step(statement.get());
+        if (step == SQLITE_DONE) break;
+        if (step != SQLITE_ROW) fail(impl_->db, "Reading opened files", step);
+        const auto text = [&](int column) {
+            const auto* value = sqlite3_column_text(statement.get(), column);
+            return value == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(value)};
+        };
+        result.push_back({
+            text(0), text(1), pathFromUtf8(sqlite3_column_text(statement.get(), 2)), text(3),
+            sqlite3_column_int64(statement.get(), 4),
+        });
+    }
+    return result;
+}
+
+void SqliteLibraryIndex::setDocumentAvailability(
+    std::string documentId, atlas::document::Availability availability) {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db, "UPDATE documents SET availability = ?2 WHERE document_id = ?1"};
+    statement.bindText(1, documentId);
+    statement.bindText(2, availabilityName(availability));
+    statement.run();
+}
+
 std::vector<LibraryRecord> SqliteLibraryIndex::favorites() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, d.availability, "
+        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
         "FROM documents d WHERE d.is_favorite = 1 ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     std::vector<LibraryRecord> result;

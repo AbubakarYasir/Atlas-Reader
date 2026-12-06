@@ -61,17 +61,41 @@ LibraryIngestionSummary LibraryIngestionService::ingest(
         }
     }
 
+    std::set<std::string> partialRoots;
+    for (const auto& root : result.scan.roots) {
+        if (!root.failure.empty()) ++result.rootFailures;
+        if (root.scan.outcome == LibraryScanOutcome::partial
+            || root.scan.outcome == LibraryScanOutcome::limitReached) {
+            partialRoots.insert(root.root.id);
+        }
+    }
+
     for (const auto& discovery : discoveries) {
         if (cancelled.load()) break;
         const auto generation = completedGenerations.find(discovery.root.id);
-        if (generation == completedGenerations.end()) continue;
+        const bool hasIdentity = discovery.file.filesystemIdentity.state == FileIdentityState::available
+            && !discovery.file.filesystemIdentity.identity.empty();
+        bool createDocument = discovery.file.kind == DiscoveredLibraryFileKind::newPath;
+        if (generation == completedGenerations.end()) {
+            // The folder could not be read to the end (a subfolder Windows will
+            // not open, for example). The books that were found are real, so
+            // they are added; moves and replacements wait for a complete scan.
+            if (!partialRoots.contains(discovery.root.id) || !createDocument) continue;
+            try {
+                if (hasIdentity && !index_.locationsByFilesystemIdentity(
+                        discovery.file.filesystemIdentity.identity).empty()) continue;
+            } catch (const std::exception&) {
+                ++result.inspectionFailures;
+                continue;
+            }
+        } else {
         const auto key = candidateKey(discovery.root.id, discovery.file.source);
         if (pendingCandidates.contains(key)) {
             ++result.repeatedCandidatesSkipped;
             continue;
         }
 
-        bool createDocument = discovery.file.kind == DiscoveredLibraryFileKind::newPath;
+        try {
         if (discovery.file.kind == DiscoveredLibraryFileKind::replacementAtKnownPath) {
             const auto proposal = index_.proposeReconciliation(
                 idFactory_(), discovery.file.previousDocumentId,
@@ -82,8 +106,7 @@ LibraryIngestionSummary LibraryIngestionService::ingest(
             ++result.reconciliationProposalsAdded;
             createDocument = proposal.decision == IdentityDecision::newDocument
                 || proposal.decision == IdentityDecision::distinctCopy;
-        } else if (discovery.file.filesystemIdentity.state == FileIdentityState::available
-                   && !discovery.file.filesystemIdentity.identity.empty()) {
+        } else if (hasIdentity) {
             const auto matches = index_.locationsByFilesystemIdentity(
                 discovery.file.filesystemIdentity.identity);
             if (matches.size() == 1) {
@@ -97,6 +120,12 @@ LibraryIngestionSummary LibraryIngestionService::ingest(
                 createDocument = proposal.decision == IdentityDecision::newDocument
                     || proposal.decision == IdentityDecision::distinctCopy;
             }
+        }
+        } catch (const std::exception&) {
+            // One file's identity question never stops the rest of the scan.
+            ++result.inspectionFailures;
+            continue;
+        }
         }
 
         if (!createDocument) continue;

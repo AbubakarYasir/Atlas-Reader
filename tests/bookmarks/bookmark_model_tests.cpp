@@ -503,15 +503,29 @@ void checkReadOnly() {
     model.setService(&service);
     Refusals refusals{model};
 
-    model.attach(qpath(profile.stranger), outline());
+    // A PDF opened from outside every library folder is a book straight away.
+    {
+        BookmarkModel opened;
+        opened.setService(&service);
+        opened.attach(qpath(profile.stranger), outline());
+        waitFor([&] { return opened.status() == QStringLiteral("editable"); }, "a book opened on its own");
+        require(opened.addBookmark(-1, false, QStringLiteral("x"), at(1, 0.5)) >= 0,
+                "A book opened on its own takes bookmarks without adding a folder.");
+        atlas::index::SqliteLibraryIndex index{profile.database};
+        require(index.documentsAtPath(profile.stranger).size() == 1 && index.openedFiles().size() == 1
+                    && index.roots().size() == 1 && index.recentlyOpened().size() >= 1,
+                "The opened book is remembered once, listed as recent, and adds no folder.");
+    }
+
+    // A file that is not there keeps the PDF's outline read-only.
+    model.attach(qpath(profile.temporary.path() / "gone.pdf"), outline());
     waitFor([&] { return model.status() == QStringLiteral("readOnly"); }, "read-only mode");
-    require(model.statusReason() == QStringLiteral("notInLibrary") && model.rowCount() == 3,
-            "A book outside the library shows its outline read-only.");
+    require(model.statusReason() == QStringLiteral("notInLibrary"),
+            "A file that cannot be found is read-only.");
+
     require(model.addBookmark(-1, false, QStringLiteral("x"), at(1, 0.5)) == -1 &&
                 refusals.reasons == QStringList{QStringLiteral("readOnly")},
             "Read-only books refuse edits with a reason.");
-    model.toggle(0);
-    require(model.rowCount() == 5, "Read-only outlines still expand.");
 
     // Two library documents at one path: ambiguous, never guessed.
     {
@@ -528,6 +542,9 @@ void checkReadOnly() {
     waitFor([&] { return twice.status() != QStringLiteral("loading"); }, "the ambiguous book");
     require(twice.status() == QStringLiteral("readOnly") && twice.statusReason() == QStringLiteral("ambiguous"),
             "An ambiguous identity keeps the book read-only.");
+    require(twice.rowCount() == 3, "A read-only book still shows the PDF's outline.");
+    twice.toggle(0);
+    require(twice.rowCount() == 5, "Read-only outlines still expand.");
 
     // Detaching drops late answers.
     BookmarkModel late;

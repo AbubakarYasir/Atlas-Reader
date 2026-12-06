@@ -55,6 +55,9 @@ QtObject {
     readonly property bool titleBarTinted: colorful && !dark && !highContrast
     readonly property color titleBar: titleBarTinted ? themeColors[themeColor] : panel
     readonly property color titleBarText: titleBarTinted ? "#ffffff" : ink
+    // 1 px outline of the frameless window. On a tinted title bar it takes the
+    // title bar's colour: the light frame line read as a white edge around the window.
+    readonly property color windowFrame: titleBarTinted ? Qt.darker(titleBar, 1.2) : dark ? "#131313" : highContrast ? chromeLine : "#8d93a3"
     readonly property color titleBarHover: titleBarTinted ? Qt.rgba(1, 1, 1, 0.16) : hover
     readonly property color highlight: "#00a0f8"   // logo cyan, decorative only
     readonly property color closeHover: highContrast ? contrastPalette.highlight : "#c42b1c"   // Windows caption close colour

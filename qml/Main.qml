@@ -297,7 +297,7 @@ ApplicationWindow {
         visible: root.customFrame && root.visibility !== Window.Maximized
         color: "transparent"
         border.width: 1
-        border.color: Theme.chromeLine
+        border.color: Theme.windowFrame
     }
     Repeater {
         model: root.customFrame && root.visibility !== Window.Maximized ? [

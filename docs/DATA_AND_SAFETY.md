@@ -59,7 +59,7 @@ Opening and changing are separate capabilities.
 | Signed/certified | Usually | Only if explicitly safe | ✓ | Default to local or a working copy |
 | Malformed but readable | Best effort | Only if validation passes | If identity is stable | Recovery/read-only mode |
 | Unsupported security handler | Limited | ✗ | Existing | Explain; never circumvent |
-| Missing/offline | ✗ | ✗ | ✓ | Keep state; never purge |
+| Missing/offline | ✗ | ✗ | ✓ | Keep state; never purge. Shown as **Missing** / **Folder offline** with Open off, never as ready |
 | Cloud placeholder | ✗ | ✗ | ✓ | No silent network fetch |
 | Changed externally while open | Current session | Blocked | ✓ | Reconcile first |
 

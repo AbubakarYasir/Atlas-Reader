@@ -137,6 +137,10 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
     Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
+    // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
+    // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
+    Shortcut { sequences: ["Ctrl+=", "Ctrl+Num++"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(1.25) }
+    Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(0.8) }
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }

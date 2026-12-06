@@ -43,7 +43,7 @@ Popup {
             rememberPosition: preferences.rememberPosition, matchCase: preferences.searchMatchCase,
             wholeWords: preferences.searchWholeWords,
             recheckOnReturn: preferences.recheckOnReturn, showDocumentStatus: preferences.showDocumentStatus,
-            autoCheckUpdates: preferences.autoCheckUpdates
+            updateCheckDays: preferences.updateCheckDays
         }
         identityName.text = preferences.identityName
         identityOrganization.text = preferences.identityOrganization
@@ -64,7 +64,7 @@ Popup {
         preferences.searchWholeWords = snapshot.wholeWords
         preferences.recheckOnReturn = snapshot.recheckOnReturn
         preferences.showDocumentStatus = snapshot.showDocumentStatus
-        preferences.autoCheckUpdates = snapshot.autoCheckUpdates
+        preferences.updateCheckDays = snapshot.updateCheckDays
     }
     // Identity is typed, not previewed: it is kept only on OK.
     function accept() {
@@ -240,17 +240,16 @@ Popup {
                             title: I18n.t("updates.group")
                             ColumnLayout {
                                 anchors.fill: parent
-                                AtlasCheckBox {
-                                    text: I18n.t("updates.auto")
-                                    checked: preferences.autoCheckUpdates
-                                    onToggled: preferences.autoCheckUpdates = checked
-                                }
+                                UpdateFrequencyPicker { Layout.fillWidth: true }
                                 Label {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignLeft
-                                    text: I18n.t("updates.autoHint")
                                     color: Theme.muted
-                                    wrapMode: Text.WordWrap
+                                    font.family: I18n.uiFamily
+                                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                    text: isNaN(preferences.lastUpdateCheck.getTime())
+                                          ? I18n.t("updates.notChecked")
+                                          : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat))
                                 }
                                 AtlasButton {
                                     iconName: "arrow_sync"

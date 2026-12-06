@@ -76,9 +76,11 @@ void UpdateService::check(bool userAsked) {
 }
 
 void UpdateService::checkIfDue() {
-    if (!preferences_.autoCheckUpdates()) return;
+    if (!preferences_.welcomeShown()) return; // the first-start choice comes first
+    const qint64 days = preferences_.updateCheckDays();
+    if (days <= 0) return;
     const QDateTime last = preferences_.lastUpdateCheck();
-    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 60 * 60) return;
+    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < days * 24 * 60 * 60) return;
     check(false);
 }
 

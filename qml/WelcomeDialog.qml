@@ -2,18 +2,18 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// First start (ADR-0011): offers to make Atlas the PDF reader and to check for
-// updates automatically. Shown once; both stay in Preferences → General.
+// First start (ADR-0011): offers to make Atlas the PDF reader and asks how
+// often to look for updates. Shown once; both stay in Preferences → General.
 Popup {
     id: dialog
     modal: true
     focus: true
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 3) : 0
-    width: Math.min(480, (parent ? parent.width : 520) - 40)
+    width: Math.min(540, (parent ? parent.width : 580) - 40)
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-    onClosed: preferences.welcomeShown = true
+    onClosed: { preferences.welcomeShown = true; updates.checkIfDue() }
 
     background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
@@ -60,20 +60,7 @@ Popup {
                 anchors.margins: Theme.md
             }
         }
-        AtlasCheckBox {
-            Layout.fillWidth: true
-            text: I18n.t("updates.auto")
-            checked: preferences.autoCheckUpdates
-            onToggled: preferences.autoCheckUpdates = checked
-        }
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("updates.autoHint")
-            color: Theme.muted
-            wrapMode: Text.WordWrap
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
-        }
+        UpdateFrequencyPicker { Layout.fillWidth: true }
         AtlasButton {
             id: startButton
             Layout.alignment: Qt.AlignRight

@@ -1,8 +1,7 @@
 #pragma once
 
-// Update check and in-place install (ADR-0011). Offline by default: nothing is
-// requested unless the user presses Check for Updates or turned on automatic
-// checks. The only request is GitHub's public release list; the setup is run
+// Update check and in-place install (ADR-0011). Atlas looks for a new version
+// every few days (3 by default; the user picks the interval or "Never"). The only request is GitHub's public release list; the setup is run
 // only after its SHA-256 matches the published checksum.
 
 #include "app/update/ReleaseFeed.h"
@@ -48,7 +47,7 @@ public:
 
     // userAsked: Check for Updates was pressed (shows "up to date" and errors).
     Q_INVOKABLE void check(bool userAsked = true);
-    // Automatic check when turned on and the last one was a day or more ago.
+    // Automatic check when the chosen number of days has passed since the last one.
     Q_INVOKABLE void checkIfDue();
     Q_INVOKABLE void downloadAndInstall();
     Q_INVOKABLE void skipOffered();

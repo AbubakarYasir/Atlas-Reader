@@ -45,6 +45,10 @@ class AppPreferences final : public QObject {
     // when asked unless the user turned on automatic checks (off by default).
     Q_PROPERTY(bool welcomeShown READ welcomeShown WRITE setWelcomeShown NOTIFY welcomeChanged)
     Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY updatesChanged)
+    // How often Atlas looks for a new version by itself: every 1, 3 (default)
+    // or 7 days, or 0 for never (only when Check for Updates is pressed).
+    Q_PROPERTY(int updateCheckDays READ updateCheckDays WRITE setUpdateCheckDays NOTIFY updatesChanged)
+    Q_PROPERTY(QDateTime lastUpdateCheck READ lastUpdateCheck NOTIFY updatesChanged)
 
 public:
     explicit AppPreferences(QString settingsFile, QObject* parent = nullptr);
@@ -101,8 +105,10 @@ public:
     void setShowDocumentStatus(bool value);
     [[nodiscard]] bool welcomeShown() const { return welcomeShown_; }
     void setWelcomeShown(bool value);
-    [[nodiscard]] bool autoCheckUpdates() const { return autoCheckUpdates_; }
+    [[nodiscard]] bool autoCheckUpdates() const { return updateCheckDays_ > 0; }
     void setAutoCheckUpdates(bool value);
+    [[nodiscard]] int updateCheckDays() const { return updateCheckDays_; }
+    void setUpdateCheckDays(int days);
     [[nodiscard]] QDateTime lastUpdateCheck() const { return lastUpdateCheck_; }
     void setLastUpdateCheck(const QDateTime& when);
     // A version the user chose to skip; newer ones are still offered.
@@ -177,7 +183,7 @@ private:
     bool showDocumentStatus_{true};
     QStringList pinnedFiles_;
     bool welcomeShown_{};
-    bool autoCheckUpdates_{};
+    int updateCheckDays_{3};
     QDateTime lastUpdateCheck_;
     QString skippedUpdate_;
     bool persist_{true};

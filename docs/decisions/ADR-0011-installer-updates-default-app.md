@@ -84,9 +84,17 @@ are each a few lines, and the result is a single `.exe` people expect.
 
 ### Updates
 
-- **Manual by default.** Help → *Check for Updates* and Preferences → General
-  ask once. *Check automatically* (off by default) checks at most once a day,
-  after the window is shown.
+- **Every 3 days by default (owner, 2026-12-06; was manual by default).** The
+  user picks Every day, Every 3 days, Every week or Never on first start and in
+  Preferences → General; nothing is requested before that first choice is
+  seen. Help → *Check for Updates* always asks once. A profile from beta.3,
+  where the switch was off unless turned on, moves to Every 3 days (to Every
+  day where it had been turned on).
+- An installed copy can only learn of an update when it checks. Copies of
+  beta.3 that never turned checking on see `beta.3.1` when *Check for Updates*
+  is pressed; from `beta.3.1` on, the default check reaches them.
+- A corrective build is `2.0.0-beta.N.M`: it outranks `beta.N` by SemVer, where
+  `+M` build metadata would be ignored and never offered.
 - The only request is `GET https://api.github.com/repos/AbubakarYasir/Atlas-Reader/releases`
   with a `User-Agent: AtlasReader/<version>` header. No identifiers, no library
   or document information.

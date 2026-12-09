@@ -227,7 +227,8 @@ function Check-TabOrder([string]$lang) {
 
 function Check-Library([string]$lang) {
     Write-Host "[$lang] library"
-    if (-not (Launch $lang @())) { Fail $lang 'window did not appear'; return }
+    # The last session's book reopens by default (D-01); open the Library itself.
+    if (-not (Launch $lang @('--show', 'library'))) { Fail $lang 'window did not appear'; return }
     try {
         $first = WaitFocus 'ListItem'
         Record $lang 'library' 'start' $first

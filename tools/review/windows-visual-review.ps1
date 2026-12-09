@@ -93,8 +93,8 @@ function Shot([string]$name, [string]$lang, [string[]]$extra, [int]$w, [int]$h, 
 
 # Surfaces and states: name, --show value, book, delay
 $surfaces = @(
-    @('library', $null, $null, 2500),
-    @('library-empty', $null, $null, 2500),
+    @('library', 'library', $null, 2500),
+    @('library-empty', 'library', $null, 2500),
     @('bookmarks', 'bookmarks-select:0', $outline, 2500),
     @('bookmarks-urdu', 'bookmarks-expand', $mixed, 2500),
     @('menu', 'bookmarks-menu', $outline, 2500),

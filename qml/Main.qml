@@ -241,6 +241,7 @@ ApplicationWindow {
                 a11yTimer.interval = surface.indexOf("autocreate") >= 0 ? 3000 : 800
                 a11yTimer.start()
             }
+            else if (qaShow === "library") readerController.showLibrary()
             else if (qaShow === "library-grid") { readerController.showLibrary(); libraryView.gridMode = true }
             else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }

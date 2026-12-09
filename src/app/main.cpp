@@ -255,9 +255,6 @@ int main(int argc, char* argv[]) {
                                             arabicScriptFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasListArabicFontFamily"),
                                             arabicScriptFamily);
-    // The bundled font draws Arabic letters smaller than Segoe UI does.
-    engine.rootContext()->setContextProperty(QStringLiteral("atlasArabicScriptScale"),
-                                            arabicScriptFamily == QLatin1String(atlas::fonts::arabicFamily) ? 1.1 : 1.0);
     metrics.recordStage(QStringLiteral("startup.qml_engine_ready_ms"));
     QObject::connect(
         &libraryController,

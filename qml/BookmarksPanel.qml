@@ -30,13 +30,14 @@ Rectangle {
     readonly property bool mirrored: I18n.rtl
     readonly property bool canEdit: bookmarks.editable
     // Text size follows the user's zoom of the panel (Foxit: A+ / A-, pinch,
-    // Ctrl+wheel). Every script at the same size, as in Foxit; only the bundled
-    // Arabic font (used where Segoe UI is missing) is drawn 10% larger.
+    // Ctrl+wheel). Every script at the same size, as in Foxit.
     readonly property int textSize: preferences.bookmarkTextSize
     property real wheelRest: 0
-    function titleSize(title) { return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(title) ? Math.round(textSize * I18n.arabicScriptScale) : textSize }
+    function titleSize(title) { return textSize }
     function zoomText(steps) { preferences.bookmarkTextSize = textSize + steps }
-    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.6))   // Foxit 22 px; 24 px is the smallest target (WCAG 2.2)
+    // Every row the same height whatever its script, so Urdu, Arabic and English
+    // rows line up as in Foxit: 26 px at the default 14 px text.
+    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.85))
     property string editingId: ""
 
     // ---- actions
@@ -425,12 +426,12 @@ Rectangle {
                 readonly property bool marked: storage !== "embedded"
                 readonly property bool filtering: panel.bookmarks.filter.length > 0
                 readonly property real indent: 4 + depth * 14
-                // Arrow and icon centre on the title's first line (Nastaliq lines are taller).
+                // Arrow and icon centre on the title's first line.
                 readonly property real lineCenter: editing ? panel.rowHeight / 2
-                                                           : 3 + Math.max(16, titleText.implicitHeight) / 2
+                                                           : column.y + titleText.implicitHeight / 2
 
                 width: ListView.view.width
-                implicitHeight: Math.max(panel.rowHeight, column.implicitHeight + 6)
+                implicitHeight: Math.max(panel.rowHeight, column.implicitHeight + 4)
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
                 // The row as screen readers see it: a tree item. Open/closed is a
@@ -518,7 +519,7 @@ Rectangle {
                         anchors.leftMargin: start
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.sm
-                        y: row.editing ? (panel.rowHeight - titleEdit.height) / 2 : 3
+                        y: row.editing ? (panel.rowHeight - titleEdit.height) / 2 : Math.max(2, Math.round((panel.rowHeight - titleText.implicitHeight) / 2))
                         spacing: 0
                         Text {
                             id: titleText

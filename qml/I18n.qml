@@ -22,10 +22,8 @@ QtObject {
     readonly property string urduFamily: atlasUrduFontFamily
     readonly property string listArabicFamily: atlasListArabicFontFamily
     readonly property string uiFamily: language === "ur" ? urduFamily : language === "ar" ? arabicFamily : systemFamily
-    // 1.1 with the bundled Arabic font, whose letters are small for their pixel
-    // size; 1.0 with Segoe UI, as in Foxit.
-    readonly property real sizeScale: rtl ? atlasArabicScriptScale : 1.0
-    readonly property real arabicScriptScale: atlasArabicScriptScale
+    // One size for every language, as in Foxit.
+    readonly property real sizeScale: 1.0
 
     // Font for user content (titles, names), chosen by the text's own script so
     // Arabic and Urdu share one font, so a tree never switches fonts row by row.

@@ -36,9 +36,9 @@ owner compared Atlas with Foxit on the same Urdu book and rejected the result:
    1.45 em, close to Segoe UI, so Arabic and Urdu lines fit the same rows as
    English. The Windows clipping box keeps the source values.
 3. Atlas Naskh and Atlas Nastaliq are removed from the app.
-4. Text sizes match Foxit: Arabic, Urdu and English at the same size. Only
-   the bundled fallback font, whose Arabic letters are small for their pixel
-   size, is drawn 10% larger (`atlasArabicScriptScale`).
+4. Text sizes match Foxit: Arabic, Urdu and English at the same size, in
+   the interface and in lists, with the fallback font too. Bookmark rows all
+   have the same height whatever their script.
 
 ## Consequences
 

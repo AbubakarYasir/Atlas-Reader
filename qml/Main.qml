@@ -280,8 +280,8 @@ ApplicationWindow {
     AboutDialog { id: aboutDialog }
     // ADR-0011: first start, updates, and the default-reader state when the
     // user comes back from Windows Settings.
-    WelcomeDialog { id: welcomeDialog; parent: root.contentItem }
-    UpdateDialog { id: updateDialog; parent: root.contentItem }
+    WelcomeDialog { id: welcomeDialog }
+    UpdateDialog { id: updateDialog }
     Timer {
         interval: 700
         running: atlasShowWelcome
@@ -289,7 +289,7 @@ ApplicationWindow {
     }
     Connections {
         target: updates
-        function onUpdateFound() { if (!welcomeDialog.opened) updateDialog.open() }
+        function onUpdateFound() { if (!welcomeDialog.visible) updateDialog.open() }
     }
     Connections {
         target: Qt.application

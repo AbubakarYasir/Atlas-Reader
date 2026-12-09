@@ -3,19 +3,15 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 // Help > About Atlas Reader: version, what Atlas is, and licence notices.
-Popup {
+DialogWindow {
     id: dialog
-    modal: true
-    focus: true
-    x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.round((parent.height - height) / 2) : 0
-    width: Math.min(460, (parent ? parent.width : 500) - 40)
+    title: I18n.t("about.title")
+    bodyWidth: 412
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("about.title")
         spacing: Theme.md

@@ -4,20 +4,16 @@ import QtQuick.Layouts
 
 // First start (ADR-0011): offers to make Atlas the PDF reader and asks how
 // often to look for updates. Shown once; both stay in Preferences → General.
-Popup {
+DialogWindow {
     id: dialog
-    modal: true
-    focus: true
-    x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.round((parent.height - height) / 3) : 0
-    width: Math.min(540, (parent ? parent.width : 580) - 40)
+    title: I18n.t("welcome.title")
+    bodyWidth: 492
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
     onClosed: { preferences.welcomeShown = true; updates.checkIfDue() }
 
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("welcome.title")
         spacing: Theme.md

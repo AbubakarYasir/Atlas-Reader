@@ -23,23 +23,30 @@ owner compared Atlas with Foxit on the same Urdu book and rejected the result:
 
 ## Decision
 
-1. Arabic and Urdu are drawn in one bundled font, **Atlas Sans Arabic**, in
-   the interface, menus, lists, trees and user-content titles. It is Noto Sans
-   Arabic at fixed weights 400 and 600 with Latin from Noto Sans and the
-   direction-control glyphs, built by `tools/fonts/build-ui-fonts.py`.
-2. Its line height is reduced from the source's 2.1 em to 1.45 em, close to
-   Segoe UI, so Arabic and Urdu lines fit the same rows as English. The
-   Windows clipping box keeps the source values.
+1. Arabic and Urdu are drawn in one font in the interface, menus, lists,
+   trees and user-content titles: on Windows the system interface font
+   (Segoe UI), exactly as Foxit draws them, when it has every Arabic-script
+   character the interface uses in both weights (checked at startup,
+   `atlas::fonts::arabicScriptFamily`), then Tahoma, whose Arabic-script
+   letters are very close. Otherwise, and on every other
+   platform, the bundled **Atlas Sans Arabic**: Noto Sans Arabic at fixed
+   weights 400 and 600 with Latin from Noto Sans and the direction-control
+   glyphs, built by `tools/fonts/build-ui-fonts.py`.
+2. Atlas Sans Arabic's line height is reduced from the source's 2.1 em to
+   1.45 em, close to Segoe UI, so Arabic and Urdu lines fit the same rows as
+   English. The Windows clipping box keeps the source values.
 3. Atlas Naskh and Atlas Nastaliq are removed from the app.
-4. Arabic and Urdu interface text is 10% larger than English
-   (`I18n.sizeScale`), because Arabic letters are small for their pixel size.
-   Arabic-script titles in the bookmark tree are 25% larger than Latin ones,
-   as in Foxit.
+4. Text sizes match Foxit: Arabic, Urdu and English at the same size. Only
+   the bundled fallback font, whose Arabic letters are small for their pixel
+   size, is drawn 10% larger (`atlasArabicScriptScale`).
 
 ## Consequences
 
-- One font on every screen in all three languages; no extra script height
-  (`Theme.scriptExtra` is 0).
+- One font on every screen in all three languages, the same one Foxit uses
+  on the owner's PC; no extra script height (`Theme.scriptExtra` is 0).
+- Linux renders use the bundled font, so screenshots made there differ from
+  Windows; the Windows visual review renders an Urdu outline (fixture A019)
+  in Segoe UI.
 - Urdu readers lose Nastaliq in the interface. It can return later as an
   opt-in reading font for running text, never for interface rows.
 - The app is about 1 MB smaller.
@@ -50,6 +57,9 @@ owner compared Atlas with Foxit on the same Urdu book and rejected the result:
 
 - **Keep Nastaliq for Urdu and fix row heights.** Rows and the ribbon would
   stay much taller than Foxit's, and the screen would still mix fonts.
-- **Use the Windows system font (Segoe UI) for Arabic and Urdu.** It is what
-  Foxit uses, but Atlas cannot check it on every PC, and a missing glyph makes
-  Qt read every installed font (see `assets/fonts/README.md`).
+- **Always the bundled font.** Tried first on 2026-12-10; the owner compared
+  it with Foxit and said it was not the Urdu font he reads every day. Segoe UI
+  is, so Atlas uses it wherever it is complete.
+- **Always Segoe UI, unchecked.** A PC without it, or with an incomplete copy,
+  would make Qt read every installed font for a missing letter (see
+  `assets/fonts/README.md`); the startup check falls back instead.

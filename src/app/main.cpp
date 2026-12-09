@@ -87,8 +87,10 @@ int main(int argc, char* argv[]) {
                                             : fontWarmupSetting == QLatin1String("hold")
                                                 ? atlas::fonts::ContentFonts::Mode::Hold
                                                 : atlas::fonts::ContentFonts::Mode::Idle);
-    contentFonts.setInterfaceFamilies({systemFontFamily, QString::fromLatin1(atlas::fonts::arabicFamily),
-                                       QString::fromLatin1(atlas::fonts::urduFamily)});
+    // Arabic and Urdu in the Windows interface font when it has every character,
+    // as Foxit draws them; otherwise the bundled Atlas Sans Arabic (ADR-0013).
+    const QString arabicScriptFamily = atlas::fonts::arabicScriptFamily(systemFontFamily);
+    contentFonts.setInterfaceFamilies({systemFontFamily, arabicScriptFamily});
     atlas::accessibility::installTreeItemAccessibility(); // before any QML exists
     metrics_fontsRegistered = MetricsClock::now();
 
@@ -247,12 +249,15 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystemFontFamily"),
                                             systemFontFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasArabicFontFamily"),
-                                            QString::fromLatin1(atlas::fonts::arabicFamily));
+                                            arabicScriptFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasContentFonts"), &contentFonts);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasUrduFontFamily"),
-                                            QString::fromLatin1(atlas::fonts::urduFamily));
+                                            arabicScriptFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasListArabicFontFamily"),
-                                            QString::fromLatin1(atlas::fonts::listArabicFamily));
+                                            arabicScriptFamily);
+    // The bundled font draws Arabic letters smaller than Segoe UI does.
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasArabicScriptScale"),
+                                            arabicScriptFamily == QLatin1String(atlas::fonts::arabicFamily) ? 1.1 : 1.0);
     metrics.recordStage(QStringLiteral("startup.qml_engine_ready_ms"));
     QObject::connect(
         &libraryController,

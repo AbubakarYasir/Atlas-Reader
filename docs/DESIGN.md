@@ -115,7 +115,7 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 | `label` | 12 / 16 | Semibold | Small caps-free section labels |
 
 - **Latin UI:** the Windows application system font, explicitly selected rather than an empty font family. Verify the actual family in the running build; do not assume Segoe UI Variable is installed or selected.
-- **Arabic and Urdu, interface and content:** one bundled font, **Atlas Sans Arabic** (Noto Sans Arabic with Latin from Noto Sans, OFL, line height 1.45 em), as Windows and Foxit draw both languages in one sans font ([ADR-0013](decisions/ADR-0013-one-arabic-script-font.md)). Arabic and Urdu interface text is 10% larger than English (`I18n.sizeScale`). No Nastaliq in the interface: it needs twice the line height and broke ribbon labels, rows and buttons. Check joining, marks, final heh (ہ) and small menu labels in the running build.
+- **Arabic and Urdu, interface and content:** one font, as Foxit draws them: the Windows interface font (Segoe UI) when it has every Arabic-script character the interface uses, otherwise the bundled **Atlas Sans Arabic** (Noto Sans Arabic with Latin from Noto Sans, OFL, line height 1.45 em) ([ADR-0013](decisions/ADR-0013-one-arabic-script-font.md)). Same size as English; only the bundled fallback is drawn 10% larger. No Nastaliq in the interface: it needs twice the line height and broke ribbon labels, rows and buttons. Check joining, marks, final heh (ہ) and small menu labels in the running build.
 - **User content:** script detection is a heuristic, not a language detector. Arabic and Urdu share letters; text without Urdu-specific letters can use the Arabic family. Include these ambiguous names in review and do not claim automatic language detection is perfect.
 - **PDF pages:** retain the document's own fonts and layout through the PDF renderer. Interface font choices must not replace fonts inside a PDF.
 - **Other scripts:** use system fallback; verify the intended test corpus. Font fallback is not a guarantee that every possible character exists on every PC.
@@ -157,15 +157,15 @@ Choose the container before building a feature; they are not interchangeable. Fo
 | Use | When | Examples |
 |---|---|---|
 | **Main window** | The document and the tools that act on it | Reader, ribbon, panels, status bar |
-| **Owned modal window** (separate OS window, system title bar, moves and resizes) | A substantial task with many settings and OK/Cancel | Preferences |
-| **Popup inside the window** | A short decision tied to what is on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
+| **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Auto Create Bookmarks |
+| **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
 | **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
 | **Menu / context menu** | Commands, no state of their own | Ribbon dropdowns, right-click |
 | **Inline banner or toast** | Results and states | Saved, read-only, protected |
 
 Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
 
-**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use one sans font (`I18n.listFamily`: Atlas Sans Arabic for Arabic script, the system font otherwise); Arabic-script titles are 25% larger. The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); rows are 24 px at the default 14 px text. The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 
 ## 6. Words and states
 

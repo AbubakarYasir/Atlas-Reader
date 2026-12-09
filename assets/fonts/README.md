@@ -2,14 +2,14 @@
 
 | File | Family | Built from | SHA-256 | Use |
 |---|---|---|---|---|
-| `AtlasSansArabic-Regular.ttf` | Atlas Sans Arabic (400) | Noto Sans Arabic at weight 400 + Latin from Noto Sans Regular | `fe20f0eb66ec1546769b3194103f94723d1a74e88f74f71ca8fb975c534d9b2b` | Arabic and Urdu: interface, lists, trees and titles |
-| `AtlasSansArabic-SemiBold.ttf` | Atlas Sans Arabic (600) | Noto Sans Arabic at weight 600 + Latin from Noto Sans SemiBold | `6cbd12f6f0bd4a63518a6232c775db83c2d5ec6ac1ff531adcf33317c9f83733` | Arabic and Urdu headings |
+| `AtlasSansArabic-Regular.ttf` | Atlas Sans Arabic (400) | Noto Sans Arabic at weight 400 + Latin from Noto Sans Regular | `fe20f0eb66ec1546769b3194103f94723d1a74e88f74f71ca8fb975c534d9b2b` | Arabic and Urdu wherever Segoe UI is missing or incomplete |
+| `AtlasSansArabic-SemiBold.ttf` | Atlas Sans Arabic (600) | Noto Sans Arabic at weight 600 + Latin from Noto Sans SemiBold | `6cbd12f6f0bd4a63518a6232c775db83c2d5ec6ac1ff531adcf33317c9f83733` | Arabic and Urdu headings, same rule |
 
 Both map the Unicode direction and joining controls (U+200B–U+200F, U+202A–U+202E, U+2060, U+2066–U+2069, U+FEFF) to one empty zero-width glyph.
 
 ## One font for Arabic and Urdu
 
-Until 2026-12-10 Atlas drew Arabic in Atlas Naskh and Urdu in Atlas Nastaliq. The owner found three problems: the Urdu interface, the bookmark tree and the menus each used a different font; Nastaliq needs about twice the line height, so ribbon labels, rows and buttons were cut off; and Atlas Naskh shaped Urdu final heh (ہ, U+06C1) wrongly, so "اللہ" looked broken. Foxit and Windows draw both languages in one plain sans font (Segoe UI). Atlas Sans Arabic does the same on every PC, whatever fonts are installed. See [ADR-0013](../../docs/decisions/ADR-0013-one-arabic-script-font.md).
+Until 2026-12-10 Atlas drew Arabic in Atlas Naskh and Urdu in Atlas Nastaliq. The owner found three problems: the Urdu interface, the bookmark tree and the menus each used a different font; Nastaliq needs about twice the line height, so ribbon labels, rows and buttons were cut off; and Atlas Naskh shaped Urdu final heh (ہ, U+06C1) wrongly, so "اللہ" looked broken. Foxit and Windows draw both languages in one plain sans font (Segoe UI), and so does Atlas on Windows when Segoe UI has every Arabic and Urdu character the interface uses (checked at startup). Atlas Sans Arabic is the fallback for PCs without a complete Segoe UI and for other platforms. See [ADR-0013](../../docs/decisions/ADR-0013-one-arabic-script-font.md).
 
 ## Why the font is derived
 

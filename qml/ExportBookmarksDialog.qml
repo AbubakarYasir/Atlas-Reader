@@ -6,8 +6,9 @@ import QtQuick.Layouts
 // Export Bookmarks (N5.5): pick the format and which bookmarks, then the file.
 // The Atlas bookmarks file is complete and can be imported again; Markdown and
 // CSV are for reading and spreadsheets.
-Popup {
+DialogWindow {
     id: dialog
+    title: I18n.t("exchange.exportTitle")
 
     property string selectedTitle: ""   // the selected bookmark, for "this and below"
     property bool hasLocal: false       // any bookmarks made or changed in Atlas
@@ -19,17 +20,9 @@ Popup {
         open()
     }
 
-    modal: true
-    focus: true
-    parent: Overlay.overlay
-    x: Math.round(((parent ? parent.width : 800) - width) / 2)
-    y: Math.round(((parent ? parent.height : 600) - height) / 3)
-    width: Math.min(480, (parent ? parent.width : 800) - 40)
-    height: Math.min(body.implicitHeight + footer.implicitHeight + Theme.md + padding * 2,
-                     (parent ? parent.height : 600) - Theme.xl * 2)
+    bodyWidth: 432
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
     component Heading: Label {
         Layout.fillWidth: true
@@ -41,7 +34,7 @@ Popup {
         font.weight: Font.DemiBold
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.sm
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("exchange.exportTitle")

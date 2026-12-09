@@ -78,6 +78,23 @@ void bundledFontHasCompactLines() {
     require(metrics.height() >= 140.0, "Atlas Sans Arabic line lost room for its letters");
 }
 
+// Arabic and Urdu use the Windows interface font when it is complete, as in
+// Foxit; otherwise the bundled font, which must itself be complete.
+void arabicScriptFamilyMatchesFoxit() {
+    const QString bundled = QString::fromLatin1(atlas::fonts::arabicFamily);
+    // Urdu letters, final heh and yeh barree, Urdu full stop, Arabic digits.
+    const QString urdu = QString::fromUtf8("ٹڈڑںھہےۓ۔؟،٠١٢ آخری بات اللہ فہرست");
+    require(atlas::fonts::familyCovers(bundled, urdu), "Atlas Sans Arabic lacks an Urdu character");
+#ifdef Q_OS_WIN
+    require(atlas::fonts::arabicScriptFamily(QStringLiteral("Segoe UI")) == QStringLiteral("Segoe UI"),
+            "Segoe UI is complete on Windows and must draw Arabic and Urdu, as in Foxit");
+#else
+    require(atlas::fonts::arabicScriptFamily(QStringLiteral("DejaVu Sans")) == bundled,
+            "off Windows the bundled font draws Arabic and Urdu");
+#endif
+    require(!atlas::fonts::familyCovers(QStringLiteral("No Such Family 1234"), urdu), "a missing family covers nothing");
+}
+
 QString fromCodePoints(std::initializer_list<char32_t> codePoints) {
     QString text;
     for (const char32_t codePoint : codePoints) text.append(QChar::fromUcs4(codePoint));
@@ -146,6 +163,7 @@ int main(int argc, char* argv[]) {
     try {
         bundledFamiliesHaveBothWeights();
         bundledFontHasCompactLines();
+        arabicScriptFamilyMatchesFoxit();
         bundledFontsCarryLatinAndDirectionMarks();
         contentIsShownWithoutCharactersItsFontLacks();
         fallbackProbeReturnsADuration();

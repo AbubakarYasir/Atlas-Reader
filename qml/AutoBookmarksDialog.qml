@@ -8,8 +8,9 @@ import QtQuick.Layouts
 // type size and wording; the reader checks the preview, chooses how many
 // levels and where the new bookmarks go, then creates them in one step that
 // a single Undo takes back. Nothing is written into the PDF.
-Popup {
+DialogWindow {
     id: dialog
+    title: I18n.t("autoBookmarks.title")
 
     required property var view          // ReaderViewport
     required property var bookmarks     // BookmarkModel
@@ -88,19 +89,13 @@ Popup {
     }
     onClosed: if (scanning) { scanning = false; view.cancelHeadingScan() }
 
-    modal: true
-    focus: true
-    parent: Overlay.overlay
-    x: Math.round(((parent ? parent.width : 800) - width) / 2)
-    y: Math.round(((parent ? parent.height : 600) - height) / 2)
-    width: Math.min(560, (parent ? parent.width : 800) - 40)
+    bodyWidth: 512
     // Tall enough for the options plus a few headings in Urdu's Nastaliq too.
-    height: Math.min(Math.round(760 * Math.max(1, I18n.sizeScale)), (parent ? parent.height : 600) - 40)
+    fittedHeight: Math.min(Math.round(760 * Math.max(1, I18n.sizeScale)), maximumContentHeight + padding * 2)
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.md
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("autoBookmarks.title")

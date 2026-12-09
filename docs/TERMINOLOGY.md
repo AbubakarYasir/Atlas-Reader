@@ -28,8 +28,9 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Outline from the PDF | bookmarks in the PDF | الإشارات المرجعية في ملف PDF | پی ڈی ایف کے بُک مارکس |
 | Page thumbnails panel | Pages | الصفحات | صفحات |
 | Find in this document (Ctrl+F) | Find | بحث | تلاش |
-| Search across documents | Search | البحث المتقدم | تلاش |
+| Search across documents | Search (opens Advanced Search) | البحث المتقدم | اعلیٰ تلاش |
 | Library | Library | المكتبة | لائبریری |
+| Screen capture tool | Snapshot | لقطة | اسنیپ شاٹ |
 | Document tab | tab | تبويب | ٹیب |
 | Zoom choices | Fit Width · Fit Page · Actual Size | ملاءمة العرض · ملاءمة الصفحة · الحجم الفعلي | چوڑائی کے مطابق · پورا صفحہ · اصل سائز |
 | Page layouts | Single Page · Continuous · Facing · Continuous Facing | صفحة واحدة · مستمر · متقابلة · متقابلة مستمرة | ایک صفحہ · مسلسل · آمنے سامنے · مسلسل آمنے سامنے |
@@ -41,12 +42,10 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Protection | Security | الأمان | سیکیورٹی |
 | Digital signature | Digital Signatures | التوقيعات الرقمية | ڈیجیٹل دستخط |
 
-## Known departures still to fix
+## Departures fixed on 2026-12-10
 
-Found while writing this list; each is fixed in the product-wide pass ([design audit](baselines/DESIGN_AUDIT.md)).
-
-- Urdu uses both سیٹنگز and ترتیبات for Preferences; the approved word is ترجیحات (window title) and ترتیب (one setting).
-- Urdu uses both بُک مارک and بُک مارکس in running text for the plural.
-- Urdu "Find" is ڈھونڈیں in the Find bar and تلاش elsewhere.
-- "SnapShot" keeps Foxit's capital S; Windows writes "Snapshot".
-- Library tab: "My library" on one screen, "Library" on the tab.
+- Urdu Preferences was سیٹنگز on the File page; it is ترجیحات everywhere.
+- Urdu Find was ڈھونڈیں on the ribbon and تلاش elsewhere, and Search was also تلاش, so two ribbon buttons looked alike. Find is تلاش and Search is اعلیٰ تلاش, matching Arabic بحث / البحث المتقدم.
+- "SnapShot" (Foxit's capital S) is "Snapshot", as Windows writes it and as Atlas's own message already did.
+- The Library was "My library" on one screen and "Library" on the tab; it is "Library" (المكتبة, لائبریری) everywhere.
+- Urdu uses بُک مارکس for the plural everywhere.

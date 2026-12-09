@@ -30,13 +30,13 @@ Rectangle {
     readonly property bool mirrored: I18n.rtl
     readonly property bool canEdit: bookmarks.editable
     // Text size follows the user's zoom of the panel (Foxit: A+ / A-, pinch,
-    // Ctrl+wheel). Arabic-script titles draw one step larger, as in Foxit,
-    // because their letters are small for the same pixel size.
+    // Ctrl+wheel). Every script at the same size, as in Foxit; only the bundled
+    // Arabic font (used where Segoe UI is missing) is drawn 10% larger.
     readonly property int textSize: preferences.bookmarkTextSize
     property real wheelRest: 0
-    function titleSize(title) { return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(title) ? Math.round(textSize * 1.25) : textSize }
+    function titleSize(title) { return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(title) ? Math.round(textSize * I18n.arabicScriptScale) : textSize }
     function zoomText(steps) { preferences.bookmarkTextSize = textSize + steps }
-    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.85))
+    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.6))   // Foxit 22 px; 24 px is the smallest target (WCAG 2.2)
     property string editingId: ""
 
     // ---- actions

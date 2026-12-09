@@ -302,8 +302,16 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
     if (values.size() != 4) return {};
-    return {{QStringLiteral("page"), values.at(0)}, {QStringLiteral("zoom"), values.at(1)},
-            {QStringLiteral("fit"), values.at(2)}, {QStringLiteral("display"), values.at(3)}};
+    // An INI file gives strings back: convert, or QML's === never matches the
+    // saved fit mode and every book reopened at a fixed zoom instead.
+    bool ok[4] = {};
+    const int page = values.at(0).toInt(&ok[0]);
+    const double zoom = values.at(1).toDouble(&ok[1]);
+    const int fit = values.at(2).toInt(&ok[2]);
+    const int display = values.at(3).toInt(&ok[3]);
+    if (!ok[0] || !ok[1] || !ok[2] || !ok[3] || page < 1 || !(zoom > 0)) return {};
+    return {{QStringLiteral("page"), page}, {QStringLiteral("zoom"), zoom},
+            {QStringLiteral("fit"), fit}, {QStringLiteral("display"), display}};
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display) {

@@ -107,10 +107,10 @@ int main(int argc, char* argv[]) {
 
         {
             atlas::app::ReaderController controller{toPath(profileDirectory)};
-            require(!controller.restoreEnabled(), "Reader restoration must default to disabled.");
+            require(controller.restoreEnabled(),
+                "Reopening last session's PDFs is on by default (owner, 2026-12-10; Foxit's Restore last session).");
             require(controller.rowCount() == 0, "A new reader profile must begin without sessions.");
 
-            controller.setRestoreEnabled(true);
             controller.openLocalFile(QUrl::fromLocalFile(simplePdf));
             require(waitForStatus(controller, 0, QStringLiteral("ready")),
                 "A normal PDF must reach the ready state asynchronously.");
@@ -144,6 +144,7 @@ int main(int argc, char* argv[]) {
             require(waitForStatus(controller, 1, QStringLiteral("ready")),
                 "The deterministic test password must unlock the encrypted fixture.");
             require(pageCountAt(controller, 1) == 1, "The unlocked fixture must report one page.");
+            controller.setActiveIndex(0);
 
             const QByteArray settings = readSettings(profileDirectory);
             requirePasswordsAbsent(settings);
@@ -153,8 +154,9 @@ int main(int argc, char* argv[]) {
 
         {
             atlas::app::ReaderController restored{toPath(profileDirectory)};
-            require(restored.restoreEnabled(), "The opt-in restoration choice must survive restart.");
+            require(restored.restoreEnabled(), "The restoration choice must survive restart.");
             require(restored.rowCount() == 2, "Restart must recreate both path-only reader sessions.");
+            require(restored.activeIndex() == 0, "The tab that was in front comes back in front.");
             require(waitForStatus(restored, 0, QStringLiteral("ready")),
                 "The unencrypted restored session must reopen successfully.");
             require(waitForStatus(restored, 1, QStringLiteral("passwordRequired")),

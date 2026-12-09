@@ -445,6 +445,10 @@ Rectangle {
 
     // ---- per-book reading position (Preferences → Documents / History)
     property bool restored: false
+    // The page to return to once the layout for the restored zoom is ready:
+    // changing the fit lays the pages out again and scrolls to the top, so a
+    // jump made before that is lost (books opened on page 1).
+    property int pendingPage: -1
     function restorePosition() {
         if (restored || view.pageCount <= 0) return
         restored = true
@@ -454,7 +458,9 @@ Rectangle {
             if (saved.fit === 1) view.fitMode = ReaderViewport.Width
             else if (saved.fit === 2) view.fitMode = ReaderViewport.Page
             else view.zoom = saved.zoom
-            view.goToPage(saved.page)
+            pendingPage = Math.max(1, Math.min(view.pageCount, saved.page))   // one-based, like currentPage
+            view.goToPage(pendingPage)
+            Qt.callLater(tab.finishRestore)
         } else {
             view.pageDisplay = preferences.defaultPageDisplay
             if (preferences.defaultZoom === 1) view.fitMode = ReaderViewport.Page
@@ -462,15 +468,20 @@ Rectangle {
             else view.fitMode = ReaderViewport.Width
         }
     }
+    function finishRestore() {
+        if (pendingPage < 0) return
+        if (view.currentPage !== pendingPage) view.goToPage(pendingPage)
+        if (view.currentPage === pendingPage) pendingPage = -1
+    }
     function savePosition() {
-        if (!restored || view.pageCount <= 0) return
+        if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
         const fit = view.fitMode === ReaderViewport.Width ? 1 : view.fitMode === ReaderViewport.Page ? 2 : 0
         preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay)
     }
     Timer { id: saveTimer; interval: 1200; onTriggered: tab.savePosition() }
     Connections {
         target: view
-        function onLayoutChanged() { tab.restorePosition() }
+        function onLayoutChanged() { tab.restorePosition(); if (tab.pendingPage >= 0) Qt.callLater(tab.finishRestore) }
         function onCurrentPageChanged() { if (tab.restored) saveTimer.restart() }
         function onZoomChanged() { if (tab.restored) saveTimer.restart() }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }

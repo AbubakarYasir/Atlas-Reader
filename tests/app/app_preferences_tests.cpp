@@ -45,6 +45,14 @@ int main(int argc, char** argv) {
             atlas::app::AppPreferences prefs{file};
             require(prefs.positionFor(book).value(QStringLiteral("page")).toInt() == 42,
                     "Positions must persist across restarts.");
+            // Read back from the file, the values must be numbers: QML compares the
+            // fit mode with ===, and a string "1" reopened every book at a fixed zoom.
+            const QVariantMap reread = prefs.positionFor(book);
+            require(reread.value(QStringLiteral("fit")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("page")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("display")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("zoom")).typeId() == QMetaType::Double,
+                    "A reopened position has numbers, not text.");
             require(prefs.pinnedFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")}, "Pins must persist.");
             prefs.clearHistory();
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},

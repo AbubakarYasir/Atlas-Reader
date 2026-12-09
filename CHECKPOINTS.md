@@ -9,9 +9,9 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | | |
 |---|---|
 | Active stage | **N6: Ink + annotations**, planned `2.0.0-beta.4` |
-| Active sub-stage | **Not started.** The first N6 sub-stage is set here before any code |
+| Active sub-stage | **N6.1 Annotation core** (model, page geometry, eraser and selection geometry, editing with undo). Implemented on `native-v2-n6-ink-annotations`; CI pending |
 | Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
-| Branch | `main` after the `2.0.0-beta.3` release; the N6 stage branch is opened from it |
+| Branch | `native-v2-n6-ink-annotations`, opened from `main` at `212edfb` (2026-12-10) |
 | Released | `2.0.0-beta.3.1` (update to beta 3: owner-found repairs), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
 | Next owner review | End of N6, with one review build and one short guide |
 | Evidence | [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md) |
@@ -26,7 +26,7 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | N3 | Library and index | `2.0.0-beta.1` | **Accepted; Released** 2026-09-28 |
 | N4 | Reader | `2.0.0-beta.2` | **Accepted; Released** 2026-11-02 |
 | N5 | Bookmarks + document safety | `2.0.0-beta.3` | **Accepted; Released** 2026-12-05 |
-| N6 | Ink + annotations | `2.0.0-beta.4` | **Next** (not started) |
+| N6 | Ink + annotations | `2.0.0-beta.4` | **In progress** (N6.1) |
 | N7 | Everyday tools | `2.0.0-beta.5` | Not started |
 | N8 | Backup, restore + migration | `2.0.0-beta.6` | Not started |
 | N9 | English/Arabic/Urdu + accessibility qualification | `2.0.0-beta.7` | Not started |
@@ -191,6 +191,16 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 ## N6 — Ink + annotations (`2.0.0-beta.4`) ← **active**
 
 **Goal:** writing that feels direct and saves as standard PDF annotations where permitted.
+
+**Sub-stages** (set 2026-12-10; decisions in [ADR-0012](docs/decisions/ADR-0012-annotation-model-and-pdf-route.md)):
+
+| | Sub-stage | Status |
+|---|---|---|
+| N6.1 | **Annotation core**: model for every type below, page fractions to PDF user space for every `/Rotate` and crop box, simplify, hit test, partial and whole-stroke erasing, lasso and rectangle selection, move and resize, editing engine with undo/redo and the storage-state rules (pure C++, `core/annotations`) | Implemented; `atlas_annotation_core` tests; CI pending |
+| N6.2 | **Annotation store and reading**: profile database table with storage states and tombstones, reading the PDF's own annotations through `qpdf --json=2` (types Atlas can't edit shown read-only), reconciliation on reopen | Planned |
+| N6.3 | **Live ink**: GPU stroke layer on the page (scene graph, never waiting on storage), pen and highlighter presets, pressure where the pen reports it, pan never draws, eraser, selection handles, undo/redo keys | Planned |
+| N6.4 | **Markup, notes and shapes, Comment tab and Comments panel**: highlight/underline/strikeout from the text selection, sticky and typed notes, line/arrow/rectangle/ellipse, Foxit's keys, panel with sort/filter/search/jump, show/hide all, Export Highlighted Text, JSON and Markdown export, Preferences → Commenting | Planned |
+| N6.5 | **Saving into the PDF**: standard annotations through the N5 safe-save path (`qpdf --update-from-json`), deletions of PDF annotations, protected files stay local, flatten to a new copy, independent-reader round trip | Planned |
 
 - Live GPU stroke layer, never coupled to PDF saving; pen and highlighter presets; pressure where verified; eraser (whole and partial); lasso/rectangle selection; move, resize, copy, duplicate, delete; undo/redo (C07).
 - Text highlight, underline, strikeout, sticky and typed notes, line/arrow/rectangle/ellipse (C19); annotation list with search, filter and jump (C08); show/hide without deleting (C16).

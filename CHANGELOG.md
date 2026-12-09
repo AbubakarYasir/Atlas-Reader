@@ -4,6 +4,10 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## N6 started: annotation core (unreleased) — 2026-12-10
+
+- N6 Ink + annotations has begun on its own branch. First part: the engine behind every annotation type (ink, highlight, underline, strikeout, notes, text boxes, lines, arrows, rectangles, ellipses), with exact placement on rotated and cropped pages, a partial eraser, lasso and rectangle selection, move and resize, and undo/redo. No screens yet ([ADR-0012](docs/decisions/ADR-0012-annotation-model-and-pdf-route.md)).
+
 ## 2.0.0-beta.3.1: update to beta 3 — 2026-12-06
 
 Repairs found by the owner in the installed beta 3. Installed copies are offered this update by Help → Check for Updates, and by the automatic check where it is on.

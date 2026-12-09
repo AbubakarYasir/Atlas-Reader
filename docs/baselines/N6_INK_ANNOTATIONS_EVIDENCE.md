@@ -8,3 +8,10 @@ Evidence for N6 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n6--ink--annotations-200-
 
 - The owner accepted N5 on 2026-12-05; see [N5 acceptance](N5_ACCEPTANCE.md). `2.0.0-beta.3` is released from `main`.
 - No N6 work has started. The stage branch is opened from `main` when it does; its first sub-stage is set in CHECKPOINTS before any code.
+
+## N6.1 Annotation core — 2026-12-10
+
+- Stage branch `native-v2-n6-ink-annotations` opened from `main` at `212edfb`. Sub-stages set in CHECKPOINTS; decisions in [ADR-0012](../decisions/ADR-0012-annotation-model-and-pdf-route.md).
+- **Implemented** (`src/core/annotations`, pure C++): the annotation model for every N6 type; `PageGeometry` (page fractions to PDF user space and back for `/Rotate` 0/90/180/270, offset crop boxes, any multiple of 90 normalized); `InkGeometry` (simplify with pressure kept per point, hit tests in points for ink, markup, notes, lines, rectangles and ellipses, partial eraser that cuts strokes where it passes, whole-stroke eraser, lasso and rectangle selection, move limited to the page, resize); `AnnotationEditor` (add, delete, move, resize, style, note text, show/hide, duplicate, erase, undo/redo with 500 steps, storage-state rules).
+- **Tests:** `atlas_annotation_core` (rotation corners and round trips, eraser leaves nothing inside its radius and keeps untouched ends exactly, deleted PDF annotations come back with undo in drawing order, read-only and conflicted annotations refuse edits, NaN, off-page points and invalid UTF-8 refused, Arabic note text kept byte for byte, history cap). Passed locally with GCC 13 (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror`) and with AddressSanitizer and UndefinedBehaviorSanitizer. Windows Debug/Release CI: pending at the branch head.
+- Not yet: storage, reading the PDF's annotations, any screen. N6.1 has no UI, so no rendered review applies.

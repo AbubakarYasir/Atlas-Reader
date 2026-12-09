@@ -68,6 +68,9 @@ ApplicationWindow {
         raise()
         requestActivate()
         opened()
+        // The dialog itself takes focus unless the dialog moved it to a control,
+        // so a screen reader announces it on open, as it did as a popup.
+        if (body && !activeFocusItem) body.forceActiveFocus()
     }
 
     Shortcut {

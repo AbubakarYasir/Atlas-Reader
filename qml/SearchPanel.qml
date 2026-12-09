@@ -56,7 +56,7 @@ Rectangle {
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
-        AtlasTextField {
+        AtlasSearchField {
             id: field
             Layout.fillWidth: true
             Layout.margins: Theme.sm
@@ -65,7 +65,7 @@ Rectangle {
             font.family: I18n.contentFamily(text) || I18n.uiFamily
             Accessible.name: I18n.t("panel.search")
             onAccepted: panel.run()
-            Keys.onEscapePressed: panel.closeRequested()
+            Keys.onEscapePressed: (event) => { if (text.length > 0) clear(); else panel.closeRequested() }
         }
         ColumnLayout {
             Layout.leftMargin: Theme.sm

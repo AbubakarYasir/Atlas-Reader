@@ -114,9 +114,12 @@ int main(int argc, char** argv) {
             migrated.setBookmarkTextSize(99);
             require(migrated.bookmarkTextSize() == 32, "Bookmark text size is capped.");
             migrated.setBookmarkTextSize(18);
+            require(!migrated.wrapBookmarks(), "Long bookmarks are on one line by default, as in Foxit.");
+            migrated.setWrapBookmarks(true);
             migrated.setThemeColor(3);
             atlas::app::AppPreferences reread{old};
-            require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3, "Text size and skin colour persist.");
+            require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3 && reread.wrapBookmarks(),
+                    "Text size, wrapping and skin colour persist.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

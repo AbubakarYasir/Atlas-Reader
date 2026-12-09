@@ -201,14 +201,14 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
-                AtlasTextField {
+                AtlasSearchField {
                     id: searchField
                     Layout.fillWidth: true
                     placeholderText: I18n.t("library.searchPlaceholder")
                     Accessible.name: I18n.t("library.search")
                     selectByMouse: true
                     onTextEdited: searchDelay.restart()
-                    Keys.onEscapePressed: { text = ""; libraryController.query = "" }
+                    onCleared: libraryController.query = ""
                     Timer { id: searchDelay; interval: 180; onTriggered: libraryController.query = searchField.text }
                 }
                 AtlasIconButton {

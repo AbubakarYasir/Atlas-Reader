@@ -2,6 +2,7 @@
 
 #include <QAccessible>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaEnum>
@@ -53,6 +54,17 @@ void walk(QAccessibleInterface* node, int depth, QFile& out, int& count) {
 bool AccessibilityDump::write(QObject* root, const QString& path) const {
     QObject* target = root;
     if (auto* item = qobject_cast<QQuickItem*>(root); item && item->window()) target = item->window();
+    // A modal dialog window owned by this window is what a screen reader is in
+    // while it is open (Preferences, About, Export...): dump that one instead.
+    if (auto* owner = qobject_cast<QWindow*>(target)) {
+        for (QWindow* window : QGuiApplication::topLevelWindows()) {
+            if (window != owner && window->isVisible() && window->transientParent() == owner
+                && window->modality() != Qt::NonModal) {
+                target = window;
+                break;
+            }
+        }
+    }
     QAccessibleInterface* top = QAccessible::queryAccessibleInterface(target);
     QFile out{path};
     if (!top || !out.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;

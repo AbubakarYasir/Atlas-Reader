@@ -42,6 +42,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     statusBarMode_ = std::clamp(settings.value(QStringLiteral("statusBarMode"), 0).toInt(), 0, 2);
     bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
                                    kBookmarkTextMin, kBookmarkTextMax);
+    wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
     {
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
@@ -150,6 +151,13 @@ void AppPreferences::setRibbonCollapsed(bool collapsed) {
     ribbonCollapsed_ = collapsed;
     save();
     emit ribbonCollapsedChanged();
+}
+
+void AppPreferences::setWrapBookmarks(bool wrap) {
+    if (wrap == wrapBookmarks_) return;
+    wrapBookmarks_ = wrap;
+    save();
+    emit wrapBookmarksChanged();
 }
 
 void AppPreferences::setBookmarkTextSize(int size) {
@@ -399,6 +407,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("ribbonCollapsed"), ribbonCollapsed_);
     settings.setValue(QStringLiteral("statusBarMode"), statusBarMode_);
     settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
+    settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);

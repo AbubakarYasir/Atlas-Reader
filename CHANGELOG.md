@@ -11,6 +11,9 @@ All notable changes to Atlas Reader Native are documented here.
 - Bookmarks: every row has an icon; arrows point the right way in every language; as in Foxit, Urdu and Arabic titles sit on the right and English titles on the left; long titles show in full on hover. Make the text bigger or smaller with the new A+ and A- buttons, Ctrl+mouse wheel or a touchpad pinch; Atlas remembers the size.
 - One font for Arabic and Urdu everywhere, the one Foxit uses: Segoe UI on Windows, at the same size as English. Where Segoe UI is missing or incomplete, Atlas uses its own Atlas Sans Arabic (built from Noto Sans Arabic). Both replace Atlas Naskh and Atlas Nastaliq, which mixed three fonts on one Urdu screen, cut off ribbon labels and drew final ہ wrongly ("اللہ") ([ADR-0013](docs/decisions/ADR-0013-one-arabic-script-font.md)).
 - Dialogs are real windows now, like Preferences: About, the welcome window, Check for Updates, Save to PDF, Export, Import and Auto Create Bookmarks. They have the system title bar and move on their own; the window behind is never dimmed.
+- One search box everywhere (Find, Search, Find a bookmark, Find a setting, Library): magnifier at the start, a clear button once you type, Esc clears first.
+- Bookmarks: Options → Wrap Long Bookmarks shows long titles in full, as in Foxit. Foxit's keys work in the tree: - closes, * opens a bookmark and everything under it, Shift+* on the number pad opens all, / closes a branch.
+- Preferences comes back where you left it.
 - New default skin in DerekSol's colours: near-black title bar and DerekSol red, with DerekSol's dark greys in dark mode. The Atlas colours stay in Skins; a colour chosen in beta 3 is kept. New icons: `font_increase` and `font_decrease` from the pinned Fluent commit, for the bookmark text size.
 - A shared English/Arabic/Urdu terminology list ([docs/TERMINOLOGY.md](docs/TERMINOLOGY.md)).
 

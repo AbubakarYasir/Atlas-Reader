@@ -98,6 +98,28 @@ Rectangle {
         if (row < 0) return
         select(bookmarks.remove(row))
     }
+    // Opens a bookmark and everything under it (Foxit and Windows trees: *).
+    function expandBranch(row) {
+        const start = rowData(row)
+        if (!start.hasChildren) return
+        bookmarks.setExpanded(row, true)
+        for (let r = row + 1; r < list.count; ++r) {
+            const d = rowData(r)
+            if (d.depth <= start.depth) break
+            if (d.hasChildren && !d.expanded) bookmarks.setExpanded(r, true)
+        }
+    }
+    // Closes a bookmark and everything under it (/).
+    function collapseBranch(row) {
+        const start = rowData(row)
+        let last = row
+        while (last + 1 < list.count && rowData(last + 1).depth > start.depth) ++last
+        for (let r = last; r >= row; --r) {
+            const d = rowData(r)
+            if (d.hasChildren && d.expanded) bookmarks.setExpanded(r, false)
+        }
+    }
+
     function openMenu(row, x, y, item) {
         if (row >= 0) list.currentIndex = row
         rowMenu.row = row
@@ -192,7 +214,7 @@ Rectangle {
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
         // ---- find
-        AtlasTextField {
+        AtlasSearchField {
             id: findField
             Layout.fillWidth: true
             Layout.margins: Theme.sm
@@ -205,7 +227,10 @@ Rectangle {
             font.family: I18n.contentFamily(text) || I18n.uiFamily
             font.pixelSize: Math.round(13 * I18n.sizeScale)
             onTextChanged: panel.bookmarks.filter = text
-            Keys.onEscapePressed: { text = ""; list.forceActiveFocus() }
+            Keys.onEscapePressed: (event) => {
+                if (text.length > 0) clear()
+                else list.forceActiveFocus()
+            }
             Keys.onDownPressed: { list.forceActiveFocus(); if (list.count > 0) list.currentIndex = 0 }
             Keys.onReturnPressed: if (list.count > 0) panel.go(0)
         }
@@ -397,6 +422,12 @@ Rectangle {
                             if (panel.rowData(r).depth < data.depth) { currentIndex = r; break }
                     }
                 }
+                // Foxit's tree keys: - collapses, * expands everything under the
+                // bookmark, Shift+* expands all, / collapses everything under it.
+                else if (!ctrl && !alt && event.key === Qt.Key_Minus && data.hasChildren) panel.bookmarks.setExpanded(row, false)
+                else if (!ctrl && !alt && event.key === Qt.Key_Asterisk && shift && (event.modifiers & Qt.KeypadModifier)) panel.bookmarks.expandAll()
+                else if (!ctrl && !alt && event.key === Qt.Key_Asterisk) panel.expandBranch(row)
+                else if (!ctrl && !alt && event.key === Qt.Key_Slash) panel.collapseBranch(row)
                 else if (event.key === Qt.Key_Home) currentIndex = 0
                 else if (event.key === Qt.Key_End) currentIndex = count - 1
                 else if (event.key === Qt.Key_Menu || (shift && event.key === Qt.Key_F10)) {
@@ -533,7 +564,10 @@ Rectangle {
                             // face a font lacks makes Qt read every installed font on Windows.
                             font.italic: row.storage === "locally_hidden" && font.family === I18n.systemFamily
                             color: row.storage === "locally_hidden" ? Theme.muted : Theme.ink
-                            elide: Text.ElideRight
+                            // Foxit's Wrap Long Bookmarks: the whole title on as many lines as it needs.
+                            wrapMode: preferences.wrapBookmarks ? Text.Wrap : Text.NoWrap
+                            maximumLineCount: preferences.wrapBookmarks ? 1000 : 1
+                            elide: preferences.wrapBookmarks ? Text.ElideNone : Text.ElideRight
                             // As in Foxit, a title sits at the edge its own script starts
                             // from: Urdu and Arabic titles on the right, English on the left,
                             // in every interface language.
@@ -718,6 +752,12 @@ Rectangle {
         BookmarkMenuItem { text: I18n.t("autoBookmarks.menu"); enabled: panel.canEdit; onTriggered: panel.autoCreateRequested() }
         BookmarkMenuItem { text: I18n.t("exchange.import"); enabled: panel.canEdit; onTriggered: panel.importRequested() }
         BookmarkMenuItem { text: I18n.t("exchange.export"); enabled: panel.bookmarks.totalCount > 0; onTriggered: panel.exportRequested() }
+        BookmarkMenuItem {
+            text: I18n.t("bookmarks.wrapLong")
+            checkable: true
+            checked: preferences.wrapBookmarks
+            onTriggered: preferences.wrapBookmarks = checked
+        }
         BookmarkMenuItem {
             text: I18n.t("bookmarks.showHidden")
             checkable: true

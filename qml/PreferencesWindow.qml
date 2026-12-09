@@ -17,6 +17,7 @@ ApplicationWindow {
     objectName: "preferences"
 
     property string page: "general"
+    property bool placed: false
     signal checkUpdatesRequested()
 
     title: I18n.t("prefs.title")
@@ -159,9 +160,12 @@ ApplicationWindow {
         load()
         searchField.text = ""
         atlasSystem.refresh()
-        if (transientParent) {
+        // First time: centred on the main window. After that it comes back
+        // where the reader left it, as long as that is still on a screen.
+        if (!placed && transientParent) {
             x = transientParent.x + Math.round((transientParent.width - width) / 2)
             y = transientParent.y + Math.round((transientParent.height - height) / 2)
+            placed = true
         }
         show()
         raise()
@@ -196,29 +200,16 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: Theme.md
                     spacing: Theme.sm
-                    AtlasTextField {
+                    AtlasSearchField {
                         id: searchField
                         Layout.fillWidth: true
                         implicitHeight: 30 + Theme.scriptExtra
-                        leftPadding: 30
                         placeholderText: I18n.t("prefs.findSetting")
                         Accessible.name: I18n.t("prefs.findSetting")
                         Accessible.description: "Ctrl+F"
                         Keys.onDownPressed: categoryList.forceActiveFocus()
-                        Keys.onEscapePressed: (event) => {
-                            if (text.length > 0) { text = ""; event.accepted = true } else event.accepted = false
-                        }
                         onTextChanged: if (win.shownCategories.length > 0
                                            && !win.shownCategories.some(c => c.id === win.page)) win.page = win.shownCategories[0].id
-                        IconImage {
-                            x: parent.mirrored ? parent.width - width - 9 : 9
-                            anchors.verticalCenter: parent.verticalCenter
-                            source: Theme.icon("search")
-                            sourceSize.width: 14
-                            sourceSize.height: 14
-                            color: Theme.muted
-                            Accessible.ignored: true
-                        }
                     }
                     ListView {
                         id: categoryList

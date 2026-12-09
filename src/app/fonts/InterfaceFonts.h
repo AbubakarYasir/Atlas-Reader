@@ -28,8 +28,12 @@
 // Those characters appear a moment later, once looking them up is cheap.
 namespace atlas::fonts {
 
-inline constexpr auto arabicFamily = "Atlas Naskh";
-inline constexpr auto urduFamily = "Atlas Nastaliq";
+// One plain sans font for Arabic and Urdu, in the interface, lists and titles
+// alike, as Windows and Foxit draw them (Segoe UI style). Nastaliq was dropped:
+// it needs about twice the line height and broke rows, buttons and menus.
+inline constexpr auto arabicFamily = "Atlas Sans Arabic";
+inline constexpr auto urduFamily = "Atlas Sans Arabic";
+inline constexpr auto listArabicFamily = "Atlas Sans Arabic";
 
 // Registers the bundled fonts. Returns the files that could not be registered.
 [[nodiscard]] QStringList registerBundledFonts();

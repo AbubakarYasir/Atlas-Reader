@@ -18,6 +18,8 @@ Evidence for N6 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n6--ink--annotations-200-
 
 ## N6.R Product design correction — 2026-12-10
 
-- Owner directive: stop adding features until Atlas behaves and reads like one Windows application that follows Foxit. Findings, causes, fixes and checks are in the [design audit](DESIGN_AUDIT.md) (D-01 to D-09 implemented, D-10 to D-14 open).
+- Owner directive: stop adding features until Atlas behaves and reads like one Windows application that follows Foxit. Findings, causes, fixes and checks are in the [design audit](DESIGN_AUDIT.md) (D-01 to D-09, D-15 and D-16 implemented; D-10 to D-14 open).
 - Rendering: Atlas now builds on Linux with Qt 6.10.3 from the same source, and each changed screen is rendered offscreen to PNG in English, Arabic and Urdu, light and dark, before it is committed. A run with `--screenshot-file` now also saves each secondary window (Preferences) as `<name>-<objectName>.png`.
 - Tests: `atlas_app_preferences` (positions reload as numbers), `atlas_reader_controller` (restore last session on by default; the front tab comes back in front). Windows Debug/Release CI pending.
+- Fonts (D-08, ADR-0013): Atlas Sans Arabic replaces Atlas Naskh and Atlas Nastaliq. Rebuilt twice from the pinned sources with byte-identical output (SHA-256 in `assets/fonts/README.md`). `atlas_interface_fonts` checks both weights and a line of 1.40–1.50 em; `check-ui-coverage.py` passes for every Arabic and Urdu string. Rendered: the ribbon in EN/AR/UR fits two-line labels; the bookmark tree shows "فہرست", "اللہ" and "کربلاء کا دن" correctly shaped in one font.
+- Bookmark text size and DerekSol skin (D-15, D-16): `atlas_app_preferences` covers the default size, the cap, persistence, DerekSol as default and the move of a beta.3 colour. Rendered at 14 and 19 px, light and dark. Touchpad pinch and Ctrl+wheel are not testable offscreen: Windows check pending.

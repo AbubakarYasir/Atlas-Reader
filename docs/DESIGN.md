@@ -62,7 +62,7 @@ All values live in one QML singleton, `Theme`. Screens never contain literal col
 
 ### 4.1 Color
 
-**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. Colourful title bar: Atlas Blue `#0b3d91` (default), Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
+**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. **DerekSol skin (default since 2026-12-10, owner request):** the publisher's scheme from dereksol.com: title bar near-black `#0b1014` with white text, accent red `#de1d2e` (4.8:1 on white; dark mode `#ff6470`, 5:1 or more on the dark surfaces), `accentSoft` `#fde8ea` (dark `#3d1a20`); in dark mode the neutrals turn to DerekSol's blue-blacks and greys (`#0b1014`, `#141b21`, `#212a31`, muted `#a7afb4`, borders `#6f787e`). Errors keep their own red with an icon and text, never colour alone. Saved as `skinColor` (0 = DerekSol); a beta.3 `themeColor` is moved up by one so it keeps its colour. Other colourful title bars: Atlas Blue `#0b3d91`, Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
 
 | Token | Light | Dark | Foxit role |
 |---|---|---|---|
@@ -115,8 +115,7 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 | `label` | 12 / 16 | Semibold | Small caps-free section labels |
 
 - **Latin UI:** the Windows application system font, explicitly selected rather than an empty font family. Verify the actual family in the running build; do not assume Segoe UI Variable is installed or selected.
-- **Arabic UI and Arabic content:** bundled **Atlas Naskh** (Noto Naskh Arabic with Latin from Noto Sans, OFL). Check joining, marks, baseline and small menu labels in the running build.
-- **Urdu UI and Urdu content:** bundled **Atlas Nastaliq** (Noto Nastaliq Urdu at weights 400 and 600, OFL). Allow the actual shaped text height, including descending strokes and marks; never shrink text to force Foxit's English row height.
+- **Arabic and Urdu, interface and content:** one bundled font, **Atlas Sans Arabic** (Noto Sans Arabic with Latin from Noto Sans, OFL, line height 1.45 em), as Windows and Foxit draw both languages in one sans font ([ADR-0013](decisions/ADR-0013-one-arabic-script-font.md)). Arabic and Urdu interface text is 10% larger than English (`I18n.sizeScale`). No Nastaliq in the interface: it needs twice the line height and broke ribbon labels, rows and buttons. Check joining, marks, final heh (ہ) and small menu labels in the running build.
 - **User content:** script detection is a heuristic, not a language detector. Arabic and Urdu share letters; text without Urdu-specific letters can use the Arabic family. Include these ambiguous names in review and do not claim automatic language detection is perfect.
 - **PDF pages:** retain the document's own fonts and layout through the PDF renderer. Interface font choices must not replace fonts inside a PDF.
 - **Other scripts:** use system fallback; verify the intended test corpus. Font fallback is not a guarantee that every possible character exists on every PC.
@@ -166,7 +165,7 @@ Choose the container before building a feature; they are not interchangeable. Fo
 
 Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
 
-**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. Titles in compact lists and trees use the system interface font for every script at interface size (`I18n.listFamily`), as Foxit does: Segoe UI shapes Arabic and Urdu at a normal row height. Nastaliq is for running text and the Urdu interface, not for 24 px rows.
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use one sans font (`I18n.listFamily`: Atlas Sans Arabic for Arabic script, the system font otherwise); Arabic-script titles are 25% larger. The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 
 ## 6. Words and states
 
@@ -274,7 +273,7 @@ Screenshots and answers go into the stage evidence ledger. Raw screenshots stay 
 
 - `qml/Theme.qml` (`pragma Singleton`) holds every token in §4 and switches on dark mode, Windows contrast and touch mode.
 - `qml/I18n.qml` (`pragma Singleton`) exposes `language`, `rtl`, `t(key, args…)` and font families per language; strings live in `qml/i18n/Strings.js` as one table per language. Bindings that call `I18n.t()` re-evaluate when the language changes, so switching is instant with no restart ([ADR-0006](decisions/ADR-0006-interface-languages.md)). `tools/i18n/check-strings.py` (CI) fails if any key is missing, empty or has mismatched `%1` placeholders in any language.
-- Fonts: Atlas Naskh and Atlas Nastaliq ship in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
+- Fonts: Atlas Sans Arabic ships in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
 - Icons: one outline family (Fluent UI System Icons, MIT, pinned) in `assets/icons/`, tinted through the control's `icon.color`; directional icons mirror in RTL.
 - Components and views live in `qml/`; `Main.qml` only composes views. No literal colours, sizes or strings in views.
 - Respect `Qt.styleHints` for reduced motion and Windows accessibility settings.
@@ -289,8 +288,8 @@ Windows is mouse and keyboard first, but:
 
 ### N5 repair refinements
 
-The Arabic interface explicitly selects the bundled Naskh font; Urdu retains
-the bundled Nastaliq font (both are derived fonts since 2026-11-21, see §4.2). Export, Import and Save dialogs constrain their height to the
+The Arabic and Urdu interfaces select the bundled Atlas Sans Arabic (Naskh and
+Nastaliq until 2026-12-10, see §4.2 and ADR-0013). Export, Import and Save dialogs constrain their height to the
 available window and keep their action row outside scrollable options. Toasts use
 Qt accessibility announcements. Qt 6.10 does not expose QML expanded/expandable
 properties; descriptions currently convey that state and a real Narrator review

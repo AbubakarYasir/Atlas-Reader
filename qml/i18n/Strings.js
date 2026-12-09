@@ -4,7 +4,7 @@
 // Every key must exist in en, ar and ur; tools/i18n/check-strings.py enforces it.
 // %1, %2 … are placeholders and must appear in every translation of a key.
 // English is the source and the default. Arabic is Modern Standard Arabic.
-// Urdu is everyday standard Urdu, shown in Nastaliq.
+// Urdu is everyday standard Urdu, shown in Atlas Sans Arabic.
 
 var tables = {
     en: {
@@ -180,6 +180,7 @@ var tables = {
         "skins.colorful": "Colorful",
         "skins.themeColor": "Theme color",
         "skins.color.blue": "Atlas Blue",
+        "skins.color.dereksol": "DerekSol",
         "skins.color.midnight": "Midnight",
         "skins.color.sky": "Sky",
         "skins.color.teal": "Teal",
@@ -249,7 +250,7 @@ var tables = {
         "about.title": "About Atlas Reader",
         "about.version": "Version %1",
         "about.body": "A local-first reading and research library for books in any language. Your files never leave this computer.",
-        "about.notices": "Built with Qt (LGPL). Fonts: Atlas Naskh and Atlas Nastaliq, built from Noto Naskh Arabic, Noto Nastaliq Urdu and Noto Sans (SIL Open Font License). Icons: Fluent UI System Icons (MIT). Full notices are in the notices folder.",
+        "about.notices": "Built with Qt (LGPL). Font: Atlas Sans Arabic, built from Noto Sans Arabic and Noto Sans (SIL Open Font License). Icons: Fluent UI System Icons (MIT). Full notices are in the notices folder.",
         "status.pageNumber": "Page number",
         "status.zoomMenu": "Zoom levels",
         "panel.pages": "Pages",
@@ -280,6 +281,8 @@ var tables = {
         "backstage.unpin": "Unpin from Recent",
         "bookmarks.collapse": "Collapse",
         "bookmarks.collapseAll": "Collapse All",
+        "bookmarks.textLarger": "Increase Text Size",
+        "bookmarks.textSmaller": "Decrease Text Size",
         "bookmarks.expand": "Expand",
         "bookmarks.expandAll": "Expand All",
         "bookmarks.none": "This document has no bookmarks.",
@@ -733,6 +736,7 @@ var tables = {
         "skins.colorful": "ملوّن",
         "skins.themeColor": "لون السمة",
         "skins.color.blue": "أزرق أطلس",
+        "skins.color.dereksol": "DerekSol",
         "skins.color.midnight": "أزرق ليلي",
         "skins.color.sky": "سماوي",
         "skins.color.teal": "أزرق مخضر",
@@ -802,7 +806,7 @@ var tables = {
         "about.title": "حول أطلس ريدر",
         "about.version": "الإصدار %1",
         "about.body": "مكتبة للقراءة والبحث تعمل محليًا لكتب بأي لغة. لا تغادر ملفاتك هذا الكمبيوتر أبدًا.",
-        "about.notices": "مبني باستخدام Qt (رخصة LGPL). الخطوط: Atlas Naskh و Atlas Nastaliq، وهما مبنيان على Noto Naskh Arabic و Noto Nastaliq Urdu و Noto Sans (رخصة SIL للخطوط المفتوحة). الأيقونات: Fluent UI System Icons (رخصة MIT). الإشعارات الكاملة في مجلد notices.",
+        "about.notices": "مبني باستخدام Qt (رخصة LGPL). الخط: Atlas Sans Arabic، وهو مبني على Noto Sans Arabic و Noto Sans (رخصة SIL للخطوط المفتوحة). الأيقونات: Fluent UI System Icons (رخصة MIT). الإشعارات الكاملة في مجلد notices.",
         "status.pageNumber": "رقم الصفحة",
         "status.zoomMenu": "مستويات التكبير",
         "panel.pages": "الصفحات",
@@ -833,6 +837,8 @@ var tables = {
         "backstage.unpin": "إلغاء التثبيت من الأخيرة",
         "bookmarks.collapse": "طي",
         "bookmarks.collapseAll": "طي الكل",
+        "bookmarks.textLarger": "تكبير حجم النص",
+        "bookmarks.textSmaller": "تصغير حجم النص",
         "bookmarks.expand": "توسيع",
         "bookmarks.expandAll": "توسيع الكل",
         "bookmarks.none": "لا يحتوي هذا المستند على إشارات مرجعية.",
@@ -1286,6 +1292,7 @@ var tables = {
         "skins.colorful": "رنگین",
         "skins.themeColor": "تھیم کا رنگ",
         "skins.color.blue": "اٹلس نیلا",
+        "skins.color.dereksol": "DerekSol",
         "skins.color.midnight": "گہرا نیلا",
         "skins.color.sky": "آسمانی",
         "skins.color.teal": "فیروزی",
@@ -1355,7 +1362,7 @@ var tables = {
         "about.title": "اٹلس ریڈر کے بارے میں",
         "about.version": "ورژن %1",
         "about.body": "کسی بھی زبان کی کتابوں کے لیے مقامی مطالعہ و تحقیق لائبریری۔ آپ کی فائلیں کبھی اس کمپیوٹر سے باہر نہیں جاتیں۔",
-        "about.notices": "Qt (LGPL) سے تیار کردہ۔ فونٹس: Atlas Naskh اور Atlas Nastaliq، جو Noto Naskh Arabic، Noto Nastaliq Urdu اور Noto Sans سے بنائے گئے ہیں (SIL اوپن فونٹ لائسنس)۔ آئیکنز: Fluent UI System Icons (MIT)۔ مکمل نوٹس notices فولڈر میں ہیں۔",
+        "about.notices": "Qt (LGPL) سے تیار کردہ۔ فونٹ: Atlas Sans Arabic، جو Noto Sans Arabic اور Noto Sans سے بنایا گیا ہے (SIL اوپن فونٹ لائسنس)۔ آئیکنز: Fluent UI System Icons (MIT)۔ مکمل نوٹس notices فولڈر میں ہیں۔",
         "status.pageNumber": "صفحہ نمبر",
         "status.zoomMenu": "زوم کی سطحیں",
         "panel.pages": "صفحات",
@@ -1386,6 +1393,8 @@ var tables = {
         "backstage.unpin": "حالیہ سے پن ہٹائیں",
         "bookmarks.collapse": "سمیٹیں",
         "bookmarks.collapseAll": "سب سمیٹیں",
+        "bookmarks.textLarger": "متن کا سائز بڑھائیں",
+        "bookmarks.textSmaller": "متن کا سائز کم کریں",
         "bookmarks.expand": "پھیلائیں",
         "bookmarks.expandAll": "سب پھیلائیں",
         "bookmarks.none": "اس دستاویز میں کوئی بُک مارک نہیں۔",

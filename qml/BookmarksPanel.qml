@@ -29,7 +29,14 @@ Rectangle {
 
     readonly property bool mirrored: I18n.rtl
     readonly property bool canEdit: bookmarks.editable
-    readonly property int rowHeight: Theme.touch ? 34 : 24   // Foxit: about 22 px rows at 100%
+    // Text size follows the user's zoom of the panel (Foxit: A+ / A-, pinch,
+    // Ctrl+wheel). Arabic-script titles draw one step larger, as in Foxit,
+    // because their letters are small for the same pixel size.
+    readonly property int textSize: preferences.bookmarkTextSize
+    property real wheelRest: 0
+    function titleSize(title) { return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(title) ? Math.round(textSize * 1.25) : textSize }
+    function zoomText(steps) { preferences.bookmarkTextSize = textSize + steps }
+    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.85))
     property string editingId: ""
 
     // ---- actions
@@ -114,23 +121,26 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // ---- header: title and commands (Foxit bookmark pane toolbar)
-        RowLayout {
+        // ---- header: the title on its own line, the commands under it (Foxit's
+        // bookmark pane), so neither is cut short in a narrow panel.
+        Label {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
+            Layout.rightMargin: Theme.md
+            Layout.topMargin: Theme.xs
+            horizontalAlignment: Text.AlignLeft
+            text: I18n.t("panel.bookmarks")
+            color: Theme.ink
+            elide: Text.ElideRight
+            font.family: I18n.uiFamily
+            font.pixelSize: Math.round(13 * I18n.sizeScale)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sm
             Layout.rightMargin: Theme.xs
-            Layout.topMargin: 2
             Layout.bottomMargin: 2
             spacing: 0
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignLeft
-                text: I18n.t("panel.bookmarks")
-                color: Theme.ink
-                elide: Text.ElideRight
-                font.family: I18n.uiFamily
-                font.pixelSize: Math.round(13 * I18n.sizeScale)
-            }
             AtlasIconButton {
                 implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
                 iconName: "bookmark_add"
@@ -155,6 +165,20 @@ Rectangle {
                 onClicked: panel.bookmarks.anyExpanded ? panel.bookmarks.collapseAll() : panel.bookmarks.expandAll()
             }
             AtlasIconButton {
+                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+                iconName: "font_increase"
+                text: I18n.t("bookmarks.textLarger")
+                enabled: panel.textSize < 32
+                onClicked: panel.zoomText(1)
+            }
+            AtlasIconButton {
+                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+                iconName: "font_decrease"
+                text: I18n.t("bookmarks.textSmaller")
+                enabled: panel.textSize > 10
+                onClicked: panel.zoomText(-1)
+            }
+            AtlasIconButton {
                 id: optionsButton
                 implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
                 iconName: "more_horizontal"
@@ -162,6 +186,7 @@ Rectangle {
                 enabled: panel.bookmarks.status !== "none"
                 onClicked: panel.openMenu(list.currentIndex, 0, height, optionsButton)
             }
+            Item { Layout.fillWidth: true }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
@@ -327,6 +352,21 @@ Rectangle {
             ScrollBar.vertical: ScrollBar {}
             Accessible.role: Accessible.Tree
             Accessible.name: I18n.t("panel.bookmarks")
+            // Ctrl+wheel and touchpad pinch change the text size, as in Foxit.
+            WheelHandler {
+                acceptedModifiers: Qt.ControlModifier
+                onWheel: (event) => {
+                    panel.wheelRest += event.angleDelta.y
+                    const steps = Math.trunc(panel.wheelRest / 120)
+                    if (steps !== 0) { panel.zoomText(steps); panel.wheelRest -= steps * 120 }
+                }
+            }
+            PinchHandler {
+                target: null
+                property int startSize: panel.textSize
+                onActiveChanged: if (active) startSize = panel.textSize
+                onActiveScaleChanged: if (active) preferences.bookmarkTextSize = Math.round(startSize * activeScale)
+            }
 
             onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
 
@@ -487,18 +527,18 @@ Rectangle {
                             text: I18n.contentIn(row.title, I18n.listFamily(row.title))
                             textFormat: Text.PlainText
                             font.family: I18n.listFamily(row.title)
-                            font.pixelSize: 13
+                            font.pixelSize: panel.titleSize(row.title)
                             // The Arabic and Urdu fonts have no italic face, and asking for a
                             // face a font lacks makes Qt read every installed font on Windows.
                             font.italic: row.storage === "locally_hidden" && font.family === I18n.systemFamily
                             color: row.storage === "locally_hidden" ? Theme.muted : Theme.ink
                             elide: Text.ElideRight
-                            // The title reads in its own direction (an Urdu title right to
-                            // left) but sits at the tree's start edge, next to its arrow and
-                            // icon, in every interface language. Mirroring is set here, not
-                            // inherited, so the alignment never depends on the text.
-                            horizontalAlignment: Text.AlignLeft
-                            LayoutMirroring.enabled: panel.mirrored
+                            // As in Foxit, a title sits at the edge its own script starts
+                            // from: Urdu and Arabic titles on the right, English on the left,
+                            // in every interface language.
+                            LayoutMirroring.enabled: false
+                            horizontalAlignment: /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(row.title)
+                                                 ? Text.AlignRight : Text.AlignLeft
                             HoverHandler { id: titleHover; enabled: titleText.truncated }
                             ToolTip.visible: titleHover.hovered && titleText.truncated
                             ToolTip.delay: 600
@@ -515,8 +555,8 @@ Rectangle {
                                 return I18n.content(parts.join(" · "))
                             }
                             textFormat: Text.PlainText
-                            font.family: I18n.contentFamily(text) || I18n.uiFamily
-                            font.pixelSize: 11
+                            font.family: I18n.listFamily(text)
+                            font.pixelSize: Math.max(10, panel.textSize - 2)
                             color: Theme.muted
                             elide: Text.ElideMiddle
                             horizontalAlignment: Text.AlignLeft
@@ -533,7 +573,7 @@ Rectangle {
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.accentText
                             font.family: I18n.listFamily(text)
-                            font.pixelSize: 13
+                            font.pixelSize: panel.titleSize(text)
                             Accessible.name: I18n.t("bookmarks.renameField")
                             background: Rectangle { color: Theme.raised; border.width: 2; border.color: Theme.focusRing; radius: 2 }
                             // When it closes it must give focus up: it stayed the list's

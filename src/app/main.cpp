@@ -251,6 +251,8 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasContentFonts"), &contentFonts);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasUrduFontFamily"),
                                             QString::fromLatin1(atlas::fonts::urduFamily));
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasListArabicFontFamily"),
+                                            QString::fromLatin1(atlas::fonts::listArabicFamily));
     metrics.recordStage(QStringLiteral("startup.qml_engine_ready_ms"));
     QObject::connect(
         &libraryController,

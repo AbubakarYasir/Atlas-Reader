@@ -52,7 +52,7 @@ ApplicationWindow {
     Binding { target: I18n; property: "language"; value: preferences.language }
     Binding { target: Theme; property: "dark"; value: preferences.dark }
     Binding { target: Theme; property: "touch"; value: preferences.touchMode }
-    Binding { target: Theme; property: "scriptExtra"; value: I18n.language === "ur" ? 10 : 0 }
+    Binding { target: Theme; property: "scriptExtra"; value: 0 }
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
 

@@ -6,8 +6,8 @@ installed font family before it can draw the text: seconds on a PC with
 thousands of fonts, and it happens before the first frame (N1-03,
 src/app/fonts/InterfaceFonts.h). This check keeps that from coming back.
 
-  * Arabic interface  -> assets/fonts/AtlasNaskh-{Regular,SemiBold}.ttf
-  * Urdu interface    -> assets/fonts/AtlasNastaliq-{Regular,SemiBold}.ttf
+  * Arabic interface  -> assets/fonts/AtlasSansArabic-{Regular,SemiBold}.ttf
+  * Urdu interface    -> assets/fonts/AtlasSansArabic-{Regular,SemiBold}.ttf
   * English interface -> the Windows interface font (Segoe UI), when present
     on this machine or given with --system-font; skipped otherwise.
 
@@ -124,8 +124,8 @@ def main() -> int:
 
     errors: list[str] = []
     bundled = {
-        "ar": ["AtlasNaskh-Regular.ttf", "AtlasNaskh-SemiBold.ttf"],
-        "ur": ["AtlasNastaliq-Regular.ttf", "AtlasNastaliq-SemiBold.ttf"],
+        "ar": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],
+        "ur": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],
     }
     covered_by_bundled: set[int] = set()
     for lang, files in bundled.items():

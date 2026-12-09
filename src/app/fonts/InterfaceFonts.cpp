@@ -9,8 +9,7 @@
 namespace atlas::fonts {
 
 QStringList registerBundledFonts() {
-    static const char* const files[] = {"AtlasNaskh-Regular.ttf", "AtlasNaskh-SemiBold.ttf",
-                                        "AtlasNastaliq-Regular.ttf", "AtlasNastaliq-SemiBold.ttf"};
+    static const char* const files[] = {"AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"};
     QStringList failed;
     for (const char* name : files) {
         const QString file = QString::fromLatin1(name);

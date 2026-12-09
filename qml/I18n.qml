@@ -16,15 +16,16 @@ QtObject {
         { code: "ur", name: "اردو" }
     ]
 
-    // Urdu is read in Nastaliq, which needs a bundled font and more room.
+    // Arabic and Urdu use one bundled sans font (Atlas Sans Arabic) everywhere.
     readonly property string systemFamily: atlasSystemFontFamily
     readonly property string arabicFamily: atlasArabicFontFamily
     readonly property string urduFamily: atlasUrduFontFamily
+    readonly property string listArabicFamily: atlasListArabicFontFamily
     readonly property string uiFamily: language === "ur" ? urduFamily : language === "ar" ? arabicFamily : systemFamily
-    readonly property real sizeScale: language === "ur" ? 1.12 : 1.0
+    readonly property real sizeScale: rtl ? 1.1 : 1.0  // Arabic letters are small for their pixel size
 
     // Font for user content (titles, names), chosen by the text's own script so
-    // Arabic stays in Naskh and Urdu in Nastaliq whatever the interface language.
+    // Arabic and Urdu share one font, so a tree never switches fonts row by row.
     function contentFamily(text) {
         // Letters Urdu uses and Arabic does not: ٹ ڈ ڑ ں ھ ہ ے ۓ, and the Persian
         // forms Urdu writes with (ک گ ی پ چ ژ). "کربلاء کا دن" and "آخری بات" are
@@ -35,12 +36,13 @@ QtObject {
     }
 
     // Font for user content in compact lists and trees (bookmarks, tabs,
-    // results): the system interface font for every script, at interface size,
-    // as Foxit draws them. Segoe UI shapes Arabic and Urdu (ہ ے ں ٹ) correctly
-    // at a normal row height; Nastaliq needs about twice the line height and is
-    // kept for running text and the Urdu interface itself.
+    // results), as Foxit draws them: one plain sans font for every script.
+    // Arabic and Urdu titles use the bundled Atlas Sans Arabic (Noto Sans
+    // Arabic), which shapes ہ ے ں ٹ correctly on every PC; Nastaliq needs about
+    // twice the line height and stays for running text and the Urdu interface.
     function listFamily(text) {
-        return systemFamily
+        return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(String(text))
+            ? listArabicFamily : systemFamily
     }
 
     // User content as it can be drawn right now. For a moment after startup,

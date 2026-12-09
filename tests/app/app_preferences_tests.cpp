@@ -3,6 +3,7 @@
 #include "app/settings/AppPreferences.h"
 
 #include <QGuiApplication>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
 
@@ -97,6 +98,25 @@ int main(int argc, char** argv) {
             require(prefs.welcomeShown() && prefs.updateCheckDays() == 7 && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
                         && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
                     "Welcome and update choices persist.");
+        }
+        {
+            // DerekSol is the default skin colour; a beta.3 colour keeps its colour.
+            const QString fresh = dir.filePath(QStringLiteral("fresh.ini"));
+            require(atlas::app::AppPreferences{fresh}.themeColor() == 0, "DerekSol is the default skin colour.");
+            const QString old = dir.filePath(QStringLiteral("old.ini"));
+            {
+                QSettings legacy{old, QSettings::IniFormat};
+                legacy.setValue(QStringLiteral("themeColor"), 2); // beta.3 "sky"
+            }
+            atlas::app::AppPreferences migrated{old};
+            require(migrated.themeColor() == 3, "A beta.3 skin colour must keep its colour after DerekSol was added.");
+            require(migrated.bookmarkTextSize() == 14, "Bookmark text starts at 14 px.");
+            migrated.setBookmarkTextSize(99);
+            require(migrated.bookmarkTextSize() == 32, "Bookmark text size is capped.");
+            migrated.setBookmarkTextSize(18);
+            migrated.setThemeColor(3);
+            atlas::app::AppPreferences reread{old};
+            require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3, "Text size and skin colour persist.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

@@ -22,7 +22,7 @@ The current release is [`2.0.0-beta.3.1`](https://github.com/AbubakarYasir/Atlas
 | **Reading with room to think** | A quiet, fast reading workspace with tabs, search, outline and thumbnails. Long books stay smooth. |
 | **Bookmarks with depth** | Organize a book into nested research paths, find any bookmark across your whole library, and keep them even when the PDF itself can't be changed. |
 | **Your marks on the page** | Pen, highlighter, notes and comments that open in other PDF readers too. |
-| **English, Arabic and Urdu interface** | Switch the whole app between English (default), العربية and اردو at any time, with proper right-to-left layouts and Nastaliq for Urdu. |
+| **English, Arabic and Urdu interface** | Switch the whole app between English (default), العربية and اردو at any time, with proper right-to-left layouts and one clear Arabic-script font for both. |
 | **Any language in your notes** | Bookmarks, notes, tags and search accept every script and keep it exactly as you typed it, including mixed Arabic and English. |
 | **Yours, offline** | No account, no cloud, no tracking. Your research stays on your computer and can be backed up. |
 

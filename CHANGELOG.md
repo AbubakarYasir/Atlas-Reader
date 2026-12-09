@@ -8,7 +8,9 @@ All notable changes to Atlas Reader Native are documented here.
 
 - Atlas reopens the PDFs you had open last time, with the same tab in front, and opens each book where you stopped reading. Both are on by default (Preferences → General and Documents). Reading position was broken: books reopened on page 1.
 - Preferences is now its own window, like Foxit's: it moves and resizes, the reading window stays visible behind it, and nothing changes until you click OK or Apply. Settings are grouped under headings instead of boxes, wording follows Foxit, and Updates has its own page.
-- Bookmarks: every row has an icon; Urdu and Arabic titles sit next to their arrows in an English window; arrows point the right way in every language; titles use the same font and row size as Foxit (Segoe UI for every script, no tall Nastaliq rows); long titles show in full on hover.
+- Bookmarks: every row has an icon; arrows point the right way in every language; as in Foxit, Urdu and Arabic titles sit on the right and English titles on the left; long titles show in full on hover. Make the text bigger or smaller with the new A+ and A- buttons, Ctrl+mouse wheel or a touchpad pinch; Atlas remembers the size.
+- One font for Arabic and Urdu everywhere: Atlas Sans Arabic, built from Noto Sans Arabic with a normal line height. It replaces Atlas Naskh and Atlas Nastaliq, which mixed three fonts on one Urdu screen, cut off ribbon labels and drew final ہ wrongly ("اللہ"). Arabic and Urdu interface text is slightly larger than English ([ADR-0013](docs/decisions/ADR-0013-one-arabic-script-font.md)).
+- New default skin in DerekSol's colours: near-black title bar and DerekSol red, with DerekSol's dark greys in dark mode. The Atlas colours stay in Skins; a colour chosen in beta 3 is kept. New icons: `font_increase` and `font_decrease` from the pinned Fluent commit, for the bookmark text size.
 - A shared English/Arabic/Urdu terminology list ([docs/TERMINOLOGY.md](docs/TERMINOLOGY.md)).
 
 ## N6 started: annotation core (unreleased) — 2026-12-10

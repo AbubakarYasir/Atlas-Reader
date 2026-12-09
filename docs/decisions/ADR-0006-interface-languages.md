@@ -14,6 +14,7 @@ The owner requires the first version of Atlas to ship a complete interface in **
 3. **Language choice** is stored in the user profile (`preferences.ini`), defaults to English, and can be overridden with `--language en|ar|ur`.
 4. **Fonts:** Noto Nastaliq Urdu (Urdu UI and content) and Noto Naskh Arabic (Arabic content) are bundled under the OFL with pinned SHA-256 (`assets/fonts/README.md`). Latin and Arabic interface chrome use Segoe UI. Other scripts in user content fall back to Windows system fonts.
    *Amended 2026-11-21 (N5):* the bundled fonts are now **Atlas Naskh** and **Atlas Nastaliq**, built from the same Noto fonts with Latin from Noto Sans, direction-mark glyphs and fixed weights 400 and 600, under their own family names. The Arabic interface has used the bundled Naskh font since the N5 repair pass. Reason: a character or weight missing from an interface font makes Qt on Windows read every installed font before the first frame (`assets/fonts/README.md`, `docs/DESIGN.md` typography). Arabic and Urdu letter shapes are unchanged; Latin text inside Arabic interface text is now Noto Sans instead of a Windows fallback font.
+   *Amended 2026-12-10 (N6.R):* Arabic and Urdu now share one bundled sans font, **Atlas Sans Arabic**; Atlas Naskh and Atlas Nastaliq were removed ([ADR-0013](ADR-0013-one-arabic-script-font.md)).
 5. **User content is never translated or normalized on save**; only search indexes normalize (documented per script in N4.5/N5).
 
 ## Alternatives considered

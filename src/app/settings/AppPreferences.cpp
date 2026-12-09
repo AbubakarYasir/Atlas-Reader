@@ -32,9 +32,16 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     readingColors_ = std::clamp(settings.value(QStringLiteral("readingColors"), 0).toInt(), 0, 3);
     skin_ = settings.value(QStringLiteral("skin"), skin_).toString() == QStringLiteral("classic")
         ? QStringLiteral("classic") : QStringLiteral("colorful");
-    themeColor_ = std::clamp(settings.value(QStringLiteral("themeColor"), 0).toInt(), 0, kThemeColorCount - 1);
+    // "skinColor" counts DerekSol as 0. Settings from beta.3 have only the old
+    // "themeColor", which had no DerekSol entry: shift it by one.
+    if (settings.contains(QStringLiteral("skinColor")))
+        themeColor_ = std::clamp(settings.value(QStringLiteral("skinColor"), 0).toInt(), 0, kThemeColorCount - 1);
+    else if (settings.contains(QStringLiteral("themeColor")))
+        themeColor_ = std::clamp(settings.value(QStringLiteral("themeColor"), 0).toInt() + 1, 1, kThemeColorCount - 1);
     ribbonCollapsed_ = settings.value(QStringLiteral("ribbonCollapsed"), false).toBool();
     statusBarMode_ = std::clamp(settings.value(QStringLiteral("statusBarMode"), 0).toInt(), 0, 2);
+    bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
+                                   kBookmarkTextMin, kBookmarkTextMax);
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
     {
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
@@ -143,6 +150,14 @@ void AppPreferences::setRibbonCollapsed(bool collapsed) {
     ribbonCollapsed_ = collapsed;
     save();
     emit ribbonCollapsedChanged();
+}
+
+void AppPreferences::setBookmarkTextSize(int size) {
+    size = std::clamp(size, kBookmarkTextMin, kBookmarkTextMax);
+    if (size == bookmarkTextSize_) return;
+    bookmarkTextSize_ = size;
+    save();
+    emit bookmarkTextSizeChanged();
 }
 
 void AppPreferences::setStatusBarMode(int mode) {
@@ -379,9 +394,11 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("touchMode"), touchMode_);
     settings.setValue(QStringLiteral("readingColors"), readingColors_);
     settings.setValue(QStringLiteral("skin"), skin_);
-    settings.setValue(QStringLiteral("themeColor"), themeColor_);
+    settings.setValue(QStringLiteral("skinColor"), themeColor_);
+    settings.remove(QStringLiteral("themeColor"));
     settings.setValue(QStringLiteral("ribbonCollapsed"), ribbonCollapsed_);
     settings.setValue(QStringLiteral("statusBarMode"), statusBarMode_);
+    settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);

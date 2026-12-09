@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QRawFont>
 
@@ -25,8 +26,7 @@ void require(bool condition, const std::string& message) {
 
 void bundledFamiliesHaveBothWeights() {
     const QString directory = QStringLiteral(ATLAS_FONT_DIRECTORY);
-    for (const char* file : {"AtlasNaskh-Regular.ttf", "AtlasNaskh-SemiBold.ttf", "AtlasNastaliq-Regular.ttf",
-                             "AtlasNastaliq-SemiBold.ttf"}) {
+    for (const char* file : {"AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"}) {
         const int id = QFontDatabase::addApplicationFont(directory + QLatin1Char('/') + QLatin1String(file));
         require(id >= 0, std::string("font not registered: ") + file);
     }
@@ -66,6 +66,16 @@ void bundledFontsCarryLatinAndDirectionMarks() {
             }
         }
     }
+}
+
+// The Arabic-script interface font keeps a line close to Segoe UI's: the source
+// font's 2.1 em line made every Urdu row a third taller than English.
+void bundledFontHasCompactLines() {
+    QFont font(QString::fromLatin1(atlas::fonts::arabicFamily));
+    font.setPixelSize(100);
+    const QFontMetricsF metrics(font);
+    require(metrics.height() <= 150.0, "Atlas Sans Arabic line is taller than 1.5 em");
+    require(metrics.height() >= 140.0, "Atlas Sans Arabic line lost room for its letters");
 }
 
 QString fromCodePoints(std::initializer_list<char32_t> codePoints) {
@@ -135,6 +145,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     try {
         bundledFamiliesHaveBothWeights();
+        bundledFontHasCompactLines();
         bundledFontsCarryLatinAndDirectionMarks();
         contentIsShownWithoutCharactersItsFontLacks();
         fallbackProbeReturnsADuration();

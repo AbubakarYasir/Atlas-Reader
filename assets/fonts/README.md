@@ -2,33 +2,40 @@
 
 | File | Family | Built from | SHA-256 | Use |
 |---|---|---|---|---|
-| `AtlasNaskh-Regular.ttf` | Atlas Naskh (400) | Noto Naskh Arabic Regular + Latin from Noto Sans Regular | `7511b0df2569cebae105d504bf1489f5a7d086f3db1cfb44979b9aa070fdb4d9` | Arabic interface and Arabic content |
-| `AtlasNaskh-SemiBold.ttf` | Atlas Naskh (600) | Noto Naskh Arabic SemiBold + Latin from Noto Sans SemiBold | `823d90ddfb75baa5e4aab041ab5807348c4cb608f659d56d7d8cadc63793d327` | Arabic headings |
-| `AtlasNastaliq-Regular.ttf` | Atlas Nastaliq (400) | Noto Nastaliq Urdu at weight 400 | `c4d0284dcb09a35fcd956c3b5a35efdfe78cce773245c2e88de74c9e8606452a` | Urdu interface and Urdu content |
-| `AtlasNastaliq-SemiBold.ttf` | Atlas Nastaliq (600) | Noto Nastaliq Urdu at weight 600 | `b59f3f45c604c66d0f0602948d2d226d3d9bee7745569900b6e512ac863cd484` | Urdu headings |
+| `AtlasSansArabic-Regular.ttf` | Atlas Sans Arabic (400) | Noto Sans Arabic at weight 400 + Latin from Noto Sans Regular | `fe20f0eb66ec1546769b3194103f94723d1a74e88f74f71ca8fb975c534d9b2b` | Arabic and Urdu: interface, lists, trees and titles |
+| `AtlasSansArabic-SemiBold.ttf` | Atlas Sans Arabic (600) | Noto Sans Arabic at weight 600 + Latin from Noto Sans SemiBold | `6cbd12f6f0bd4a63518a6232c775db83c2d5ec6ac1ff531adcf33317c9f83733` | Arabic and Urdu headings |
 
-All four also map the Unicode direction and joining controls (U+200B–U+200F, U+202A–U+202E, U+2060, U+2066–U+2069, U+FEFF) to one empty zero-width glyph.
+Both map the Unicode direction and joining controls (U+200B–U+200F, U+202A–U+202E, U+2060, U+2066–U+2069, U+FEFF) to one empty zero-width glyph.
 
-## Why the fonts are derived
+## One font for Arabic and Urdu
 
-On Windows, Qt reads every installed font family the first time a text needs a character its font lacks, or asks for a weight the family does not have. On a PC with thousands of fonts that takes seconds and happened before the first frame. The interface fonts therefore carry every character the interface shows and both weights it uses. `tools/fonts/check-ui-coverage.py` (CI) fails if an interface string contains a character its font lacks. User content can still contain any character; `src/app/fonts/InterfaceFonts.h` describes how that is kept off the first frame.
+Until 2026-12-10 Atlas drew Arabic in Atlas Naskh and Urdu in Atlas Nastaliq. The owner found three problems: the Urdu interface, the bookmark tree and the menus each used a different font; Nastaliq needs about twice the line height, so ribbon labels, rows and buttons were cut off; and Atlas Naskh shaped Urdu final heh (ہ, U+06C1) wrongly, so "اللہ" looked broken. Foxit and Windows draw both languages in one plain sans font (Segoe UI). Atlas Sans Arabic does the same on every PC, whatever fonts are installed. See [ADR-0013](../../docs/decisions/ADR-0013-one-arabic-script-font.md).
 
-The families are renamed because a PC may have the original Noto fonts installed; two different fonts under one family name would be ambiguous. Arabic and Urdu letter shapes and positions are unchanged: shaping the same text with the source and the derived font gives the same glyphs and advances.
+## Why the font is derived
+
+On Windows, Qt reads every installed font family the first time a text needs a character its font lacks, or asks for a weight the family does not have. On a PC with thousands of fonts that takes seconds. The font therefore carries every character the interface shows (Latin letters, punctuation, direction marks) and both weights it uses. `tools/fonts/check-ui-coverage.py` (CI) fails if an interface string contains a character its font lacks.
+
+Two more changes from the source:
+
+- **Line height.** Noto Sans Arabic declares a 2.1 em line (ascent 1374, descent 738) for stacked marks that interface words and book titles almost never use; its letters span about +940 to −420. The derived font uses ascent 1000 and descent 450 (1.45 em, close to Segoe UI's 1.33 em), with USE_TYPO_METRICS set. The Windows clipping box keeps the source values, so a rare tall mark is still drawn.
+- **Name.** The family is renamed because a PC may have the original Noto fonts installed; two different fonts under one family name would be ambiguous.
+
+Letter shapes and positions are unchanged: shaping the same text with the source and the derived font gives the same glyphs and advances.
 
 ## Sources (pinned)
 
 | Input | Pin | SHA-256 |
 |---|---|---|
-| `NotoNaskhArabic-Regular.ttf` | notofonts/arabic release `NotoNaskhArabic-v2.021`, `hinted/ttf/` | `6f0a92031367b2f5a2078fe9d24f3433122b61a0bad57c423aad8f3c39aa2e6e` |
-| `NotoNaskhArabic-SemiBold.ttf` | same release | `76616e51f5ff1cf4d81a14df6049646911cd4d7e568903a011711c241991624c` |
-| `NotoNastaliqUrdu-wght.ttf` | google/fonts commit `23e54b51ddffbc7713c583748e3bd86f62b1fa4a`, `ofl/notonastaliqurdu/NotoNastaliqUrdu[wght].ttf` | `98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd` |
+| `NotoSansArabic-wdth,wght.ttf` | google/fonts `main`, fetched 2026-12-10, `ofl/notosansarabic/NotoSansArabic[wdth,wght].ttf` (version 2.012) | `63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e` |
 | `NotoSans-Regular.ttf` | notofonts/notofonts.github.io commit `739604e080c772760ae37106fa0013805251eb49`, `fonts/NotoSans/hinted/ttf/` (version 2.015) | `478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823` |
 | `NotoSans-SemiBold.ttf` | same commit | `a4e91fd530ac2b4ef5367240144ff37d7d65d66cf76f2e9a2187b93c676f92d0` |
+
+The variable Noto Sans Arabic file is saved under a name without square brackets.
 
 ## Rebuilding
 
 ```text
-python tools/fonts/build-ui-fonts.py --sources <folder with the five inputs> --out assets/fonts
+python tools/fonts/build-ui-fonts.py --sources <folder with the three inputs> --out assets/fonts
 ```
 
 The script verifies every input by SHA-256 and is deterministic: the same inputs and fontTools version (4.67.0) give byte-identical files. The N2 PDF evidence downloads its own unmodified Noto files and is not affected.

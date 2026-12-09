@@ -308,10 +308,8 @@ qt_add_qml_module(atlas_reader
         qml/i18n/Strings.js
     RESOURCES
         ${ATLAS_ICON_FILES}
-        assets/fonts/AtlasNaskh-Regular.ttf
-        assets/fonts/AtlasNaskh-SemiBold.ttf
-        assets/fonts/AtlasNastaliq-Regular.ttf
-        assets/fonts/AtlasNastaliq-SemiBold.ttf
+        assets/fonts/AtlasSansArabic-Regular.ttf
+        assets/fonts/AtlasSansArabic-SemiBold.ttf
         assets/branding/atlas-reader-icon.png
 )
 

@@ -6,7 +6,7 @@ Read this before changing anything. AI-written code gets no lower bar than human
 
 ## 1. Start every session
 
-1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active sub-stage (currently **N6.1 Annotation core**; N6.2–N6.5 follow in order), in order.
+1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active sub-stage (currently **N6.R Product design correction**, owner directive 2026-12-10; then N6.2–N6.5 in order), in order.
 2. Read the stage section, the [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md), and only the docs relevant to your change:
    - UI → [DESIGN.md](docs/DESIGN.md) and [FOXIT_PARITY.md](docs/FOXIT_PARITY.md) (layout, sizes, shortcuts; never Foxit's files or icons) · threads/engines/layers → [ARCHITECTURE.md](docs/ARCHITECTURE.md)
    - identity, bookmarks, saving, import/export, passwords → [DATA_AND_SAFETY.md](docs/DATA_AND_SAFETY.md)

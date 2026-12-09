@@ -4,6 +4,13 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## Design correction (unreleased) — 2026-12-10
+
+- Atlas reopens the PDFs you had open last time, with the same tab in front, and opens each book where you stopped reading. Both are on by default (Preferences → General and Documents). Reading position was broken: books reopened on page 1.
+- Preferences is now its own window, like Foxit's: it moves and resizes, the reading window stays visible behind it, and nothing changes until you click OK or Apply. Settings are grouped under headings instead of boxes, wording follows Foxit, and Updates has its own page.
+- Bookmarks: every row has an icon; Urdu and Arabic titles sit next to their arrows in an English window; arrows point the right way in every language; titles use the same font and row size as Foxit (Segoe UI for every script, no tall Nastaliq rows); long titles show in full on hover.
+- A shared English/Arabic/Urdu terminology list ([docs/TERMINOLOGY.md](docs/TERMINOLOGY.md)).
+
 ## N6 started: annotation core (unreleased) — 2026-12-10
 
 - N6 Ink + annotations has begun on its own branch. First part: the engine behind every annotation type (ink, highlight, underline, strikeout, notes, text boxes, lines, arrows, rectangles, ellipses), with exact placement on rotated and cropped pages, a partial eraser, lasso and rectangle selection, move and resize, and undo/redo. No screens yet ([ADR-0012](docs/decisions/ADR-0012-annotation-model-and-pdf-route.md)).

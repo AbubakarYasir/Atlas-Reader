@@ -23,7 +23,7 @@ Copy-Item -LiteralPath $Pdf -Destination $book
 $checker = Join-Path $PSScriptRoot 'check_accessibility.py'
 # Where keyboard and screen-reader focus must be when each surface opens.
 $expectFocus = @{
-    'library' = 'ListItem,EditableText'; 'bookmarks' = 'TreeItem'; 'preferences' = 'Dialog'
+    'library' = 'ListItem,EditableText'; 'bookmarks' = 'TreeItem'; 'preferences' = 'List,ListItem'   # its own window; the category list has focus
     'backstage' = 'MenuItem'; 'about' = 'Dialog'; 'command' = 'EditableText'; 'autobookmarks' = 'Dialog'
     'tab-autocreate-save' = 'Dialog'; 'tab-export' = 'Dialog'; 'tab-menu' = 'PopupMenu,MenuItem'
 }

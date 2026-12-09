@@ -29,7 +29,7 @@ Rectangle {
 
     readonly property bool mirrored: I18n.rtl
     readonly property bool canEdit: bookmarks.editable
-    readonly property int rowHeight: Theme.touch ? 34 : 26
+    readonly property int rowHeight: Theme.touch ? 34 : 24   // Foxit: about 22 px rows at 100%
     property string editingId: ""
 
     // ---- actions
@@ -444,8 +444,10 @@ Rectangle {
                         implicitWidth: 18; implicitHeight: 18; iconSize: 12; cornerRadius: 2
                         visible: row.hasChildren
                         focusPolicy: Qt.NoFocus
-                        iconName: row.expanded ? "chevron_down" : "chevron_right"
-                        mirrorIcon: !row.expanded
+                        // Explicit per direction: the tree's arrows follow the interface,
+                        // never the direction of the title next to them.
+                        iconName: row.expanded ? "chevron_down" : panel.mirrored ? "chevron_left" : "chevron_right"
+                        mirrorIcon: false
                         text: row.expanded ? I18n.t("bookmarks.collapse") : I18n.t("bookmarks.expand")
                         onClicked: panel.bookmarks.toggle(row.index)
                     }
@@ -453,11 +455,12 @@ Rectangle {
                         id: stateIcon
                         x: panel.mirrored ? parent.width - width - row.indent - 20 : row.indent + 20
                         y: row.lineCenter - height / 2
-                        visible: row.marked
-                        width: visible ? 14 : 0
+                        // Every row has an icon, as in Foxit and Acrobat: the bookmark mark,
+                        // or the storage state when it is not simply in the PDF.
+                        width: 14
                         height: 14
                         sourceSize.width: 14; sourceSize.height: 14
-                        source: !row.marked ? ""
+                        source: !row.marked ? Theme.icon("bookmark")
                               : Theme.icon(row.storage === "local_only" ? "desktop"
                                          : row.storage === "pending_embed" ? "arrow_sync"
                                          : row.storage === "local_override" ? "edit"
@@ -470,7 +473,7 @@ Rectangle {
                     }
                     Column {
                         id: column
-                        readonly property real start: row.indent + 20 + (row.marked ? 18 : 0)
+                        readonly property real start: row.indent + 20 + 20
                         anchors.left: parent.left
                         anchors.leftMargin: start
                         anchors.right: parent.right
@@ -481,16 +484,25 @@ Rectangle {
                             id: titleText
                             width: parent.width
                             visible: !row.editing
-                            text: I18n.content(row.title)
+                            text: I18n.contentIn(row.title, I18n.listFamily(row.title))
                             textFormat: Text.PlainText
-                            font.family: I18n.contentFamily(row.title)
+                            font.family: I18n.listFamily(row.title)
                             font.pixelSize: 13
                             // The Arabic and Urdu fonts have no italic face, and asking for a
                             // face a font lacks makes Qt read every installed font on Windows.
                             font.italic: row.storage === "locally_hidden" && font.family === I18n.systemFamily
                             color: row.storage === "locally_hidden" ? Theme.muted : Theme.ink
                             elide: Text.ElideRight
-                            horizontalAlignment: Text.AlignLeft   // each title keeps its own script direction
+                            // The title reads in its own direction (an Urdu title right to
+                            // left) but sits at the tree's start edge, next to its arrow and
+                            // icon, in every interface language. Mirroring is set here, not
+                            // inherited, so the alignment never depends on the text.
+                            horizontalAlignment: Text.AlignLeft
+                            LayoutMirroring.enabled: panel.mirrored
+                            HoverHandler { id: titleHover; enabled: titleText.truncated }
+                            ToolTip.visible: titleHover.hovered && titleText.truncated
+                            ToolTip.delay: 600
+                            ToolTip.text: row.title
                         }
                         Text {
                             width: parent.width
@@ -520,7 +532,7 @@ Rectangle {
                             color: Theme.ink
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.accentText
-                            font.family: I18n.contentFamily(text)
+                            font.family: I18n.listFamily(text)
                             font.pixelSize: 13
                             Accessible.name: I18n.t("bookmarks.renameField")
                             background: Rectangle { color: Theme.raised; border.width: 2; border.color: Theme.focusRing; radius: 2 }

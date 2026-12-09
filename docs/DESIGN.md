@@ -151,6 +151,23 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `AtlasProgress` | Inline and calm; appears only when work is perceptible (over about 400 ms). |
 | `AtlasToast` / announcer | Non-modal results, also announced to Narrator without moving focus. |
 
+### 5.1 Window types (owner directive, 2026-12-10)
+
+Choose the container before building a feature; they are not interchangeable. Follow what Foxit does for the same feature.
+
+| Use | When | Examples |
+|---|---|---|
+| **Main window** | The document and the tools that act on it | Reader, ribbon, panels, status bar |
+| **Owned modal window** (separate OS window, system title bar, moves and resizes) | A substantial task with many settings and OK/Cancel | Preferences |
+| **Popup inside the window** | A short decision tied to what is on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
+| **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
+| **Menu / context menu** | Commands, no state of their own | Ribbon dropdowns, right-click |
+| **Inline banner or toast** | Results and states | Saved, read-only, protected |
+
+Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
+
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. Titles in compact lists and trees use the system interface font for every script at interface size (`I18n.listFamily`), as Foxit does: Segoe UI shapes Arabic and Urdu at a normal row height. Nastaliq is for running text and the Urdu interface, not for 24 px rows.
+
 ## 6. Words and states
 
 Write the way a helpful librarian speaks: short, specific and calm. Never "Error 32" or a bare "Save failed" when Atlas knows the cause.

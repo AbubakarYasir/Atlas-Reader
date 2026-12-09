@@ -331,6 +331,18 @@ int main(int argc, char* argv[]) {
                 QTimer::singleShot(screenshotDelay, window, [window, screenshotPath] {
                     const bool saved = window->grabWindow().save(screenshotPath, "PNG");
                     if (!saved) qCWarning(atlas::logging::startup) << "Could not save UI screenshot";
+                    // Secondary windows (Preferences) are their own OS windows: each is
+                    // saved beside the main one as <name>-<objectName>.png.
+                    const QString base = screenshotPath.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)
+                        ? screenshotPath.chopped(4) : screenshotPath;
+                    for (QWindow* other : QGuiApplication::topLevelWindows()) {
+                        auto* quick = qobject_cast<QQuickWindow*>(other);
+                        if (!quick || quick == window || !quick->isVisible()) continue;
+                        const QString name = quick->objectName().isEmpty() ? QStringLiteral("window") : quick->objectName();
+                        if (!quick->grabWindow().save(base + QLatin1Char('-') + name + QStringLiteral(".png"), "PNG")) {
+                            qCWarning(atlas::logging::startup) << "Could not save a secondary window screenshot";
+                        }
+                    }
                 });
             }, Qt::SingleShotConnection);
         }

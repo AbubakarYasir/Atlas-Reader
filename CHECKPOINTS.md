@@ -9,7 +9,7 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | | |
 |---|---|
 | Active stage | **N6: Ink + annotations**, planned `2.0.0-beta.4` |
-| Active sub-stage | **N6.1 Annotation core** (model, page geometry, eraser and selection geometry, editing with undo). Implemented on `native-v2-n6-ink-annotations`; CI pending |
+| Active sub-stage | **N6.R Product design correction** (owner directive, 2026-12-10), before N6.2: window types, Preferences, bookmark tree, terminology, session and reading position, then every other screen ([audit](docs/baselines/DESIGN_AUDIT.md)). N6.1 Annotation core is Implemented (no screens) |
 | Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
 | Branch | `native-v2-n6-ink-annotations`, opened from `main` at `212edfb` (2026-12-10) |
 | Released | `2.0.0-beta.3.1` (update to beta 3: owner-found repairs), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
@@ -197,6 +197,7 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 | | Sub-stage | Status |
 |---|---|---|
 | N6.1 | **Annotation core**: model for every type below, page fractions to PDF user space for every `/Rotate` and crop box, simplify, hit test, partial and whole-stroke erasing, lasso and rectangle selection, move and resize, editing engine with undo/redo and the storage-state rules (pure C++, `core/annotations`) | Implemented; `atlas_annotation_core` tests; CI pending |
+| N6.R | **Product design correction** (owner directive, 2026-12-10; runs before N6.2): reopen last session and reading position (on by default, fixed); Preferences as a separate owned window with staged OK/Cancel/Apply and Foxit's wording; bookmark tree with per-direction arrows, icons, titles beside their arrows and one Urdu font; trilingual [terminology](docs/TERMINOLOGY.md); window-type rules in [DESIGN.md §5.1](docs/DESIGN.md#51-window-types-owner-directive-2026-12-10); then the audit of every other screen ([ledger](docs/baselines/DESIGN_AUDIT.md)) | In progress: D-01–D-09 Implemented, D-10–D-14 open |
 | N6.2 | **Annotation store and reading**: profile database table with storage states and tombstones, reading the PDF's own annotations through `qpdf --json=2` (types Atlas can't edit shown read-only), reconciliation on reopen | Planned |
 | N6.3 | **Live ink**: GPU stroke layer on the page (scene graph, never waiting on storage), pen and highlighter presets, pressure where the pen reports it, pan never draws, eraser, selection handles, undo/redo keys | Planned |
 | N6.4 | **Markup, notes and shapes, Comment tab and Comments panel**: highlight/underline/strikeout from the text selection, sticky and typed notes, line/arrow/rectangle/ellipse, Foxit's keys, panel with sort/filter/search/jump, show/hide all, Export Highlighted Text, JSON and Markdown export, Preferences → Commenting | Planned |

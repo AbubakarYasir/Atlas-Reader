@@ -3,12 +3,16 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 // Skins (Foxit File > Skins): mode Light / Dark / Use system setting, and for
-// Light mode a Classic or Colourful title bar with a theme colour. Changes
-// apply at once; the Preferences window can restore its snapshot on Cancel.
+// Light mode a Classic or Colourful title bar with a theme colour. `target`
+// is what the choices change: the live preferences (File > Skins applies at
+// once) or the Preferences window's unsaved copy (applied with OK or Apply).
 ColumnLayout {
     id: panel
     property bool showTitle: false
-    spacing: Theme.md
+    property var target: preferences
+    readonly property bool targetDark: target.themeMode === "dark"
+        || (target.themeMode === "system" && Application.styleHints.colorScheme === Qt.Dark)
+    spacing: Theme.lg
 
     Label {
         visible: panel.showTitle
@@ -18,11 +22,11 @@ ColumnLayout {
         Layout.bottomMargin: Theme.sm
     }
 
-    GroupBox {
+    ColumnLayout {
         Layout.fillWidth: true
-        title: I18n.t("skins.mode")
+        spacing: 2
+        SettingsHeading { text: I18n.t("skins.mode") }
         ColumnLayout {
-            anchors.fill: parent
             spacing: 2
             Repeater {
                 model: [
@@ -33,30 +37,31 @@ ColumnLayout {
                 delegate: AtlasRadioButton {
                     required property var modelData
                     text: I18n.t(modelData.key)
-                    checked: preferences.themeMode === modelData.mode
-                    onClicked: preferences.themeMode = modelData.mode
+                    checked: panel.target.themeMode === modelData.mode
+                    onClicked: panel.target.themeMode = modelData.mode
                 }
             }
         }
     }
 
-    GroupBox {
+    ColumnLayout {
         Layout.fillWidth: true
-        title: I18n.t("skins.lightTheme")
-        enabled: !preferences.dark
+        spacing: 2
+        SettingsHeading { text: I18n.t("skins.lightTheme") }
         ColumnLayout {
-            anchors.fill: parent
+            enabled: !panel.targetDark
+            Layout.fillWidth: true
             spacing: 2
             AtlasRadioButton {
                 text: I18n.t("skins.classic")
-                checked: preferences.skin === "classic"
-                onClicked: preferences.skin = "classic"
+                checked: panel.target.skin === "classic"
+                onClicked: panel.target.skin = "classic"
             }
             AtlasRadioButton {
                 id: colorfulButton
                 text: I18n.t("skins.colorful")
-                checked: preferences.skin === "colorful"
-                onClicked: preferences.skin = "colorful"
+                checked: panel.target.skin === "colorful"
+                onClicked: panel.target.skin = "colorful"
             }
             Label {
                 Layout.topMargin: Theme.xs
@@ -73,9 +78,9 @@ ColumnLayout {
                         required property int index
                         width: 32
                         height: 32
-                        enabled: preferences.skin === "colorful"
+                        enabled: panel.target.skin === "colorful"
                         checkable: true
-                        checked: preferences.themeColor === index
+                        checked: panel.target.themeColor === index
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
                         Accessible.role: Accessible.RadioButton
@@ -83,7 +88,7 @@ ColumnLayout {
                         Accessible.checked: checked
                         ToolTip.visible: hovered
                         ToolTip.text: I18n.t("skins.color." + Theme.themeColorNames[index])
-                        onClicked: preferences.themeColor = index
+                        onClicked: panel.target.themeColor = index
                         background: Rectangle {
                             radius: 4
                             color: Theme.themeColors[swatch.index]

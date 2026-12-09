@@ -1,0 +1,621 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
+import QtQuick.Layouts
+
+// Preferences (Foxit: File → Preferences, Ctrl+K). A separate, modal window
+// owned by the main window, with the system title bar: it moves, resizes and
+// closes like any Windows dialog, and the reading window behind it is not
+// dimmed or covered.
+//
+// Changes are staged: nothing takes effect until OK or Apply. Cancel, Esc and
+// the title bar's close button discard what was not applied. Buttons that do
+// something at once (Set as Default, Check Now, Clear History) are actions,
+// not settings, and say so by being buttons.
+ApplicationWindow {
+    id: win
+    objectName: "preferences"
+
+    property string page: "general"
+    signal checkUpdatesRequested()
+
+    title: I18n.t("prefs.title")
+    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
+    modality: Qt.ApplicationModal
+    width: 820
+    height: 600
+    minimumWidth: 660
+    minimumHeight: 460
+    color: Theme.raised
+
+    font.family: I18n.uiFamily
+    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    palette.window: Theme.raised
+    palette.windowText: Theme.ink
+    palette.base: Theme.raised
+    palette.text: Theme.ink
+    palette.button: Theme.raised
+    palette.buttonText: Theme.ink
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.accentText
+    palette.placeholderText: Theme.muted
+    palette.toolTipBase: Theme.raised
+    palette.toolTipText: Theme.ink
+    LayoutMirroring.enabled: I18n.rtl
+    LayoutMirroring.childrenInherit: true
+
+    readonly property var categories: [
+        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader" },
+        { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen" },
+        { id: "history", key: "prefs.history", words: "recent history clear" },
+        { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو" },
+        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit" },
+        { id: "search", key: "prefs.search.title", words: "search find case whole words arabic" },
+        { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
+        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night" },
+        { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author" },
+        { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check" },
+        { id: "updates", key: "prefs.updates", words: "update updater version check github new" }
+    ]
+    // Foxit lists categories alphabetically, in the interface language.
+    readonly property var sortedCategories: {
+        const language = I18n.language
+        return categories.slice().sort((a, b) => I18n.t(a.key).localeCompare(I18n.t(b.key), language))
+    }
+    readonly property var shownCategories: {
+        const q = searchField.text.trim().toLowerCase()
+        return sortedCategories.filter(c => q.length === 0
+            || I18n.t(c.key).toLowerCase().indexOf(q) >= 0 || c.words.indexOf(q) >= 0)
+    }
+    readonly property string pageTitle: {
+        const found = categories.find(c => c.id === win.page)
+        return found ? I18n.t(found.key) : ""
+    }
+
+    // ---- staged values: loaded when the window opens, written by OK / Apply
+    QtObject {
+        id: draft
+        property bool restoreSession
+        property bool touchMode
+        property bool rememberPosition
+        property int defaultPageDisplay
+        property int defaultZoom
+        property bool searchMatchCase
+        property bool searchWholeWords
+        property string language
+        property string themeMode
+        property string skin
+        property int themeColor
+        property int readingColors
+        property bool recheckOnReturn
+        property bool showDocumentStatus
+        property int updateCheckDays
+        property string identityName
+        property string identityOrganization
+        property string identityEmail
+    }
+    function load() {
+        draft.restoreSession = readerController.restoreEnabled
+        draft.touchMode = preferences.touchMode
+        draft.rememberPosition = preferences.rememberPosition
+        draft.defaultPageDisplay = preferences.defaultPageDisplay
+        draft.defaultZoom = preferences.defaultZoom
+        draft.searchMatchCase = preferences.searchMatchCase
+        draft.searchWholeWords = preferences.searchWholeWords
+        draft.language = preferences.language
+        draft.themeMode = preferences.themeMode
+        draft.skin = preferences.skin
+        draft.themeColor = preferences.themeColor
+        draft.readingColors = preferences.readingColors
+        draft.recheckOnReturn = preferences.recheckOnReturn
+        draft.showDocumentStatus = preferences.showDocumentStatus
+        draft.updateCheckDays = preferences.updateCheckDays
+        draft.identityName = preferences.identityName
+        draft.identityOrganization = preferences.identityOrganization
+        draft.identityEmail = preferences.identityEmail
+    }
+    readonly property bool dirty: draft.restoreSession !== readerController.restoreEnabled
+        || draft.touchMode !== preferences.touchMode
+        || draft.rememberPosition !== preferences.rememberPosition
+        || draft.defaultPageDisplay !== preferences.defaultPageDisplay
+        || draft.defaultZoom !== preferences.defaultZoom
+        || draft.searchMatchCase !== preferences.searchMatchCase
+        || draft.searchWholeWords !== preferences.searchWholeWords
+        || draft.language !== preferences.language
+        || draft.themeMode !== preferences.themeMode
+        || draft.skin !== preferences.skin
+        || draft.themeColor !== preferences.themeColor
+        || draft.readingColors !== preferences.readingColors
+        || draft.recheckOnReturn !== preferences.recheckOnReturn
+        || draft.showDocumentStatus !== preferences.showDocumentStatus
+        || draft.updateCheckDays !== preferences.updateCheckDays
+        || draft.identityName.trim() !== preferences.identityName
+        || draft.identityOrganization.trim() !== preferences.identityOrganization
+        || draft.identityEmail.trim() !== preferences.identityEmail
+    function apply() {
+        readerController.restoreEnabled = draft.restoreSession
+        preferences.touchMode = draft.touchMode
+        preferences.rememberPosition = draft.rememberPosition
+        preferences.defaultPageDisplay = draft.defaultPageDisplay
+        preferences.defaultZoom = draft.defaultZoom
+        preferences.searchMatchCase = draft.searchMatchCase
+        preferences.searchWholeWords = draft.searchWholeWords
+        preferences.themeMode = draft.themeMode
+        preferences.skin = draft.skin
+        preferences.themeColor = draft.themeColor
+        preferences.readingColors = draft.readingColors
+        preferences.recheckOnReturn = draft.recheckOnReturn
+        preferences.showDocumentStatus = draft.showDocumentStatus
+        preferences.updateCheckDays = draft.updateCheckDays
+        preferences.identityName = draft.identityName.trim()
+        preferences.identityOrganization = draft.identityOrganization.trim()
+        preferences.identityEmail = draft.identityEmail.trim()
+        preferences.language = draft.language   // last: the window redraws in the new language
+        load()
+    }
+
+    function openPage(name) {
+        page = name || "general"
+        load()
+        searchField.text = ""
+        atlasSystem.refresh()
+        if (transientParent) {
+            x = transientParent.x + Math.round((transientParent.width - width) / 2)
+            y = transientParent.y + Math.round((transientParent.height - height) / 2)
+        }
+        show()
+        raise()
+        requestActivate()
+        categoryList.forceActiveFocus()
+    }
+    function cancel() { close() }      // staged changes are dropped; the next open reloads
+    function accept() { apply(); close() }
+
+    Shortcut { sequence: "Esc"; onActivated: win.cancel() }
+    Shortcut { sequence: StandardKey.Find; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
+
+    // ---------------------------------------------------------------- layout
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+        // Enter presses OK unless a button or a list has the focus.
+        Keys.onReturnPressed: win.accept()
+        Keys.onEnterPressed: win.accept()
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            // categories
+            Rectangle {
+                Layout.preferredWidth: 216
+                Layout.fillHeight: true
+                color: Theme.rail
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Theme.md
+                    spacing: Theme.sm
+                    AtlasTextField {
+                        id: searchField
+                        Layout.fillWidth: true
+                        implicitHeight: 30 + Theme.scriptExtra
+                        leftPadding: 30
+                        placeholderText: I18n.t("prefs.findSetting")
+                        Accessible.name: I18n.t("prefs.findSetting")
+                        Accessible.description: "Ctrl+F"
+                        Keys.onDownPressed: categoryList.forceActiveFocus()
+                        Keys.onEscapePressed: (event) => {
+                            if (text.length > 0) { text = ""; event.accepted = true } else event.accepted = false
+                        }
+                        onTextChanged: if (win.shownCategories.length > 0
+                                           && !win.shownCategories.some(c => c.id === win.page)) win.page = win.shownCategories[0].id
+                        IconImage {
+                            x: parent.mirrored ? parent.width - width - 9 : 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: Theme.icon("search")
+                            sourceSize.width: 14
+                            sourceSize.height: 14
+                            color: Theme.muted
+                            Accessible.ignored: true
+                        }
+                    }
+                    ListView {
+                        id: categoryList
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 1
+                        keyNavigationEnabled: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: win.shownCategories
+                        currentIndex: win.shownCategories.findIndex(c => c.id === win.page)
+                        onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < count) win.page = win.shownCategories[currentIndex].id
+                        Accessible.role: Accessible.List
+                        Accessible.name: I18n.t("prefs.categories")
+                        // The focus ring shows once the keyboard is used here, as in Windows.
+                        property bool keyboardUsed: false
+                        Keys.onPressed: (event) => { keyboardUsed = true; event.accepted = false }
+                        delegate: ItemDelegate {
+                            id: cat
+                            required property var modelData
+                            required property int index
+                            readonly property bool selected: win.page === modelData.id
+                            width: ListView.view.width
+                            height: 30 + Theme.scriptExtra
+                            text: I18n.t(modelData.key)
+                            focusPolicy: Qt.NoFocus
+                            hoverEnabled: true
+                            onClicked: { win.page = modelData.id; categoryList.keyboardUsed = false; categoryList.forceActiveFocus() }
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: text
+                            Accessible.selected: selected
+                            background: Rectangle {
+                                radius: Theme.radiusSmall
+                                color: cat.selected ? Theme.accentSoft : cat.hovered ? Theme.pressed : "transparent"
+                                border.width: cat.selected && categoryList.activeFocus && categoryList.keyboardUsed ? 2 : 0
+                                border.color: Theme.focusRing
+                                Rectangle {   // selection marker: shape as well as colour
+                                    visible: cat.selected
+                                    width: 3
+                                    height: parent.height - 12
+                                    radius: 1.5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: cat.mirrored ? parent.width - width - 3 : 3
+                                    color: Theme.accent
+                                }
+                            }
+                            contentItem: Text {
+                                leftPadding: 8
+                                rightPadding: 8
+                                text: cat.text
+                                color: cat.selected ? Theme.inkStrong : Theme.ink
+                                font.family: I18n.uiFamily
+                                font.pixelSize: Math.round(13 * I18n.sizeScale)
+                                font.weight: cat.selected ? Font.DemiBold : Font.Normal
+                                horizontalAlignment: Text.AlignLeft
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: Theme.md
+                            width: parent.width - Theme.md * 2
+                            visible: categoryList.count === 0
+                            text: I18n.t("prefs.noMatch")
+                            color: Theme.muted
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                }
+                Rectangle {   // divider between the list and the page
+                    width: 1
+                    height: parent.height
+                    x: win.LayoutMirroring.enabled ? 0 : parent.width - 1
+                    color: Theme.line
+                }
+            }
+
+            // the selected page
+            ScrollView {
+                id: pageScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: availableWidth
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: pageScroll.availableWidth
+                    spacing: 0
+
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.xl
+                        Layout.rightMargin: Theme.xl
+                        Layout.topMargin: Theme.lg
+                        Layout.bottomMargin: Theme.lg
+                        text: win.pageTitle
+                        color: Theme.inkStrong
+                        font.pixelSize: Math.round(20 * I18n.sizeScale)
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignLeft
+                        Accessible.role: Accessible.Heading
+                    }
+
+                    StackLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.xl
+                        Layout.rightMargin: Theme.xl
+                        Layout.bottomMargin: Theme.xl
+                        currentIndex: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
+                                       "accessibility", "identity", "security", "updates"].indexOf(win.page)
+
+                        // General
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.startup")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.restoreSession")
+                                    checked: draft.restoreSession
+                                    onToggled: draft.restoreSession = checked
+                                }
+                            }
+                            SettingsGroup {
+                                visible: atlasSystem.supported
+                                title: I18n.t("defaultApp.group")
+                                DefaultReaderCard { Layout.fillWidth: true }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.interface")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.touchMode")
+                                    checked: draft.touchMode
+                                    onToggled: draft.touchMode = checked
+                                }
+                            }
+                        }
+
+                        // Documents
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.openSetting")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.rememberPosition")
+                                    checked: draft.rememberPosition
+                                    onToggled: draft.rememberPosition = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.rememberPositionHint") }
+                            }
+                        }
+
+                        // History
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.recentFiles")
+                                SettingsHint { text: I18n.t("prefs.historyHint", preferences.recentFiles.length) }
+                                AtlasButton {
+                                    iconName: "history"
+                                    text: I18n.t("prefs.clearHistory")
+                                    enabled: preferences.recentFiles.length > 0
+                                    onClicked: preferences.clearHistory()
+                                }
+                            }
+                        }
+
+                        // Languages
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.languageGroup")
+                                Repeater {
+                                    model: I18n.languages
+                                    delegate: AtlasRadioButton {
+                                        required property var modelData
+                                        text: modelData.name
+                                        font.family: modelData.code === "ur" ? I18n.urduFamily : modelData.code === "ar" ? I18n.arabicFamily : I18n.systemFamily
+                                        checked: draft.language === modelData.code
+                                        onClicked: draft.language = modelData.code
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.languageHint") }
+                            }
+                        }
+
+                        // Page Display
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.defaultLayout")
+                                Repeater {
+                                    model: ["cmd.singlePage", "cmd.continuous", "cmd.facing", "cmd.continuousFacing"]
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        required property var modelData
+                                        text: I18n.t(modelData)
+                                        checked: draft.defaultPageDisplay === index
+                                        onClicked: draft.defaultPageDisplay = index
+                                    }
+                                }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.defaultZoom")
+                                Repeater {
+                                    model: ["zoom.fitWidth", "zoom.fitPage", "zoom.actualSize"]
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        required property var modelData
+                                        text: I18n.t(modelData)
+                                        checked: draft.defaultZoom === index
+                                        onClicked: draft.defaultZoom = index
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.defaultsHint") }
+                            }
+                        }
+
+                        // Search
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.searchOptions")
+                                AtlasCheckBox {
+                                    text: I18n.t("find.wholeWords")
+                                    checked: draft.searchWholeWords
+                                    onToggled: draft.searchWholeWords = checked
+                                }
+                                AtlasCheckBox {
+                                    text: I18n.t("find.matchCase")
+                                    checked: draft.searchMatchCase
+                                    onToggled: draft.searchMatchCase = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.search.arabicHint") }
+                            }
+                        }
+
+                        // Skins
+                        SettingsPage {
+                            SkinsPanel { Layout.fillWidth: true; target: draft }
+                        }
+
+                        // Accessibility
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.readingColorsGroup")
+                                Repeater {
+                                    model: 4
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        text: I18n.t("view.colors." + index)
+                                        checked: draft.readingColors === index
+                                        onClicked: draft.readingColors = index
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.readingColorsHint") }
+                            }
+                        }
+
+                        // Identity (Foxit: Preferences → Identity)
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.identity")
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: Theme.md
+                                    rowSpacing: Theme.sm
+                                    Label { text: I18n.t("prefs.identity.name"); color: Theme.ink }
+                                    AtlasTextField {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 420
+                                        maximumLength: 256
+                                        text: draft.identityName
+                                        onTextEdited: draft.identityName = text
+                                        Accessible.name: I18n.t("prefs.identity.name")
+                                        font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                    }
+                                    Label { text: I18n.t("prefs.identity.organization"); color: Theme.ink }
+                                    AtlasTextField {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 420
+                                        maximumLength: 256
+                                        text: draft.identityOrganization
+                                        onTextEdited: draft.identityOrganization = text
+                                        Accessible.name: I18n.t("prefs.identity.organization")
+                                        font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                    }
+                                    Label { text: I18n.t("prefs.identity.email"); color: Theme.ink }
+                                    AtlasTextField {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 420
+                                        maximumLength: 256
+                                        text: draft.identityEmail
+                                        onTextEdited: draft.identityEmail = text
+                                        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+                                        horizontalAlignment: TextInput.AlignLeft
+                                        LayoutMirroring.enabled: false   // an address reads left to right
+                                        Accessible.name: I18n.t("prefs.identity.email")
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.identity.hint") }
+                            }
+                        }
+
+                        // Security
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.security")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.security.recheck")
+                                    checked: draft.recheckOnReturn
+                                    onToggled: draft.recheckOnReturn = checked
+                                }
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.security.showStatus")
+                                    checked: draft.showDocumentStatus
+                                    onToggled: draft.showDocumentStatus = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.security.hint") }
+                            }
+                        }
+
+                        // Updates (Foxit: Preferences → Updater)
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("updates.frequency")
+                                UpdateFrequencyPicker { Layout.fillWidth: true; target: draft; showLabel: false }
+                                RowLayout {
+                                    Layout.topMargin: Theme.sm
+                                    spacing: Theme.md
+                                    AtlasButton {
+                                        iconName: "arrow_sync"
+                                        text: I18n.t("updates.check")
+                                        onClicked: win.checkUpdatesRequested()
+                                    }
+                                    Label {
+                                        color: Theme.muted
+                                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                        text: isNaN(preferences.lastUpdateCheck.getTime())
+                                              ? I18n.t("updates.notChecked")
+                                              : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // OK / Cancel / Apply (Windows order)
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: Theme.md
+            spacing: Theme.sm
+            Item { Layout.fillWidth: true }
+            AtlasButton {
+                kind: "primary"
+                Layout.minimumWidth: 88
+                text: I18n.t("prefs.ok")
+                onClicked: win.accept()
+            }
+            AtlasButton {
+                Layout.minimumWidth: 88
+                text: I18n.t("prefs.cancel")
+                onClicked: win.cancel()
+            }
+            AtlasButton {
+                Layout.minimumWidth: 88
+                text: I18n.t("prefs.apply")
+                enabled: win.dirty
+                onClicked: win.apply()
+            }
+        }
+    }
+
+    // ---- local building blocks
+    component SettingsPage: ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Theme.xl
+    }
+    component SettingsGroup: ColumnLayout {
+        id: group
+        property alias title: heading.text
+        default property alias content: body.data
+        Layout.fillWidth: true
+        spacing: Theme.sm
+        SettingsHeading { id: heading }
+        ColumnLayout {
+            id: body
+            Layout.fillWidth: true
+            spacing: Theme.xs
+        }
+    }
+    component SettingsHint: Label {
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignLeft
+        color: Theme.muted
+        wrapMode: Text.WordWrap
+        font.pixelSize: Math.round(12 * I18n.sizeScale)
+    }
+}

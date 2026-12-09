@@ -204,7 +204,7 @@ ApplicationWindow {
         id: preferencesDialog
         active: false
         property string requestedPage: "general"
-        sourceComponent: PreferencesDialog { parent: root.contentItem }
+        sourceComponent: PreferencesWindow { transientParent: root }
         function openPage(page) {
             requestedPage = page
             if (item) item.openPage(page)
@@ -273,7 +273,9 @@ ApplicationWindow {
         id: a11yTimer
         property string file: ""
         interval: 800
-        onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(root.contentItem, file), file)
+        // Preferences is its own window: dump that window when it is open.
+        onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(
+            preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
     }
     AboutDialog { id: aboutDialog }
     // ADR-0011: first start, updates, and the default-reader state when the

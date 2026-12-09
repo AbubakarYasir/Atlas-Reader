@@ -302,6 +302,16 @@ jobs:
           -C ${{ matrix.configuration }}
           --output-on-failure
 
+      - name: Arabic and Urdu font on Windows (report which font Atlas picks and what each lacks)
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          # The real Windows platform: offscreen uses another font database.
+          $env:QT_QPA_PLATFORM = 'windows'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
+
       - name: N5 bookmark benchmark (10,000 nodes, gates from QUALITY.md)
         if: matrix.configuration == 'Release'
         shell: pwsh

@@ -44,6 +44,11 @@ inline constexpr auto listArabicFamily = "Atlas Sans Arabic";
 [[nodiscard]] QString arabicScriptFamily(const QString& systemFamily);
 // True if `family` alone (no fallback) has every character in `text`.
 [[nodiscard]] bool familyCovers(const QString& family, const QString& text);
+// The characters of `text` that `family` lacks at `weight` (no fallback), as
+// "U+XXXX" codes; "family not found" when the family does not exist.
+[[nodiscard]] QStringList missingCharacters(const QString& family, int weight, const QString& text);
+// Every Arabic-script character the interface uses (see arabicScriptFamily).
+[[nodiscard]] QString arabicScriptInterfaceCharacters();
 
 // Registers the bundled fonts. Returns the files that could not be registered.
 [[nodiscard]] QStringList registerBundledFonts();

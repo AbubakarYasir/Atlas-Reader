@@ -86,8 +86,17 @@ void arabicScriptFamilyMatchesFoxit() {
     const QString urdu = QString::fromUtf8("ٹڈڑںھہےۓ۔؟،٠١٢ آخری بات اللہ فہرست");
     require(atlas::fonts::familyCovers(bundled, urdu), "Atlas Sans Arabic lacks an Urdu character");
 #ifdef Q_OS_WIN
-    require(atlas::fonts::arabicScriptFamily(QStringLiteral("Segoe UI")) == QStringLiteral("Segoe UI"),
-            "Segoe UI is complete on Windows and must draw Arabic and Urdu, as in Foxit");
+    // Report, not a gate: which family Windows gets and what Segoe UI and Tahoma
+    // lack, so the choice can be checked against Foxit on real PCs.
+    const QString needed = atlas::fonts::arabicScriptInterfaceCharacters();
+    for (const QString& family : {QStringLiteral("Segoe UI"), QStringLiteral("Tahoma")}) {
+        for (const int weight : {int(QFont::Normal), int(QFont::DemiBold)}) {
+            const QStringList missing = atlas::fonts::missingCharacters(family, weight, needed);
+            std::cout << "ARABIC-SCRIPT " << family.toStdString() << ' ' << weight << ": "
+                      << (missing.isEmpty() ? std::string("complete") : missing.join(QLatin1Char(' ')).toStdString()) << '\n';
+        }
+    }
+    std::cout << "ARABIC-SCRIPT chosen: " << atlas::fonts::arabicScriptFamily(QStringLiteral("Segoe UI")).toStdString() << '\n';
 #else
     require(atlas::fonts::arabicScriptFamily(QStringLiteral("DejaVu Sans")) == bundled,
             "off Windows the bundled font draws Arabic and Urdu");

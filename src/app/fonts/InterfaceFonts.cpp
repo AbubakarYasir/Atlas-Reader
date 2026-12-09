@@ -29,6 +29,23 @@ constexpr char16_t kArabicScriptInterface[] = u"\u00ab\u00b7\u00bb\u060c\u061b\u
 
 } // namespace
 
+QStringList missingCharacters(const QString& family, int weight, const QString& text) {
+    QFont font(family);
+    font.setWeight(static_cast<QFont::Weight>(weight));
+    font.setStyleStrategy(QFont::NoFontMerging);
+    const QRawFont raw = QRawFont::fromFont(font);
+    if (!raw.isValid() || !raw.familyName().startsWith(family, Qt::CaseInsensitive))
+        return {QStringLiteral("family not found (got %1)").arg(raw.familyName())};
+    QStringList missing;
+    for (const QChar character : text) {
+        if (!raw.supportsCharacter(character))
+            missing.append(QStringLiteral("U+%1").arg(static_cast<uint>(character.unicode()), 4, 16, QLatin1Char('0')).toUpper());
+    }
+    return missing;
+}
+
+QString arabicScriptInterfaceCharacters() { return QString::fromUtf16(kArabicScriptInterface); }
+
 bool familyCovers(const QString& family, const QString& text) {
     if (family.isEmpty()) return false;
     // Both weights the interface uses; a semibold face without Arabic would

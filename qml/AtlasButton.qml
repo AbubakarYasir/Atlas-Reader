@@ -10,7 +10,6 @@ Button {
     property string kind: highlighted ? "primary" : (flat ? "quiet" : "secondary")
     property string iconName: ""
     property bool mirrorIcon: false
-    property int textAlignment: Text.AlignHCenter
 
     implicitHeight: Theme.controlHeight
     implicitWidth: Math.max(Theme.controlHeight, implicitContentWidth + leftPadding + rightPadding)
@@ -39,7 +38,15 @@ Button {
         : kind === "danger" ? Theme.danger
         : Theme.ink
 
-    contentItem: Row {
+    // Icon and label stay centred when the button is wider than they are
+    // (OK / Cancel / Apply share a minimum width).
+    contentItem: Item {
+        implicitWidth: row.implicitWidth
+        implicitHeight: row.implicitHeight
+    Row {
+        id: row
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent.width)
         spacing: control.spacing
         layoutDirection: control.mirrored ? Qt.RightToLeft : Qt.LeftToRight
         IconImage {
@@ -57,9 +64,10 @@ Button {
             font: control.font
             color: control.contentColor
             elide: Text.ElideRight
-            horizontalAlignment: control.textAlignment
+            width: Math.min(implicitWidth, row.width - (control.iconName.length > 0 ? control.icon.width + control.spacing : 0))
             visible: text.length > 0
         }
+    }
     }
 
     background: Rectangle {

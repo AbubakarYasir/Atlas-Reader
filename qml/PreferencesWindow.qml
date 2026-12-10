@@ -617,7 +617,7 @@ ApplicationWindow {
         ColumnLayout {
             id: body
             Layout.fillWidth: true
-            spacing: Theme.xs
+            spacing: 2
         }
     }
     component SettingsHint: Label {

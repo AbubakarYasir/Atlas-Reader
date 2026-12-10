@@ -95,7 +95,9 @@ DialogWindow {
         }
         Label {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
+            // One credit per line; every line starts at the interface's start edge.
+            LayoutMirroring.enabled: false
+            horizontalAlignment: I18n.rtl ? Text.AlignRight : Text.AlignLeft
             text: I18n.t("about.notices")
             color: Theme.muted
             font.pixelSize: Math.round(12 * I18n.sizeScale)

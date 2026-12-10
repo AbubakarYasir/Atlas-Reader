@@ -123,6 +123,13 @@ def main() -> int:
     common = ASCII | DIRECTION_MARKS | latin_literals
 
     errors: list[str] = []
+    # Segoe UI, which draws Arabic and Urdu on Windows as in Foxit, has no glyphs
+    # for the directional isolates: one in a string sends Atlas to Tahoma and
+    # makes Qt read every installed font (CI, 2026-12-10). Start Arabic and
+    # Urdu sentences with an Arabic word instead.
+    isolates = {code for lang in ("ar", "ur") for code in chars[lang] if 0x2066 <= code <= 0x2069}
+    if isolates:
+        errors.append(f"Arabic or Urdu strings use directional isolates Segoe UI lacks: {describe(isolates)}")
     bundled = {
         "ar": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],
         "ur": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],

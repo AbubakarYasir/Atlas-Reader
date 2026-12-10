@@ -62,13 +62,15 @@ jobs:
         run: |
           python tools/docs/check-human-writing.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          git fetch --no-tags --depth=200 origin main 2>$null
-          $base = git merge-base HEAD FETCH_HEAD 2>$null
-          if ($base) {
-            git log --format='%B%n' "$base..HEAD" | Set-Content -Encoding utf8 commit-messages.txt
-            python tools/docs/check-human-writing.py --commit-message commit-messages.txt
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+          # The checkout is shallow: fetch history without file contents to
+          # find where this branch left main, then check every message since.
+          git fetch --no-tags --filter=blob:none --unshallow origin main
+          if ($LASTEXITCODE -ne 0) { git fetch --no-tags --filter=blob:none origin main }
+          $base = git merge-base HEAD origin/main
+          if ($LASTEXITCODE -ne 0 -or -not $base) { throw 'Could not find where this branch left main.' }
+          git log --format='%B%n' "$base..HEAD" | Set-Content -Encoding utf8 commit-messages.txt
+          python tools/docs/check-human-writing.py --commit-message commit-messages.txt --message-only
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Validate interface strings (English, Arabic, Urdu)
         if: matrix.configuration == 'Release'

@@ -53,7 +53,7 @@ if ($Checkpoint -eq 'N5') {
     Copy-Item -LiteralPath (Join-Path $repo 'docs/baselines/N1_N5_CLOSURE.md') -Destination (Join-Path $docs 'baselines')
 }
 @"
-# Atlas Reader — $Checkpoint review
+# Atlas Reader: $Checkpoint review
 
 Version: $Version. This is an inspection build, not a newly accepted release.
 

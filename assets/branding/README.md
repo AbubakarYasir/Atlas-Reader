@@ -4,8 +4,8 @@ The project owner supplied and explicitly selected the artwork as the Atlas Read
 
 ## Canonical files
 
-- `atlas-reader-icon.png` — compressed 1024 × 1024 RGBA master with transparency; SHA-256 `091ab8dbe884d8e7443b140fca5ad75e312103aca5bf32791ae69b19ba9f2320`.
-- `../windows/atlas-reader.ico` — Windows multi-image icon containing 16, 24, 32, 48, 64, 128 and 256 px PNG-compressed frames; SHA-256 `27c2de07673adf1a695197ef26d017e269d6c007ae2a3f53a479e612b7c767fe`.
+- `atlas-reader-icon.png`: compressed 1024 × 1024 RGBA master with transparency; SHA-256 `091ab8dbe884d8e7443b140fca5ad75e312103aca5bf32791ae69b19ba9f2320`.
+- `../windows/atlas-reader.ico`: Windows multi-image icon containing 16, 24, 32, 48, 64, 128 and 256 px PNG-compressed frames; SHA-256 `27c2de07673adf1a695197ef26d017e269d6c007ae2a3f53a479e612b7c767fe`.
 
 ## Source and conversion record
 

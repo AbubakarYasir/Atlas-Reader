@@ -13,9 +13,12 @@ QtObject {
     // Skins (Foxit model): Colourful tints the title bar with the theme colour.
     property bool colorful: true
     property int themeColor: 0
-    readonly property var themeColors: ["#0b3d91", "#0a2f6e", "#0b4fae", "#155e75", "#6b3a6b", "#3c4148"]
-    readonly property var themeColorNames: ["blue", "midnight", "sky", "teal", "plum", "graphite"]
-    // Extra height for scripts with tall line boxes (Urdu Nastaliq).
+    // 0 is DerekSol, the publisher's own scheme and the default (dereksol.com:
+    // near-black #0B1014 with red #ED2133 / #DE1D2E, grey text #A7AFB4).
+    readonly property var themeColors: ["#0b1014", "#0b3d91", "#0a2f6e", "#0b4fae", "#155e75", "#6b3a6b", "#3c4148"]
+    readonly property var themeColorNames: ["dereksol", "blue", "midnight", "sky", "teal", "plum", "graphite"]
+    readonly property bool dereksol: themeColor === 0
+    // Extra height for scripts with tall line boxes (0 since Nastaliq was dropped).
     property int scriptExtra: 0
 
     // Respect the Windows contrast palette even when an Atlas skin was selected.
@@ -26,23 +29,28 @@ QtObject {
 
     // ---- colour (§4.1). Neutral roles use Foxit's measured skin values
     // (FOXIT_PARITY §2); the accent is Atlas's own. Contrast in DESIGN.md.
-    readonly property color canvas: highContrast ? contrastPalette.window : dark ? "#242424" : "#f0f1f5"        // content background
-    readonly property color panel: highContrast ? contrastPalette.window : dark ? "#333333" : "#fbfbfd"         // primary background
-    readonly property color raised: highContrast ? contrastPalette.base : dark ? "#333333" : "#ffffff"        // cards, fields, dialogs
-    readonly property color sunken: highContrast ? contrastPalette.window : dark ? "#333333" : "#f0f1f5"        // gap above tabs, tab strip
-    readonly property color docTab: highContrast ? contrastPalette.window : dark ? "#424242" : "#f0f1f5"        // inactive document tab
+    readonly property color canvas: highContrast ? contrastPalette.window : dark ? (dereksol ? "#0b1014" : "#242424") : "#f0f1f5"        // content background
+    readonly property color panel: highContrast ? contrastPalette.window : dark ? (dereksol ? "#141b21" : "#333333") : "#fbfbfd"         // primary background
+    readonly property color raised: highContrast ? contrastPalette.base : dark ? (dereksol ? "#1a2229" : "#333333") : "#ffffff"        // cards, fields, dialogs
+    readonly property color sunken: highContrast ? contrastPalette.window : dark ? (dereksol ? "#0b1014" : "#333333") : "#f0f1f5"        // gap above tabs, tab strip
+    readonly property color docTab: highContrast ? contrastPalette.window : dark ? (dereksol ? "#212a31" : "#424242") : "#f0f1f5"        // inactive document tab
     readonly property color ink: highContrast ? contrastPalette.windowText : dark ? "#e3e3e3" : "#131313"           // primary text
     readonly property color inkStrong: highContrast ? contrastPalette.windowText : dark ? "#f7f7f7" : "#333333"     // titles
-    readonly property color muted: highContrast ? contrastPalette.windowText : dark ? "#bdbdbd" : "#515151"         // introductory text
-    readonly property color line: highContrast ? contrastPalette.windowText : dark ? "#242424" : "#d8dbe5"          // tab and panel borders
+    readonly property color muted: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#a7afb4" : "#bdbdbd") : "#515151"         // introductory text
+    readonly property color line: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#212a31" : "#242424") : "#d8dbe5"          // tab and panel borders
     readonly property color spacing: highContrast ? contrastPalette.window : dark ? "#242424" : "#e6e9f0"       // ribbon and menu separators
-    readonly property color controlBorder: highContrast ? contrastPalette.windowText : dark ? "#7a7a7a" : "#9197a8" // inputs, check and radio
+    readonly property color controlBorder: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#6f787e" : "#7a7a7a") : "#9197a8" // inputs, check and radio
     readonly property color buttonBorder: highContrast ? contrastPalette.windowText : dark ? "#999999" : "#bcc1d1"
-    readonly property color accent: highContrast ? contrastPalette.highlight : dark ? "#6cc4ff" : "#0b4fae"          // Atlas Blue / Sky (logo)
+    // DerekSol red: #DE1D2E on white is 4.8:1; #FF6470 on the dark surfaces is 5:1 or more.
+    readonly property color accent: highContrast ? contrastPalette.highlight
+                                  : dereksol ? (dark ? "#ff6470" : "#de1d2e")
+                                  : dark ? "#6cc4ff" : "#0b4fae"          // Atlas Blue / Sky (logo)
     readonly property color accentText: highContrast ? contrastPalette.highlightedText : dark ? "#131313" : "#ffffff"
-    readonly property color accentSoft: highContrast ? contrastPalette.window : dark ? "#123a66" : "#e3f1fb"
-    readonly property color hover: highContrast ? contrastPalette.window : dark ? "#515151" : "#d8dbe5"
-    readonly property color pressed: highContrast ? contrastPalette.window : dark ? "#424242" : "#e6e9f0"       // active / selected tool
+    readonly property color accentSoft: highContrast ? contrastPalette.window
+                                      : dereksol ? (dark ? "#3d1a20" : "#fde8ea")
+                                      : dark ? "#123a66" : "#e3f1fb"
+    readonly property color hover: highContrast ? contrastPalette.window : dark ? (dereksol ? "#2a353d" : "#515151") : "#d8dbe5"
+    readonly property color pressed: highContrast ? contrastPalette.window : dark ? (dereksol ? "#212a31" : "#424242") : "#e6e9f0"       // active / selected tool
     readonly property color danger: highContrast ? contrastPalette.windowText : dark ? "#f04439" : "#b3261e"
     readonly property color dangerSoft: highContrast ? contrastPalette.window : dark ? "#4a2525" : "#fff0ee"
     readonly property color dangerBorder: highContrast ? contrastPalette.windowText : "#e34036"
@@ -50,8 +58,8 @@ QtObject {
     readonly property color warningSoft: highContrast ? contrastPalette.window : dark ? "#3b3330" : "#f6ecdc"
     // Workspace chrome (FOXIT_PARITY §1).
     readonly property color chrome: panel                               // title area, ribbon, status bar
-    readonly property color rail: highContrast ? contrastPalette.window : dark ? "#424242" : "#f5f6fa"          // nav rail, File page list
-    readonly property color chromeLine: highContrast ? contrastPalette.windowText : dark ? "#131313" : "#c7ccd9"    // frame borders
+    readonly property color rail: highContrast ? contrastPalette.window : dark ? (dereksol ? "#11181d" : "#424242") : "#f5f6fa"          // nav rail, File page list
+    readonly property color chromeLine: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#040709" : "#131313") : "#c7ccd9"    // frame borders
     readonly property bool titleBarTinted: colorful && !dark && !highContrast
     readonly property color titleBar: titleBarTinted ? themeColors[themeColor] : panel
     readonly property color titleBarText: titleBarTinted ? "#ffffff" : ink

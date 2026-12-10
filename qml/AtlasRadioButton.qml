@@ -6,6 +6,11 @@ import QtQuick.Controls.Basic
 RadioButton {
     id: control
     font.family: I18n.uiFamily
+    // Foxit and Windows option rows are about 24 px: 2 px above and below the
+    // text line, never under the 24 px target (40 px in touch mode).
+    topPadding: Theme.touch ? 10 : 2
+    bottomPadding: Theme.touch ? 10 : 2
+    implicitHeight: Math.max(Theme.touch ? 40 : 24, implicitContentHeight + topPadding + bottomPadding)
     spacing: Theme.sm
     // Explicit, so screen readers find the option even before Qt Quick
     // Controls registers its own accessibility role (found by the a11y dump).

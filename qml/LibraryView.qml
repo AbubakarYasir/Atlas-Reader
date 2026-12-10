@@ -172,15 +172,6 @@ Item {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignLeft
-                        text: I18n.t("library.subtitle")
-                        color: Theme.muted
-                        font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(14 * I18n.sizeScale)
-                        elide: Text.ElideRight
-                    }
                 }
                 AtlasButton {
                     iconName: "arrow_sync"
@@ -201,14 +192,14 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
-                AtlasTextField {
+                AtlasSearchField {
                     id: searchField
                     Layout.fillWidth: true
                     placeholderText: I18n.t("library.searchPlaceholder")
                     Accessible.name: I18n.t("library.search")
                     selectByMouse: true
                     onTextEdited: searchDelay.restart()
-                    Keys.onEscapePressed: { text = ""; libraryController.query = "" }
+                    onCleared: libraryController.query = ""
                     Timer { id: searchDelay; interval: 180; onTriggered: libraryController.query = searchField.text }
                 }
                 AtlasIconButton {

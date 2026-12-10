@@ -3,6 +3,7 @@
 #include "app/settings/AppPreferences.h"
 
 #include <QGuiApplication>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
 
@@ -45,6 +46,14 @@ int main(int argc, char** argv) {
             atlas::app::AppPreferences prefs{file};
             require(prefs.positionFor(book).value(QStringLiteral("page")).toInt() == 42,
                     "Positions must persist across restarts.");
+            // Read back from the file, the values must be numbers: QML compares the
+            // fit mode with ===, and a string "1" reopened every book at a fixed zoom.
+            const QVariantMap reread = prefs.positionFor(book);
+            require(reread.value(QStringLiteral("fit")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("page")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("display")).typeId() == QMetaType::Int
+                        && reread.value(QStringLiteral("zoom")).typeId() == QMetaType::Double,
+                    "A reopened position has numbers, not text.");
             require(prefs.pinnedFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")}, "Pins must persist.");
             prefs.clearHistory();
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},
@@ -89,6 +98,36 @@ int main(int argc, char** argv) {
             require(prefs.welcomeShown() && prefs.updateCheckDays() == 7 && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
                         && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
                     "Welcome and update choices persist.");
+        }
+        {
+            // DerekSol is the default skin colour; a beta.3 colour keeps its colour.
+            const QString fresh = dir.filePath(QStringLiteral("fresh.ini"));
+            require(atlas::app::AppPreferences{fresh}.themeColor() == 0, "DerekSol is the default skin colour.");
+            const QString old = dir.filePath(QStringLiteral("old.ini"));
+            {
+                QSettings legacy{old, QSettings::IniFormat};
+                legacy.setValue(QStringLiteral("themeColor"), 2); // beta.3 "sky"
+            }
+            atlas::app::AppPreferences migrated{old};
+            require(migrated.themeColor() == 3, "A beta.3 skin colour must keep its colour after DerekSol was added.");
+            require(migrated.bookmarkTextSize() == 14, "Bookmark text starts at 14 px.");
+            migrated.setBookmarkTextSize(99);
+            require(migrated.bookmarkTextSize() == 32, "Bookmark text size is capped.");
+            migrated.setBookmarkTextSize(18);
+            require(!migrated.wrapBookmarks(), "Long bookmarks are on one line by default, as in Foxit.");
+            require(migrated.defaultReadingDirection() == 0, "Books read left to right unless the reader chooses otherwise.");
+            migrated.setDefaultReadingDirection(1);
+            migrated.savePosition(QStringLiteral("C:/books/urdu.pdf"), 7, 1.0, 1, 2, true);
+            migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
+            migrated.setWrapBookmarks(true);
+            migrated.setThemeColor(3);
+            atlas::app::AppPreferences reread{old};
+            require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3 && reread.wrapBookmarks(),
+                    "Text size, wrapping and skin colour persist.");
+            require(reread.defaultReadingDirection() == 1, "The default reading direction persists.");
+            require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
+                        && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
+                    "Each book keeps its own reading direction.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

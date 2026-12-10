@@ -28,8 +28,27 @@
 // Those characters appear a moment later, once looking them up is cheap.
 namespace atlas::fonts {
 
-inline constexpr auto arabicFamily = "Atlas Naskh";
-inline constexpr auto urduFamily = "Atlas Nastaliq";
+// One plain sans font for Arabic and Urdu, in the interface, lists and titles
+// alike, as Foxit draws them: the Windows interface font (Segoe UI) when it has
+// every Arabic and Urdu character the interface uses, otherwise the bundled
+// Atlas Sans Arabic. Nastaliq was dropped: it needs about twice the line height
+// and broke rows, buttons and menus (ADR-0013).
+inline constexpr auto arabicFamily = "Atlas Sans Arabic";  // bundled fallback
+inline constexpr auto urduFamily = "Atlas Sans Arabic";
+inline constexpr auto listArabicFamily = "Atlas Sans Arabic";
+
+// The family Arabic and Urdu are drawn in: `systemFamily` (Segoe UI) on
+// Windows when it covers every Arabic-script character of the interface in
+// both weights, then Tahoma, otherwise the bundled Atlas Sans Arabic. Off Windows always the bundled font:
+// Linux fallback fonts (DejaVu) shape Urdu final heh wrongly.
+[[nodiscard]] QString arabicScriptFamily(const QString& systemFamily);
+// True if `family` alone (no fallback) has every character in `text`.
+[[nodiscard]] bool familyCovers(const QString& family, const QString& text);
+// The characters of `text` that `family` lacks at `weight` (no fallback), as
+// "U+XXXX" codes; "family not found" when the family does not exist.
+[[nodiscard]] QStringList missingCharacters(const QString& family, int weight, const QString& text);
+// Every Arabic-script character the interface uses (see arabicScriptFamily).
+[[nodiscard]] QString arabicScriptInterfaceCharacters();
 
 // Registers the bundled fonts. Returns the files that could not be registered.
 [[nodiscard]] QStringList registerBundledFonts();

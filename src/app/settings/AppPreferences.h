@@ -23,11 +23,16 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int themeColor READ themeColor WRITE setThemeColor NOTIFY skinChanged)
     Q_PROPERTY(bool ribbonCollapsed READ ribbonCollapsed WRITE setRibbonCollapsed NOTIFY ribbonCollapsedChanged)
     Q_PROPERTY(int statusBarMode READ statusBarMode WRITE setStatusBarMode NOTIFY statusBarModeChanged)
+    Q_PROPERTY(int bookmarkTextSize READ bookmarkTextSize WRITE setBookmarkTextSize NOTIFY bookmarkTextSizeChanged)
+    Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
     Q_PROPERTY(int navPanelWidth READ navPanelWidth WRITE setNavPanelWidth NOTIFY navPanelChanged)
     Q_PROPERTY(QString rightPanel READ rightPanel WRITE setRightPanel NOTIFY rightPanelChanged)
     Q_PROPERTY(int defaultPageDisplay READ defaultPageDisplay WRITE setDefaultPageDisplay NOTIFY readingDefaultsChanged)
     Q_PROPERTY(int defaultZoom READ defaultZoom WRITE setDefaultZoom NOTIFY readingDefaultsChanged)
+    // Reading direction for books opened the first time: 0 left to right,
+    // 1 right to left (Facing spreads and page turning, as Reverse View).
+    Q_PROPERTY(int defaultReadingDirection READ defaultReadingDirection WRITE setDefaultReadingDirection NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool rememberPosition READ rememberPosition WRITE setRememberPosition NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
@@ -73,6 +78,15 @@ public:
     // 0 show, 1 auto-hide, 2 hide (View > View Setting > Status Bar).
     [[nodiscard]] int statusBarMode() const { return statusBarMode_; }
     void setStatusBarMode(int mode);
+    // Text size of the bookmark tree in pixels at 100% (Foxit: A+ / A-, pinch, Ctrl+wheel).
+    [[nodiscard]] int bookmarkTextSize() const { return bookmarkTextSize_; }
+    void setBookmarkTextSize(int size);
+    // Foxit: Options → Wrap Long Bookmarks. Off: one line, full title on hover.
+    [[nodiscard]] bool wrapBookmarks() const { return wrapBookmarks_; }
+    void setWrapBookmarks(bool wrap);
+    static constexpr int kBookmarkTextMin = 10;
+    static constexpr int kBookmarkTextMax = 32;
+    static constexpr int kBookmarkTextDefault = 14;
     // Navigation pane: open panel ("" = hidden, "pages", …) and its width.
     [[nodiscard]] QString navPanel() const { return navPanel_; }
     void setNavPanel(const QString& panel);
@@ -86,6 +100,8 @@ public:
     [[nodiscard]] int defaultPageDisplay() const { return defaultPageDisplay_; }
     void setDefaultPageDisplay(int value);
     [[nodiscard]] int defaultZoom() const { return defaultZoom_; }
+    [[nodiscard]] int defaultReadingDirection() const { return defaultReadingDirection_; }
+    void setDefaultReadingDirection(int value);
     void setDefaultZoom(int value);
     [[nodiscard]] bool rememberPosition() const { return rememberPosition_; }
     void setRememberPosition(bool value);
@@ -118,7 +134,8 @@ public:
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
-    Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display);
+    Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
+                                  bool rightToLeft = false);
     // Most recent first, at most kMaxRecentFiles local paths.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
@@ -126,7 +143,7 @@ public:
     // Preferences → History: forget unpinned recent files and saved reading positions.
     Q_INVOKABLE void clearHistory();
 
-    static constexpr int kThemeColorCount = 6;
+    static constexpr int kThemeColorCount = 7; // 0 = DerekSol (default), then the Atlas colours
     static constexpr int kMaxRecentFiles = 20;
 
     // Session-only overrides from the command line (QA and support).
@@ -148,6 +165,8 @@ signals:
     void skinChanged();
     void ribbonCollapsedChanged();
     void statusBarModeChanged();
+    void bookmarkTextSizeChanged();
+    void wrapBookmarksChanged();
     void recentFilesChanged();
     void navPanelChanged();
     void rightPanelChanged();
@@ -167,12 +186,15 @@ private:
     int themeColor_{};
     bool ribbonCollapsed_{};
     int statusBarMode_{};
+    int bookmarkTextSize_{kBookmarkTextDefault};
+    bool wrapBookmarks_{false};
     QStringList recentFiles_;
     QString navPanel_;
     int navPanelWidth_{240};
     QString rightPanel_;
     int defaultPageDisplay_{1};
     int defaultZoom_{};
+    int defaultReadingDirection_{};
     bool rememberPosition_{true};
     bool searchMatchCase_{};
     bool searchWholeWords_{};

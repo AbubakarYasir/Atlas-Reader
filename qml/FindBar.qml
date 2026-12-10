@@ -55,7 +55,7 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 2
 
-        AtlasTextField {
+        AtlasSearchField {
             id: field
             Layout.preferredWidth: 220
             implicitHeight: 28

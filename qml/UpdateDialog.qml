@@ -4,13 +4,10 @@ import QtQuick.Layouts
 
 // Help → Check for Updates (ADR-0011). Shows what the update service is doing
 // and offers to install a newer version in place.
-Popup {
+DialogWindow {
     id: dialog
-    modal: true
-    focus: true
-    x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.round((parent.height - height) / 3) : 0
-    width: Math.min(460, (parent ? parent.width : 500) - 40)
+    title: I18n.t("updates.title")
+    bodyWidth: 412
     padding: Theme.xl
     closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
@@ -37,9 +34,8 @@ Popup {
     }
     onClosed: if (phase === "upToDate" || phase === "failed" || phase === "downloadFailed") updates.cancel()
 
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("updates.title")
         spacing: Theme.md

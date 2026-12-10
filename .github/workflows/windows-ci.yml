@@ -56,6 +56,22 @@ jobs:
         shell: pwsh
         run: ./tools/docs/check-markdown.ps1
 
+      - name: No AI-sounding writing (docs, interface strings, comments, this push's commit messages)
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          python tools/docs/check-human-writing.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The checkout is shallow: fetch history without file contents to
+          # find where this branch left main, then check every message since.
+          git fetch --no-tags --filter=blob:none --unshallow origin main
+          if ($LASTEXITCODE -ne 0) { git fetch --no-tags --filter=blob:none origin main }
+          $base = git merge-base HEAD origin/main
+          if ($LASTEXITCODE -ne 0 -or -not $base) { throw 'Could not find where this branch left main.' }
+          git log --format='%B%n' "$base..HEAD" | Set-Content -Encoding utf8 commit-messages.txt
+          python tools/docs/check-human-writing.py --commit-message commit-messages.txt --message-only
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Validate interface strings (English, Arabic, Urdu)
         if: matrix.configuration == 'Release'
         shell: pwsh
@@ -301,6 +317,16 @@ jobs:
           ctest --test-dir build/ci-${{ matrix.configuration }}
           -C ${{ matrix.configuration }}
           --output-on-failure
+
+      - name: Arabic and Urdu font on Windows (report which font Atlas picks and what each lacks)
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          # The real Windows platform: offscreen uses another font database.
+          $env:QT_QPA_PLATFORM = 'windows'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
 
       - name: N5 bookmark benchmark (10,000 nodes, gates from QUALITY.md)
         if: matrix.configuration == 'Release'

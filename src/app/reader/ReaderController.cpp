@@ -442,9 +442,12 @@ void ReaderController::refreshModel(int previousActiveIndex, int previousCount) 
 
 void ReaderController::restoreSessions() {
     QSettings settings{settingsPath(), QSettings::IniFormat};
-    restoreEnabled_ = settings.value(QStringLiteral("restoreEnabled"), false).toBool();
+    restoreEnabled_ = settings.value(QStringLiteral("restoreEnabled"), true).toBool(); // Foxit-style "restore last session", on unless turned off
     if (!restoreEnabled_) return;
-    for (const QString& source : settings.value(QStringLiteral("sources")).toStringList()) beginOpen(source);
+    const QStringList sources = settings.value(QStringLiteral("sources")).toStringList();
+    const int active = settings.value(QStringLiteral("active"), -1).toInt(); // read before opening rewrites it
+    for (const QString& source : sources) beginOpen(source);
+    if (active >= 0 && active < rowCount()) setActiveIndex(active); // the tab that was in front
 }
 
 void ReaderController::saveSessions() const {
@@ -458,6 +461,7 @@ void ReaderController::saveSessions() const {
     QStringList sources;
     for (const auto& session : model_.sessions()) sources.push_back(pathToQString(session.source));
     settings.setValue(QStringLiteral("sources"), sources);
+    settings.setValue(QStringLiteral("active"), model_.activeIndex());
 }
 
 QString ReaderController::settingsPath() const {

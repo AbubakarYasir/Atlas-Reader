@@ -1,4 +1,4 @@
-# Atlas Reader — Design System, Accessibility and Arabic/RTL
+# Atlas Reader: Design System, Accessibility and Arabic/RTL
 
 This is the design contract. A user-facing change is done only when it meets this document in its **rendered** form, in **English, Arabic and Urdu**.
 
@@ -62,7 +62,7 @@ All values live in one QML singleton, `Theme`. Screens never contain literal col
 
 ### 4.1 Color
 
-**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. Colourful title bar: Atlas Blue `#0b3d91` (default), Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
+**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. **DerekSol skin (default since 2026-12-10, owner request):** the publisher's scheme from dereksol.com: title bar near-black `#0b1014` with white text, accent red `#de1d2e` (4.8:1 on white; dark mode `#ff6470`, 5:1 or more on the dark surfaces), `accentSoft` `#fde8ea` (dark `#3d1a20`); in dark mode the neutrals turn to DerekSol's blue-blacks and greys (`#0b1014`, `#141b21`, `#212a31`, muted `#a7afb4`, borders `#6f787e`). Errors keep their own red with an icon and text, never colour alone. Saved as `skinColor` (0 = DerekSol); a beta.3 `themeColor` is moved up by one so it keeps its colour. Other colourful title bars: Atlas Blue `#0b3d91`, Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
 
 | Token | Light | Dark | Foxit role |
 |---|---|---|---|
@@ -81,9 +81,9 @@ The table below is the earlier warm palette, kept for history; the values above 
 
 | Token | Light | Dark | Use | Contrast |
 |---|---|---|---|---|
-| `canvas` | `#f5f3ed` | `#17191d` | App background | — |
-| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | — |
-| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | — |
+| `canvas` | `#f5f3ed` | `#17191d` | App background | none |
+| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | none |
+| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | none |
 | `ink` | `#20231f` | `#f4f2eb` | Primary text | 14.3 / 15.7 on canvas |
 | `muted` | `#667064` | `#aeb5bf` | Secondary text | 4.65 / 8.5 on canvas (AA) |
 | `line` | `#d9ddd4` | `#3a414b` | Decorative dividers only | 1.2 / 1.7 (not for controls) |
@@ -93,7 +93,7 @@ The table below is the earlier warm palette, kept for history; the values above 
 | `accentSoft` | `#e3f0e5` | `#243d2c` | Selected rows, info banners | accent text 6.1 / 6.4 |
 | `danger` / `dangerSoft` | `#7a201c` / `#fff0ee` | `#ffd7d3` / `#4a2525` | Errors | 9.2 / 10.1 |
 | `warning` | `#87550b` | `#efc27e` | Caution text and icons | 6.3 / 8.3 |
-| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | — |
+| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | none |
 | `focusRing` | = `accent` | = `accent` | 2 px ring with a 2 px gap | ≥ 3:1 |
 
 The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, Offline, Locked) each get **an icon plus text**. Color only supports them.
@@ -115,8 +115,7 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 | `label` | 12 / 16 | Semibold | Small caps-free section labels |
 
 - **Latin UI:** the Windows application system font, explicitly selected rather than an empty font family. Verify the actual family in the running build; do not assume Segoe UI Variable is installed or selected.
-- **Arabic UI and Arabic content:** bundled **Atlas Naskh** (Noto Naskh Arabic with Latin from Noto Sans, OFL). Check joining, marks, baseline and small menu labels in the running build.
-- **Urdu UI and Urdu content:** bundled **Atlas Nastaliq** (Noto Nastaliq Urdu at weights 400 and 600, OFL). Allow the actual shaped text height, including descending strokes and marks; never shrink text to force Foxit's English row height.
+- **Arabic and Urdu, interface and content:** one font, as Foxit draws them: the Windows interface font (Segoe UI) when it has every Arabic-script character the interface uses, otherwise the bundled **Atlas Sans Arabic** (Noto Sans Arabic with Latin from Noto Sans, OFL, line height 1.45 em) ([ADR-0013](decisions/ADR-0013-one-arabic-script-font.md)). Same size as English, with either font. No Nastaliq in the interface: it needs twice the line height and broke ribbon labels, rows and buttons. Check joining, marks, final heh (ہ) and small menu labels in the running build.
 - **User content:** script detection is a heuristic, not a language detector. Arabic and Urdu share letters; text without Urdu-specific letters can use the Arabic family. Include these ambiguous names in review and do not claim automatic language detection is perfect.
 - **PDF pages:** retain the document's own fonts and layout through the PDF renderer. Interface font choices must not replace fonts inside a PDF.
 - **Other scripts:** use system fallback; verify the intended test corpus. Font fallback is not a guarantee that every possible character exists on every PC.
@@ -150,6 +149,23 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
 | `AtlasProgress` | Inline and calm; appears only when work is perceptible (over about 400 ms). |
 | `AtlasToast` / announcer | Non-modal results, also announced to Narrator without moving focus. |
+
+### 5.1 Window types (owner directive, 2026-12-10)
+
+Choose the container before building a feature; they are not interchangeable. Follow what Foxit does for the same feature.
+
+| Use | When | Examples |
+|---|---|---|
+| **Main window** | The document and the tools that act on it | Reader, ribbon, panels, status bar |
+| **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Auto Create Bookmarks |
+| **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
+| **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
+| **Menu / context menu** | Commands, no state of their own | Ribbon dropdowns, right-click |
+| **Inline banner or toast** | Results and states | Saved, read-only, protected |
+
+Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
+
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); every row has the same height whatever its script (26 px at the default 14 px text). The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 
 ## 6. Words and states
 
@@ -257,7 +273,7 @@ Screenshots and answers go into the stage evidence ledger. Raw screenshots stay 
 
 - `qml/Theme.qml` (`pragma Singleton`) holds every token in §4 and switches on dark mode, Windows contrast and touch mode.
 - `qml/I18n.qml` (`pragma Singleton`) exposes `language`, `rtl`, `t(key, args…)` and font families per language; strings live in `qml/i18n/Strings.js` as one table per language. Bindings that call `I18n.t()` re-evaluate when the language changes, so switching is instant with no restart ([ADR-0006](decisions/ADR-0006-interface-languages.md)). `tools/i18n/check-strings.py` (CI) fails if any key is missing, empty or has mismatched `%1` placeholders in any language.
-- Fonts: Atlas Naskh and Atlas Nastaliq ship in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
+- Fonts: Atlas Sans Arabic ships in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
 - Icons: one outline family (Fluent UI System Icons, MIT, pinned) in `assets/icons/`, tinted through the control's `icon.color`; directional icons mirror in RTL.
 - Components and views live in `qml/`; `Main.qml` only composes views. No literal colours, sizes or strings in views.
 - Respect `Qt.styleHints` for reduced motion and Windows accessibility settings.
@@ -272,8 +288,8 @@ Windows is mouse and keyboard first, but:
 
 ### N5 repair refinements
 
-The Arabic interface explicitly selects the bundled Naskh font; Urdu retains
-the bundled Nastaliq font (both are derived fonts since 2026-11-21, see §4.2). Export, Import and Save dialogs constrain their height to the
+The Arabic and Urdu interfaces select the bundled Atlas Sans Arabic (Naskh and
+Nastaliq until 2026-12-10, see §4.2 and ADR-0013). Export, Import and Save dialogs constrain their height to the
 available window and keep their action row outside scrollable options. Toasts use
 Qt accessibility announcements. Qt 6.10 does not expose QML expanded/expandable
 properties; descriptions currently convey that state and a real Narrator review
@@ -296,4 +312,4 @@ Use familiar software terms and short action labels. Urdu uses بُک مارک،
 
 Compare right-click menus, submenus, dialogs, toolbars, panels and buttons to runtime Foxit evidence at matched scale. Record the reference image, measured size, Atlas size and reason for any difference. Match English density where practical; enlarge only as needed for readable Arabic/Urdu, accessibility or viewport fit. Never clip marks, silently truncate commands or shrink text to claim parity. Keep Atlas assets and existing layout.
 
-Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context, not just translation-key coverage. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.
+Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context; translation-key coverage alone proves nothing. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.

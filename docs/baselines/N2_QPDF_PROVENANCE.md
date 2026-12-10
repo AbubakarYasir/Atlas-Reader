@@ -1,6 +1,6 @@
 # N2 qpdf Qualification Provenance
 
-**Checkpoint:** N2 — structural/security/transformation qualification  
+**Checkpoint:** N2: structural/security/transformation qualification\
 **Status:** **Pinned/frozen first-party qpdf 12.4.1 CLI route selected for N2;
 owner acceptance recorded 2026-09-27**
 **Recorded:** 2026-09-22

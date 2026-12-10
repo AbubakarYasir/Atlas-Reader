@@ -1,4 +1,4 @@
-# ADR-0001 — Native application stack
+# ADR-0001: Native application stack
 
 **Status:** Accepted for bootstrap; production dependency choices remain checkpoint-qualified.
 

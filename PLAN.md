@@ -1,4 +1,4 @@
-# Atlas Reader — Plan to 2.0
+# Atlas Reader: Plan to 2.0
 
 <!-- atlas-status: N6|in-progress -->
 
@@ -61,7 +61,7 @@ Beauty ranks high and is a release requirement (see [DESIGN.md](docs/DESIGN.md))
 
 Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after the core is dependable · **P2** nice to have, may move after 2.0 with an owner decision. The checkpoint that delivers each item is shown in brackets.
 
-### 4.1 Library and index — P0 (accepted in N3, extended in N5/N7)
+### 4.1 Library and index: P0 (accepted in N3, extended in N5/N7)
 
 - Multiple library folders, including removable and offline drives; offline folders are kept, never purged.
 - Open single files outside library folders without silently adding their parent folder.
@@ -74,7 +74,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - The Library is the pinned first document tab (Foxit's *Start* tab) [N4.3].
 - Sorting, filters, safe rename, collections and tags [N7].
 
-### 4.2 Reader — P0 [N4]
+### 4.2 Reader: P0 [N4]
 
 - Atlas-owned virtualized viewport: only visible and nearby pages are rendered; memory stays bounded on 2,000+ page books.
 - Continuous and single-page modes, facing and cover-page spreads, reading direction independent of UI language.
@@ -88,7 +88,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Image-only PDFs read normally, with an honest "no text layer" state. There is no OCR.
 - Offline safety: no document JavaScript, launches or remote fetches; external links need explicit confirmation.
 
-### 4.3 Bookmarks and outlines — P0, the signature feature [N5]
+### 4.3 Bookmarks and outlines: P0, the signature feature [N5]
 
 - Unlimited practical depth, duplicate names under different parents, Arabic/Urdu/mixed-direction titles, full breadcrumbs, exact destinations, reveal current section.
 - Complete editing: create, rename, delete, edit destination, move, reorder, nest/unnest, undo; full keyboard and screen-reader operation.
@@ -99,7 +99,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Lossless versioned `.atlas-bookmarks.json`, plus Markdown and CSV export (all, subtree or local-only); import with preview and append/merge/replace/local-only modes.
 - 10,000-bookmark search and navigation under 100 ms p95.
 
-### 4.4 Ink and annotations — P1 [N6]
+### 4.4 Ink and annotations: P1 [N6]
 
 - Low-latency pen with pressure where the hardware supports it reliably; freehand highlighter; text highlight, underline and strikeout on real text.
 - Color, opacity and width presets; stroke and partial erasing; lasso/rectangle selection; move, resize, copy, duplicate and delete; undo/redo.
@@ -109,7 +109,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Annotation export as versioned JSON (lossless, re-importable) and Markdown (readable report).
 - Physical pen tests: stylus-button eraser, palm/touch separation, and a recovery budget after a crash.
 
-### 4.5 Everyday tools — P1 [N7]
+### 4.5 Everyday tools: P1 [N7]
 
 - Printing: printer choice, preview, page and label ranges, copies, orientation, paper size, scaling, grayscale. The source file stays byte-identical.
 - Covers: generated from page one, with correct cache invalidation and a fallback for locked or offline books.
@@ -123,13 +123,13 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Preferences window like Foxit's (searchable category list; Ctrl+K): General · Languages · Skins · Page Display · Reading · Accessibility · History · Documents · Commenting · Print · Security · Library (Atlas) · Backup (Atlas). Quick Access Toolbar customization; Set as default PDF reader; offline User Guide (F1) and Command Line Help.
 - Privacy-safe rotating logs; a diagnostic bundle the user generates and previews.
 
-### 4.6 Backup and migration — P0 before stable [N8]
+### 4.6 Backup and migration: P0 before stable [N8]
 
 - Versioned Atlas backup of local research (overlays, tombstones, notes, tags, collections, favorites, progress, folders, identity links, settings). Books are excluded by default.
 - Restore with preview, validation and explicit unresolved books; never relink by filename alone.
 - Read-only, repeatable import from the old Flutter app's profile; the old data is never modified.
 
-### 4.7 Cross-cutting — P0 [every stage, qualified in N9–N10]
+### 4.7 Cross-cutting: P0 [every stage, qualified in N9–N10]
 
 - **Interface:** English (default), Arabic and Urdu, switchable live and remembered; every string translated in all three; mirrored right-to-left layout for Arabic and Urdu; Urdu shown in Nastaliq (Noto Nastaliq Urdu), Arabic content in Naskh; bidi isolation for paths, file names and mixed text; localized digits and dates where the language expects them, without ever changing stored data.
 - **Content in any language:** every text field, bookmark, note, tag, annotation and search box accepts any Unicode script through the Windows keyboard/IME, stores it byte-exact, renders it with system font fallback, and searches it with a documented per-script normalization (Arabic/Urdu letter variants, diacritics, tatweel; case folding for Latin).
@@ -233,6 +233,10 @@ At the end of each stage we run the same tasks on the same files in a relevant m
 | **2026-11-30** | **Installer, in-place updates and default PDF reader from beta.3** ([ADR-0011](docs/decisions/ADR-0011-installer-updates-default-app.md), Proposed until `N5 PASS`). Owner: every stage release (beta.3 onwards) ships a Windows installer as well as the zip; a newer installer updates the installed Atlas instead of a reinstall; setup offers to make Atlas the PDF reader and lists it in Settings → Apps with DerekSol's details; Atlas asks on first start with a one-click button. Windows requires the user to confirm the default, so the button opens Atlas's Default-apps page. Update checks happen only when asked or turned on (offline by default). Installers and releases are built **only at stage end** or for a requested review build, never per step. Moved forward from N11; N11 keeps signing and upgrade qualification. |
 | **2026-12-05** | **N5 Accepted; `2.0.0-beta.3` released** with the first installer. The owner reviewed build `cf3f49d` on his PC and accepted the stage in his own words, with the open items in [N5 acceptance](docs/baselines/N5_ACCEPTANCE.md) carried forward. ADR-0009, ADR-0010 and ADR-0011 are Accepted. N6 is next and has not started. |
 | **2026-11-07** | **Screen readers on Qt 6.10** ([ADR-0010](docs/decisions/ADR-0010-screen-reader-interfaces.md), Proposed until `N5 PASS`). Keep Qt 6.10.3 and fix Narrator's tree state, list focus and dialog names through Qt Quick's private accessibility API instead of upgrading to 6.12 now. Reason: 6.12 fixes only the tree state and would re-open the pinned PDF engine qualification. |
+| **2026-12-10** | **Annotation model and route into the PDF** ([ADR-0012](docs/decisions/ADR-0012-annotation-model-and-pdf-route.md), Proposed until `N6 PASS`). One model for every N6 type in page fractions, the bookmark storage states (deleting a PDF annotation removes it on the next save, as Foxit does), an editing engine with undo, storage in the profile database, and the N5 safe-save route through qpdf JSON. N6 runs in five sub-stages: core, store and reading, live ink, markup/notes/shapes with the Comment tab, saving. |
+| **2026-12-10** | **Design correction before more features (owner directive).** The owner found Atlas built as separate pieces instead of one Windows application that follows Foxit: Preferences as an overlay, boxed and oddly named settings, misaligned Urdu bookmarks, and reopen-last-session and reading position not working. N6 pauses after its UI-free core for N6.R: Preferences becomes a separate owned window with staged OK/Cancel/Apply, the bookmark tree and terminology are fixed ([TERMINOLOGY.md](docs/TERMINOLOGY.md)), window types are chosen by rule ([DESIGN.md §5.1](docs/DESIGN.md#51-window-types-owner-directive-2026-12-10)), session restore and reading position work and are on by default, and every other screen is audited ([ledger](docs/baselines/DESIGN_AUDIT.md)). Screens are now rendered and reviewed from a Linux build of the same source on every change, not only in CI. |
+| **2026-12-10** | **One font for Arabic and Urdu; DerekSol colours.** The owner compared the Urdu screens with Foxit and rejected three fonts on one screen, Nastaliq's cut-off labels and the Naskh font's broken final ہ. Arabic and Urdu now use one bundled sans font, Atlas Sans Arabic (Noto Sans Arabic with a Segoe UI-like line height), everywhere; Naskh and Nastaliq are removed ([ADR-0013](docs/decisions/ADR-0013-one-arabic-script-font.md)). The bookmark tree places titles and sizes text as Foxit does, with A+/A-, Ctrl+wheel and pinch. At the owner's request the default skin uses DerekSol's colours. |
+| **2026-12-10** | **No AI slop, as a standing rule.** The owner ruled that nothing in Atlas may read or look machine-made: app text, design, code, docs or commits. AGENTS.md section 8 states the rule; `tools/docs/check-human-writing.py` runs in CI and as a commit hook; the existing text was cleaned. |
 
 Every change to scope, priority or release gates is added here with its reason.
 

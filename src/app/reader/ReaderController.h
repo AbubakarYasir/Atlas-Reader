@@ -125,7 +125,7 @@ private:
     std::unordered_map<std::uint64_t, std::unique_ptr<PendingOpen>> pending_;
     std::vector<std::unique_ptr<PendingOpen>> retired_;
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
-    bool restoreEnabled_{};
+    bool restoreEnabled_{true};
     bool libraryVisible_{true};
 };
 

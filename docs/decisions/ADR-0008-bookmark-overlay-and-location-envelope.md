@@ -1,8 +1,8 @@
-# ADR-0008 — Bookmark Overlay Storage and Location Envelope
+# ADR-0008: Bookmark Overlay Storage and Location Envelope
 
 - **Status:** Proposed (implemented in N5.2; becomes Accepted with `N5 PASS`)
 - **Date:** 2026-11-03
-- **Checkpoint:** N5 — Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.2
+- **Checkpoint:** N5: Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.2
 
 ## Context
 

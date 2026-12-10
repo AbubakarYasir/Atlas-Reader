@@ -1,4 +1,4 @@
-# Atlas Reader — Dependencies, Tools and Licensing
+# Atlas Reader: Dependencies, Tools and Licensing
 
 Atlas reuses mature open-source work when it clearly improves reliability or speed, but third-party code never controls the product architecture or data. This is engineering guidance, not legal advice; a release-specific license review happens before every public binary.
 
@@ -10,7 +10,7 @@ Atlas reuses mature open-source work when it clearly improves reliability or spe
 | Microsoft Visual C++ runtime | from the build's Visual Studio (`VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT`) | C++ runtime beside `atlas_reader.exe` (app-local), so Atlas starts on a PC without the redistributable | Microsoft Visual Studio redistributable terms | Copied by `package-n4-review.ps1`; never modified |
 | qpdf CLI | 12.4.1, official MSVC64 package (SHA-256 pinned) | PDF structure/security/writes; bundled in `qpdf/` beside the app from N5.1 (capability check) | Apache-2.0 | PDF infrastructure adapter |
 | SQLite + FTS5 | 3.53.4#1, vcpkg baseline `9e2895bf6afb246396d85232ba70fcfa1fa67ba1`, `x64-windows-static-md` | Index, search, local state | Public domain | Repository layer only |
-| Atlas Naskh, Atlas Nastaliq (built from Noto Naskh Arabic, Noto Nastaliq Urdu, Noto Sans) | pinned sources and build script, see `assets/fonts/README.md` | Arabic and Urdu interface and content | OFL-1.1 | Derived fonts; loaded at startup from bundled resources |
+| Atlas Sans Arabic (built from Noto Sans Arabic and Noto Sans; replaced Atlas Naskh and Atlas Nastaliq on 2026-12-10, ADR-0013) | pinned sources and build script, see `assets/fonts/README.md` | Arabic and Urdu interface and content | OFL-1.1 | Derived fonts; loaded at startup from bundled resources |
 | Fluent UI System Icons | commit `9eb184e9`, 40 SVGs, see `assets/icons/README.md` | Interface icons | MIT | Tinted at runtime; one family only |
 
 The production distribution route, notices and SBOM are recorded in [N2_PRODUCTION_DISTRIBUTION](baselines/N2_PRODUCTION_DISTRIBUTION.md) and [ADR-0004](decisions/ADR-0004-pdf-engine-responsibilities.md). **PDFium** (`156.0.8066.0`, community `bblanchon/pdfium-binaries` build, see [provenance](baselines/N2_PDFIUM_PROVENANCE.md)) is qualification and comparison evidence only. A standalone `pdfium.dll` must never ship; the review packager enforces this.

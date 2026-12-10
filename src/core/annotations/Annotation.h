@@ -1,0 +1,97 @@
+#pragma once
+
+// N6.1 annotation model (pure C++; no Qt, SQL or engine types).
+//
+// Coordinates are fractions (0–1) of the page as displayed at view rotation 0
+// (the PDF's own /Rotate applied), origin top-left: the same frame as the
+// location envelope (ADR-0008). PageGeometry converts them to PDF user space
+// when a save writes them; nothing else in Atlas needs PDF units. Widths are in
+// points (1/72 inch) so a stroke keeps its thickness at every zoom.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace atlas::annotations {
+
+enum class Kind : std::uint8_t {
+    ink,       // free-hand pen or highlighter strokes
+    highlight, // text markup: one quad per line
+    underline,
+    strikeout,
+    squiggly,
+    note,      // sticky note at a point (rect is its icon)
+    freeText,  // typewriter / text box
+    line,
+    arrow,     // a line with an arrow head at `to`
+    rectangle,
+    ellipse,
+    other,     // a PDF annotation type Atlas shows but does not edit (stamp, link, widget, …)
+};
+
+// Same states and meaning as bookmarks (DATA_AND_SAFETY.md): nothing is
+// Embedded before a validated write and reopen.
+enum class StorageState : std::uint8_t {
+    embedded,      // in the PDF as last read, unchanged
+    localOnly,     // made in Atlas, not in the PDF
+    pendingEmbed,  // local, to be written when the PDF can be changed
+    localOverride, // in the PDF, changed in Atlas
+    locallyHidden, // in the PDF, deleted in Atlas: removed from the PDF on the next save
+    conflict,      // local work and the PDF disagree; needs a decision
+};
+
+struct Point final {
+    double x{};
+    double y{};
+    friend bool operator==(const Point&, const Point&) = default;
+};
+
+struct Rect final {
+    double left{};
+    double top{};
+    double right{};
+    double bottom{};
+    [[nodiscard]] double width() const noexcept { return right - left; }
+    [[nodiscard]] double height() const noexcept { return bottom - top; }
+    [[nodiscard]] bool empty() const noexcept { return !(right > left) || !(bottom > top); }
+    friend bool operator==(const Rect&, const Rect&) = default;
+};
+
+struct Stroke final {
+    std::vector<Point> points;
+    std::vector<float> pressure; // empty, or one value (0–1) per point
+    friend bool operator==(const Stroke&, const Stroke&) = default;
+};
+
+struct Annotation final {
+    std::string id;           // Atlas's ID (UUID text); stable across saves
+    std::uint32_t page{};     // zero-based page index
+    Kind kind{Kind::ink};
+    StorageState state{StorageState::localOnly};
+    std::uint32_t color{0xE5484DFFu}; // 0xRRGGBBAA
+    float opacity{1.0f};      // 0–1 (highlighter presets use less than 1)
+    float width{1.5f};        // stroke or border width in points
+    std::vector<Stroke> strokes; // ink
+    std::vector<Rect> quads;     // text markup, one per line
+    Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
+    Point from{};                // line and arrow
+    Point to{};
+    std::string contents;     // note or comment text, UTF-8 exactly as typed
+    std::string author;       // from Preferences → Identity, as typed
+    std::string created;      // ISO 8601 UTC
+    std::string modified;     // ISO 8601 UTC
+    bool hidden{false};       // shown or hidden in Atlas (C16); never a deletion
+    std::string pdfRef;       // "12 0 R" when the annotation came from the PDF
+    bool editable{true};      // false for PDF types Atlas shows read-only
+    friend bool operator==(const Annotation&, const Annotation&) = default;
+};
+
+// The area an annotation covers, in page fractions (without its line width).
+[[nodiscard]] Rect bounds(const Annotation& annotation);
+[[nodiscard]] Rect unite(const Rect& a, const Rect& b);
+[[nodiscard]] bool isTextMarkup(Kind kind) noexcept;
+// Stable machine names ("ink", "highlight", …) for storage and export.
+[[nodiscard]] const char* kindName(Kind kind) noexcept;
+[[nodiscard]] bool kindFromName(const std::string& name, Kind& kind) noexcept;
+
+} // namespace atlas::annotations

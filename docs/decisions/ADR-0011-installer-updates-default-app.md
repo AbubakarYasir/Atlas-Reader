@@ -1,4 +1,4 @@
-# ADR-0011 — Windows installer, in-place updates and default PDF reader
+# ADR-0011: Windows installer, in-place updates and default PDF reader
 
 - **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-30

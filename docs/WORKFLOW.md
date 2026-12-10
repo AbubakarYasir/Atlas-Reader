@@ -1,4 +1,4 @@
-# Atlas Reader — Development, Git and Release Workflow
+# Atlas Reader: Development, Git and Release Workflow
 
 The goal is fast progress without losing discipline. Atlas is built stage by stage ([CHECKPOINTS.md](../CHECKPOINTS.md)), never on one long branch that becomes impossible to review.
 
@@ -47,6 +47,8 @@ Never reset, clean, overwrite or force-push other work to make the tree look tid
 ## 3. Commits
 
 Commits are authored by the owner and **signed** (SSH signing key registered on the owner's GitHub account), so every commit shows **Verified**. Commits carry no AI co-author or session lines, whoever drafted them.
+
+Messages are plain and human (AGENTS.md section 8). Install the hook once with `git config core.hooksPath tools/git-hooks`; it runs `tools/docs/check-human-writing.py` on each message, and CI checks every message in a push.
 
 One reviewable intent per commit, with a prefix: `build:` `core:` `pdf:` `index:` `reader:` `bookmarks:` `ink:` `a11y:` `i18n:` `design:` `platform:` `test:` `docs:` `fix:`. Don't mix dependency upgrades, rewrites, redesigns and features in one commit.
 

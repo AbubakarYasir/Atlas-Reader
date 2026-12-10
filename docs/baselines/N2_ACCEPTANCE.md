@@ -1,4 +1,4 @@
-# N2 acceptance and handoff — 2026-09-27
+# N2 acceptance and handoff (2026-09-27)
 
 The owner tested N2 and explicitly stated: “i have tested n2 and approve of it so N2 PASS”. N2 and ADR-0004 are Accepted. N0 and N1 remain Accepted. At this record's creation, N3 was Not started and the owner requested this closure report before N3 implementation.
 

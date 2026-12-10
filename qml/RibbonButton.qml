@@ -16,8 +16,7 @@ AbstractButton {
     // Break at the space nearest the middle so the button stays narrow.
     readonly property var lines: {
         const words = text.split(" ")
-        // Nastaliq lines are too tall for two rows inside the ribbon.
-        if (words.length < 2 || I18n.language === "ur") return [text, ""]
+        if (words.length < 2) return [text, ""]
         let best = 1, bestDiff = 1e9
         for (let i = 1; i < words.length; ++i) {
             const a = words.slice(0, i).join(" ").length

@@ -22,7 +22,7 @@ The current release is [`2.0.0-beta.3.1`](https://github.com/AbubakarYasir/Atlas
 | **Reading with room to think** | A quiet, fast reading workspace with tabs, search, outline and thumbnails. Long books stay smooth. |
 | **Bookmarks with depth** | Organize a book into nested research paths, find any bookmark across your whole library, and keep them even when the PDF itself can't be changed. |
 | **Your marks on the page** | Pen, highlighter, notes and comments that open in other PDF readers too. |
-| **English, Arabic and Urdu interface** | Switch the whole app between English (default), العربية and اردو at any time, with proper right-to-left layouts and Nastaliq for Urdu. |
+| **English, Arabic and Urdu interface** | Switch the whole app between English (default), العربية and اردو at any time, with proper right-to-left layouts and one clear Arabic-script font for both. |
 | **Any language in your notes** | Bookmarks, notes, tags and search accept every script and keep it exactly as you typed it, including mixed Arabic and English. |
 | **Yours, offline** | No account, no cloud, no tracking. Your research stays on your computer and can be backed up. |
 
@@ -36,7 +36,7 @@ The current release is [`2.0.0-beta.3.1`](https://github.com/AbubakarYasir/Atlas
 | Library (N3) | Folders, background indexing, search, Favorites, Recents | ✅ Released as [`2.0.0-beta.1`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.1) |
 | Reader (N4) | Reading PDFs inside Atlas: Foxit-style workspace, find and search (Arabic/Urdu aware), bookmarks and pages panels, links | ✅ Released as [`2.0.0-beta.2`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.2) |
 | Bookmarks (N5) | Full bookmark editor, local fallback, safe saving into PDFs, import/export; Windows installer | ✅ Released as [`2.0.0-beta.3`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3) |
-| Pen and notes (N6) | Ink, highlights, comments | Planned |
+| Pen and notes (N6) | Ink, highlights, comments | In progress |
 | Everyday tools (N7) | Printing, covers, sorting, collections | Planned |
 | Backup (N8) | Backup, restore and moving over from the old app | Planned |
 | Polish and release (N9–N11) | Language and accessibility qualification, speed, installer, stable **2.0** | Planned |

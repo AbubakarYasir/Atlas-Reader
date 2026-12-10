@@ -87,8 +87,10 @@ int main(int argc, char* argv[]) {
                                             : fontWarmupSetting == QLatin1String("hold")
                                                 ? atlas::fonts::ContentFonts::Mode::Hold
                                                 : atlas::fonts::ContentFonts::Mode::Idle);
-    contentFonts.setInterfaceFamilies({systemFontFamily, QString::fromLatin1(atlas::fonts::arabicFamily),
-                                       QString::fromLatin1(atlas::fonts::urduFamily)});
+    // Arabic and Urdu in the Windows interface font when it has every character,
+    // as Foxit draws them; otherwise the bundled Atlas Sans Arabic (ADR-0013).
+    const QString arabicScriptFamily = atlas::fonts::arabicScriptFamily(systemFontFamily);
+    contentFonts.setInterfaceFamilies({systemFontFamily, arabicScriptFamily});
     atlas::accessibility::installTreeItemAccessibility(); // before any QML exists
     metrics_fontsRegistered = MetricsClock::now();
 
@@ -247,10 +249,16 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystemFontFamily"),
                                             systemFontFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasArabicFontFamily"),
-                                            QString::fromLatin1(atlas::fonts::arabicFamily));
+                                            arabicScriptFamily);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasContentFonts"), &contentFonts);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasUrduFontFamily"),
-                                            QString::fromLatin1(atlas::fonts::urduFamily));
+                                            arabicScriptFamily);
+    // Windows Settings > Accessibility > Visual effects > Animation effects.
+    // Off means Atlas draws every change at once (Theme.reducedMotion).
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasReduceMotion"),
+                                            !atlas::app::systemAnimationsEnabled());
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasListArabicFontFamily"),
+                                            arabicScriptFamily);
     metrics.recordStage(QStringLiteral("startup.qml_engine_ready_ms"));
     QObject::connect(
         &libraryController,
@@ -331,6 +339,18 @@ int main(int argc, char* argv[]) {
                 QTimer::singleShot(screenshotDelay, window, [window, screenshotPath] {
                     const bool saved = window->grabWindow().save(screenshotPath, "PNG");
                     if (!saved) qCWarning(atlas::logging::startup) << "Could not save UI screenshot";
+                    // Secondary windows (Preferences) are their own OS windows: each is
+                    // saved beside the main one as <name>-<objectName>.png.
+                    const QString base = screenshotPath.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)
+                        ? screenshotPath.chopped(4) : screenshotPath;
+                    for (QWindow* other : QGuiApplication::topLevelWindows()) {
+                        auto* quick = qobject_cast<QQuickWindow*>(other);
+                        if (!quick || quick == window || !quick->isVisible()) continue;
+                        const QString name = quick->objectName().isEmpty() ? QStringLiteral("window") : quick->objectName();
+                        if (!quick->grabWindow().save(base + QLatin1Char('-') + name + QStringLiteral(".png"), "PNG")) {
+                            qCWarning(atlas::logging::startup) << "Could not save a secondary window screenshot";
+                        }
+                    }
                 });
             }, Qt::SingleShotConnection);
         }

@@ -92,4 +92,12 @@ bool SystemIntegration::openDefaultAppsSettings() {
 #endif
 }
 
+bool systemAnimationsEnabled() {
+#ifdef Q_OS_WIN
+    BOOL animations = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE) return animations != FALSE;
+#endif
+    return true;
+}
+
 } // namespace atlas::app

@@ -7,6 +7,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: picker
     spacing: Theme.sm
+    property var target: preferences   // or the Preferences window's unsaved copy
+    property bool showLabel: true
     readonly property var choices: [
         { days: 1, key: "updates.every1" },
         { days: 3, key: "updates.every3" },
@@ -17,6 +19,7 @@ ColumnLayout {
     Accessible.name: I18n.t("updates.frequency")
 
     Label {
+        visible: picker.showLabel
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignLeft
         text: I18n.t("updates.frequency")
@@ -32,15 +35,15 @@ ColumnLayout {
             AtlasRadioButton {
                 required property var modelData
                 text: I18n.t(modelData.key)
-                checked: preferences.updateCheckDays === modelData.days
-                onClicked: preferences.updateCheckDays = modelData.days
+                checked: picker.target.updateCheckDays === modelData.days
+                onClicked: picker.target.updateCheckDays = modelData.days
             }
         }
     }
     Label {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignLeft
-        text: preferences.updateCheckDays === 0 ? I18n.t("updates.neverHint") : I18n.t("updates.autoHint")
+        text: picker.target.updateCheckDays === 0 ? I18n.t("updates.neverHint") : I18n.t("updates.autoHint")
         color: Theme.muted
         wrapMode: Text.WordWrap
         font.family: I18n.uiFamily

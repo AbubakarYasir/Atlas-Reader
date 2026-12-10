@@ -1,4 +1,4 @@
-# Atlas Reader — Document Safety, Data Model and Security
+# Atlas Reader: Document Safety, Data Model and Security
 
 Binding contract for identity, bookmarks, saving, import/export, backup and security. Implemented across N3–N8, qualified in N9–N10.
 

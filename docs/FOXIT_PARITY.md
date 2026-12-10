@@ -1,4 +1,4 @@
-# Atlas Reader — Foxit Workspace Parity
+# Atlas Reader: Foxit Workspace Parity
 
 <!-- Living reference. Decision: ADR-0007. -->
 
@@ -84,7 +84,7 @@ Atlas's own colour is built from its logo (`assets/branding/atlas-reader-icon.pn
 | `accent` (selected ribbon tab, primary buttons, focus, links) | `#0b4fae` Atlas Blue | `#6cc4ff` Sky | Royal-blue pages / cyan star | 7.7:1 on white · 6.6:1 on `#333333` |
 | `accentText` (text on accent) | `#ffffff` | `#131313` | | 7.7:1 · 9.7:1 |
 | `accentSoft` (selected rows, info banners) | `#e3f1fb` | `#123a66` | Ice paper / navy | accent text ≥ 6.3:1 |
-| `brandDeep` (title bar in Colourful skin) | `#0b3d91` | — | Navy globe | white 10:1 |
+| `brandDeep` (title bar in Colourful skin) | `#0b3d91` | none | Navy globe | white 10:1 |
 | `highlight` (decorative only: bookmark marks, progress) | `#00a0f8` | `#00a0f8` | Cyan bookmark | not for text |
 
 Colourful title-bar choices: **Atlas Blue** `#0b3d91` (default), **Midnight** `#0a2f6e`, **Sky** `#0b4fae`, **Teal** `#155e75`, **Plum** `#6b3a6b`, **Graphite** `#3c4148`; all keep white text ≥ 7:1.
@@ -93,9 +93,9 @@ Colourful title-bar choices: **Atlas Blue** `#0b3d91` (default), **Midnight** `#
 
 **Owner direction (2026-11-01):** Atlas will cover **every feature** of Foxit PDF Editor 2026.1 at some point. This section lists all of them, from the owner's reference package (11 ribbon tabs, the classic menu bar, 114 menus, 159 core dialogs, 107 modules and 62 plug-ins) plus the manual, and gives each one a home:
 
-- **Done** — shipped in N4.1–N4.3.
-- **N4.4 … N10** — a stage before Windows 2.0 ([CHECKPOINTS.md](../CHECKPOINTS.md)).
-- **Track A–K** — after 2.0, in the tracks of [AFTER_2_0.md](AFTER_2_0.md). Track order is decided at N11 from user value.
+- **Done**: shipped in N4.1–N4.3.
+- **N4.4 … N10**: a stage before Windows 2.0 ([CHECKPOINTS.md](../CHECKPOINTS.md)).
+- **Track A–K**: after 2.0, in the tracks of [AFTER_2_0.md](AFTER_2_0.md). Track order is decided at N11 from user value.
 
 A command appears in Atlas only when it works; until then its group is absent, never greyed out as a promise. Every feature keeps Atlas's rules: offline by default, nothing changes a PDF without the safe-save path, protected files are never bypassed, all three languages, keyboard and Narrator.
 
@@ -149,7 +149,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Done (N4.3) | General, Languages, Skins, Accessibility |
 | N4.4 | Done: Page Display (default layout, default zoom), History (clear; pinned files kept), Documents (restore tabs, restore last view per book) · N7: Full Screen options, rendering options |
 | N4.5 | Done: Search (whole words, case-sensitive, Arabic/Urdu note) · N7: Reading (reading order, caret browsing) |
-| N5 | Security (re-check on return, protection label), Identity (name, organization, email) — Done N5.3; categories sorted alphabetically as in Foxit |
+| N5 | Security (re-check on return, protection label), Identity (name, organization, email), Done N5.3; categories sorted alphabetically as in Foxit |
 | N6 | Commenting, Tablet (pen and touch) |
 | N7 | Print, File Associations, Library (Atlas), Backup (N8) |
 | N9 | Accessibility completed, Speech (when read-aloud lands, Track A) |
@@ -331,20 +331,20 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Key | Before | Now (Foxit) |
 |---|---|---|
 | Ctrl+K | Library search | **Preferences** |
-| Ctrl+F | — | Find in the current view: Library search box, or document Find bar (done) |
-| Alt+Q | — | Title-bar search (Command Center, Done N5.3) |
-| Ctrl+Shift+F | — | Search panel (done) |
+| Ctrl+F | none | Find in the current view: Library search box, or document Find bar (done) |
+| Alt+Q | none | Title-bar search (Command Center, Done N5.3) |
+| Ctrl+Shift+F | none | Search panel (done) |
 | Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add folder moves to **Ctrl+Shift+O** |
-| Ctrl+Q | — | Exit |
-| Ctrl+F11 | — | Collapse / pin the ribbon |
-| F4 | — | Show / hide navigation panels |
-| Alt+3 / Alt+6 / Alt+7 | — | Hand / Select Text / SnapShot (done) |
-| Ctrl+3 | — | Fit Visible (done) |
-| Ctrl+M | — | Zoom To (done) |
-| F3 / Shift+F3 | — | Next / previous result (done) |
-| Ctrl+C / Ctrl+A | — | Copy selection / select all on the page (done) |
-| Ctrl+Shift+H | — | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
-| Alt+Left / Alt+Right | — | Previous / Next View (done) |
+| Ctrl+Q | none | Exit |
+| Ctrl+F11 | none | Collapse / pin the ribbon |
+| F4 | none | Show / hide navigation panels |
+| Alt+3 / Alt+6 / Alt+7 | none | Hand / Select Text / SnapShot (done) |
+| Ctrl+3 | none | Fit Visible (done) |
+| Ctrl+M | none | Zoom To (done) |
+| F3 / Shift+F3 | none | Next / previous result (done) |
+| Ctrl+C / Ctrl+A | none | Copy selection / select all on the page (done) |
+| Ctrl+Shift+H | none | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
+| Alt+Left / Alt+Right | none | Previous / Next View (done) |
 
 Single-key accelerators (H hand, V select, Z zoom, …) are off by default and enabled in Preferences → General, as in Foxit (N7).
 

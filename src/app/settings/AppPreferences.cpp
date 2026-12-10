@@ -32,9 +32,17 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     readingColors_ = std::clamp(settings.value(QStringLiteral("readingColors"), 0).toInt(), 0, 3);
     skin_ = settings.value(QStringLiteral("skin"), skin_).toString() == QStringLiteral("classic")
         ? QStringLiteral("classic") : QStringLiteral("colorful");
-    themeColor_ = std::clamp(settings.value(QStringLiteral("themeColor"), 0).toInt(), 0, kThemeColorCount - 1);
+    // "skinColor" counts DerekSol as 0. Settings from beta.3 have only the old
+    // "themeColor", which had no DerekSol entry: shift it by one.
+    if (settings.contains(QStringLiteral("skinColor")))
+        themeColor_ = std::clamp(settings.value(QStringLiteral("skinColor"), 0).toInt(), 0, kThemeColorCount - 1);
+    else if (settings.contains(QStringLiteral("themeColor")))
+        themeColor_ = std::clamp(settings.value(QStringLiteral("themeColor"), 0).toInt() + 1, 1, kThemeColorCount - 1);
     ribbonCollapsed_ = settings.value(QStringLiteral("ribbonCollapsed"), false).toBool();
     statusBarMode_ = std::clamp(settings.value(QStringLiteral("statusBarMode"), 0).toInt(), 0, 2);
+    bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
+                                   kBookmarkTextMin, kBookmarkTextMax);
+    wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
     {
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
@@ -42,6 +50,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     rightPanel_ = settings.value(QStringLiteral("rightPanel")).toString() == QStringLiteral("search") ? QStringLiteral("search") : QString{};
     defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
     defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 2);
+    defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
@@ -145,6 +154,21 @@ void AppPreferences::setRibbonCollapsed(bool collapsed) {
     emit ribbonCollapsedChanged();
 }
 
+void AppPreferences::setWrapBookmarks(bool wrap) {
+    if (wrap == wrapBookmarks_) return;
+    wrapBookmarks_ = wrap;
+    save();
+    emit wrapBookmarksChanged();
+}
+
+void AppPreferences::setBookmarkTextSize(int size) {
+    size = std::clamp(size, kBookmarkTextMin, kBookmarkTextMax);
+    if (size == bookmarkTextSize_) return;
+    bookmarkTextSize_ = size;
+    save();
+    emit bookmarkTextSizeChanged();
+}
+
 void AppPreferences::setStatusBarMode(int mode) {
     mode = std::clamp(mode, 0, 2);
     if (mode == statusBarMode_) return;
@@ -214,6 +238,14 @@ void AppPreferences::setDefaultPageDisplay(int value) {
     value = std::clamp(value, 0, 3);
     if (value == defaultPageDisplay_) return;
     defaultPageDisplay_ = value;
+    save();
+    emit readingDefaultsChanged();
+}
+
+void AppPreferences::setDefaultReadingDirection(int value) {
+    value = std::clamp(value, 0, 1);
+    if (value == defaultReadingDirection_) return;
+    defaultReadingDirection_ = value;
     save();
     emit readingDefaultsChanged();
 }
@@ -301,17 +333,32 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
-    if (values.size() != 4) return {};
-    return {{QStringLiteral("page"), values.at(0)}, {QStringLiteral("zoom"), values.at(1)},
-            {QStringLiteral("fit"), values.at(2)}, {QStringLiteral("display"), values.at(3)}};
+    // Four values before the reading direction was saved (beta.3), five since.
+    if (values.size() != 4 && values.size() != 5) return {};
+    // An INI file gives strings back: convert, or QML's === never matches the
+    // saved fit mode and every book reopened at a fixed zoom instead.
+    bool ok[4] = {};
+    const int page = values.at(0).toInt(&ok[0]);
+    const double zoom = values.at(1).toDouble(&ok[1]);
+    const int fit = values.at(2).toInt(&ok[2]);
+    const int display = values.at(3).toInt(&ok[3]);
+    if (!ok[0] || !ok[1] || !ok[2] || !ok[3] || page < 1 || !(zoom > 0)) return {};
+    QVariantMap position{{QStringLiteral("page"), page}, {QStringLiteral("zoom"), zoom},
+                         {QStringLiteral("fit"), fit}, {QStringLiteral("display"), display}};
+    if (values.size() == 5) {
+        const QString rtl = values.at(4).toString();
+        position.insert(QStringLiteral("rightToLeft"), rtl == QLatin1String("1") || rtl == QLatin1String("true"));
+    }
+    return position;
 }
 
-void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display) {
+void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
+                                  bool rightToLeft) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display});
+    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -371,15 +418,19 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("touchMode"), touchMode_);
     settings.setValue(QStringLiteral("readingColors"), readingColors_);
     settings.setValue(QStringLiteral("skin"), skin_);
-    settings.setValue(QStringLiteral("themeColor"), themeColor_);
+    settings.setValue(QStringLiteral("skinColor"), themeColor_);
+    settings.remove(QStringLiteral("themeColor"));
     settings.setValue(QStringLiteral("ribbonCollapsed"), ribbonCollapsed_);
     settings.setValue(QStringLiteral("statusBarMode"), statusBarMode_);
+    settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
+    settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);
     settings.setValue(QStringLiteral("rightPanel"), rightPanel_);
     settings.setValue(QStringLiteral("defaultPageDisplay"), defaultPageDisplay_);
     settings.setValue(QStringLiteral("defaultZoom"), defaultZoom_);
+    settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);
     settings.setValue(QStringLiteral("searchWholeWords"), searchWholeWords_);

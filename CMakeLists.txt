@@ -79,6 +79,21 @@ target_include_directories(atlas_reader_viewport PUBLIC ${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(atlas_reader_viewport PUBLIC atlas_core)
 atlas_enable_warnings(atlas_reader_viewport)
 
+# N6: annotation model, page geometry, ink geometry and editing (pure C++).
+add_library(atlas_annotation_core STATIC
+    src/core/annotations/Annotation.cpp
+    src/core/annotations/Annotation.h
+    src/core/annotations/AnnotationEditor.cpp
+    src/core/annotations/AnnotationEditor.h
+    src/core/annotations/InkGeometry.cpp
+    src/core/annotations/InkGeometry.h
+    src/core/annotations/PageGeometry.cpp
+    src/core/annotations/PageGeometry.h
+)
+target_include_directories(atlas_annotation_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(atlas_annotation_core PUBLIC atlas_core)
+atlas_enable_warnings(atlas_annotation_core)
+
 add_library(atlas_bookmark_overlay STATIC
     src/core/bookmarks/BookmarkEditor.cpp
     src/core/bookmarks/BookmarkEditor.h
@@ -268,10 +283,10 @@ endif()
 
 set(ATLAS_QML_FILES
     qml/Main.qml qml/Theme.qml qml/I18n.qml qml/AppState.qml
-    qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/SidebarItem.qml
+    qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesDialog.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
 # Place every QML file at the module root so the module's qmldir (and its
@@ -293,10 +308,8 @@ qt_add_qml_module(atlas_reader
         qml/i18n/Strings.js
     RESOURCES
         ${ATLAS_ICON_FILES}
-        assets/fonts/AtlasNaskh-Regular.ttf
-        assets/fonts/AtlasNaskh-SemiBold.ttf
-        assets/fonts/AtlasNastaliq-Regular.ttf
-        assets/fonts/AtlasNastaliq-SemiBold.ttf
+        assets/fonts/AtlasSansArabic-Regular.ttf
+        assets/fonts/AtlasSansArabic-SemiBold.ttf
         assets/branding/atlas-reader-icon.png
 )
 
@@ -444,6 +457,11 @@ add_executable(atlas_capability_policy_tests tests/document/capability_policy_te
 target_link_libraries(atlas_capability_policy_tests PRIVATE atlas_document_policy)
 atlas_enable_warnings(atlas_capability_policy_tests)
 add_test(NAME atlas_capability_policy COMMAND atlas_capability_policy_tests)
+
+add_executable(atlas_annotation_core_tests tests/annotations/annotation_core_tests.cpp)
+target_link_libraries(atlas_annotation_core_tests PRIVATE atlas_annotation_core)
+atlas_enable_warnings(atlas_annotation_core_tests)
+add_test(NAME atlas_annotation_core COMMAND atlas_annotation_core_tests)
 
 add_executable(atlas_bookmark_overlay_tests tests/bookmarks/bookmark_overlay_tests.cpp)
 target_link_libraries(atlas_bookmark_overlay_tests PRIVATE atlas_bookmark_overlay)

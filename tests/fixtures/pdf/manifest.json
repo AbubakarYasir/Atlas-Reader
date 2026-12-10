@@ -295,6 +295,21 @@
       "expected_pages": 3,
       "mutation_allowed": true,
       "password_fixture": false
+    },
+    {
+      "id": "A019",
+      "file": "generated/A019_mixed_script_outline.pdf",
+      "sha256": "fabbf2aaf200c87da0e9b6303425c754fadaf1db7a5e597429aea6be9079d134",
+      "source": "synthetic-atlas",
+      "license": "CC0-1.0 / dedicated test fixture generated for Atlas",
+      "created_by": "source/generate_a019_mixed_script_outline.py",
+      "purpose": [
+        "urdu-arabic-english-outline",
+        "bookmark-tree-visual-review"
+      ],
+      "expected_pages": 30,
+      "mutation_allowed": true,
+      "password_fixture": false
     }
   ]
 }

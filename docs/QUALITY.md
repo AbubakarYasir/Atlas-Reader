@@ -1,4 +1,4 @@
-# Atlas Reader — Quality, Testing and Speed
+# Atlas Reader: Quality, Testing and Speed
 
 Correctness here means more than "doesn't crash". A fast build is still unacceptable if it corrupts a PDF, attaches research to the wrong copy, breaks Arabic, blocks a screen-reader user, or silently drops local work. Stage-by-stage obligations are in [CHECKPOINTS.md](../CHECKPOINTS.md); this file defines **how** we prove them.
 
@@ -27,7 +27,7 @@ Embedded data is reopened by (1) Atlas in a fresh session and (2) an **independe
 
 ## 4. Safety: failure injection and hostile input
 
-Before stable: source locked · permission removed after open · disk full · temporary-file validation failure · source moved/deleted while open · external modification · removable folder disconnected · process killed at each safe-save step · corrupted or partial local database · restore with ambiguous books. The expected outcome is **preservation and recoverability**, not just an error dialog.
+Before stable: source locked · permission removed after open · disk full · temporary-file validation failure · source moved/deleted while open · external modification · removable folder disconnected · process killed at each safe-save step · corrupted or partial local database · restore with ambiguous books. The expected outcome is **preservation and recoverability**; an error dialog alone fails.
 
 Fuzz Atlas-owned parsers as they land (bookmark JSON in N5, backup manifest and migration input in N8). Engine errors must be contained and never lead to an unsafe write or a UI crash. Imports enforce size, depth and node limits that are high enough for 10,000+ real bookmarks.
 

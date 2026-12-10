@@ -6,8 +6,9 @@ import QtQuick.Layouts
 // Import Bookmarks (N5.5): what the file holds, a warning when it came from
 // another book, and where the bookmarks go. Nothing changes until Import; the
 // whole import is one Undo step.
-Popup {
+DialogWindow {
     id: dialog
+    title: I18n.t("exchange.importTitle")
 
     property var info: ({})             // BookmarkModel.readImport()
     property string selectedTitle: ""
@@ -20,19 +21,11 @@ Popup {
         open()
     }
 
-    modal: true
-    focus: true
-    parent: Overlay.overlay
-    x: Math.round(((parent ? parent.width : 800) - width) / 2)
-    y: Math.round(((parent ? parent.height : 600) - height) / 3)
-    width: Math.min(480, (parent ? parent.width : 800) - 40)
-    height: Math.min(body.implicitHeight + footer.implicitHeight + Theme.md + padding * 2,
-                     (parent ? parent.height : 600) - Theme.xl * 2)
+    bodyWidth: 432
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.sm
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("exchange.importTitle")

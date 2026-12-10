@@ -52,7 +52,8 @@ ApplicationWindow {
     Binding { target: I18n; property: "language"; value: preferences.language }
     Binding { target: Theme; property: "dark"; value: preferences.dark }
     Binding { target: Theme; property: "touch"; value: preferences.touchMode }
-    Binding { target: Theme; property: "scriptExtra"; value: I18n.language === "ur" ? 10 : 0 }
+    Binding { target: Theme; property: "scriptExtra"; value: 0 }
+    Binding { target: Theme; property: "reducedMotion"; value: atlasReduceMotion }
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
 
@@ -204,7 +205,7 @@ ApplicationWindow {
         id: preferencesDialog
         active: false
         property string requestedPage: "general"
-        sourceComponent: PreferencesDialog { parent: root.contentItem }
+        sourceComponent: PreferencesWindow { transientParent: root }
         function openPage(page) {
             requestedPage = page
             if (item) item.openPage(page)
@@ -223,7 +224,7 @@ ApplicationWindow {
         running: qaShow.length > 0
         onTriggered: {
             if (qaShow.indexOf("a11y:") === 0) {
-                // a11y:<surface>@<file> — open a surface (library, bookmarks, preferences,
+                // a11y:<surface>@<file>: open a surface (library, bookmarks, preferences,
                 // backstage, about), then dump the accessibility tree to <file>.
                 const spec = qaShow.slice(5)
                 const at = spec.indexOf("@")
@@ -241,6 +242,7 @@ ApplicationWindow {
                 a11yTimer.interval = surface.indexOf("autocreate") >= 0 ? 3000 : 800
                 a11yTimer.start()
             }
+            else if (qaShow === "library") readerController.showLibrary()
             else if (qaShow === "library-grid") { readerController.showLibrary(); libraryView.gridMode = true }
             else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }
@@ -273,13 +275,15 @@ ApplicationWindow {
         id: a11yTimer
         property string file: ""
         interval: 800
-        onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(root.contentItem, file), file)
+        // Preferences is its own window: dump that window when it is open.
+        onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(
+            preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
     }
     AboutDialog { id: aboutDialog }
     // ADR-0011: first start, updates, and the default-reader state when the
     // user comes back from Windows Settings.
-    WelcomeDialog { id: welcomeDialog; parent: root.contentItem }
-    UpdateDialog { id: updateDialog; parent: root.contentItem }
+    WelcomeDialog { id: welcomeDialog }
+    UpdateDialog { id: updateDialog }
     Timer {
         interval: 700
         running: atlasShowWelcome
@@ -287,7 +291,7 @@ ApplicationWindow {
     }
     Connections {
         target: updates
-        function onUpdateFound() { if (!welcomeDialog.opened) updateDialog.open() }
+        function onUpdateFound() { if (!welcomeDialog.visible) updateDialog.open() }
     }
     Connections {
         target: Qt.application

@@ -16,19 +16,34 @@ QtObject {
         { code: "ur", name: "اردو" }
     ]
 
-    // Urdu is read in Nastaliq, which needs a bundled font and more room.
+    // Arabic and Urdu use one bundled sans font (Atlas Sans Arabic) everywhere.
     readonly property string systemFamily: atlasSystemFontFamily
     readonly property string arabicFamily: atlasArabicFontFamily
     readonly property string urduFamily: atlasUrduFontFamily
+    readonly property string listArabicFamily: atlasListArabicFontFamily
     readonly property string uiFamily: language === "ur" ? urduFamily : language === "ar" ? arabicFamily : systemFamily
-    readonly property real sizeScale: language === "ur" ? 1.12 : 1.0
+    // One size for every language, as in Foxit.
+    readonly property real sizeScale: 1.0
 
     // Font for user content (titles, names), chosen by the text's own script so
-    // Arabic stays in Naskh and Urdu in Nastaliq whatever the interface language.
+    // Arabic and Urdu share one font, so a tree never switches fonts row by row.
     function contentFamily(text) {
-        if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2\u06D3]/.test(text)) return urduFamily
+        // Letters Urdu uses and Arabic does not: ٹ ڈ ڑ ں ھ ہ ے ۓ, and the Persian
+        // forms Urdu writes with (ک گ ی پ چ ژ). "کربلاء کا دن" and "آخری بات" are
+        // Urdu; drawing them in the Arabic font made one tree switch fonts row by row.
+        if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2\u06D3\u06A9\u06AF\u06CC\u067E\u0686\u0698]/.test(text)) return urduFamily
         if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text)) return arabicFamily
         return systemFamily  // other scripts: the system interface font and its fallbacks
+    }
+
+    // Font for user content in compact lists and trees (bookmarks, tabs,
+    // results), as Foxit draws them: one plain sans font for every script.
+    // Arabic and Urdu titles use the bundled Atlas Sans Arabic (Noto Sans
+    // Arabic), which shapes ہ ے ں ٹ correctly on every PC; Nastaliq needs about
+    // twice the line height and stays for running text and the Urdu interface.
+    function listFamily(text) {
+        return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(String(text))
+            ? listArabicFamily : systemFamily
     }
 
     // User content as it can be drawn right now. For a moment after startup,

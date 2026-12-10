@@ -4,8 +4,8 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Signatures panel (Foxit navigation pane → Digital Signatures, N5.3):
-// status only. Lists the PDF's signature fields from the capability check —
-// signed or empty, and on which page — and says when the document is
+// status only. Lists the PDF's signature fields from the capability check
+// (signed or empty, and on which page) and says when the document is
 // certified. Atlas does not validate signatures; the panel says so.
 Rectangle {
     id: panel

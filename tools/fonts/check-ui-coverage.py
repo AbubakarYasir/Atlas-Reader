@@ -6,8 +6,8 @@ installed font family before it can draw the text: seconds on a PC with
 thousands of fonts, and it happens before the first frame (N1-03,
 src/app/fonts/InterfaceFonts.h). This check keeps that from coming back.
 
-  * Arabic interface  -> assets/fonts/AtlasNaskh-{Regular,SemiBold}.ttf
-  * Urdu interface    -> assets/fonts/AtlasNastaliq-{Regular,SemiBold}.ttf
+  * Arabic interface  -> assets/fonts/AtlasSansArabic-{Regular,SemiBold}.ttf
+  * Urdu interface    -> assets/fonts/AtlasSansArabic-{Regular,SemiBold}.ttf
   * English interface -> the Windows interface font (Segoe UI), when present
     on this machine or given with --system-font; skipped otherwise.
 
@@ -123,9 +123,16 @@ def main() -> int:
     common = ASCII | DIRECTION_MARKS | latin_literals
 
     errors: list[str] = []
+    # Segoe UI, which draws Arabic and Urdu on Windows as in Foxit, has no glyphs
+    # for the directional isolates: one in a string sends Atlas to Tahoma and
+    # makes Qt read every installed font (CI, 2026-12-10). Start Arabic and
+    # Urdu sentences with an Arabic word instead.
+    isolates = {code for lang in ("ar", "ur") for code in chars[lang] if 0x2066 <= code <= 0x2069}
+    if isolates:
+        errors.append(f"Arabic or Urdu strings use directional isolates Segoe UI lacks: {describe(isolates)}")
     bundled = {
-        "ar": ["AtlasNaskh-Regular.ttf", "AtlasNaskh-SemiBold.ttf"],
-        "ur": ["AtlasNastaliq-Regular.ttf", "AtlasNastaliq-SemiBold.ttf"],
+        "ar": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],
+        "ur": ["AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"],
     }
     covered_by_bundled: set[int] = set()
     for lang, files in bundled.items():

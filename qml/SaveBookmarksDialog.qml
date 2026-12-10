@@ -7,8 +7,9 @@ import QtQuick.Layouts
 // this session. Says what will happen in plain words and offers the one real
 // choice (also remove the PDF bookmarks deleted in Atlas). Later saves of the
 // same book go straight ahead with the same choice.
-Popup {
+DialogWindow {
     id: dialog
+    title: I18n.t("save.title")
 
     required property var bookmarks     // BookmarkModel
     signal accepted(bool removeHidden)
@@ -21,19 +22,11 @@ Popup {
     }
     readonly property var current: removeHidden.checked ? bookmarks.savePreview(true) : preview
 
-    modal: true
-    focus: true
-    parent: Overlay.overlay
-    x: Math.round(((parent ? parent.width : 800) - width) / 2)
-    y: Math.round(((parent ? parent.height : 600) - height) / 3)
-    width: Math.min(460, (parent ? parent.width : 800) - 40)
-    height: Math.min(body.implicitHeight + footer.implicitHeight + Theme.md + padding * 2,
-                     (parent ? parent.height : 600) - Theme.xl * 2)
+    bodyWidth: 412
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.md
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("save.title")

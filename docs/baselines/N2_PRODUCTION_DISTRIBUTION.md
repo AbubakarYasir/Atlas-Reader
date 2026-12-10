@@ -1,7 +1,7 @@
 # N2 PDF Production Acquisition / Distribution Baseline
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Selected route frozen/requalified and strict CI green — owner N2 PASS recorded 2026-09-27**
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Selected route frozen/requalified and strict CI green, owner N2 PASS recorded 2026-09-27**
 **Opened:** 2026-09-23  
 **Branch:** `native-v2-n2-pdf-engine-qualification`
 
@@ -39,16 +39,16 @@ Qt PDF is offered under Qt commercial terms and under open-source terms includin
 
 Qt 6.10.3's published Qt PDF third-party list includes at least:
 
-- Abseil — Apache-2.0;
-- FreeType — FTL;
-- PDFium — BSD;
-- Chromium Project code — BSD-3-Clause;
-- fast_float — MIT;
-- HarfBuzz — MIT-Modern-Variant;
-- ICU — MIT;
-- libjpeg-turbo — IJG/BSD-3/Zlib;
-- libpng — libpng licenses;
-- zlib — zlib license.
+- Abseil: Apache-2.0;
+- FreeType: FTL;
+- PDFium: BSD;
+- Chromium Project code: BSD-3-Clause;
+- fast_float: MIT;
+- HarfBuzz: MIT-Modern-Variant;
+- ICU: MIT;
+- libjpeg-turbo: IJG/BSD-3/Zlib;
+- libpng: libpng licenses;
+- zlib: zlib license.
 
 Qt 6.8+ publishes SPDX SBOM information for third-party components. If Atlas ships Qt PDF, the release pipeline should preserve the applicable Qt/PDF third-party license material and SBOM data for the exact Qt release.
 
@@ -75,7 +75,7 @@ Release work required:
 
 ### Current status
 
-**PASS WITH LIMITATION — selected Windows read route.** CI deploys the exact
+**PASS WITH LIMITATION: selected Windows read route.** CI deploys the exact
 dynamic runtime with `windeployqt`, copies the installed Qt 6.10.3 SPDX files,
 and stages license texts from immutable Qt source commits plus the ten official
 Qt PDF attribution pages. The remaining limitation is the release-time legal
@@ -181,7 +181,7 @@ A future switch to linked `libqpdf` is a **new distribution/build baseline**, no
 
 ### Current status
 
-**PASS WITH LIMITATION — selected structural route.** The first-party CLI
+**PASS WITH LIMITATION: selected structural route.** The first-party CLI
 process boundary, exact minimal runtime, source license/NOTICE, binary manual
 license and Atlas SPDX/file inventory are now enforced in CI. The bounded
 qualification limitations recorded in `N2_QPDF_BASELINE.md` remain; notably,

@@ -1,4 +1,4 @@
-# Atlas Reader — Architecture and Technology
+# Atlas Reader: Architecture and Technology
 
 How Atlas is built and why. Decisions that constrain the future are recorded as ADRs in [decisions/](decisions/README.md).
 
@@ -18,7 +18,7 @@ Predictable frame pacing, low input latency, bounded memory on long PDFs, respon
 | Index and search | SQLite 3.53.4 + FTS5, static `x64-windows-static-md` | N3 acceptance |
 | Native dependencies | vcpkg manifest mode, pinned baseline `9e2895bf`; Qt installed separately | [ADR-0002](decisions/ADR-0002-vcpkg-manifest.md) |
 | Document identity | Atlas-owned IDs, conservative reconciliation | [ADR-0005](decisions/ADR-0005-document-identity-and-reconciliation.md) |
-| Build and test | CMake ≥ 3.28 + presets, CTest; Qt Test; Catch2/Google Benchmark only when justified | — |
+| Build and test | CMake ≥ 3.28 + presets, CTest; Qt Test; Catch2/Google Benchmark only when justified | none |
 
 **Before the release candidate (N10):** move to the current secure, supported Qt LTS/patch that can be reproduced in CI. This needs Debug/Release CI, a benchmark comparison and a license review.
 

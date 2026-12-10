@@ -1,7 +1,7 @@
 # N2 PDF Stress / Concurrency Baseline
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Evidence captured — functional stress PASS; memory trends recorded with limitation**  
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Evidence captured: functional stress PASS; memory trends recorded with limitation**\
 **Opened:** 2026-09-23  
 **Evidence date:** 2026-09-23  
 **Branch:** `native-v2-n2-pdf-engine-qualification`
@@ -16,12 +16,12 @@ Physically tested implementation SHA:
 
 Exact-head workflow results:
 
-- `N2 PDF Stress` run `35801464463` — **PASS**;
-- `Windows CI` run `35801464476` — **PASS**;
-- `N2 PDF Coordinates` run `35801464469` — **PASS**;
-- `N2 PDF Fidelity` run `35801464486` — **PASS**;
-- `N2 PDF Performance` run `35801464462` — **PASS**;
-- `N2 qpdf Qualification` run `35801464470` — **PASS**.
+- `N2 PDF Stress` run `35801464463`: **PASS**;
+- `Windows CI` run `35801464476`: **PASS**;
+- `N2 PDF Coordinates` run `35801464469`: **PASS**;
+- `N2 PDF Fidelity` run `35801464486`: **PASS**;
+- `N2 PDF Performance` run `35801464462`: **PASS**;
+- `N2 qpdf Qualification` run `35801464470`: **PASS**.
 
 Canonical stress artifact:
 
@@ -149,7 +149,7 @@ This evidence does not establish:
 - multi-hour desktop soak stability;
 - image-heavy or pathological-PDF memory behavior;
 - a universal acceptable RSS/working-set threshold;
-- that simultaneous PDFium API calls are safe — they were deliberately **not** attempted;
+- that simultaneous PDFium API calls are safe: they were deliberately **not** attempted;
 - production queue fairness/cancellation/back-pressure UX;
 - a final read-engine selection.
 

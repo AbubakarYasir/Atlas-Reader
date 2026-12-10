@@ -1,4 +1,4 @@
-# ADR-0010 — Screen-reader interfaces on Qt 6.10 (Qt Quick private API)
+# ADR-0010: Screen-reader interfaces on Qt 6.10 (Qt Quick private API)
 
 - **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-07

@@ -1,6 +1,6 @@
 # N4 Reader Acceptance
 
-**Checkpoint:** N4 — Reader
+**Checkpoint:** N4: Reader
 
 **Version:** `2.0.0-beta.2`
 

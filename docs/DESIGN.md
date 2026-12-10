@@ -1,4 +1,4 @@
-# Atlas Reader — Design System, Accessibility and Arabic/RTL
+# Atlas Reader: Design System, Accessibility and Arabic/RTL
 
 This is the design contract. A user-facing change is done only when it meets this document in its **rendered** form, in **English, Arabic and Urdu**.
 
@@ -81,9 +81,9 @@ The table below is the earlier warm palette, kept for history; the values above 
 
 | Token | Light | Dark | Use | Contrast |
 |---|---|---|---|---|
-| `canvas` | `#f5f3ed` | `#17191d` | App background | — |
-| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | — |
-| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | — |
+| `canvas` | `#f5f3ed` | `#17191d` | App background | none |
+| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | none |
+| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | none |
 | `ink` | `#20231f` | `#f4f2eb` | Primary text | 14.3 / 15.7 on canvas |
 | `muted` | `#667064` | `#aeb5bf` | Secondary text | 4.65 / 8.5 on canvas (AA) |
 | `line` | `#d9ddd4` | `#3a414b` | Decorative dividers only | 1.2 / 1.7 (not for controls) |
@@ -93,7 +93,7 @@ The table below is the earlier warm palette, kept for history; the values above 
 | `accentSoft` | `#e3f0e5` | `#243d2c` | Selected rows, info banners | accent text 6.1 / 6.4 |
 | `danger` / `dangerSoft` | `#7a201c` / `#fff0ee` | `#ffd7d3` / `#4a2525` | Errors | 9.2 / 10.1 |
 | `warning` | `#87550b` | `#efc27e` | Caution text and icons | 6.3 / 8.3 |
-| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | — |
+| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | none |
 | `focusRing` | = `accent` | = `accent` | 2 px ring with a 2 px gap | ≥ 3:1 |
 
 The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, Offline, Locked) each get **an icon plus text**. Color only supports them.
@@ -312,4 +312,4 @@ Use familiar software terms and short action labels. Urdu uses بُک مارک،
 
 Compare right-click menus, submenus, dialogs, toolbars, panels and buttons to runtime Foxit evidence at matched scale. Record the reference image, measured size, Atlas size and reason for any difference. Match English density where practical; enlarge only as needed for readable Arabic/Urdu, accessibility or viewport fit. Never clip marks, silently truncate commands or shrink text to claim parity. Keep Atlas assets and existing layout.
 
-Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context, not just translation-key coverage. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.
+Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context; translation-key coverage alone proves nothing. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.

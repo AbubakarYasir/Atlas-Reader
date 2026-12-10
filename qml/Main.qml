@@ -223,7 +223,7 @@ ApplicationWindow {
         running: qaShow.length > 0
         onTriggered: {
             if (qaShow.indexOf("a11y:") === 0) {
-                // a11y:<surface>@<file> — open a surface (library, bookmarks, preferences,
+                // a11y:<surface>@<file>: open a surface (library, bookmarks, preferences,
                 // backstage, about), then dump the accessibility tree to <file>.
                 const spec = qaShow.slice(5)
                 const at = spec.indexOf("@")

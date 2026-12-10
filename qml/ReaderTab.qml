@@ -97,7 +97,7 @@ Rectangle {
             tab.toastRequested(I18n.t((result === "kept" || result === "restored") ? "bookmarks.readOnly.recoveredReopen" : "save.reason.recoveryRequired"))
         }
     }
-    // The current bookmark follows the top of the view, not just the page, so
+    // The current bookmark follows the top of the view within the page, so
     // a chapter starting mid-page lights up once it reaches the top.
     function trackPosition() {
         const loc = view.viewLocation()

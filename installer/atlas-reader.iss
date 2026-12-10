@@ -1,4 +1,4 @@
-; Atlas Reader for Windows — installer (Inno Setup 6). Decision: ADR-0011.
+; Atlas Reader for Windows: installer (Inno Setup 6). Decision: ADR-0011.
 ;
 ; Built by tools/release/build-installer.ps1 from a staged release folder:
 ;   ISCC.exe /DAppVersion=2.0.0-beta.3.1 /DAppNumericVersion=2.0.0.301 /DStageDir=<folder> /DOutputDir=<folder> atlas-reader.iss

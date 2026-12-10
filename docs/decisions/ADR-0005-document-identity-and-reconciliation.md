@@ -1,8 +1,8 @@
-# ADR-0005 — Document Identity and Reconciliation
+# ADR-0005: Document Identity and Reconciliation
 
 **Status:** Accepted  
 **Date accepted:** 2026-09-27  
-**Checkpoint:** N3 — Library and index foundation (`2.0.0-beta.1`)
+**Checkpoint:** N3: Library and index foundation (`2.0.0-beta.1`)
 
 ## Context
 
@@ -92,7 +92,7 @@ safety and reviewable persistence.
 
 ## Related checkpoints and documents
 
-- `CHECKPOINTS.md` — N3.3 identity/reconciliation gate
+- `CHECKPOINTS.md`: N3.3 identity/reconciliation gate
 - `docs/history/plan-v1/docs/N3_LIBRARY_INDEX_PLAN.md` (frozen)
 - `docs/baselines/N3_LIBRARY_INDEX_EVIDENCE.md`
 - `docs/ARCHITECTURE.md`

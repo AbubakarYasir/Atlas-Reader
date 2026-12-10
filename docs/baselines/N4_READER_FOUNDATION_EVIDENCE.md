@@ -2,11 +2,11 @@
 
 <!-- atlas-status: N4|accepted -->
 
-## Process change — 2026-11-01
+## Process change (2026-11-01)
 
 The owner chose **batched reviews** and a **focused 2.0** ([PLAN.md decision log](../../PLAN.md#9-decision-log)). Sub-stages now close on automated evidence plus a recorded rendered self-review; the owner reviews once at the end of N4 using [N4_REVIEW.md](../N4_REVIEW.md). N4.1 therefore closes as Implemented and automated-Verified, and **N4.2 is the active sub-stage**. The N4.1 rendered owner items (English/Arabic/RTL, 200%, keyboard/Narrator, restart/password, file release, source preservation) are carried into that review and still block `N4 PASS`. Side-by-side reading (C17) and the simplified text view (C18) left N4 scope and moved after 2.0. Sections below that mention a separate `N4.1 PASS` describe the earlier process and are kept as a historical record.
 
-## Opening record — 2026-09-28
+## Opening record (2026-09-28)
 
 - Accepted predecessor: N3 `2.0.0-beta.1`.
 - Base merge: `739508e3e698016e8a6a4cb8b87c2b4aa418d66d` on `main`.
@@ -22,7 +22,7 @@ The owner chose **batched reviews** and a **focused 2.0** ([PLAN.md decision log
 | N4.2 Virtual viewport | **Implemented; automated Verified** | `da5e512` | Windows CI run `41242163280` (MSVC 2022, Qt 6.10.3, `/WX`): Debug + Release **45/45** including `atlas_reader_viewport` and `atlas_reader_viewport_render`; N2 regression workflows pass; also PASS locally on Linux/Qt 6.4 with ASan/UBSan for the core | Rendered self-review: English light and Arabic dark at 1260 × 800 (Qt 6.4 / Xvfb) | Tiling for pages beyond 8192 px; whole-file-in-memory session (memory = file size) |
 | N4.3 Foxit workspace, design system, three languages | **Implemented; automated Verified** | `2a5ab85` (signed) | Windows CI `41281081373` green (MSVC 2022, Qt 6.10.3, `/WX`); string check PASS (185 keys × EN/AR/UR) | Rendered self-review EN/AR/UR × light/dark (Qt 6.4 / Xvfb); review build delivered to `review-builds/N4.3-cc197f0` | Window move/snap/resize on Windows and Narrator/200% in the end-of-N4 review |
 | N4.4 Navigation | **In progress** (slices 1–2 implemented) | `d9c78ad` (slice 1, CI `41343587313` green) + slice 2 | `atlas_reader_viewport` (ViewHistory, spreads), `atlas_reader_viewport_render` (view history, single page, facing, cover) PASS on Linux/Qt 6.4 | Pages panel EN/AR; facing RTL EN; single page UR (Qt 6.4 / Xvfb) | Fit Visible/Zoom To, page labels, AutoScroll, layout defaults, tiling |
-| N4.5 Outline/text/search/links | Not started | — | — | — | normalized reader adapters not implemented |
+| N4.5 Outline/text/search/links | Not started | none | none | none | normalized reader adapters not implemented |
 
 ## Required final evidence
 
@@ -39,7 +39,7 @@ The owner chose **batched reviews** and a **focused 2.0** ([PLAN.md decision log
 
 N4 is **In progress**, not Verified, Accepted or Released. PR #6 stays Draft until the owner records `N4 PASS`.
 
-## N4.1 implementation checkpoint — 2026-09-30
+## N4.1 implementation checkpoint (2026-09-30)
 
 Implemented without beginning N4.2:
 
@@ -97,7 +97,7 @@ No automated evidence can replace the actual rendered Windows review. The owner 
 
 N4.1 remains **Ready for owner test**, not Accepted, until defects from that review are fixed/retested and the owner records `N4.1 PASS`. N4.2 must not begin earlier.
 
-## Review preparation and local setup repair — 2026-10-16
+## Review preparation and local setup repair (2026-10-16)
 
 The active source checkout is now `native-v2-n4-reader-foundation`. The old `atlas_native_v2_n2` folder retained an incomplete dependency directory; the saved user `VCPKG_ROOT` still targeted it. Restored vcpkg under the active checkout's ignored `build/vcpkg`, checked out the exact declared baseline `9e2895bf6afb246396d85232ba70fcfa1fa67ba1`, bootstrapped it with metrics disabled and updated the saved user setting. Qt stays at 6.10.3; CMake/CTest resolve to the installed Visual Studio tools. `tools/dev/enter-windows-environment.ps1` now validates the kit, executable/toolchain files and baseline before setting the current process environment. No product dependency pin or accepted CI toolchain changed.
 
@@ -120,7 +120,7 @@ The N4 branch's Release CI now uploads the N4.1 review ZIP for 30 days. It no lo
 
 ## N4.2 log
 
-### Core viewport model — 2026-11-01
+### Core viewport model (2026-11-01)
 
 Pure C++ (`atlas_reader_viewport`, no Qt or engine types):
 
@@ -131,7 +131,7 @@ Pure C++ (`atlas_reader_viewport`, no Qt or engine types):
 
 `tests/reader/viewport_tests.cpp` covers rotation, layout, band queries, fit zoom, buckets, planning order, cancellation after a jump, cache eviction/pinning/reuse, and a **2,000-page memory series**: reading through a 2,000-page book at 150% zoom on a 2× display rendered 858 textures with a peak of 236 MiB against a 256 MiB budget. Memory is bounded by the budget, not by page count (inherited N2 limitation "Qt working-set trend", core half).
 
-### Qt render adapter and viewport item — 2026-11-01
+### Qt render adapter and viewport item (2026-11-01)
 
 - `PdfRenderWorker` (one per open tab, own low-priority thread): reads the PDF **once into memory and releases the file**, then renders through Qt PDF from that buffer. Renaming or moving an open PDF works and its bytes never change (asserted by `atlas_reader_viewport_render`). Annotations are drawn; the user view rotation is applied on top of each page's `/Rotate`. Cancelled tickets are skipped before and after rendering.
 - `ReaderViewport` (QQuickItem, `Atlas.Reader 1.0`): executes the core plan; uploads rendered images to scene-graph textures and drops the CPU copy; draws placeholder paper and a soft shadow while a page renders, reusing a lower-resolution texture when available; hidden tabs release their textures; scene-graph invalidation and item teardown free textures on the render thread. Input: wheel scroll, Ctrl+wheel zoom anchored at the pointer, arrows, Page Up/Down, Space/Shift+Space, Home/End, Ctrl+=/−/0/1/2, click to focus.
@@ -142,7 +142,7 @@ Pure C++ (`atlas_reader_viewport`, no Qt or engine types):
 
 ## N4.3 log
 
-### Workspace revamp, design system and three languages — 2026-11-01
+### Workspace revamp, design system and three languages (2026-11-01)
 
 Owner request (2026-11-01): an English-first interface that is fully usable in Arabic and Urdu, user content in any language, and a complete UI revamp using Foxit PDF Editor's design and accessibility *concepts* (no Foxit artwork, icons or files). Decision recorded in [ADR-0006](../decisions/ADR-0006-interface-languages.md) and the PLAN decision log.
 
@@ -155,7 +155,7 @@ Owner request (2026-11-01): an English-first interface that is fully usable in A
 - **Bundled assets:** Noto Nastaliq Urdu and Noto Naskh Arabic (OFL-1.1, SHA-256 in `assets/fonts/README.md`) and 41 Fluent UI System Icons (MIT), compiled into the executable; licences are copied into the review package's `notices/`. Qt Svg is linked so the SVG image plugin is deployed, and the packager checks `Qt6Svg.dll` and `imageformats/qsvg.dll`.
 - Found and fixed during self-review: QML singletons were not visible to files in the `qml/` sub-folder of the module, which left every `Theme`/`I18n` value undefined; all QML files now sit at the module root through resource aliases. The QML engine is now destroyed before the objects it shows, removing shutdown warnings. Urdu Nastaliq clipped in fixed-height controls; heights now include a script allowance and small text scales up in Urdu. Latin text in a right-to-left layout aligned to the wrong edge; labels now use mirrored start alignment.
 
-### Foxit workspace — 2026-11-01
+### Foxit workspace (2026-11-01)
 
 Owner request (2026-11-01, second): copy Foxit's UI/UX as exactly as possible, with skins, and plan Foxit's features before/after 2.0. Decision [ADR-0007](../decisions/ADR-0007-foxit-workspace-parity.md); measured study and command map [FOXIT_PARITY.md](../FOXIT_PARITY.md) (14 owner screenshots at 100%, pixel-measured; Foxit user manual for workspace, skins, status bar and shortcuts). Nothing was extracted from Foxit's program folder.
 
@@ -164,7 +164,7 @@ Owner request (2026-11-01, second): copy Foxit's UI/UX as exactly as possible, w
 - Rendered self-review (Qt 6.4 / Xvfb, 1280 × 800): Library and reader in English light, Urdu dark; File page and Skins (English), Preferences → Languages (Arabic), View ribbon (Urdu). Found and fixed: `onAccent`/`onTitleBar` colour tokens were read as signal-handler names and rendered black (renamed `accentText`/`titleBarText`); Preferences category column swallowed the page area; the Library tab collapsed to its text width; the page box reversed "12 / 340" in right-to-left layouts.
 - Known gaps: navigation rail and panels arrive with their first panel (Pages, N4.4); Snap Layouts flyout on the maximize button (native hit-test) tracked for N10; window behaviour must be checked on Windows in the review build.
 
-### Complete plan and logo colours — 2026-11-01
+### Complete plan and logo colours (2026-11-01)
 
 - Owner: use the reference package fully and plan every Foxit feature; main colour from the logo. Inventory extracted on the owner's PC (read-only) from `data/pe-resources.json` (English menus and dialog titles), `data/modules.json` and the skin XML; nothing from the package is shipped.
 - Logo palette measured from `assets/branding/atlas-reader-icon.png` (navy `#002058`–`#003880`, royal blue `#0050b0`, cyan `#00a0f8`, ice `#e0f0f8`); contrast checked (accent 7.7:1 on white, Sky 6.6:1 on `#333333`).
@@ -172,21 +172,21 @@ Owner request (2026-11-01, second): copy Foxit's UI/UX as exactly as possible, w
 
 ## N4.4 log
 
-### Slice 1: Pages panel, view history, tab menu — 2026-11-02
+### Slice 1: Pages panel, view history, tab menu (2026-11-02)
 
 - `core/reader/ViewHistory` (pure C++): page-relative positions that survive zoom/rotation, nearby positions collapse (2 % of a page), 100-entry cap, Forward cleared by a new jump. `ReaderViewport` records jumps (page box, first/last, Home/End, thumbnails) and exposes `goBack`/`goForward`, `canGoBack`/`canGoForward`, Alt+Left/Right, and `pageSizePoints()` for thumbnails.
 - `PageThumbnailProvider` (`image://atlasthumb/…`): one background thread; each open tab's PDF is read once into memory (file never locked) and rendered at thumbnail size with the current reading colours; closing a tab frees its copy. Session sources are copied on the GUI thread whenever the reader model changes; passwords stay in memory only.
 - QML: navigation rail (40 px) and `PagesPanel` (Foxit Pages panel) with resizable splitter; panel and width remembered in `preferences.ini`; F4 and View → View Setting → Navigation Panels. Status bar gains Previous/Next View. Document-tab context menu (close variants, copy path, open containing folder via Explorer `/select`).
 - Known limits: each open tab holds a second in-memory copy of its PDF while the Pages panel is used (one for the page view, one for thumbnails); to be merged into one shared buffer with the N4.5 memory work.
 
-### Slice 2: page display and Reverse View — 2026-11-02
+### Slice 2: page display and Reverse View (2026-11-02)
 
 - `ViewportLayout` now lays pages out in rows (`PageRow`): one page, or two-page spreads for Facing / Continuous Facing, optional cover page, and right-to-left spread order (Reverse View). Queries (`pageAt`, `pagesInBand`, `scrollOffsetForPage`, fit zooms) work per row; the first page always keeps the top margin. Tests: `testSpreads` (rows, cover, RTL order, fit width of a spread).
 - `ReaderViewport`: `pageDisplay`, `coverPage`, `rightToLeft`; Single Page and Facing show one row at a time (scrolling stays inside it and turns at its end; only that row is drawn); next/previous page move by row; Reverse View swaps Left/Right. Render test covers single-page turning, facing spreads and the cover page.
 - UI: View tab Reverse View and Page Display small buttons (new `RibbonSmallButton`, Foxit's 16 px in 24 px), status-bar page-display buttons. Rendered: Continuous Facing + Reverse View (English), Single Page (Urdu).
 - Known limits: the scroll bar in Single Page mode still spans the whole document; per-document layout memory and default-layout preference arrive with Preferences → Page Display.
 
-### Slice 3 and N4.5: text, search, links, preferences — 2026-11-02
+### Slice 3 and N4.5: text, search, links, preferences (2026-11-02)
 
 - Core `core/reader/TextSearch` (pure C++): case folding, whole words, Arabic/Urdu normalization (harakat, superscript alef, Quranic marks, tatweel, ZWJ/ZWNJ, soft hyphen ignored; alef/yeh/kaf/heh/waw variants folded; presentation forms FB50–FDFF and FE70–FEFF unshaped, lam-alef ligatures expanded) with indices mapped back to the original text; `countWords`. Tests in `viewport_tests` (`testTextSearch`, shaped Arabic and Urdu cases).
 - `DocumentTextWorker` (own thread, own in-memory copy): outline, page labels, text presence (first 12 pages), streaming cancellable search from the current page, selection, page text, link rows (de-duplicated, Qt 6.6+), word count, content box for Fit Visible. Context snippets are NFKC-folded with control/private-use characters removed.

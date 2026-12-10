@@ -63,5 +63,5 @@ Every import is one Undo step and changes nothing in the PDF until the reader sa
 
 ## Markdown and CSV (export only)
 
-- **Markdown:** `# <book title>`, then a nested list `- <title> — p. <page>` (the book's own page labels when it has them), notes as `> ` quotes, tags as `` `tag` ``. Markdown punctuation in titles is escaped.
+- **Markdown:** `# <book title>`, then a nested list `- <title>, p. <page>` (the book's own page labels when it has them), notes as `> ` quotes, tags as `` `tag` ``. Markdown punctuation in titles is escaped.
 - **CSV:** UTF-8 with BOM, CRLF, every field quoted. Columns `level,path,title,page,state,notes,tags`: `path` is the titles above, joined with ` › `; `tags` joined with `;`. A cell starting with `= + - @`, tab or CR gets a leading `'` so spreadsheets show it as text.

@@ -212,7 +212,7 @@ int main(int argc, char** argv) {
         if (kPages >= 1000) {
 #ifdef Q_OS_WIN
             // Actual Windows private committed bytes during repeated navigation,
-            // including render/text workers, not just a cache bookkeeping counter.
+            // including render/text workers; a cache bookkeeping counter would miss them.
             const auto privateBytes = [] {
                 PROCESS_MEMORY_COUNTERS_EX counters{};
                 require(GetProcessMemoryInfo(GetCurrentProcess(),

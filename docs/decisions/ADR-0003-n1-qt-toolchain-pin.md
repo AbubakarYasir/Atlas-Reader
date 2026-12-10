@@ -1,4 +1,4 @@
-# ADR-0003 — N1 Qt / Windows Toolchain Pin
+# ADR-0003: N1 Qt / Windows Toolchain Pin
 
 **Status:** Accepted for N1 alpha baseline  
 **Date:** 2026-09-22  

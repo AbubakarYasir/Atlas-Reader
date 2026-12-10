@@ -1,4 +1,4 @@
-# Atlas Reader — Rules for Coding Agents and Contributors
+# Atlas Reader: Rules for Coding Agents and Contributors
 
 <!-- atlas-status: N6|in-progress -->
 
@@ -53,12 +53,21 @@ Don't add a library, service, telemetry, plugin or GitHub app because it's "usef
 
 ```powershell
 pwsh -NoProfile -File tools/docs/check-markdown.ps1
+python tools/docs/check-human-writing.py
 git diff --check
 cmake --build --preset windows-release; ctest --preset windows-release
 ```
 
 Then follow [WORKFLOW.md](docs/WORKFLOW.md): one intent per commit, update docs together with behavior, and confirm the local head equals the remote head after pushing.
 
-## 8. Keep documents in sync
+## 8. No AI slop (owner rule, 2026-12-10; applies to every change, always)
+
+Nothing in Atlas may read or look machine-made: not the app, the docs, the code, the comments or the commit messages. A change with slop is not done.
+
+- **Writing** (docs, interface strings, comments, commits): plain words, short sentences, say the thing once. No em dashes, no stock AI words or phrases (delve, pivotal, seamless, robust, leverage, "serves as", "not just X but Y", "it's worth noting"...), no inflated claims, no summary paragraphs that repeat the text, no forced groups of three, no emoji, no title-case or bold-everywhere emphasis. `tools/docs/check-human-writing.py` enforces what a script can catch, in CI and before you push. <!-- human-writing: allow (this line names the banned words) -->
+- **Design:** every visible thing has a reason you can name: a Foxit or Windows pattern it follows ([DESIGN.md](docs/DESIGN.md)), or a Theme token. No decorative gradients, glows, blobs, glassy cards, emoji icons, filler illustrations or stock "AI app" looks (purple-blue gradients, centred hero text, rounded cards everywhere). Look at the rendered screen in English, Arabic and Urdu before calling it done.
+- **Code:** no dead or commented-out code, no placeholder or "implement later" comments, no comments that repeat what the next line says, no speculative options nobody asked for, no copy-pasted blocks where a shared component exists. Comments say why, in the project's words.
+
+## 9. Keep documents in sync
 
 When status, scope or a contract changes, update in the same commit: `README.md`, `PLAN.md` (decision log), `CHECKPOINTS.md`, `CHANGELOG.md`, the evidence ledger, and the affected `docs/` file. All live status markers must match (`<!-- atlas-status: … -->`). Files under `docs/history/` are frozen and are never edited.

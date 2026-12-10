@@ -12,18 +12,18 @@ PR #8 stays Draft. No N6 work, release or merge is authorized by this pass.
 | N1-02 | Settings, themes, three languages | `app_preferences_tests`, rendered matrix | Persistence suite passes; EN/AR/UR at real OS 175% and Night sky contrast. Windows CI review (2026-11-08): real Windows display scaling at 125 % (the most the 1024×768 runner allows, confirmed from pixel size) and Qt's 2× device pixel ratio for 200 %, narrow window, EN/AR/UR; nothing clipped, dialogs and menus scroll when taller than the window. Real 200 % on a physical screen: owner |
 | N2-01 | Rendering and text correctness | Full nine PDF regression workflows on final head | All nine N2 workflows and Windows CI (Debug + Release) green on `f0cbc5f` (2026-11-07). Production Route had been failing because its job never told the safe-save tests where qpdf was (`ATLAS_QPDF`); fixed |
 | N2-02 | Passwords, restrictions, signatures | Capability/security/save suites; A018 OpenSSL integrity + tamper | Local tests pass, including encrypted save and real signed-original refusal |
-| N2-03 | Coordinates and preservation | Outline writer/save tests; nine PDF CI lanes | Local qpdf comparison + Qt PDF reopen pass; all-angle production regression passes. The nine N2 workflows and Windows CI (Debug + Release) runs this suite on every push (see "Release candidate — 2026-12-05") |
-| N3-01 | Background scanning and cancellation | `library_scanner_tests` and scan-service integration | Local Debug/Release passed. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate — 2026-12-05") |
+| N2-03 | Coordinates and preservation | Outline writer/save tests; nine PDF CI lanes | Local qpdf comparison + Qt PDF reopen pass; all-angle production regression passes. The nine N2 workflows and Windows CI (Debug + Release) runs this suite on every push (see "Release candidate, 2026-12-05") |
+| N3-01 | Background scanning and cancellation | `library_scanner_tests` and scan-service integration | Local Debug/Release passed. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate, 2026-12-05") |
 | N3-02 | Identity and offline roots | `document_identity_reconciler_tests`, `native_file_identity_tests` | Local moves/copies/ambiguity/offline checks passed |
 | N3-03 | Filename-first metadata and library state | Library index/model/query/inspector suites | Local automated Unicode, metadata, Favorites/Recents and profile tests pass |
 | N4-01 | Open/tabs/password/restore | Reader controller/session tests | Automated open/password/session tests pass. Windows CI keyboard review (`windows-uia-review.ps1`, real key presses, EN/AR/UR, every run): bookmark tree Up/Down/Home/End and open/close with mirrored keys in RTL; Tab walks 45 stops with no trap, no unnamed and no look-alike stops; library arrows; About closes with Escape. Fixed on the way: nothing focused at startup, File page left focus on the hidden document, Arabic Zoom and Zoom in sounded the same |
-| N4-02 | Virtual viewport and navigation | Viewport layout/render suites, coordinate CI, Windows memory | Local mixed geometry/navigation pass; 2,000-page 400-jump memory measured. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate — 2026-12-05") |
+| N4-02 | Virtual viewport and navigation | Viewport layout/render suites, coordinate CI, Windows memory | Local mixed geometry/navigation pass; 2,000-page 400-jump memory measured. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate, 2026-12-05") |
 | N4-03 | Search and selection | Text-search suite; 2k-page viewport measurement below | Local tests and 100-query measurement passed |
 | N4-04 | Windows accessibility | Narrator, keyboard, high contrast, real scaling | UI Automation (what Narrator reads) verified on Windows CI every run, EN/AR/UR: bookmark rows are TreeItems with native Expanded/Collapsed (ExpandCollapse pattern works), level/page as help text; focus follows the current row and book (Qt reported only the list); dialogs are announced by name (Qt left the focused container unnamed). ADR-0010. Windows high contrast switched on in CI and rendered: honoured. Remaining for the owner: listening to Narrator itself |
 | N5-01 | Capability and overlay persistence | Capability, overlay, store tests | Local state/transaction/crash corpus passes |
 | N5-02 | Editing, undo, auto headings | Editor/model/auto-bookmark tests, V01 | Local Unicode/tree/undo/10k tests pass; Add Bookmark rendered and fixed |
-| N5-03 | Late-save failures | Reindex/commit failure restore and failed-restore tests | Local Windows regression passed. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate — 2026-12-05") |
-| N5-04 | Durable recovery | Journal, six process-termination boundaries, explicit keep-current | Local regression passes; V04 real UI choice verified. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate — 2026-12-05") |
+| N5-03 | Late-save failures | Reindex/commit failure restore and failed-restore tests | Local Windows regression passed. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate, 2026-12-05") |
+| N5-04 | Durable recovery | Journal, six process-termination boundaries, explicit keep-current | Local regression passes; V04 real UI choice verified. Windows CI (Debug + Release) runs this suite on every push (see "Release candidate, 2026-12-05") |
 | N5-05 | Safe copy | Source alias and destination race checks | Broader audit done (2026-11-07): every failure step leaves no file; failed overwrites keep the existing file; source edited mid-copy writes nothing; symlink = same file; read-only folder refused; encrypted source keeps its password; plus earlier hard-link/race checks |
 | N5-06 | Reconcile external changes | `reconcile_tests`, `outline_safe_save_tests`; 10k benchmark | Ambiguity regression passes; latest worker timing p95 382.476 ms |
 | N5-07 | Exchange responsiveness | Worker import/export, cancel, stale answers, large workload | 10k workflow + cancellation/stale/one-undo tests pass locally; timings below |
@@ -72,7 +72,7 @@ The new save tests cover an actual SQLite commit exception, late reindex and com
 faults, failed restoration with backup retained, a source hard-link alias, and an
 external destination edit during copy generation. This is not crash/restart proof.
 
-## Second repair validation — in progress
+## Second repair validation: in progress
 
 Release MSVC 19.51, Qt 6.10.3, qpdf 12.4.1, Intel Core i7-14650HX (24 threads):
 42/42 local CTest tests passed after recovery/exchange/reconcile repairs. Local
@@ -133,7 +133,7 @@ A separate 20-run 10k reconciliation benchmark reports p50 143.365 ms and p95
 161.199 ms on the worker. Final publication and clean-package checks remain pending
 until recorded in PR #8; do not substitute earlier head results.
 
-## Cloud audit — 2026-11-04 (in progress)
+## Cloud audit (2026-11-04, in progress)
 
 Head `cc12803`: all 11 workflows green (Windows CI Debug/Release, nine N2 PDF
 workflows). Local Qt 6.4 Linux suite 25/25; qpdf 12.4.1 suites pass. The audit
@@ -210,7 +210,7 @@ and uses a monotonic request generation across reopening, preventing stale answe
 from a previous capability-state generation. The earlier pass is superseded; this
 repair requires targeted repeated lifecycle tests and both final full suites.
 
-## Integrating owner-published cloud audit — 2026-11-04
+## Integrating owner-published cloud audit (2026-11-04)
 
 Published `99a55af` was fast-forwarded into the existing Windows checkout. The
 uncommitted Windows repairs were stashed with untracked files and preserved in a
@@ -320,7 +320,7 @@ p95 0.369 ms and undo p95 0.663 ms (limit 2). Reconciliation worker p95
 benchmark gates pass. The four Qt/PDFium A003/A006 benchmark probes also pass
 and identify version `2.0.0-beta.2-n5-review.2`.
 
-### Local inspection delivery receipt — 2026-11-04
+### Local inspection delivery receipt (2026-11-04)
 
 Implementation: `0d6d7264f0441edd2025fa39e0245cf7b4cc1c71`, owner-authored,
 SSH signed, GitHub Verified. Exact-head local suites: Release **59/59 in
@@ -348,7 +348,7 @@ actual 200% scale; rendered 10k expand/jump latency; actual storage exhaustion
 and removable-media failure; requirement-by-requirement final closure and N5 PASS.
 This receipt does not label N5 complete or authorize merge/release/N6.
 
-### Owner clarification: language and Foxit sizing — 2026-11-04
+### Owner clarification: language and Foxit sizing (2026-11-04)
 
 **Open N5 UI-LANG-01:** audit existing Arabic/Urdu labels for common software vocabulary and inspect shaping/marks/line height in actual controls. First corrections replace Urdu literary import/export terms with امپورٹ / ایکسپورٹ, clarify the bookmark destination action, and standardize Arabic bookmark wording. Translation completeness alone is not rendering or usability evidence.
 
@@ -369,7 +369,7 @@ Library covers are not an N5 regression: N3_ACCEPTANCE.md explicitly deferred gr
 **N1-03 continued investigation:** eliminating ribbon arrow text did not resolve startup and was reverted. Diagnostic DirectWrite/FreeType runs also missed the target; qt.conf is unchanged. Creating Preferences only on first request reduced three English warm first frames to 2565/2377/2504 ms, still above the 800 ms target. The popup keeps the window content as its parent; EN/AR/UR language-page captures at 1000×800 verify centered 780×540 layout. It is a measured partial repair, not a startup pass. Its opening/cancel/persistence keyboard checks remain in the follow-up matrix.
 
 
-## Cloud repair pass — 2026-11-07
+## Cloud repair pass (2026-11-07)
 
 Repo head before: `9aa821f`. GitHub-hosted CI has been refused since 2026-11-04
 for account billing; the owner chose to make the repository public (free
@@ -398,7 +398,7 @@ Qt 6.4 scratch build (25/25) plus the Windows-only steps that CI will run.
 | Qt 6.10.3 locally | The cloud build now also uses Qt 6.10.3 (not only the 6.4 scratch build): 42/42 tests pass, including the rotated-link check 6.4 could not run |
 | Debug timing gate | The 10,000-bookmark 100 ms p95 gate applies to optimised builds; Debug reports the numbers |
 
-## Release candidate — 2026-12-05
+## Release candidate (2026-12-05)
 
 | Item | Result |
 |---|---|
@@ -415,7 +415,7 @@ Qt 6.4 scratch build (25/25) plus the Windows-only steps that CI will run.
 Still needs the owner: the N5 review itself, listening to Narrator, real 200 % on a physical
 screen, and the installer checks in the review guide.
 
-Earlier note, kept for the record — still needs the owner (2026-11-08): startup on the owner PC, listening to
+Earlier note, kept for the record, still needs the owner (2026-11-08): startup on the owner PC, listening to
 Narrator itself (UI Automation is verified in CI), real 200 % on a physical
 screen, and the N5 owner review. Done since: Foxit menu capture, package smoke
 test, keyboard review, rendered Windows review, high contrast.

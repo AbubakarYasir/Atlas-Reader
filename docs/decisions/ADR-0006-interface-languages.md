@@ -1,7 +1,7 @@
-# ADR-0006 — Interface languages, string tables and bundled fonts
+# ADR-0006: Interface languages, string tables and bundled fonts
 
 **Status:** Accepted (owner direction 2026-11-01)
-**Checkpoint:** N4.3 — Workspace revamp, design system and three languages
+**Checkpoint:** N4.3, Workspace revamp, design system and three languages
 
 ## Context
 

@@ -1,6 +1,6 @@
 # N3 Library/Index Acceptance
 
-**Checkpoint:** N3 — Library/index foundation
+**Checkpoint:** N3: Library/index foundation
 
 **Version:** `2.0.0-beta.1`
 
@@ -25,7 +25,7 @@ The owner exercised checks 1–11, reported visible and metadata defects, retest
 
 The acceptance/version synchronization commit and final `main` merge subsequently passed their exact-head CI. PR #5 merged as `739508e3e698016e8a6a4cb8b87c2b4aa418d66d`; all eight permanent-branch workflows passed and the completed N3 branch was deleted locally/remotely.
 
-## Release record — 2026-09-28
+## Release record (2026-09-28)
 
 - Immutable tag: `v2.0.0-beta.1`, pointing to verified merge `739508e3e698016e8a6a4cb8b87c2b4aa418d66d`.
 - GitHub prerelease: `https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.1`.

@@ -1,4 +1,4 @@
-# Atlas Reader — Documentation
+# Atlas Reader: Documentation
 
 <!-- atlas-status: N6|in-progress -->
 

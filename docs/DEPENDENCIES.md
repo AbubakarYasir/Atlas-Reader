@@ -1,4 +1,4 @@
-# Atlas Reader — Dependencies, Tools and Licensing
+# Atlas Reader: Dependencies, Tools and Licensing
 
 Atlas reuses mature open-source work when it clearly improves reliability or speed, but third-party code never controls the product architecture or data. This is engineering guidance, not legal advice; a release-specific license review happens before every public binary.
 

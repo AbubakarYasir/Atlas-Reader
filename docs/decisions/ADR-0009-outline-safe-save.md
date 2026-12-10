@@ -1,8 +1,8 @@
-# ADR-0009 — Writing Bookmarks into the PDF (Outline Safe Save)
+# ADR-0009: Writing Bookmarks into the PDF (Outline Safe Save)
 
 - **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-03
-- **Checkpoint:** N5 — Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.4
+- **Checkpoint:** N5: Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.4
 
 ## Context
 

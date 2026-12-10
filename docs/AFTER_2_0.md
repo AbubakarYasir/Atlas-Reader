@@ -1,4 +1,4 @@
-# Atlas Reader — After 2.0
+# Atlas Reader: After 2.0
 
 These capabilities come after Windows 2.0: those moved out by the **2026-11-01 focus decision**, plus **every remaining Foxit PDF Editor feature** (owner direction 2026-11-01: Atlas covers all of them at some point; full list in [FOXIT_PARITY.md §3](FOXIT_PARITY.md#3-complete-foxit-feature-catalogue-and-atlas-plan)) ([PLAN.md §9](../PLAN.md#9-decision-log)). Their requirements are kept so nothing is forgotten, but **none of them may start before stable `2.0.0`** unless the owner explicitly changes scope. The original, fuller specifications are preserved unchanged in [history](history/plan-v1/docs/FORMAT_EXPANSION_ROADMAP.md) ([formats](history/plan-v1/docs/FORMAT_EXPANSION_ROADMAP.md), [offline editing](history/plan-v1/docs/OFFLINE_EDITING_ROADMAP.md), [platforms](history/plan-v1/docs/PLATFORM_ROADMAP.md)).
 
@@ -17,7 +17,7 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 | Track | Theme | Foxit places | Proposed order |
 |---|---|---|---|
 | A | Reading Plus | View, Home | 1 |
-| B | More formats | — | 2 |
+| B | More formats | none | 2 |
 | C | Pages, Create and Convert | Organize, Convert, File → Create/Export | 3 |
 | D | Edit content and rich annotations | Edit, Comment (advanced), Measure | 4 |
 | E | Forms | Form | 5 |
@@ -26,7 +26,7 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 | H | Automate, batch and customize | File → Action Wizard, Index, Portfolio, Binder; Customize; add-ins | 7 |
 | I | Review and Share | Share, comment status, Tracker | 8 |
 | J | Connected features (opt-in) | Cloud places, ECM, e-signature services, AI/Translate assistants, updates | 9 |
-| K | Platforms | — | in parallel after 2.0 |
+| K | Platforms | none | in parallel after 2.0 |
 
 ## Track A: Reading Plus
 
@@ -128,7 +128,7 @@ Atlas stays **offline by default**. Each connected feature is off until the user
 | J1 | **Cloud places** in File → Open/Save: OneDrive, Google Drive, Dropbox, Box, Egnyte, ShareFile (local sync folders already work in 2.0) | Official APIs; tokens in Windows Credential Manager; offline copies stay usable |
 | J2 | **Document management systems:** SharePoint, iManage, NetDocuments, Documentum, OpenText, Alfresco, Worldox (check in/out, properties) | Enterprise ADR per connector |
 | J3 | **E-signature services** (DocuSign and similar) and Microsoft Information Protection / RMS / AIP labels, security watermarks, batch encrypt | No credential storage outside the OS vault |
-| J4 | **Assistants:** summarize, ask, translate — **on-device models first**; a cloud model only with explicit per-document consent | Never uploads by default; Arabic/Urdu quality gate |
+| J4 | **Assistants:** summarize, ask, translate, **on-device models first**; a cloud model only with explicit per-document consent | Never uploads by default; Arabic/Urdu quality gate |
 | J5 | **Updates** check, online help and tutorials, notifications | Opt-in; signed updates |
 | J6 | **Sync reading state** (progress, bookmarks overlay, tags) between the user's PCs through a folder they already sync (OneDrive, Google Drive, Dropbox); each PC writes only its own files, merged by newest change with a guard for wrong clocks and tombstones for deletions ([Librera study](research/LIBRERA_READER_STUDY.md)) | No Atlas server or account; never moves or deletes books; conflicts follow the N5 rules |
 | J7 | **OPDS catalogues** (browse, search and download from online libraries such as Calibre-Web and Project Gutenberg) | Opt-in; downloads go to a folder the user chooses; no tracking |

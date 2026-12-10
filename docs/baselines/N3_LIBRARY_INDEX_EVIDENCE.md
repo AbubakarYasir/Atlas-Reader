@@ -2,7 +2,7 @@
 
 <!-- atlas-status: N3|accepted -->
 
-## Start record — 2026-09-27
+## Start record (2026-09-27)
 
 - Predecessor N2: Accepted by owner; closure, branch cleanup and final checks recorded in [N2 acceptance](N2_ACCEPTANCE.md).
 - N3 branch: `native-v2-n3-library-index-foundation`.
@@ -14,7 +14,7 @@
 
 ## Subgate results
 
-### First CI diagnostic — implementation `0912ab3486ac9427d73850069885d71497b6bda8`
+### First CI diagnostic: implementation `0912ab3486ac9427d73850069885d71497b6bda8`
 
 - Initial failed run: Windows CI `36280951746` (PR) and `36280936990` (push) exposed an Arabic FTS assertion using an inflected token (`قراءة`) while the fixture stored `القراءة`; `unicode61` does not stem Arabic. The inherited selected-route run `36280951747` failed at configure because that job did not use the new pinned SQLite toolchain.
 - Fix commit `3baf78dfafbe77dc02d6c1b33c3b46a9f071caca` searches the exact stored Arabic token and adds the declared pinned vcpkg setup to selected-route CI.
@@ -28,7 +28,7 @@
 | N3.3 Identity/reconciliation | **Ready for owner test** | `d14f1ea` | Local VS 2026 Debug/Release 24/24 each plus final exact-head CI prove new stable documents, Unicode rename review/apply, stable ID, distinct copies, offline ambiguity and non-destructive replacement. Review actions are in the Library; all SQLite work is off the UI thread. | Packaged owner rename/copy/offline test remains |
 | N3.4 Library UX/search | **Ready for owner test** | `5e15fb2` plus corrections through `1db167f` | Real Library list/grid, folder filters, filename/recent/relevance sorting, Favorites, Recents, safe phrase search, plain-language states and review actions. Rendered English wide, 760 px narrow, Arabic dark and 200% local checks passed after design review. Calibre 9.9 comparison recorded below. | Final owner confirmation of the corrected filename-first package remains |
 
-## Named local performance observation — 2026-09-27
+## Named local performance observation (2026-09-27)
 
 - Source: Release benchmark target added at `dd47f4a`; repeated against final implementation head `acfe8df8f18ba59500d7a786c93bdf6df96cb16d` before the documentation-only handoff commit.
 - Machine: HP Victus by HP Gaming Laptop 16-r1xxx; Intel Core i7-14650HX (16 cores/24 logical processors); 16 GB RAM.
@@ -51,7 +51,7 @@
 
 The first strict exact-head Debug job (`36289801631`, job `108537578568`) failed during QML cache compilation because MSVC promoted Qt 6.10.3's own `C4702` unreachable-code warning in Qt headers to an error. Atlas warnings remain errors. The correction suppresses only `C4702` on the QML executable target, where Qt-generated sources and Atlas `main.cpp` are compiled; all Atlas libraries and tests retain the full warning gate. A local Visual Studio 2026 Debug rebuild with `ATLAS_WARNINGS_AS_ERRORS=ON` passed before the correction was pushed for CI rerun.
 
-## Ready-for-owner-test handoff — 2026-09-27
+## Ready-for-owner-test handoff (2026-09-27)
 
 - Final implementation/package head: `2c84f39ba1935702c14bb3fe841de86422bcd6ba`; it includes the owner-selected standardized Windows icon and the serialized PDFium probe deployment correction.
 - Windows CI branch run `36291263574`: Debug job `108541678730` and Release job `108541678616` passed. PR run `36291260247`: Debug job `108541669463` and Release job `108541669601` passed. Both Release builds completed in parallel without the prior shared-DLL race.
@@ -66,7 +66,7 @@ This historical handoff was superseded by completed owner testing and explicit `
 
 Documentation-head run `36290792972` exposed an inherited nondeterministic Release-build race rather than a test or product failure: parallel PDFium qualification targets attempted to deploy the same `pdfium.dll` into one output directory, and one copy received `permission denied`. Commit `398fe81` explicitly orders the Windows probe targets for their shared post-link deployment while unrelated compilation remains parallel. Final head `2c84f39ba1935702c14bb3fe841de86422bcd6ba` passes both Debug/Release runs and every inherited workflow listed above, so this reliability follow-up is closed.
 
-## Owner-test round 1 and corrective verification — 2026-09-27
+## Owner-test round 1 and corrective verification (2026-09-27)
 
 The owner reported checks 1–11 as working overall and skipped check 12, while identifying three release-quality defects: a terminal remained behind the app, some PDF cards displayed stale embedded values such as `1.docx`, raw hexadecimal metadata or an old `.inp` path instead of the current filename, and the Open action visually touched the card boundary. The owner also asked why file-change review appears and noted that Grid has no first-page preview.
 
@@ -83,7 +83,7 @@ GitHub artifact `10922991795`, `atlas-reader-n3-windows-x64-7a3a217710c7bcba41ce
 
 This closes the identified implementation defects but does not manufacture owner acceptance. Owner retest of the corrected package is required; skipped owner check 12 also remains open. N3 therefore remains **Ready for owner test**, and N4 remains closed.
 
-## Owner-test round 2 metadata hierarchy correction — 2026-09-27
+## Owner-test round 2 metadata hierarchy correction (2026-09-27)
 
 The owner passed the corrected console and card-action checks, but supplied real Library screenshots proving that plausible internal PDF titles such as `Binde.pdf`, `TIFF.pdf` and a wrapped `(PDF)` title could still displace the actual Arabic filename. The owner clarified the intended long-term editing model: filename is primary; internal/user-set title and author are secondary; extension is a separate protected value; the same behavior must extend to EPUB and later admitted formats.
 
@@ -99,14 +99,14 @@ The owner passed the corrected console and card-action checks, but supplied real
 
 At this historical point the correction required a new packaged owner retest, so N3 remained **Ready for owner test** and N4 remained closed. That retest was later completed and N3 was Accepted as recorded below.
 
-## Final readiness audit and mature-library comparison — 2026-09-27
+## Final readiness audit and mature-library comparison (2026-09-27)
 
 - Exact audited head `1db167faf9a3a16b097bed898cb3c431af4f18fd` matches the remote branch. Push Windows CI `36313630034` and PR Windows CI `36313632355` passed Debug and Release. Coordinates `36313632278`, fidelity `36313632285`, stress `36313632362` and selected-route `36313632312` also passed.
 - GitHub N3 artifact `10930545427` has digest `sha256:b3abb8b46a44d92905dd5fcca2cbd218591a7c7503d77279400dee9eb81b8f96`. The downloaded artifact matched that digest. Its owner ZIP declared and produced SHA-256 `db2cdac5314e73bebf89273ec029cbcb0eb8fa0893d59da02d2957aee7f2f712`; packaged build information names implementation head `1db167faf9a3a16b097bed898cb3c431af4f18fd`, Release configuration, Qt 6.10.3 and SQLite 3.53.4#1. The executable reports Windows GUI subsystem 2, and a local clean-profile timed smoke completed without a remaining process or missing-runtime dialog.
 - Mature-library comparison used Calibre 9.9 and three disposable redistributable N2 PDFs copied into the same English/Arabic/Urdu-named test folder. `calibredb add --recurse` imported three records in 2.63 seconds into an isolated temporary Calibre library. Calibre copied the files into its managed library and preferred embedded titles for two records; searching those two visible source filename titles returned no match, while the Arabic filename retained as title did match. Atlas N3 instead indexes explicit roots in place and deliberately presents/searches the current filename stem as primary while preserving embedded title as secondary. This comparison supports the owner-requested filename-first correction rather than an unsupported claim that Atlas is generally better. Calibre provides substantially richer mature metadata/format management; Atlas's selectable sorts/filters, covers and added formats remain assigned to N7/F1–F3.
 - Owner round 1 exercised checks 1–11, including removable/offline recovery, keyboard/200% and Arabic/RTL, and the reported defects received corrective regression/render/package evidence. The comparison above closed check 12. The owner then confirmed the corrected filename-first result with exact `N3 PASS` on 2026-09-27.
 
-## Owner acceptance — 2026-09-27
+## Owner acceptance (2026-09-27)
 
 - Owner decision: `N3 PASS`.
 - Accepted version: `2.0.0-beta.1`.

@@ -1,7 +1,7 @@
 # N2 PDF Coordinate Normalization Baseline
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Canonical candidate evidence — N2 Accepted**
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Canonical candidate evidence: N2 Accepted**
 **Recorded:** 2026-09-23  
 **Branch:** `native-v2-n2-pdf-engine-qualification`
 
@@ -15,11 +15,11 @@ Canonical implementation head:
 
 Exact-head workflows:
 
-- `N2 PDF Coordinates` run `35800654969` — PASS;
-- normal Windows CI run `35800654960` — Debug/Release PASS;
-- `N2 PDF Fidelity` run `35800654993` — PASS;
-- `N2 PDF Performance` run `35800654956` — PASS;
-- `N2 qpdf Qualification` run `35800655039` — PASS.
+- `N2 PDF Coordinates` run `35800654969`: PASS;
+- normal Windows CI run `35800654960`: Debug/Release PASS;
+- `N2 PDF Fidelity` run `35800654993`: PASS;
+- `N2 PDF Performance` run `35800654956`: PASS;
+- `N2 qpdf Qualification` run `35800655039`: PASS.
 
 Canonical coordinate artifact:
 
@@ -44,7 +44,7 @@ For hyperlink destination **points**, Qt has an additional bounded limitation do
 
 ## 3. Deterministic fixtures
 
-### A003 — link source rectangles
+### A003: link source rectangles
 
 SHA-256:
 
@@ -57,7 +57,7 @@ Expected Atlas source rectangles on page 0:
 | internal → page 2 | 72 | 112 | 178 | 20 |
 | external URI | 72 | 172 | 208 | 20 |
 
-### A011 — normal/cropped/rotated search geometry
+### A011: normal/cropped/rotated search geometry
 
 SHA-256:
 
@@ -69,7 +69,7 @@ A011 exercises:
 - page 1: CropBox-normalized 200 × 150 point page;
 - page 2: 90° rotated 300 × 200 point page.
 
-### A012 — explicit `/XYZ` destination points
+### A012: explicit `/XYZ` destination points
 
 SHA-256:
 
@@ -113,7 +113,7 @@ Source-link rectangle normalization is therefore **PASS** for both engines on A0
 
 The cross-engine validator compares the union of normalized search rectangles with a four-point per-field tolerance for small text-metric differences.
 
-### Page 0 — normal
+### Page 0: normal
 
 | Field | Qt PDF | PDFium | Absolute delta |
 |---|---:|---:|---:|
@@ -122,7 +122,7 @@ The cross-engine validator compares the union of normalized search rectangles wi
 | Width | 60.00 | 60.43 | 0.43 |
 | Height | 7.00 | 7.39 | 0.39 |
 
-### Page 1 — cropped
+### Page 1: cropped
 
 | Field | Qt PDF | PDFium | Absolute delta |
 |---|---:|---:|---:|
@@ -131,7 +131,7 @@ The cross-engine validator compares the union of normalized search rectangles wi
 | Width | 62.00 | 61.73 | 0.27 |
 | Height | 7.00 | 7.39 | 0.39 |
 
-### Page 2 — 90° rotated
+### Page 2: 90° rotated
 
 | Field | Qt PDF | PDFium | Absolute delta |
 |---|---:|---:|---:|
@@ -186,7 +186,7 @@ Result: **PASS PDFium**.
 
 Qt returns the same native destination location `(40,50)` that it returns for the unrotated target. In other words, Qt has converted the PDF's bottom-left Y convention to a top-left point but has not incorporated the target page's stored inherent `/Rotate 90` into the destination location. The qualified `QPdfDocument` API provides the effective point size but not the stored page-rotation value needed to complete that transformation independently.
 
-Result: **PASS WITH LIMITATION Qt PDF** — page identity and destination location are available, but a rotated target's final Atlas point requires inherent page-rotation metadata from a structural source (for example the Atlas structural layer) or a different destination provider.
+Result: **PASS WITH LIMITATION Qt PDF**: page identity and destination location are available, but a rotated target's final Atlas point requires inherent page-rotation metadata from a structural source (for example the Atlas structural layer) or a different destination provider.
 
 This is not treated as a malformed fixture or tolerance issue. The first strict A012 run `35800288137` failed exactly the incorrect assumption that Qt and PDFium would both directly emit `(250,40)` for the rotated target; its artifact preserved the raw evidence that led to the bounded limitation classification.
 
@@ -195,12 +195,12 @@ This is not treated as a malformed fixture or tolerance issue. The first strict 
 | Capability | Qt PDF | PDFium | Bound limitation |
 |---|---|---|---|
 | Link source rectangle normalization | **PASS** | **PASS** | A003 explicit link annotations |
-| Search rectangle — normal page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | synthetic simple text |
-| Search rectangle — CropBox page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | A011 only |
-| Search rectangle — 90° rotated page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | Qt raw negative width requires canonicalization |
+| Search rectangle: normal page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | synthetic simple text |
+| Search rectangle: CropBox page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | A011 only |
+| Search rectangle: 90° rotated page | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | Qt raw negative width requires canonicalization |
 | Effective-visible page bounds | **PASS** | **PASS** | A011 corpus |
-| `/XYZ` destination — normal target | **PASS** | **PASS** | A012 |
-| `/XYZ` destination — 90° rotated target | **PASS WITH LIMITATION** | **PASS** | Qt requires external inherent-rotation metadata |
+| `/XYZ` destination: normal target | **PASS** | **PASS** | A012 |
+| `/XYZ` destination: 90° rotated target | **PASS WITH LIMITATION** | **PASS** | Qt requires external inherent-rotation metadata |
 | Arbitrary destination modes (`Fit`, `FitH`, etc.) | **TRANSFERRED TO N4.3/N4.4** | **TRANSFERRED TO N4.3/N4.4** | binding Reader navigation corpus |
 | Arbitrary multi-rectangle/bidi/real-font hit geometry | **TRANSFERRED TO N4.4/N9** | **TRANSFERRED TO N4.4/N9** | Reader text/search plus final Arabic/RTL matrix |
 

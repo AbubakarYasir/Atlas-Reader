@@ -1,7 +1,7 @@
 # N2 PDF Scope Review
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Historical scope review complete — final Qt PDF/qpdf route is
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Historical scope review complete: final Qt PDF/qpdf route is
 frozen/requalified; owner N2 PASS recorded 2026-09-27**
 **Date:** 2026-09-27
 **Branch:** `native-v2-n2-pdf-engine-qualification`
@@ -32,7 +32,7 @@ Everything else becomes later hardening/regression coverage rather than an excus
 
 ## 1. Remaining N2 blockers
 
-### B1 — image-only PDF reading/rendering
+### B1: image-only PDF reading/rendering
 
 **Decision: SATISFIED.**
 
@@ -54,7 +54,7 @@ implementation `213efb595b438e5b967c2e499dcb061eff8a8664`; artifact
 `10730227985`, digest
 `sha256:669e90dc03bf99a315b202dabc89e0ecab84d4ab38c54b7b0f58f1744b0a996b`.
 
-### B2 — representative real-font Arabic/Urdu PDF rendering
+### B2: representative real-font Arabic/Urdu PDF rendering
 
 **Decision: SATISFIED after corrected fixture and owner retest.**
 
@@ -94,7 +94,7 @@ The validator confirmed both engines' Arabic/Urdu bands reached the physical
 right margin at 1x and 2x. The owner then reported the corrected artifact was
 working from their visual review, closing the bounded A014 owner gate.
 
-### B3 — P0 outline/bookmark structural mutation breadth
+### B3: P0 outline/bookmark structural mutation breadth
 
 **Decision: SATISFIED.**
 
@@ -108,7 +108,7 @@ Exact implementation head:
 
 Canonical run:
 
-- `N2 qpdf Outline Breadth` run `35811968277` — **PASS**.
+- `N2 qpdf Outline Breadth` run `35811968277`: **PASS**.
 
 Artifact:
 
@@ -158,7 +158,7 @@ All seven workflows on the same implementation head are green: Windows CI `35811
 
 B3 is therefore closed as an N2 blocker. Production bookmark transactions, undo/reconciliation, conflict handling and safe-save remain N5 responsibilities.
 
-### B4 — encrypted writable structural mutation
+### B4: encrypted writable structural mutation
 
 **Decision: SATISFIED for the proposed qpdf structural-write responsibility.**
 
@@ -185,13 +185,13 @@ capabilities, page and content invariants, metadata/XMP/attachments, and the
 intended Unicode outline title.
 
 Canonical implementation `28a072bbedf07808773068941fc8c7ed22252ba8`;
-`N2 qpdf Encrypted Write` run `36271839766` — **PASS**; artifact
+`N2 qpdf Encrypted Write` run `36271839766`: **PASS**; artifact
 `10916290827`, digest
 `sha256:1ed550fa9eae089710ee5c2891bf9163f5477e6ab056afa23512a0d73aad4151`.
 Restricted A009 remains intentionally non-writable; this evidence does not
 authorize bypassing PDF permissions.
 
-## 2. Not N2 blockers — named later-checkpoint evidence
+## 2. Not N2 blockers: named later-checkpoint evidence
 
 ### Fit / FitH / FitV destination modes
 
@@ -240,7 +240,7 @@ N2 stress already proves repeated engine lifetimes and PDFium serialization. Bou
 
 The canonical 500-cycle stress series remains a baseline. Qt's upward working-set trend must be retained as a follow-up signal, but N2 will not invent a leak verdict or universal RSS threshold from one hosted-runner series.
 
-## 3. Historical provisional responsibility direction — superseded
+## 3. Historical provisional responsibility direction: superseded
 
 This is a **proposal for the final ADR**, not an accepted decision yet.
 
@@ -261,7 +261,7 @@ With B1 through B4 now satisfied, the proposed final responsibility assignment i
 
 Qt PDF remains a qualified fallback/read candidate and the UI stack remains Qt. Not selecting Qt PDF for a PDF responsibility would not reject Qt itself; it would avoid carrying a second PDF read/render abstraction merely for integration convenience.
 
-## 4. Historical rationale for the provisional PDFium direction — superseded
+## 4. Historical rationale for the provisional PDFium direction: superseded
 
 This is not based on one benchmark score.
 

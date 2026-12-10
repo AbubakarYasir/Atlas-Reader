@@ -50,6 +50,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     rightPanel_ = settings.value(QStringLiteral("rightPanel")).toString() == QStringLiteral("search") ? QStringLiteral("search") : QString{};
     defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
     defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 2);
+    defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
@@ -241,6 +242,14 @@ void AppPreferences::setDefaultPageDisplay(int value) {
     emit readingDefaultsChanged();
 }
 
+void AppPreferences::setDefaultReadingDirection(int value) {
+    value = std::clamp(value, 0, 1);
+    if (value == defaultReadingDirection_) return;
+    defaultReadingDirection_ = value;
+    save();
+    emit readingDefaultsChanged();
+}
+
 void AppPreferences::setDefaultZoom(int value) {
     value = std::clamp(value, 0, 2);
     if (value == defaultZoom_) return;
@@ -324,7 +333,8 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
-    if (values.size() != 4) return {};
+    // Four values before the reading direction was saved (beta.3), five since.
+    if (values.size() != 4 && values.size() != 5) return {};
     // An INI file gives strings back: convert, or QML's === never matches the
     // saved fit mode and every book reopened at a fixed zoom instead.
     bool ok[4] = {};
@@ -333,16 +343,22 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const int fit = values.at(2).toInt(&ok[2]);
     const int display = values.at(3).toInt(&ok[3]);
     if (!ok[0] || !ok[1] || !ok[2] || !ok[3] || page < 1 || !(zoom > 0)) return {};
-    return {{QStringLiteral("page"), page}, {QStringLiteral("zoom"), zoom},
-            {QStringLiteral("fit"), fit}, {QStringLiteral("display"), display}};
+    QVariantMap position{{QStringLiteral("page"), page}, {QStringLiteral("zoom"), zoom},
+                         {QStringLiteral("fit"), fit}, {QStringLiteral("display"), display}};
+    if (values.size() == 5) {
+        const QString rtl = values.at(4).toString();
+        position.insert(QStringLiteral("rightToLeft"), rtl == QLatin1String("1") || rtl == QLatin1String("true"));
+    }
+    return position;
 }
 
-void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display) {
+void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
+                                  bool rightToLeft) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display});
+    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -414,6 +430,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("rightPanel"), rightPanel_);
     settings.setValue(QStringLiteral("defaultPageDisplay"), defaultPageDisplay_);
     settings.setValue(QStringLiteral("defaultZoom"), defaultZoom_);
+    settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);
     settings.setValue(QStringLiteral("searchWholeWords"), searchWholeWords_);

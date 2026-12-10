@@ -50,7 +50,7 @@ ApplicationWindow {
         { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen" },
         { id: "history", key: "prefs.history", words: "recent history clear" },
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو" },
-        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit" },
+        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse" },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic" },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
         { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night" },
@@ -81,6 +81,7 @@ ApplicationWindow {
         property bool rememberPosition
         property int defaultPageDisplay
         property int defaultZoom
+        property int defaultReadingDirection
         property bool searchMatchCase
         property bool searchWholeWords
         property string language
@@ -101,6 +102,7 @@ ApplicationWindow {
         draft.rememberPosition = preferences.rememberPosition
         draft.defaultPageDisplay = preferences.defaultPageDisplay
         draft.defaultZoom = preferences.defaultZoom
+        draft.defaultReadingDirection = preferences.defaultReadingDirection
         draft.searchMatchCase = preferences.searchMatchCase
         draft.searchWholeWords = preferences.searchWholeWords
         draft.language = preferences.language
@@ -120,6 +122,7 @@ ApplicationWindow {
         || draft.rememberPosition !== preferences.rememberPosition
         || draft.defaultPageDisplay !== preferences.defaultPageDisplay
         || draft.defaultZoom !== preferences.defaultZoom
+        || draft.defaultReadingDirection !== preferences.defaultReadingDirection
         || draft.searchMatchCase !== preferences.searchMatchCase
         || draft.searchWholeWords !== preferences.searchWholeWords
         || draft.language !== preferences.language
@@ -139,6 +142,7 @@ ApplicationWindow {
         preferences.rememberPosition = draft.rememberPosition
         preferences.defaultPageDisplay = draft.defaultPageDisplay
         preferences.defaultZoom = draft.defaultZoom
+        preferences.defaultReadingDirection = draft.defaultReadingDirection
         preferences.searchMatchCase = draft.searchMatchCase
         preferences.searchWholeWords = draft.searchWholeWords
         preferences.themeMode = draft.themeMode
@@ -421,6 +425,20 @@ ApplicationWindow {
                                         onClicked: draft.defaultZoom = index
                                     }
                                 }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.readingDirection")
+                                Repeater {
+                                    model: ["prefs.readingDirection.ltr", "prefs.readingDirection.rtl"]
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        required property var modelData
+                                        text: I18n.t(modelData)
+                                        checked: draft.defaultReadingDirection === index
+                                        onClicked: draft.defaultReadingDirection = index
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.readingDirectionHint") }
                                 SettingsHint { text: I18n.t("prefs.defaultsHint") }
                             }
                         }

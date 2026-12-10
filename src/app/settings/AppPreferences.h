@@ -30,6 +30,9 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QString rightPanel READ rightPanel WRITE setRightPanel NOTIFY rightPanelChanged)
     Q_PROPERTY(int defaultPageDisplay READ defaultPageDisplay WRITE setDefaultPageDisplay NOTIFY readingDefaultsChanged)
     Q_PROPERTY(int defaultZoom READ defaultZoom WRITE setDefaultZoom NOTIFY readingDefaultsChanged)
+    // Reading direction for books opened the first time: 0 left to right,
+    // 1 right to left (Facing spreads and page turning, as Reverse View).
+    Q_PROPERTY(int defaultReadingDirection READ defaultReadingDirection WRITE setDefaultReadingDirection NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool rememberPosition READ rememberPosition WRITE setRememberPosition NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
@@ -97,6 +100,8 @@ public:
     [[nodiscard]] int defaultPageDisplay() const { return defaultPageDisplay_; }
     void setDefaultPageDisplay(int value);
     [[nodiscard]] int defaultZoom() const { return defaultZoom_; }
+    [[nodiscard]] int defaultReadingDirection() const { return defaultReadingDirection_; }
+    void setDefaultReadingDirection(int value);
     void setDefaultZoom(int value);
     [[nodiscard]] bool rememberPosition() const { return rememberPosition_; }
     void setRememberPosition(bool value);
@@ -129,7 +134,8 @@ public:
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
-    Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display);
+    Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
+                                  bool rightToLeft = false);
     // Most recent first, at most kMaxRecentFiles local paths.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
@@ -188,6 +194,7 @@ private:
     QString rightPanel_;
     int defaultPageDisplay_{1};
     int defaultZoom_{};
+    int defaultReadingDirection_{};
     bool rememberPosition_{true};
     bool searchMatchCase_{};
     bool searchWholeWords_{};

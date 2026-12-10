@@ -53,6 +53,7 @@ ApplicationWindow {
     Binding { target: Theme; property: "dark"; value: preferences.dark }
     Binding { target: Theme; property: "touch"; value: preferences.touchMode }
     Binding { target: Theme; property: "scriptExtra"; value: 0 }
+    Binding { target: Theme; property: "reducedMotion"; value: atlasReduceMotion }
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
 

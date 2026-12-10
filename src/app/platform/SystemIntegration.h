@@ -45,4 +45,8 @@ private:
     bool defaultPdfReader_{};
 };
 
+// Windows Settings > Accessibility > Visual effects > Animation effects.
+// False when the reader turned animations off; true elsewhere.
+[[nodiscard]] bool systemAnimationsEnabled();
+
 } // namespace atlas::app

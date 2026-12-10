@@ -115,11 +115,19 @@ int main(int argc, char** argv) {
             require(migrated.bookmarkTextSize() == 32, "Bookmark text size is capped.");
             migrated.setBookmarkTextSize(18);
             require(!migrated.wrapBookmarks(), "Long bookmarks are on one line by default, as in Foxit.");
+            require(migrated.defaultReadingDirection() == 0, "Books read left to right unless the reader chooses otherwise.");
+            migrated.setDefaultReadingDirection(1);
+            migrated.savePosition(QStringLiteral("C:/books/urdu.pdf"), 7, 1.0, 1, 2, true);
+            migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
             migrated.setWrapBookmarks(true);
             migrated.setThemeColor(3);
             atlas::app::AppPreferences reread{old};
             require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3 && reread.wrapBookmarks(),
                     "Text size, wrapping and skin colour persist.");
+            require(reread.defaultReadingDirection() == 1, "The default reading direction persists.");
+            require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
+                        && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
+                    "Each book keeps its own reading direction.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

@@ -15,6 +15,8 @@ All notable changes to Atlas Reader Native are documented here.
 - Bookmarks: Options → Wrap Long Bookmarks shows long titles in full, as in Foxit. Foxit's keys work in the tree: - closes, * opens a bookmark and everything under it, Shift+* on the number pad opens all, / closes a branch.
 - Preferences comes back where you left it.
 - No machine-sounding text: the Library's slogan is gone, the empty Library and About say plainly what they mean, and the About notes read in the right order in Arabic and Urdu. Docs, comments and commit messages lost their em dashes and stock phrases, and a new check (`tools/docs/check-human-writing.py`, in CI and as a commit hook) keeps them out. AGENTS.md section 8 makes this a standing rule for writing, design and code.
+- Preferences → Page Display → Reading Direction: books open left to right or right to left (which page sits on the right in Facing view and which way pages turn). Each book remembers its own direction, including a change made with Reverse View.
+- When Windows animations are off (Settings → Accessibility → Visual effects), Atlas turns its small animations off too.
 - New default skin in DerekSol's colours: near-black title bar and DerekSol red, with DerekSol's dark greys in dark mode. The Atlas colours stay in Skins; a colour chosen in beta 3 is kept. New icons: `font_increase` and `font_decrease` from the pinned Fluent commit, for the bookmark text size.
 - A shared English/Arabic/Urdu terminology list ([docs/TERMINOLOGY.md](docs/TERMINOLOGY.md)).
 

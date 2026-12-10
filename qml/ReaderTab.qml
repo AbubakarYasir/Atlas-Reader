@@ -455,6 +455,8 @@ Rectangle {
         const saved = preferences.positionFor(tab.sourcePath)
         if (saved.page !== undefined) {
             view.pageDisplay = saved.display
+            view.rightToLeft = saved.rightToLeft !== undefined ? saved.rightToLeft
+                                                               : preferences.defaultReadingDirection === 1
             if (saved.fit === 1) view.fitMode = ReaderViewport.Width
             else if (saved.fit === 2) view.fitMode = ReaderViewport.Page
             else view.zoom = saved.zoom
@@ -463,6 +465,7 @@ Rectangle {
             Qt.callLater(tab.finishRestore)
         } else {
             view.pageDisplay = preferences.defaultPageDisplay
+            view.rightToLeft = preferences.defaultReadingDirection === 1
             if (preferences.defaultZoom === 1) view.fitMode = ReaderViewport.Page
             else if (preferences.defaultZoom === 2) view.actualSize()
             else view.fitMode = ReaderViewport.Width
@@ -476,7 +479,7 @@ Rectangle {
     function savePosition() {
         if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
         const fit = view.fitMode === ReaderViewport.Width ? 1 : view.fitMode === ReaderViewport.Page ? 2 : 0
-        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay)
+        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft)
     }
     Timer { id: saveTimer; interval: 1200; onTriggered: tab.savePosition() }
     Connections {

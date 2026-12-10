@@ -253,6 +253,10 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasContentFonts"), &contentFonts);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasUrduFontFamily"),
                                             arabicScriptFamily);
+    // Windows Settings > Accessibility > Visual effects > Animation effects.
+    // Off means Atlas draws every change at once (Theme.reducedMotion).
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasReduceMotion"),
+                                            !atlas::app::systemAnimationsEnabled());
     engine.rootContext()->setContextProperty(QStringLiteral("atlasListArabicFontFamily"),
                                             arabicScriptFamily);
     metrics.recordStage(QStringLiteral("startup.qml_engine_ready_ms"));

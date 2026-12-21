@@ -19,6 +19,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <vector>
@@ -61,19 +62,35 @@ inline constexpr const char* kExchangeFormat = "atlas-bookmarks";
 inline constexpr const char* kExchangeSchemaVersion = "1.0.0";
 inline constexpr qsizetype kMaxImportBytes = 64LL * 1024 * 1024;
 
+// One bookmark to export, with its level in the exported tree: one below the
+// nearest exported bookmark it was under, 0 when there is none.
+struct ExportItem final {
+    const bookmarks::BookmarkNode* node{};
+    int level{};
+    const bookmarks::BookmarkNode* operator->() const { return node; }
+};
+
 // `inOrder`: the overlay depth first (BookmarkEditor::inOrder); `subtreeRoot`
 // for ExportScope::subtree.
-[[nodiscard]] std::vector<const bookmarks::BookmarkNode*>
+[[nodiscard]] std::vector<ExportItem>
 exportSelection(const std::vector<const bookmarks::BookmarkNode*>& inOrder, ExportScope scope,
                 const std::string& subtreeRoot = {});
 
-[[nodiscard]] QByteArray exportJson(const std::vector<const bookmarks::BookmarkNode*>& selection,
+[[nodiscard]] QByteArray exportJson(const std::vector<ExportItem>& selection,
                                     const DocumentHints& hints, ExportScope scope, const QString& exporterVersion,
                                     const QString& exportedUtc);
-[[nodiscard]] QByteArray exportMarkdown(const std::vector<const bookmarks::BookmarkNode*>& selection,
+[[nodiscard]] QByteArray exportMarkdown(const std::vector<ExportItem>& selection,
                                         const DocumentHints& hints, const QStringList& pageLabels);
-[[nodiscard]] QByteArray exportCsv(const std::vector<const bookmarks::BookmarkNode*>& selection,
+[[nodiscard]] QByteArray exportCsv(const std::vector<ExportItem>& selection,
                                    const QStringList& pageLabels);
+
+// Writes the export of `selection` ("json", "markdown" or "csv") to `target`,
+// all or nothing. Empty when done, else: nothing, isPdf (Atlas never replaces a
+// PDF, least of all the open book, with a list of bookmarks), tooLargeExport
+// (Atlas could not import the file again), writeFailed. `cancelled` may be null.
+[[nodiscard]] QString writeExport(const std::vector<ExportItem>& selection, const QString& format, ExportScope scope,
+                                  const DocumentHints& hints, const QStringList& pageLabels, const QString& sourcePdf,
+                                  const QString& target, const std::atomic_bool* cancelled = nullptr);
 
 [[nodiscard]] ImportResult importJson(const QByteArray& bytes);
 

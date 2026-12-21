@@ -273,7 +273,20 @@ void checkFailures() {
                 "A database transaction exception restores the PDF.");
         require(book.store->load("doc").revision == revision, "Failed database transaction rolls back.");
     }
-    for (const char* failing : {"reindex", "commitOverlay"}) {
+    {
+        // Bookmarks edited while the save was being written: the PDF is not touched.
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto original = sha(book.pdf);
+        const auto outcome = book.save({}, [&](std::string_view step) {
+            if (step == "backup") book.run(book.editor->create(std::nullopt, 0, "written meanwhile", at(0, 0.1)));
+            return true;
+        });
+        require(!outcome.ok && outcome.reason == QStringLiteral("overlayChanged") && !outcome.pdfChanged &&
+                    sha(book.pdf) == original,
+                "A newer edit stops the save before the PDF is replaced.");
+    }
+    for (const char* failing : {"replacementHash", "reindex", "commitOverlay"}) {
         Book book{"A003_outlines_links.pdf"};
         editA003(book);
         const auto original = sha(book.pdf);
@@ -969,7 +982,10 @@ void checkThroughModel() {
     require(waitFor([&] { return model.status() == QStringLiteral("editable"); }), "The model opens the book.");
     model.addBookmark(-1, false, QStringLiteral("من النموذج"), {{QStringLiteral("page"), 2}, {QStringLiteral("fx"), 0.1},
                                                                  {QStringLiteral("fy"), 0.4}});
-    require(model.unsavedCount() == 1, "One bookmark waits to be saved.");
+    model.addBookmark(-1, false, QStringLiteral("and another"), {{QStringLiteral("page"), 2}, {QStringLiteral("fx"), 0.1},
+                                                                 {QStringLiteral("fy"), 0.5}});
+    model.rename(model.rowCount() - 1, QStringLiteral("renamed at once"));
+    require(model.unsavedCount() == 2, "Two bookmarks wait to be saved.");
     bool finished = false;
     bool saved = false;
     QObject::connect(&model, &atlas::app::BookmarkModel::saveFinished,
@@ -978,7 +994,8 @@ void checkThroughModel() {
     require(model.saving() && !model.editable(), "Editing pauses while saving.");
     require(waitFor([&] { return finished; }) && saved, "The model saves into the PDF.");
     require(!model.saving() && model.editable() && model.unsavedCount() == 0, "Everything is Embedded afterwards.");
-    require(titles(qtOutline(book.pdf)).last() == QStringLiteral("2 من النموذج"), "The PDF holds the new bookmark.");
+    require(titles(qtOutline(book.pdf)).last() == QStringLiteral("3 renamed at once"),
+            "The PDF holds edits made right before the save.");
 }
 
 } // namespace

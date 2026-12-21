@@ -495,39 +495,39 @@ EditResult BookmarkEditor::createBatch(std::vector<NewBookmark> items, BatchPlac
     const std::string top = groupKey(under);
 
     if (placement == BatchPlacement::replace) {
-        // Hide every PDF bookmark; remove Atlas's own unless they hold PDF ones.
-        std::vector<std::string> localTops;
+        // Hide every PDF bookmark and remove Atlas's own, wherever they sit. A
+        // PDF bookmark inside one of Atlas's folders moves up to the folder's
+        // place. Unsettled conflicts stay: they hold work not yet decided on.
+        std::vector<std::string> mine;
         for (const auto* node : inOrder()) {
             if (isSource(*node)) {
                 if (node->state != S::locallyHidden && node->state != S::conflict) {
                     remember(touched, node->id);
                     nodes_.at(node->id).state = S::locallyHidden;
                 }
+            } else if (!frozen(*node)) {
+                mine.push_back(node->id);
             }
         }
-        for (const auto& id : children(std::nullopt)) {
-            if (!isSource(nodes_.at(id))) localTops.push_back(id);
-        }
-        for (const auto& id : localTops) {
-            std::vector<std::string> subtree{id};
-            bool holdsSource = false;
-            for (std::size_t i = 0; i < subtree.size() && !holdsSource; ++i) {
-                const auto kids = children_.find(subtree[i]);
-                if (kids == children_.end()) continue;
-                for (const auto& child : kids->second) {
-                    if (isSource(nodes_.at(child))) holdsSource = true;
-                    subtree.push_back(child);
-                }
+        std::unordered_set<std::string> changed;
+        for (const auto& id : mine) {
+            remember(touched, id);
+            const auto parent = nodes_.at(id).parentId;
+            const auto group = groupKey(parent);
+            const auto kids = children(id);
+            for (const auto& child : kids) {
+                remember(touched, child);
+                nodes_.at(child).parentId = parent;
             }
-            if (holdsSource || frozen(nodes_.at(id))) continue;
-            for (const auto& member : subtree) remember(touched, member);
-            auto& list = children_[top];
-            list.erase(std::find(list.begin(), list.end(), id));
-            for (const auto& member : subtree) {
-                children_.erase(member);
-                nodes_.erase(member);
-            }
+            auto& list = children_[group];
+            const auto at = list.erase(std::find(list.begin(), list.end(), id));
+            list.insert(at, kids.begin(), kids.end());
+            children_.erase(id);
+            nodes_.erase(id);
+            changed.erase(id);
+            changed.insert(group);
         }
+        for (const auto& group : changed) renumber(group, touched);
     }
 
     // Build the new nodes, then insert the top-level ones in one place.
@@ -539,11 +539,23 @@ EditResult BookmarkEditor::createBatch(std::vector<NewBookmark> items, BatchPlac
     std::string firstNew;
     std::vector<std::string> newTops;
     std::unordered_set<std::string> groups{top};
+    // Undo what this command did so far, then refuse.
+    const auto rollBack = [&](std::string why) {
+        for (auto& [id, previous] : touched) {
+            if (previous) nodes_.insert_or_assign(id, *previous);
+            else nodes_.erase(id);
+        }
+        rebuildIndex();
+        return refuse(std::move(why));
+    };
+    const std::size_t underDepth = under ? breadcrumb(*under).size() : 0;
+    std::size_t rootDepth = underDepth; // how deep the current top item's parent is
     for (auto& item : items) {
         while (!open.empty() && open.back().first >= item.level) open.pop_back();
-        const std::size_t baseDepth = under ? breadcrumb(*under).size() : 0;
-        if (open.size() + baseDepth >= OverlayLimits::maxDepth) open.resize(OverlayLimits::maxDepth - 1 - baseDepth);
         const auto level = static_cast<std::uint32_t>(open.size());
+        if (level == 0) rootDepth = item.attachTo ? breadcrumb(*item.attachTo).size() : underDepth;
+        // Never flattened in silence: the reader would get another tree than the file's.
+        if (rootDepth + level + 1 > OverlayLimits::maxDepth) return rollBack("tooDeep");
         BookmarkNode node;
         node.id = newBookmarkId();
         while (nodes_.contains(node.id) || touched.contains(node.id)) node.id = newBookmarkId();
@@ -552,29 +564,15 @@ EditResult BookmarkEditor::createBatch(std::vector<NewBookmark> items, BatchPlac
         else node.parentId = item.attachTo ? item.attachTo : under;
         if (level == 0 && item.attachTo) {
             const auto* owner = find(*item.attachTo);
-            if (owner == nullptr || frozen(*owner)) {
-                for (auto& [touchedId, previous] : touched) {
-                    if (previous) nodes_.insert_or_assign(touchedId, *previous);
-                    else nodes_.erase(touchedId);
-                }
-                rebuildIndex();
-                return refuse(owner == nullptr ? "unknownNode" : frozenReason(*owner));
-            }
+            if (owner == nullptr || frozen(*owner))
+                return rollBack(owner == nullptr ? "unknownNode" : frozenReason(*owner));
         }
         node.title = std::move(item.title);
         node.location = std::move(item.location);
         node.description = std::move(item.description);
         node.tags = std::move(item.tags);
         node.state = S::localOnly;
-        if (auto problem = validateNode(node); !problem.empty()) {
-            // Undo what this command did so far, then refuse.
-            for (auto& [id, previous] : touched) {
-                if (previous) nodes_.insert_or_assign(id, *previous);
-                else nodes_.erase(id);
-            }
-            rebuildIndex();
-            return refuse(problem);
-        }
+        if (auto problem = validateNode(node); !problem.empty()) return rollBack(std::move(problem));
         remember(touched, node.id); // absent before
         parents.resize(level + 1);
         parents[level] = node.id;

@@ -57,6 +57,9 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countsChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY countsChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    // Which PDF bookmarks are deleted (hidden) in Atlas; empty when none. The
+    // reader's answer about removing them holds for exactly this set.
+    Q_PROPERTY(QString hiddenKey READ hiddenKey NOTIFY countsChanged)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
     // Something is expanded: the panel's one Expand/Collapse button collapses.
     Q_PROPERTY(bool anyExpanded READ anyExpanded NOTIFY countsChanged)
@@ -99,10 +102,10 @@ public:
     [[nodiscard]] QVariantMap reconcileInfo() const { return reconcileInfo_; }
     [[nodiscard]] int conflictCount() const;
     // Not while a save into the PDF runs: its result must match what was saved.
-    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("editable") && !saving_ && !exchanging_; }
+    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("editable") && !saving() && !exchanging_; }
     [[nodiscard]] bool exchanging() const { return exchanging_; }
     [[nodiscard]] bool busy() const;
-    [[nodiscard]] bool saving() const { return saving_; }
+    [[nodiscard]] bool saving() const { return saving_ || saveQueued_.has_value(); }
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] bool canUndo() const;
     [[nodiscard]] bool canRedo() const;
@@ -110,6 +113,7 @@ public:
     [[nodiscard]] QString redoKind() const;
     [[nodiscard]] int totalCount() const;
     [[nodiscard]] int hiddenCount() const { return hiddenCount_; }
+    [[nodiscard]] QString hiddenKey() const;
     [[nodiscard]] QString filter() const { return filter_; }
     void setFilter(const QString& filter);
     [[nodiscard]] bool showHidden() const { return showHidden_; }
@@ -168,6 +172,8 @@ public:
     Q_INVOKABLE int setDestination(int row, const QVariantMap& location);
     Q_INVOKABLE int setNotes(int row, const QString& notes, const QStringList& tags);
     Q_INVOKABLE int remove(int row);
+    // What the move commands can do with this row now: {up, down, indent, outdent}.
+    Q_INVOKABLE QVariantMap moveOptions(int row) const;
     Q_INVOKABLE int moveUp(int row);
     Q_INVOKABLE int moveDown(int row);
     Q_INVOKABLE int indent(int row);  // into the previous sibling, as its last child
@@ -236,6 +242,7 @@ private:
     [[nodiscard]] bool isVisibleNode(const bookmarks::BookmarkNode& node) const;
     int run(bookmarks::EditResult result, const std::string& focusId);
     void persist(const bookmarks::EditResult& result);
+    void startSave(bool removeHidden);
     void writeNext();
     void flushWrites();
     void recoverFromFailedWrite(const QString& reason);
@@ -272,6 +279,7 @@ private:
     };
     std::vector<PendingWrite> writes_;
     bool saving_{false};
+    std::optional<bool> saveQueued_; // a save waiting for the writes above (its removeHidden)
     bool exchanging_{false};
     quint64 exchangeGeneration_{};
     std::shared_ptr<std::atomic_bool> exchangeCancelled_;

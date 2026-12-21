@@ -250,6 +250,9 @@ void checkEditing() {
 
     // Refusals are reported, not silent.
     refusals.reasons.clear();
+    require(!model.moveOptions(0).value(QStringLiteral("up")).toBool() && !model.moveOptions(0).value(QStringLiteral("indent")).toBool()
+                && model.moveOptions(0).value(QStringLiteral("down")).toBool() && !model.moveOptions(0).value(QStringLiteral("outdent")).toBool(),
+            "The first top-level row can only move down.");
     require(model.moveUp(0) == -1 && refusals.reasons == QStringList{QStringLiteral("atTop")},
             "Refusals carry a reason for the panel.");
 
@@ -394,7 +397,7 @@ void checkAsyncExchange() {
         pointers.push_back(&nodes[i]);
     }
     QFile fixture{source.toLocalFile()};
-    const auto bytes = atlas::app::exportJson(pointers, {}, atlas::app::ExportScope::all, "test", "test");
+    const auto bytes = atlas::app::exportJson(atlas::app::exportSelection(pointers, atlas::app::ExportScope::all), {}, atlas::app::ExportScope::all, "test", "test");
     require(fixture.open(QIODevice::WriteOnly) && fixture.write(bytes) == bytes.size(), "large fixture");
     fixture.close();
     int previews = 0;

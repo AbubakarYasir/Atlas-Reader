@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QUrl>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -224,6 +225,15 @@ int BookmarkModel::unsavedCount() const {
     return count;
 }
 
+QString BookmarkModel::hiddenKey() const {
+    if (!editor_ || hiddenCount_ == 0) return {};
+    QCryptographicHash hash{QCryptographicHash::Sha256};
+    for (const auto* node : editor_->inOrder()) {
+        if (node->state == StorageState::locallyHidden) hash.addData(QByteArray::fromStdString(node->id) + '\n');
+    }
+    return QString::fromLatin1(hash.result().toHex());
+}
+
 QVariantMap BookmarkModel::savePreview(bool removeHidden) const {
     if (!editor_) return {{QStringLiteral("refusal"), QStringLiteral("readOnly")}};
     const auto plan = bookmarks::planOutlineSave(editor_->inOrder(), editor_->base(), {removeHidden});
@@ -248,22 +258,11 @@ QString BookmarkModel::exportTo(const QUrl& target, const QString& format, const
         if (node == nullptr) return QStringLiteral("noSelection");
         root = node->id;
     }
-    const auto selection = exportSelection(editor_->inOrder(), which, root);
-    if (selection.empty()) return QStringLiteral("nothing");
-    DocumentHints document;
-    document.title = hints.value(QStringLiteral("title")).toString();
-    document.fileName = QFileInfo{path_}.fileName();
-    document.pageCount = hints.value(QStringLiteral("pageCount")).toInt();
-    const QStringList labels = hints.value(QStringLiteral("pageLabels")).toStringList();
-    QByteArray bytes;
-    if (format == QStringLiteral("markdown")) bytes = exportMarkdown(selection, document, labels);
-    else if (format == QStringLiteral("csv")) bytes = exportCsv(selection, labels);
-    else bytes = exportJson(selection, document, which, QCoreApplication::applicationVersion(),
-                            QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-    QSaveFile file{target.isLocalFile() ? target.toLocalFile() : target.toString()};
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-        return QStringLiteral("writeFailed");
-    return {};
+    const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{path_}.fileName(),
+                                 hints.value(QStringLiteral("pageCount")).toInt()};
+    return writeExport(exportSelection(editor_->inOrder(), which, root), format, which, document,
+                       hints.value(QStringLiteral("pageLabels")).toStringList(), path_,
+                       target.isLocalFile() ? target.toLocalFile() : target.toString());
 }
 
 void BookmarkModel::cancelExchange() {
@@ -336,8 +335,7 @@ void BookmarkModel::exportAsync(const QUrl& target, const QString& format, const
     cancelExchange();
     // An immutable snapshot keeps edits/history on the interface thread isolated.
     const auto snapshot = std::make_shared<bookmarks::BookmarkEditor>(*editor_);
-    const auto name = QFileInfo{path_}.fileName();
-    const auto version = QCoreApplication::applicationVersion();
+    const auto source = path_;
     exchanging_ = true;
     exchangeCancelled_ = std::make_shared<std::atomic_bool>(false);
     const auto token = exchangeCancelled_;
@@ -345,27 +343,16 @@ void BookmarkModel::exportAsync(const QUrl& target, const QString& format, const
     const QPointer<BookmarkModel> self{this};
     emit statusChanged();
     emit historyChanged();
-    service_->exchangeWork([self, token, request, snapshot, name, version, target, format, scope, root, hints] {
+    service_->exchangeWork([self, token, request, snapshot, source, target, format, scope, root, hints] {
         if (token->load()) return;
         const ExportScope which = scope == QStringLiteral("subtree") ? ExportScope::subtree
                                   : scope == QStringLiteral("local") ? ExportScope::localOnly : ExportScope::all;
-        const auto selection = exportSelection(snapshot->inOrder(), which, root);
-        DocumentHints document{hints.value(QStringLiteral("title")).toString(), name,
-                               hints.value(QStringLiteral("pageCount")).toInt()};
-        const auto labels = hints.value(QStringLiteral("pageLabels")).toStringList();
-        QString error;
-        if (selection.empty()) error = QStringLiteral("nothing");
-        else {
-            QByteArray bytes;
-            if (format == QStringLiteral("markdown")) bytes = exportMarkdown(selection, document, labels);
-            else if (format == QStringLiteral("csv")) bytes = exportCsv(selection, labels);
-            else bytes = exportJson(selection, document, which, version, QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-            if (token->load()) return;
-            QSaveFile file{target.isLocalFile() ? target.toLocalFile() : target.toString()};
-            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) error = QStringLiteral("writeFailed");
-            else if (token->load()) { file.cancelWriting(); return; }
-            else if (!file.commit()) error = QStringLiteral("writeFailed");
-        }
+        const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{source}.fileName(),
+                                     hints.value(QStringLiteral("pageCount")).toInt()};
+        const QString error = writeExport(exportSelection(snapshot->inOrder(), which, root), format, which, document,
+                                          hints.value(QStringLiteral("pageLabels")).toStringList(), source,
+                                          target.isLocalFile() ? target.toLocalFile() : target.toString(), token.get());
+        if (token->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, token, request, error, target] {
             if (!self || token->load() || self->exchangeGeneration_ != request) return;
             self->exchanging_ = false;
@@ -484,10 +471,22 @@ void BookmarkModel::save(bool removeHidden) {
         emit refused(QStringLiteral("readOnly"));
         return;
     }
+    if (writing_ || !writes_.empty()) {
+        // Edits are still on their way to storage: the save goes after the last one.
+        saveQueued_ = removeHidden;
+        emit statusChanged();
+        emit historyChanged();
+        return;
+    }
+    startSave(removeHidden);
+}
+
+void BookmarkModel::startSave(bool removeHidden) {
+    saveQueued_.reset();
     SafeSaveInput input;
     input.path = path_;
     input.documentId = documentId_;
-    input.overlayRevision = editor_->revision(); // after the queued writes, which run first
+    input.overlayRevision = editor_->revision();
     for (const auto* node : editor_->inOrder()) input.nodes.push_back(*node);
     input.base = editor_->base();
     input.options.removeHidden = removeHidden;
@@ -675,6 +674,7 @@ void BookmarkModel::detach() {
     documentId_.clear();
     path_.clear();
     writes_.clear();
+    saveQueued_.reset();
     writing_ = false;
     outlineChangedOutside_ = false;
     reconcileInfo_.clear();
@@ -991,12 +991,18 @@ void BookmarkModel::writeNext() {
                         }
                         writeNext();
                         emit historyChanged();
+                        if (saveQueued_ && !writing_) startSave(*saveQueued_);
                     });
 }
 
 void BookmarkModel::recoverFromFailedWrite(const QString& reason) {
     // Drop the queued changes and show exactly what is stored.
     writes_.clear();
+    if (saveQueued_) {
+        saveQueued_.reset();
+        emit statusChanged();
+        emit saveFinished(false, QStringLiteral("overlayChanged"), false, 0, 0, 0);
+    }
     const auto generation = ++generation_;
     writing_ = true;
     emit historyChanged();
@@ -1130,6 +1136,26 @@ int BookmarkModel::remove(int row) {
     const bool fromPdf = node->baseKey.has_value();
     const int result = run(editor_->remove(id), fromPdf && showHidden_ ? id : focus);
     return result;
+}
+
+QVariantMap BookmarkModel::moveOptions(int row) const {
+    bool before = false;
+    bool after = false;
+    const auto* node = nodeAt(row);
+    const bool movable = editable() && node != nullptr && filter_.isEmpty();
+    if (movable) {
+        const auto& siblings = editor_->children(node->parentId);
+        for (std::size_t i = 0; i < siblings.size(); ++i) {
+            const auto* sibling = editor_->find(siblings[i]);
+            if (sibling == nullptr || !isVisibleNode(*sibling)) continue;
+            if (i < node->position) before = true;
+            if (i > node->position) after = true;
+        }
+    }
+    return {{QStringLiteral("up"), before},
+            {QStringLiteral("down"), after},
+            {QStringLiteral("indent"), before},
+            {QStringLiteral("outdent"), movable && node->parentId.has_value()}};
 }
 
 int BookmarkModel::moveUp(int row) {

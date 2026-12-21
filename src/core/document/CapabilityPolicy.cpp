@@ -39,7 +39,7 @@ CapabilityAssessment assessCapabilities(const FileFacts& file, const PdfFacts& p
     caps.availability = Availability::available;
     caps.canRead = true;
     caps.canRender = true;
-    caps.canSearchText = pdf.permissions.extract || pdf.encryption != Encryption::openedWithUserPassword;
+    caps.canCopyText = pdf.permissions.extract || pdf.encryption != Encryption::openedWithUserPassword;
 
     // ---- may the PDF itself be changed?
     // Owner password (or no encryption) means the PDF's permission flags do not apply.

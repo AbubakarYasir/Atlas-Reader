@@ -74,6 +74,25 @@ void checkRevisionOnly() {
             "The same outline in a new revision changes nothing.");
 }
 
+// Notes and tags live only in Atlas: they outlast the PDF bookmark they are on.
+void checkResearchSurvives() {
+    Overlay overlay;
+    overlay.run(overlay.editor.setNotes(overlay.id("1"), "my note", {}));
+    overlay.run(overlay.editor.setNotes(overlay.id("2"), "", {"tag"}));
+    overlay.run(overlay.editor.setHidden(overlay.id("2"), true));
+    BaseSnapshot changed = before();
+    changed.sourceRevision = "r2";
+    changed.nodes.resize(3); // "Part Two" and "Index" are gone from the PDF
+    const auto r = reconcile("doc", overlay.nodes(), before(), changed);
+    require(r.refusal.empty() && r.removed.empty(), "A bookmark with notes or tags is not dropped.");
+    const auto* noted = byTitle(r, "Part Two");
+    const auto* tagged = byTitle(r, "Index");
+    require(noted && noted->description == "my note" && noted->state == StorageState::conflict &&
+                noted->conflict->reason == ConflictReason::sourceRemoved,
+            "Its notes stay, and the reader decides.");
+    require(tagged && tagged->tags.size() == 1, "Tags stay, also on a deleted bookmark.");
+}
+
 void checkMerge() {
     Overlay overlay;
     const auto note = overlay.editor.create(overlay.id("0"), 9, "my note", at(1));
@@ -160,6 +179,7 @@ int main() {
         require(ambiguous.refusal == "ambiguousMatch", "Indistinguishable bookmarks never acquire guessed identities.");
         checkRevisionOnly();
         checkMerge();
+        checkResearchSurvives();
         checkRemovedWithLocalWork();
     } catch (const std::exception& error) {
         std::cerr << "Reconcile test failed: " << error.what() << '\n';

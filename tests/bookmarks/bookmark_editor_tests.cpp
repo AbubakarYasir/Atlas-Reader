@@ -347,6 +347,52 @@ void checkSearch() {
 } // namespace
 
 // Auto Create Bookmarks: a whole tree in one step, three placements, one undo.
+// "Replace" clears Atlas's own bookmarks wherever they sit.
+void checkReplaceClearsNested() {
+    Fixture f;
+    const auto child = f.persist(f.editor->create(f.source("0").id, 0, "old note under a PDF bookmark", at(1)));
+    const auto folder = f.persist(f.editor->create(std::nullopt, 0, "old folder", {}));
+    f.persist(f.editor->move(f.source("1").id, folder.nodeId, 0)); // a PDF bookmark inside Atlas's folder
+    const auto pdfBookmark = f.source("1").id;
+    f.persist(f.editor->createBatch({{"new", at(1), 0}}, BatchPlacement::replace));
+    f.requireInSync("replace nested");
+    require(f.editor->find(child.nodeId) == nullptr && f.editor->find(folder.nodeId) == nullptr,
+            "No old local bookmark is left, nested or not.");
+    const auto* moved = f.editor->find(pdfBookmark);
+    require(moved && !moved->parentId && moved->state == StorageState::locallyHidden,
+            "The PDF bookmark leaves the removed folder and is hidden.");
+    f.persist(f.editor->undo());
+    f.requireInSync("replace nested undone");
+    require(f.editor->find(child.nodeId) != nullptr && f.editor->find(pdfBookmark)->parentId == folder.nodeId,
+            "Undo brings the old tree back.");
+}
+
+// Nothing is flattened or wrapped around at the depth limit.
+void checkDepthLimit() {
+    std::vector<BookmarkNode> chain;
+    for (std::size_t i = 0; i < OverlayLimits::maxDepth; ++i) {
+        BookmarkNode node;
+        node.id = "n" + std::to_string(i);
+        node.documentId = "doc";
+        if (i > 0) node.parentId = "n" + std::to_string(i - 1);
+        node.title = node.id;
+        node.state = StorageState::localOnly;
+        chain.push_back(node);
+    }
+    BookmarkEditor editor{"doc", chain, std::nullopt, 1};
+    const auto last = "n" + std::to_string(OverlayLimits::maxDepth - 1);
+    const auto above = "n" + std::to_string(OverlayLimits::maxDepth - 2);
+    const auto tooDeep = editor.createBatch({{"a", {}, 0}}, BatchPlacement::after, last);
+    require(!tooDeep.ok && tooDeep.reason == "tooDeep", "Nothing goes below the deepest level.");
+    const auto partly = editor.createBatch({{"a", {}, 0}, {"b", {}, 1}}, BatchPlacement::after, above);
+    require(!partly.ok && partly.reason == "tooDeep" && editor.size() == OverlayLimits::maxDepth,
+            "A tree that does not fit is refused whole.");
+    NewBookmark attached{"c", {}, 0};
+    attached.attachTo = last;
+    require(!editor.createBatch({attached}, BatchPlacement::after).ok, "The limit holds for merged imports too.");
+    require(editor.createBatch({{"a", {}, 0}}, BatchPlacement::after, above).ok, "The last level can be used.");
+}
+
 void checkBatch() {
     {
         Fixture f;
@@ -427,6 +473,8 @@ int main() {
     try {
         checkCommandsAndStates();
         checkBatch();
+        checkReplaceClearsNested();
+        checkDepthLimit();
         checkUndoRedo();
         checkStoreRestoreRules();
         checkSearch();

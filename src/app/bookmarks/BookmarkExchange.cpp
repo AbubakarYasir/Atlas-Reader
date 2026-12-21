@@ -2,11 +2,16 @@
 
 #include "core/bookmarks/LocationEnvelope.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSaveFile>
 
+#include <filesystem>
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
@@ -23,24 +28,6 @@ std::string utf8(const QString& text) {
     return {bytes.constData(), static_cast<std::size_t>(bytes.size())};
 }
 
-// Levels of the selected nodes: how many selected ancestors each has.
-std::vector<int> levelsOf(const std::vector<const BookmarkNode*>& selection) {
-    std::unordered_map<std::string, int> levelById;
-    std::vector<int> levels;
-    levels.reserve(selection.size());
-    for (const auto* node : selection) {
-        // One deeper than its parent when the parent is exported too; else
-        // a top-level item of the export.
-        int level = 0;
-        if (node->parentId) {
-            if (const auto found = levelById.find(*node->parentId); found != levelById.end()) level = found->second + 1;
-        }
-        levelById.emplace(node->id, level);
-        levels.push_back(level);
-    }
-    return levels;
-}
-
 int pageOf(const std::string& location) {
     if (location.empty()) return -1;
     const auto decoded = bookmarks::decodeLocation(location);
@@ -54,9 +41,10 @@ QString pageText(int page, const QStringList& labels) {
 
 } // namespace
 
-std::vector<const BookmarkNode*> exportSelection(const std::vector<const BookmarkNode*>& inOrder, ExportScope scope,
-                                                 const std::string& subtreeRoot) {
-    std::vector<const BookmarkNode*> out;
+std::vector<ExportItem> exportSelection(const std::vector<const BookmarkNode*>& inOrder, ExportScope scope,
+                                        const std::string& subtreeRoot) {
+    std::vector<ExportItem> out;
+    std::unordered_map<std::string, int> levelBelow; // the level a node's children get
     std::unordered_set<std::string> inSubtree;
     for (const auto* node : inOrder) {
         if (scope == ExportScope::subtree) {
@@ -64,16 +52,20 @@ std::vector<const BookmarkNode*> exportSelection(const std::vector<const Bookmar
             if (!member) continue;
             inSubtree.insert(node->id);
         }
-        if (node->state == StorageState::locallyHidden) continue;
-        if (scope == ExportScope::localOnly && node->state == StorageState::embedded) continue;
-        out.push_back(node);
+        int level = 0;
+        if (node->parentId) {
+            if (const auto parent = levelBelow.find(*node->parentId); parent != levelBelow.end()) level = parent->second;
+        }
+        const bool leftOut = node->state == StorageState::locallyHidden ||
+                             (scope == ExportScope::localOnly && node->state == StorageState::embedded);
+        levelBelow.emplace(node->id, leftOut ? level : level + 1);
+        if (!leftOut) out.push_back({node, level});
     }
     return out;
 }
 
-QByteArray exportJson(const std::vector<const BookmarkNode*>& selection, const DocumentHints& hints, ExportScope scope,
+QByteArray exportJson(const std::vector<ExportItem>& selection, const DocumentHints& hints, ExportScope scope,
                       const QString& exporterVersion, const QString& exportedUtc) {
-    const auto levels = levelsOf(selection);
     // Build the nested arrays from the depth-first list.
     std::vector<QJsonArray> stack(1);
     std::vector<QJsonObject> open;
@@ -87,8 +79,8 @@ QByteArray exportJson(const std::vector<const BookmarkNode*>& selection, const D
         }
     };
     for (std::size_t i = 0; i < selection.size(); ++i) {
-        const auto* node = selection[i];
-        closeTo(static_cast<std::size_t>(levels[i]));
+        const auto* node = selection[i].node;
+        closeTo(static_cast<std::size_t>(selection[i].level));
         QJsonObject item;
         item.insert(QStringLiteral("id"), qs(node->id));
         item.insert(QStringLiteral("title"), qs(node->title));
@@ -122,17 +114,16 @@ QByteArray exportJson(const std::vector<const BookmarkNode*>& selection, const D
     return QJsonDocument{root}.toJson(QJsonDocument::Indented);
 }
 
-QByteArray exportMarkdown(const std::vector<const BookmarkNode*>& selection, const DocumentHints& hints,
+QByteArray exportMarkdown(const std::vector<ExportItem>& selection, const DocumentHints& hints,
                           const QStringList& pageLabels) {
     // Markdown punctuation in user text is escaped so titles stay text.
     static const QRegularExpression special{QStringLiteral("([\\\\`*_\\[\\]<>#|])")};
     const auto escape = [](QString text) { return text.replace(special, QStringLiteral("\\\\1")); };
     QString out = QStringLiteral("# ") + escape(hints.title.isEmpty() ? hints.fileName : hints.title) + u'\n';
     out += u'\n';
-    const auto levels = levelsOf(selection);
     for (std::size_t i = 0; i < selection.size(); ++i) {
-        const auto* node = selection[i];
-        const QString indent(levels[i] * 2, u' ');
+        const auto* node = selection[i].node;
+        const QString indent(selection[i].level * 2, u' ');
         QString line = indent + QStringLiteral("- ") + escape(qs(node->title).simplified());
         const QString page = pageText(pageOf(node->location), pageLabels);
         if (!page.isEmpty()) line += QStringLiteral(" — p. ") + page;
@@ -150,24 +141,23 @@ QByteArray exportMarkdown(const std::vector<const BookmarkNode*>& selection, con
     return out.toUtf8();
 }
 
-QByteArray exportCsv(const std::vector<const BookmarkNode*>& selection, const QStringList& pageLabels) {
+QByteArray exportCsv(const std::vector<ExportItem>& selection, const QStringList& pageLabels) {
     const auto cell = [](QString text) {
         // A cell that a spreadsheet would run as a formula is kept as text.
         if (!text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) text.prepend(u'\'');
         return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
     };
     QString out = QStringLiteral("level,path,title,page,state,notes,tags\r\n");
-    const auto levels = levelsOf(selection);
     std::vector<QString> path; // titles of the open ancestors
     for (std::size_t i = 0; i < selection.size(); ++i) {
-        const auto* node = selection[i];
-        path.resize(static_cast<std::size_t>(levels[i]));
+        const auto* node = selection[i].node;
+        path.resize(static_cast<std::size_t>(selection[i].level));
         QStringList crumbs;
         for (const auto& title : path) crumbs << title;
         const QString title = qs(node->title);
         QStringList tags;
         for (const auto& tag : node->tags) tags << qs(tag);
-        out += QString::number(levels[i]) + u',' + cell(crumbs.join(QStringLiteral(" › "))) + u',' + cell(title) + u',' +
+        out += QString::number(selection[i].level) + u',' + cell(crumbs.join(QStringLiteral(" › "))) + u',' + cell(title) + u',' +
                cell(pageText(pageOf(node->location), pageLabels)) + u',' +
                cell(QString::fromLatin1(bookmarks::stateName(node->state).data(),
                                         static_cast<qsizetype>(bookmarks::stateName(node->state).size()))) +
@@ -175,6 +165,36 @@ QByteArray exportCsv(const std::vector<const BookmarkNode*>& selection, const QS
         path.push_back(title);
     }
     return QByteArray{"\xEF\xBB\xBF"} + out.toUtf8(); // BOM: spreadsheets then read UTF-8
+}
+
+QString writeExport(const std::vector<ExportItem>& selection, const QString& format, ExportScope scope,
+                    const DocumentHints& hints, const QStringList& pageLabels, const QString& sourcePdf,
+                    const QString& target, const std::atomic_bool* cancelled) {
+    if (selection.empty()) return QStringLiteral("nothing");
+    const auto stopped = [cancelled] { return cancelled != nullptr && cancelled->load(); };
+    std::error_code identityError;
+    if (target.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) ||
+        std::filesystem::equivalent(std::filesystem::path{target.toStdU16String()},
+                                    std::filesystem::path{sourcePdf.toStdU16String()}, identityError))
+        return QStringLiteral("isPdf");
+    if (QFile existing{target}; existing.open(QIODevice::ReadOnly) && existing.read(1024).contains("%PDF-"))
+        return QStringLiteral("isPdf"); // a PDF under another name
+    QByteArray bytes;
+    if (format == QStringLiteral("markdown")) bytes = exportMarkdown(selection, hints, pageLabels);
+    else if (format == QStringLiteral("csv")) bytes = exportCsv(selection, pageLabels);
+    else {
+        bytes = exportJson(selection, hints, scope, QCoreApplication::applicationVersion(),
+                           QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        if (bytes.size() > kMaxImportBytes) return QStringLiteral("tooLargeExport");
+    }
+    if (stopped()) return {};
+    QSaveFile file{target};
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return QStringLiteral("writeFailed");
+    if (stopped()) {
+        file.cancelWriting();
+        return {};
+    }
+    return file.commit() ? QString{} : QStringLiteral("writeFailed");
 }
 
 ImportResult importJson(const QByteArray& bytes) {

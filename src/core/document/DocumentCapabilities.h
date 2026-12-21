@@ -29,7 +29,7 @@ struct DocumentCapabilities final {
     Availability availability{Availability::available};
     MutationSafety mutation{MutationSafety::writable};
     bool canRead{true};
-    bool canSearchText{false};
+    bool canCopyText{false}; // copying text and pictures out; finding and reading aloud stay allowed
     bool canRender{true};
     bool canEmbedOutline{false};
     bool canEmbedAnnotations{false};

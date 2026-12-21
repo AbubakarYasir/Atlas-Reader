@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <functional>
 #include <iostream>
@@ -94,6 +95,60 @@ void checkScopes() {
             "levels follow exported parents only");
     const auto sub = exportSelection(pointers(nodes), ExportScope::subtree, "b");
     require(sub.size() == 2 && sub[0]->id == "b" && sub[1]->id == "d", "subtree");
+}
+
+// A bookmark whose parent is left out hangs under the nearest exported one, and
+// what follows it does not slip under the wrong bookmark.
+void checkOmittedParents() {
+    const auto item = [](const char* id, std::optional<std::string> parent, std::uint32_t position, StorageState state) {
+        BookmarkNode n;
+        n.id = id;
+        n.documentId = "doc";
+        n.parentId = std::move(parent);
+        n.position = position;
+        n.title = id;
+        n.state = state;
+        return n;
+    };
+    const std::vector<BookmarkNode> nodes{item("a", std::nullopt, 0, StorageState::embedded),
+                                          item("gone", "a", 0, StorageState::locallyHidden),
+                                          item("c", "gone", 0, StorageState::embedded),
+                                          item("d", "a", 1, StorageState::embedded),
+                                          item("e", std::nullopt, 1, StorageState::embedded)};
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto imported = importJson(exportJson(selection, {}, ExportScope::all, {}, {}));
+    require(imported.ok && imported.items.size() == 4, "hidden parent left out");
+    require(imported.items[1].title == "c" && imported.items[1].level == 1 && imported.items[2].title == "d" &&
+                imported.items[2].level == 1 && imported.items[3].level == 0,
+            "nearest exported parent decides the level");
+}
+
+void checkExportTargets() {
+    QTemporaryDir folder;
+    require(folder.isValid(), "temporary folder");
+    const auto write = [](const QString& path, const QByteArray& bytes) {
+        QFile file{path};
+        require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "write fixture");
+    };
+    const auto read = [](const QString& path) {
+        QFile file{path};
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    };
+    const QString book = folder.filePath(QStringLiteral("book.pdf"));
+    const QString odd = folder.filePath(QStringLiteral("really a pdf.json"));
+    write(book, "%PDF-1.7 book");
+    write(odd, "%PDF-1.4 other");
+    const auto nodes = sample();
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto to = [&](const QString& target) {
+        return writeExport(selection, QStringLiteral("json"), ExportScope::all, {}, {}, book, target);
+    };
+    require(to(book) == QStringLiteral("isPdf") && to(folder.filePath(QStringLiteral("new.PDF"))) == QStringLiteral("isPdf") &&
+                to(odd) == QStringLiteral("isPdf"),
+            "bookmarks never replace a PDF");
+    require(read(book) == "%PDF-1.7 book" && read(odd) == "%PDF-1.4 other", "both PDFs untouched");
+    const QString good = folder.filePath(QStringLiteral("كتاب.atlas-bookmarks.json"));
+    require(to(good).isEmpty() && importJson(read(good)).ok, "an ordinary export is written");
 }
 
 QByteArray withRoot(const std::function<void(QJsonObject&)>& change) {
@@ -356,6 +411,8 @@ int main() {
     try {
         checkRoundTrip();
         checkScopes();
+        checkOmittedParents();
+        checkExportTargets();
         checkRefusals();
         checkReadable();
         checkPlacement();

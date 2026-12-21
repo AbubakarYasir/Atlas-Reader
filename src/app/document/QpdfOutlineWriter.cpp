@@ -2,6 +2,7 @@
 
 #include "core/bookmarks/LocationEnvelope.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -99,6 +100,93 @@ struct Objects final {
         if (wrapper.contains(QStringLiteral("value"))) return wrapper.value(QStringLiteral("value"));
         return wrapper.value(QStringLiteral("stream")).toObject().value(QStringLiteral("dict"));
     }
+};
+
+// A fingerprint of everything reachable from the roots it is given, whatever
+// numbers the objects have: each object is numbered in the order it is met, so
+// two files give the same fingerprint only when the same objects refer to each
+// other in the same way. Pages count as themselves (their dictionaries are
+// roots). How a stream is packed (/Length, /Filter, /DecodeParms) is qpdf's
+// business; what its dictionary says otherwise is not.
+class GraphFingerprint final {
+public:
+    GraphFingerprint(const Objects& objects, const QHash<QString, int>& pages) : objects_{objects}, pages_{pages} {}
+
+    void addRoot(const QJsonValue& value) {
+        write(value, 0);
+        while (next_ < queue_.size()) {
+            const QString ref = queue_.at(next_++);
+            const QJsonObject wrapper = objects_.map.value(QStringLiteral("obj:") + ref).toObject();
+            if (wrapper.contains(QStringLiteral("stream"))) {
+                QJsonObject dict = objects_.dict(ref);
+                for (const auto* key : {"/Length", "/Filter", "/DecodeParms"}) dict.remove(QLatin1String(key));
+                hash_.addData("stream");
+                write(dict, 0);
+            } else {
+                write(wrapper.value(QStringLiteral("value")), 0);
+            }
+        }
+    }
+    [[nodiscard]] QString result() const { return QString::fromLatin1(hash_.result().toHex()); }
+
+private:
+    [[nodiscard]] bool isNull(const QJsonValue& value) const {
+        const QJsonValue resolved = isReference(value) ? objects_.resolve(value) : value;
+        return resolved.isNull() || resolved.isUndefined();
+    }
+    static bool isReference(const QJsonValue& value) {
+        return value.isString() && value.toString().endsWith(QStringLiteral(" R")) && isRef(value);
+    }
+    void write(const QJsonValue& value, int depth) {
+        if (depth > 256) {
+            hash_.addData("deep");
+        } else if (isNull(value)) {
+            hash_.addData("null;"); // a reference to nothing means null
+        } else if (isReference(value)) {
+            const QString ref = value.toString();
+            if (const auto page = pages_.find(ref); page != pages_.end()) {
+                hash_.addData("page" + QByteArray::number(page.value()) + ';');
+                return;
+            }
+            auto known = numbers_.find(ref);
+            if (known == numbers_.end()) {
+                known = numbers_.insert(ref, static_cast<int>(numbers_.size()));
+                queue_.push_back(ref);
+            }
+            hash_.addData("obj" + QByteArray::number(known.value()) + ';');
+        } else if (value.isArray()) {
+            hash_.addData("[");
+            for (const auto& item : value.toArray()) write(item, depth + 1);
+            hash_.addData("]");
+        } else if (value.isObject()) {
+            const QJsonObject dict = value.toObject();
+            hash_.addData("{");
+            for (auto it = dict.begin(); it != dict.end(); ++it) {
+                if (isNull(it.value())) continue; // a null entry is the same as no entry
+                text(it.key());
+                write(it.value(), depth + 1);
+            }
+            hash_.addData("}");
+        } else if (value.isString()) {
+            text(value.toString());
+        } else if (value.isBool()) {
+            hash_.addData(value.toBool() ? "true;" : "false;");
+        } else {
+            hash_.addData(QByteArray::number(std::round(value.toDouble() * 1000.0), 'f', 0) + ';');
+        }
+    }
+    void text(const QString& string) {
+        const QByteArray bytes = string.toUtf8();
+        hash_.addData("s" + QByteArray::number(bytes.size()) + ':');
+        hash_.addData(bytes);
+    }
+
+    const Objects& objects_;
+    const QHash<QString, int>& pages_;
+    QHash<QString, int> numbers_;
+    QStringList queue_;
+    qsizetype next_{0};
+    QCryptographicHash hash_{QCryptographicHash::Sha256};
 };
 
 // A page attribute, inherited through /Parent when the page does not set it.
@@ -258,6 +346,14 @@ PdfSourceOutline QpdfOutlineWriter::parse(const QByteArray& json) {
     preservation.insert(QStringLiteral("encrypt"), normalized(encrypt, pageIndex));
     preservation.insert(QStringLiteral("acroform"), normalized(objects.resolve(out.rootDict.value(QStringLiteral("/AcroForm"))), pageIndex));
     preservation.insert(QStringLiteral("names"), normalized(objects.resolve(out.rootDict.value(QStringLiteral("/Names"))), pageIndex));
+    // The lines above compare one level; this follows every reference, so a
+    // changed annotation, form field or layer behind one is noticed too.
+    rootRest.remove(QStringLiteral("/Pages")); // the pages are compared one by one
+    GraphFingerprint graph{objects, pageIndex};
+    graph.addRoot(pages);
+    graph.addRoot(rootRest);
+    graph.addRoot(trailer.value(QStringLiteral("/Info")));
+    preservation.insert(QStringLiteral("graph"), graph.result());
     out.preservation = preservation;
     out.ok = true;
     return out;

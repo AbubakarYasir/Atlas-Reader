@@ -461,6 +461,13 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
 
     // 6. Replace in one step and prove the result is the verified file.
     const QByteArray verifiedHash = sha256(temp.path);
+    if (verifiedHash.size() != 32 || !step("replacementHash")) return fail("validation");
+    // Bookmarks edited since this save was prepared: stop while the PDF is untouched.
+    try {
+        if (store.load(input.documentId).revision != input.overlayRevision) return fail("overlayChanged");
+    } catch (const std::exception&) {
+        return fail("validation");
+    }
     QJsonObject record{{"schema", 1}, {"operation", QUuid::createUuid().toString(QUuid::Id128)},
         {"document", utf8(input.documentId)}, {"path", QFileInfo{input.path}.absoluteFilePath()},
         {"original", QString::fromLatin1(originalHash.toHex())},

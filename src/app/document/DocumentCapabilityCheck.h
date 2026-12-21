@@ -38,6 +38,8 @@ public:
                                                   int exitCode, const QByteArray& errorOutput);
     // "1 0 R" from `qpdf --json=2 --json-key=qpdf --json-object=trailer`.
     [[nodiscard]] static QString rootReference(const QByteArray& trailerJson);
+    // rootObject really holds the document catalogue `rootRef` ("1 0 R").
+    [[nodiscard]] static bool hasCatalog(const QByteArray& rootObject, const QString& rootRef);
 };
 
 class FileFactsProbe final {

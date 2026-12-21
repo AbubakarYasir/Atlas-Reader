@@ -215,12 +215,13 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
             next.emplace(node.id, node); // the reader's own
             continue;
         }
-        if (node.state == StorageState::embedded || node.state == StorageState::locallyHidden) {
+        const bool holdsResearch = !node.description.empty() || !node.tags.empty();
+        if (!holdsResearch && (node.state == StorageState::embedded || node.state == StorageState::locallyHidden)) {
             result.removed.push_back(node.id);
             if (node.state == StorageState::embedded) ++result.removedFromPdf;
             continue;
         }
-        BookmarkNode kept = node; // local work on a bookmark the PDF dropped
+        BookmarkNode kept = node; // local work (or notes and tags) on a bookmark the PDF dropped
         kept.baseKey.reset();
         if (kept.state != StorageState::conflict) {
             kept.conflict = ConflictInfo{ConflictReason::sourceRemoved, kept.state, newBase.sourceRevision};

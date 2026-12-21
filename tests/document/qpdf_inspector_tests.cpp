@@ -76,6 +76,12 @@ int main(int argc, char** argv) {
                                           "WARNING: xref repaired");
         require(facts.inspected && facts.malformed, "Warnings mean repaired (malformed) structure.");
         require(app::QpdfInspector::rootReference(kTrailer) == QStringLiteral("1 0 R"), "The catalog is found.");
+        // Certification hides in the catalogue: an answer without it is no answer.
+        require(app::QpdfInspector::hasCatalog(R"({"qpdf":[{},{"obj:1 0 R":{"value":{"/Pages":"2 0 R"}}}]})",
+                                               QStringLiteral("1 0 R")) &&
+                    !app::QpdfInspector::hasCatalog(R"({"qpdf":[{},{}]})", QStringLiteral("1 0 R")) &&
+                    !app::QpdfInspector::hasCatalog("cut off", QStringLiteral("1 0 R")),
+                "The catalogue counts as read only when it is there.");
         require(!app::QpdfInspector::parse({}, {}, 0, {}).inspected, "No output means not inspected.");
 
         // ---- real qpdf on the fixtures (skipped when qpdf is not installed)

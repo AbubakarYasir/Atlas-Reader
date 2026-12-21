@@ -79,6 +79,16 @@ QString QpdfInspector::rootReference(const QByteArray& trailerJson) {
     return {};
 }
 
+bool QpdfInspector::hasCatalog(const QByteArray& rootObject, const QString& rootRef) {
+    const QJsonArray objects = QJsonDocument::fromJson(rootObject).object().value(QStringLiteral("qpdf")).toArray();
+    for (const auto& entry : objects) {
+        const QJsonObject catalog =
+            entry.toObject().value(QStringLiteral("obj:") + rootRef).toObject().value(QStringLiteral("value")).toObject();
+        if (catalog.contains(QStringLiteral("/Pages"))) return true;
+    }
+    return false;
+}
+
 document::PdfFacts QpdfInspector::parse(const QByteArray& encryptAcroform, const QByteArray& rootObject, int exitCode,
                                         const QByteArray& errorOutput) {
     using document::Encryption;
@@ -150,19 +160,27 @@ document::PdfFacts QpdfInspector::inspect(const QString& qpdf, const QString& pa
                               path, password);
     if (!main.finished) return {};
     QByteArray rootJson;
+    bool catalogRead = true; // only asked for when qpdf could open the file
     if (main.exitCode == 0 || main.exitCode == 3) {
+        catalogRead = false;
         const auto trailer = runQpdf(qpdf, {QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"),
                                             QStringLiteral("--json-object=trailer")},
                                      path, password);
-        const QString root = objectNumber(rootReference(trailer.output));
-        if (!root.isEmpty()) {
-            rootJson = runQpdf(qpdf, {QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"),
-                                      QStringLiteral("--json-object=") + root},
-                               path, password)
-                           .output;
+        const QString rootRef = rootReference(trailer.output);
+        const QString root = objectNumber(rootRef);
+        if (trailer.finished && !root.isEmpty()) {
+            const auto catalog = runQpdf(qpdf, {QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"),
+                                                QStringLiteral("--json-object=") + root},
+                                         path, password);
+            rootJson = catalog.output;
+            catalogRead = catalog.finished && (catalog.exitCode == 0 || catalog.exitCode == 3) &&
+                          hasCatalog(rootJson, rootRef);
         }
     }
-    return parse(main.output, rootJson, main.exitCode, main.errors);
+    document::PdfFacts facts = parse(main.output, rootJson, main.exitCode, main.errors);
+    // A certification Atlas could not look for may be there: never claim the file was checked.
+    if (!catalogRead) facts.inspected = false;
+    return facts;
 }
 
 document::FileFacts FileFactsProbe::probe(const QString& path) {
@@ -253,6 +271,7 @@ QVariantMap capabilityMap(const document::CapabilityAssessment& assessment, cons
             {QStringLiteral("canEmbedOutline"), assessment.capabilities.canEmbedOutline},
             {QStringLiteral("canEmbedAnnotations"), assessment.capabilities.canEmbedAnnotations},
             {QStringLiteral("canKeepLocalResearch"), assessment.canKeepLocalResearch},
+            {QStringLiteral("canCopyText"), assessment.capabilities.canCopyText},
             {QStringLiteral("reasons"), reasons},
             {QStringLiteral("inspected"), pdf.inspected},
             {QStringLiteral("certified"), pdf.certified},

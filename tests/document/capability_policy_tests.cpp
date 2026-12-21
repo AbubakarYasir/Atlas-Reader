@@ -84,7 +84,7 @@ int main() {
         }
         { // Copying text not permitted: no search
             const auto a = assessCapabilities(normal, userOpened({true, true, true, true, false, true}), same);
-            require(!a.capabilities.canSearchText, "Extraction-restricted PDFs are not text-searched.");
+            require(!a.capabilities.canCopyText, "Text is not copied out of a PDF that forbids it.");
         }
         { // Read-only file and read-only folder
             FileFacts file;

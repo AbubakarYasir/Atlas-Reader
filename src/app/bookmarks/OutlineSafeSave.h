@@ -73,7 +73,7 @@ struct SafeSaveOutcome final {
     // outlineDiffers, reopenDiffers, backupFailed, changedDuringSave,
     // replaceFailed, replaceUnverified, recoveryRequired, reindexFailed, overlayChanged.
     QString reason;
-    bool pdfChanged{false};       // the PDF was replaced (ok, or overlayChanged)
+    bool pdfChanged{false};       // the PDF was replaced (ok, or recoveryRequired)
     bookmarks::SavePlan plan;
     QString backupPath;
     std::int64_t overlayRevision{};

@@ -8,11 +8,16 @@
 // when a save writes them; nothing else in Atlas needs PDF units. Widths are in
 // points (1/72 inch) so a stroke keeps its thickness at every zoom.
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace atlas::annotations {
+
+// Stroke points plus quad corners one annotation may hold.
+inline constexpr std::size_t maxPointsPerAnnotation = 100'000;
 
 enum class Kind : std::uint8_t {
     ink,       // free-hand pen or highlighter strokes
@@ -57,6 +62,16 @@ struct Rect final {
     friend bool operator==(const Rect&, const Rect&) = default;
 };
 
+// One line of text markup. Corners are named as the reader sees the text upright,
+// so an underline follows bottomLeft to bottomRight on rotated text too.
+struct Quad final {
+    Point topLeft{};
+    Point topRight{};
+    Point bottomRight{};
+    Point bottomLeft{};
+    friend bool operator==(const Quad&, const Quad&) = default;
+};
+
 struct Stroke final {
     std::vector<Point> points;
     std::vector<float> pressure; // empty, or one value (0–1) per point
@@ -66,13 +81,14 @@ struct Stroke final {
 struct Annotation final {
     std::string id;           // Atlas's ID (UUID text); stable across saves
     std::uint32_t page{};     // zero-based page index
+    std::int64_t order{};     // drawing order on the page, lowest first; the editor numbers new ones
     Kind kind{Kind::ink};
     StorageState state{StorageState::localOnly};
     std::uint32_t color{0xE5484DFFu}; // 0xRRGGBBAA
     float opacity{1.0f};      // 0–1 (highlighter presets use less than 1)
     float width{1.5f};        // stroke or border width in points
     std::vector<Stroke> strokes; // ink
-    std::vector<Rect> quads;     // text markup, one per line
+    std::vector<Quad> quads;     // text markup, one per line
     Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
     Point from{};                // line and arrow
     Point to{};
@@ -81,11 +97,17 @@ struct Annotation final {
     std::string created;      // ISO 8601 UTC
     std::string modified;     // ISO 8601 UTC
     bool hidden{false};       // shown or hidden in Atlas (C16); never a deletion
-    std::string pdfRef;       // "12 0 R" when the annotation came from the PDF
+    // Where the PDF keeps it; both empty for Atlas's own. An annotation written
+    // inside the page's /Annots array has no object reference, only its index.
+    std::string pdfRef;       // "12 0 R"
+    std::optional<std::uint32_t> pdfIndex;
     bool editable{true};      // false for PDF types Atlas shows read-only
     friend bool operator==(const Annotation&, const Annotation&) = default;
 };
 
+// True when the PDF holds this annotation, changed in Atlas or not.
+[[nodiscard]] bool isFromPdf(const Annotation& annotation) noexcept;
+[[nodiscard]] Quad quadFromRect(const Rect& rect) noexcept;
 // The area an annotation covers, in page fractions (without its line width).
 [[nodiscard]] Rect bounds(const Annotation& annotation);
 [[nodiscard]] Rect unite(const Rect& a, const Rect& b);

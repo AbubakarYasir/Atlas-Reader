@@ -8,6 +8,7 @@
 
 #include "core/annotations/Annotation.h"
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -17,9 +18,13 @@ struct PageSize final {
     double width{612};  // points
     double height{792};
 };
+// Finite and larger than zero. The functions below find, select, erase and
+// change nothing when the page size (or a radius or tolerance) is not usable.
+[[nodiscard]] bool isUsable(PageSize page) noexcept;
 
 // Fewer points, same shape: drops points closer than `tolerance` points to the
-// line through their neighbours (Ramer–Douglas–Peucker). Ends are kept.
+// line through their neighbours (Ramer–Douglas–Peucker). Ends are kept, and so
+// is every 1,024th point, which bounds the time a long scribble can take.
 // Pressure follows the kept points.
 [[nodiscard]] Stroke simplify(const Stroke& stroke, PageSize page, double tolerance);
 
@@ -30,25 +35,34 @@ struct PageSize final {
 // True when `at` is within half the line width plus `slop` points of it.
 [[nodiscard]] bool hits(const Annotation& annotation, Point at, PageSize page, double slop);
 
-// Partial eraser: the parts of the ink strokes within `radius` points of the
-// eraser's path are removed; a stroke cut through the middle becomes two.
-// Pieces shorter than two points disappear. Returns the new strokes.
-[[nodiscard]] std::vector<Stroke> eraseAlong(const std::vector<Stroke>& strokes, std::span<const Point> eraser,
-                                             double radius, PageSize page);
-// Whole-stroke eraser: true when the eraser's path touches the annotation.
-[[nodiscard]] bool touchedBy(const Annotation& annotation, std::span<const Point> eraser, double radius,
-                             PageSize page);
+// The eraser is a disc of `radius` points swept along the straight lines between
+// its positions, and the ink is `width` points wide: they touch when the stroke's
+// centre line comes within radius + width / 2 of the path.
+//
+// Partial eraser: cuts away the touched parts, exactly where the eraser's edge
+// crosses the line; a stroke cut through the middle becomes two. nullopt when the
+// pieces would need more than maxPointsPerAnnotation points.
+[[nodiscard]] std::optional<std::vector<Stroke>> eraseAlong(const std::vector<Stroke>& strokes, double width,
+                                                            std::span<const Point> eraser, double radius,
+                                                            PageSize page);
+// Whole-stroke eraser: true when the eraser touches any of the strokes.
+[[nodiscard]] bool touchedBy(const std::vector<Stroke>& strokes, double width, std::span<const Point> eraser,
+                             double radius, PageSize page);
 
-// Lasso: any drawn point inside the polygon selects it (ink: a stroke point;
-// others: a corner or the centre of its bounds). Rectangle: bounds intersect.
+// Lasso: ink and lines are selected when any part of them is inside the polygon;
+// others when a corner or the centre is. Rectangle: bounds intersect.
 [[nodiscard]] bool insideLasso(const Annotation& annotation, std::span<const Point> lasso);
 [[nodiscard]] bool intersects(const Annotation& annotation, const Rect& area);
 [[nodiscard]] bool pointInPolygon(Point at, std::span<const Point> polygon);
 
+// The part of a move that keeps `box` on the page. A box already partly off may
+// move back but not further off.
+[[nodiscard]] Point limitMove(const Rect& box, double dx, double dy);
 // Moves by (dx, dy) page fractions, limited so the annotation stays on the
 // page. Returns the move actually applied.
 Point translate(Annotation& annotation, double dx, double dy);
-// Maps the `from` box onto the `to` box (resize handles). Line widths stay.
+// Maps the `from` box onto the `to` box (resize handles). Line widths stay. A
+// side of `from` with no length only moves.
 void scale(Annotation& annotation, const Rect& from, const Rect& to);
 
 } // namespace atlas::annotations

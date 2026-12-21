@@ -6,6 +6,7 @@
 #include "core/annotations/InkGeometry.h"
 #include "core/annotations/PageGeometry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -24,6 +25,9 @@ void require(bool condition, std::string_view message) {
 
 bool near(double a, double b, double tolerance = 1e-9) { return std::fabs(a - b) <= tolerance; }
 bool near(Point a, Point b, double tolerance = 1e-9) { return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance); }
+bool near(const Rect& a, const Rect& b) {
+    return near(a.left, b.left) && near(a.top, b.top) && near(a.right, b.right) && near(a.bottom, b.bottom);
+}
 
 Annotation inkLine(std::string id, std::uint32_t page, Point from, Point to, int points = 11) {
     Annotation a;
@@ -52,6 +56,29 @@ Annotation fromPdf(Annotation a, std::string ref) {
     a.pdfRef = std::move(ref);
     a.state = StorageState::embedded;
     return a;
+}
+
+// As a store returns them: drawn in the given order.
+StoredAnnotations stored(std::vector<Annotation> annotations) {
+    StoredAnnotations out;
+    out.annotations = std::move(annotations);
+    std::int64_t order = 0;
+    for (Annotation& a : out.annotations) a.order = order++;
+    return out;
+}
+
+AnnotationEditor editorWith(std::vector<Annotation> annotations) {
+    AnnotationEditor editor("doc-1");
+    require(editor.load(stored(std::move(annotations))).ok, "The test's annotations load.");
+    return editor;
+}
+
+using Ids = std::vector<std::string>;
+
+std::string drawingOrder(const AnnotationEditor& editor) {
+    std::string out;
+    for (const Annotation* a : editor.all()) out += a->id;
+    return out;
 }
 
 void checkPageGeometry() {
@@ -105,7 +132,7 @@ void checkModel() {
     require(near(r.left, 0.1) && near(r.top, 0.2) && near(r.right, 0.5) && near(r.bottom, 0.6), "Ink bounds cover its points.");
     Annotation mark;
     mark.kind = Kind::highlight;
-    mark.quads = {{0.1, 0.1, 0.5, 0.12}, {0.1, 0.13, 0.3, 0.15}};
+    mark.quads = {quadFromRect({0.1, 0.1, 0.5, 0.12}), quadFromRect({0.1, 0.13, 0.3, 0.15})};
     require(near(bounds(mark).bottom, 0.15) && near(bounds(mark).right, 0.5), "Markup bounds cover every line.");
     require(isTextMarkup(Kind::strikeout) && !isTextMarkup(Kind::ink), "Text markup kinds are known.");
     require(unite(Rect{}, r) == r && unite(r, Rect{}) == r, "Uniting with nothing changes nothing.");
@@ -142,19 +169,20 @@ void checkInkGeometry() {
 
     // Partial eraser: a vertical pass through the middle cuts the stroke in two.
     const std::vector<Point> pass{{0.5, 0.4}, {0.5, 0.6}};
-    const std::vector<Stroke> cut = eraseAlong(ink.strokes, pass, 6.0, page);
+    const std::vector<Stroke> cut = eraseAlong(ink.strokes, ink.width, pass, 6.0, page).value();
     require(cut.size() == 2, "Erasing through the middle leaves two pieces.");
     for (const Stroke& piece : cut) {
         require(piece.points.size() >= 2 && piece.pressure.size() == piece.points.size(), "Pieces keep pressure per point.");
-        for (const Point& p : piece.points) require(std::fabs(p.x - 0.5) * 600 > 6.0, "Nothing within the eraser survives.");
+        for (const Point& p : piece.points) require(std::fabs(p.x - 0.5) * 600 > 7.0 - 1e-6, "Nothing within the eraser survives.");
     }
     require(cut[0].points.front() == ink.strokes[0].points.front() && cut[1].points.back() == ink.strokes[0].points.back(),
             "The untouched ends are exactly where they were.");
     const std::vector<Point> away{{0.5, 0.9}, {0.6, 0.9}};
-    require(eraseAlong(ink.strokes, away, 6.0, page) == ink.strokes, "An eraser that misses changes nothing.");
+    require(eraseAlong(ink.strokes, ink.width, away, 6.0, page) == ink.strokes, "An eraser that misses changes nothing.");
     const std::vector<Point> over{{0.0, 0.5}, {1.0, 0.5}};
-    require(eraseAlong(ink.strokes, over, 6.0, page).empty(), "Erasing along the whole stroke removes it.");
-    require(touchedBy(ink, pass, 6.0, page) && !touchedBy(ink, away, 6.0, page), "Whole-stroke erasing knows what it touched.");
+    require(eraseAlong(ink.strokes, ink.width, over, 6.0, page)->empty(), "Erasing along the whole stroke removes it.");
+    require(touchedBy(ink.strokes, ink.width, pass, 6.0, page)
+                && !touchedBy(ink.strokes, ink.width, away, 6.0, page), "Whole-stroke erasing knows what it touched.");
 
     // Selection.
     const std::vector<Point> lasso{{0.4, 0.4}, {0.6, 0.4}, {0.6, 0.6}, {0.4, 0.6}};
@@ -182,7 +210,7 @@ void checkEditor() {
     int tick = 0;
     Annotation stamp = fromPdf(box("pdf-stamp", Kind::other, {0.5, 0.5, 0.7, 0.6}), "14 0 R");
     stamp.editable = false;
-    AnnotationEditor editor("doc-1", {fromPdf(box("pdf-note", Kind::note, {0.1, 0.1, 0.13, 0.13}), "12 0 R"), stamp});
+    AnnotationEditor editor = editorWith({fromPdf(box("pdf-note", Kind::note, {0.1, 0.1, 0.13, 0.13}), "12 0 R"), stamp});
     editor.setClock([&] { return "2026-12-10T00:00:" + std::to_string(10 + tick++) + "Z"; });
     const PageSize page{600, 800};
 
@@ -279,8 +307,8 @@ void checkEditor() {
     // Conflicts must be resolved first; hit test finds the top one.
     Annotation conflicted = fromPdf(box("pdf-rect", Kind::rectangle, {0.2, 0.2, 0.4, 0.4}), "20 0 R");
     conflicted.state = StorageState::conflict;
-    editor.reset({conflicted, inkLine("top", 0, {0.2, 0.3}, {0.4, 0.3})});
-    require(!editor.canUndo() && !editor.canRedo(), "Reset clears history.");
+    require(editor.load(stored({conflicted, inkLine("top", 0, {0.2, 0.3}, {0.4, 0.3})})).ok, "Another document loads.");
+    require(!editor.canUndo() && !editor.canRedo(), "Loading clears history.");
     const std::vector<std::string> conflictIds{"pdf-rect"};
     require(editor.setStyle(conflictIds, Style{std::nullopt, 0.5f, std::nullopt}).reason == "resolveFirst",
             "A conflict must be resolved before an edit.");
@@ -290,13 +318,438 @@ void checkEditor() {
             "Opacity above 1 is refused.");
 
     // History is capped.
-    editor.reset({});
+    require(editor.load({}).ok, "An empty document loads.");
     for (std::size_t i = 0; i < AnnotationEditor::maxHistory + 20; ++i) {
         require(editor.add(inkLine("h" + std::to_string(i), 1, {0.1, 0.1}, {0.2, 0.2})).ok, "History fill.");
     }
     std::size_t undone = 0;
     while (editor.undo().ok) ++undone;
     require(undone == AnnotationEditor::maxHistory && editor.size() == 20, "Undo history keeps the last 500 steps.");
+}
+
+// Review 1: undo of an eraser pass puts several annotations back in order.
+void checkUndoKeepsDrawingOrder() {
+    AnnotationEditor editor = editorWith({inkLine("A", 0, {0.1, 0.5}, {0.9, 0.5}), inkLine("B", 0, {0.1, 0.5}, {0.9, 0.5}),
+                                          inkLine("C", 0, {0.1, 0.1}, {0.9, 0.1})});
+    const std::vector<Point> spot{{0.5, 0.5}};
+    require(editor.erase(0, spot, 5, {600, 800}, false).ok && drawingOrder(editor) == "C", "One pass removes two strokes.");
+    require(editor.undo().ok && drawingOrder(editor) == "ABC", "Undo restores the drawing order.");
+    require(editor.redo().ok && editor.undo().ok && drawingOrder(editor) == "ABC", "And again after redo.");
+
+    // Orders come from the store and are kept per page.
+    Annotation low = inkLine("low", 0, {0.1, 0.1}, {0.2, 0.1});
+    Annotation high = inkLine("high", 0, {0.1, 0.1}, {0.2, 0.1});
+    Annotation next = inkLine("next", 1, {0.1, 0.1}, {0.2, 0.1});
+    low.order = 3;
+    high.order = 7;
+    next.order = 3;
+    StoredAnnotations document;
+    document.annotations = {next, high, low};
+    require(editor.load(document).ok && drawingOrder(editor) == "lowhighnext", "Stored order decides, not the list's.");
+    require(editor.add(inkLine("new", 0, {0.1, 0.1}, {0.2, 0.1})).ok && editor.find("new")->order > 7
+                && editor.onPage(0).back()->id == "new" && editor.onPage(1).size() == 1 && editor.onPage(9).empty(),
+            "New annotations go on top of their page.");
+}
+
+// Review 2, 7 and 8: contact is measured between lines, with the ink's width.
+void checkEraserContact() {
+    const PageSize page{600, 800};
+    const Annotation line = inkLine("i", 0, {0.1, 0.5}, {0.9, 0.5}, 2);
+    const std::vector<Point> across{{0.5, 0.4}, {0.5, 0.6}};
+    require(touchedBy(line.strokes, line.width, across, 6, page), "An eraser that crosses between points touches.");
+    const std::vector<Stroke> cut = eraseAlong(line.strokes, 2.0, across, 6, page).value();
+    require(cut.size() == 2 && near(cut[0].points.back(), {0.5 - 7.0 / 600, 0.5}) && near(cut[1].points.front(), {0.5 + 7.0 / 600, 0.5})
+                && cut[0].points.size() == 2 && near(cut[0].pressure.back(), 0.5),
+            "The cut ends exactly at the eraser's edge, half a stroke width further out.");
+    require(eraseAlong(cut, 2.0, across, 6, page) == cut, "The same pass again changes nothing.");
+
+    // 3.9 pt away with a 4 pt radius, between any samples.
+    const std::vector<Stroke> flat{{{{0, 0.5}, {1, 0.5}}, {}}};
+    const std::vector<Point> spot{{0.51, 0.539}};
+    require(eraseAlong(flat, 0.0, spot, 4, {100, 100})->size() == 2, "A shallow touch still cuts.");
+    const std::vector<Point> justMissed{{0.51, 0.541}};
+    require(eraseAlong(flat, 0.0, justMissed, 4, {100, 100}) == flat, "A near miss does not.");
+
+    // A long, fast eraser move over a stroke that lies between its two positions.
+    const Annotation small = inkLine("s", 0, {0.5, 0.49}, {0.5, 0.51});
+    const std::vector<Point> fast{{0.0, 0.5}, {1.0, 0.5}};
+    require(touchedBy(small.strokes, small.width, fast, 6, page) && eraseAlong(small.strokes, small.width, fast, 20, page)->empty(),
+            "The eraser sweeps the line between its positions.");
+
+    // 4 pt from the centre of a 10 pt line: inside the ink.
+    const std::vector<Point> inside{{0.5, 0.5 + 4.0 / 800}};
+    require(touchedBy(line.strokes, 10, inside, 1, page) && !touchedBy(line.strokes, 2, inside, 1, page),
+            "Wide ink is touched where it is drawn.");
+    require(eraseAlong(line.strokes, 10, inside, 1, page)->size() == 2, "And cut there.");
+
+    // Points, not fractions: 0.02 is 12 pt across this page and 16 pt down it.
+    const std::vector<Stroke> upright{{{{0.5, 0.1}, {0.5, 0.9}}, {}}};
+    const std::vector<Point> beside{{0.52, 0.5}};
+    const std::vector<Point> below{{0.5, 0.52}};
+    require(touchedBy(upright, 0, beside, 14, page) && !touchedBy(line.strokes, 0, below, 14, page), "Distances are in points.");
+
+    // A dot and a stroke with a repeated point.
+    const std::vector<Stroke> dots{{{{0.5, 0.5}}, {}}, {{{0.1, 0.1}}, {}}};
+    require(eraseAlong(dots, 2, across, 6, page)->size() == 1, "A dot is erased when touched, else kept.");
+    const std::vector<Stroke> repeated{{{{0.1, 0.5}, {0.5, 0.5}, {0.5, 0.5}, {0.9, 0.5}}, {}}};
+    require(eraseAlong(repeated, 2, across, 6, page)->size() == 2, "A repeated point does not survive the cut.");
+}
+
+// Review 3: erasing adds only the cut ends, and never passes the limit.
+void checkEraseLimit() {
+    Annotation zigzag = inkLine("z", 0, {0, 0.5}, {1, 0.5}, 101);
+    for (int i = 0; i <= 100; ++i) zigzag.strokes[0].points[static_cast<std::size_t>(i)] = {i % 2 ? 1.0 : 0.0, 0.5};
+    const std::vector<Point> middle{{0.5, 0.5}};
+    std::size_t points = 0;
+    for (const Stroke& s : eraseAlong(zigzag.strokes, 0, middle, 1, {600, 800}).value()) points += s.points.size();
+    require(points == 301, "Each cut adds its two ends and nothing else.");
+
+    Annotation full = inkLine("full", 0, {0, 0.5}, {1, 0.5}, static_cast<int>(maxPointsPerAnnotation));
+    for (std::size_t i = 0; i < full.strokes[0].points.size(); ++i) full.strokes[0].points[i] = {i % 2 ? 1.0 : 0.0, 0.5};
+    AnnotationEditor editor = editorWith({full, inkLine("other", 0, {0.4, 0.5}, {0.6, 0.5})});
+    require(editor.erase(0, middle, 1, {600, 800}, true).reason == "tooLarge", "A cut past the limit is refused.");
+    require(*editor.find("full") == *editor.all()[0] && editor.find("full")->strokes == full.strokes
+                && editor.find("other")->strokes.size() == 1 && !editor.canUndo() && !editor.isErasing(),
+            "And nothing on the page changed.");
+}
+
+// Review 4: a long zigzag needs neither a deep call stack nor quadratic time.
+void checkSimplifyLongStroke() {
+    Stroke stroke;
+    for (int i = 0; i < 30'000; ++i) stroke.points.push_back(i > 0 && i % 1024 == 0 ? Point{0, 0} : i % 2 ? Point{0, 1} : Point{1, 0});
+    stroke.points.push_back({0, 0});
+    require(simplify(stroke, {600, 600}, 0.5).points.size() == stroke.points.size(), "Every corner of a long zigzag is kept.");
+    const Stroke straight = inkLine("s", 0, {0.1, 0.1}, {0.9, 0.1}, 5000).strokes.front();
+    require(simplify(straight, {600, 800}, 0.5).points.size() == 6, "A long straight stroke keeps its ends and block ends.");
+}
+
+// Review 5, 10 and 11, and the load contract.
+void checkLoad() {
+    AnnotationEditor editor = editorWith({inkLine("kept", 0, {0.1, 0.1}, {0.2, 0.1})});
+    Annotation first = box("X", Kind::note, {0.1, 0.1, 0.2, 0.2});
+    Annotation second = first;
+    second.contents = "two";
+    Annotation lost = box("lost", Kind::note, {0.1, 0.1, 0.2, 0.2});
+    lost.state = StorageState::embedded;
+    Annotation claimed = box("claimed", Kind::note, {0.1, 0.1, 0.2, 0.2});
+    claimed.pdfRef = "9 0 R";
+    Annotation broken = box("broken", Kind::note, {0.1, 0.1, 5.0, 0.2});
+    LoadResult result = editor.load(stored({first, second, lost, claimed, broken}));
+    require(!result.ok && result.rejected.size() == 4, "Every bad annotation is reported at once.");
+    require(result.rejected[0].id == "X" && result.rejected[0].index == 1 && result.rejected[0].reason == "duplicateId",
+            "Two annotations cannot share an ID.");
+    require(result.rejected[1].reason == "missingSource", "Embedded needs a place in the PDF.");
+    require(result.rejected[2].reason == "unexpectedSource", "Atlas's own cannot have one.");
+    require(result.rejected[3].reason == "invalidGeometry", "Fields are checked.");
+    require(editor.size() == 1 && editor.find("kept"), "A refused load keeps what was there.");
+
+    StoredAnnotations sameOrder = stored({inkLine("a", 0, {0.1, 0.1}, {0.2, 0.1}), inkLine("b", 0, {0.1, 0.1}, {0.2, 0.1})});
+    sameOrder.annotations[1].order = 0;
+    require(editor.load(sameOrder).rejected.at(0).reason == "duplicateOrder", "One place in the drawing order each.");
+    sameOrder.annotations[1].order = -1;
+    require(editor.load(sameOrder).rejected.at(0).reason == "invalidOrder", "Orders start at 0.");
+
+    // The PDF's versions are checked against the annotations they belong to.
+    StoredAnnotations document = stored({fromPdf(box("n", Kind::note, {0.1, 0.1, 0.2, 0.2}), "3 0 R")});
+    Annotation different = document.annotations[0];
+    different.contents = "other text";
+    Annotation stranger = fromPdf(box("stranger", Kind::note, {0.1, 0.1, 0.2, 0.2}), "4 0 R");
+    document.pdfVersions = {different, stranger};
+    result = editor.load(document);
+    require(result.rejected.size() == 2 && result.rejected[0].inPdfVersions && result.rejected[0].reason == "falseEmbedded"
+                && result.rejected[1].reason == "notFound",
+            "Embedded must equal the PDF's version.");
+
+    // An annotation written inside /Annots has an index and no reference.
+    Annotation inlined = box("inlined", Kind::note, {0.1, 0.1, 0.2, 0.2});
+    inlined.pdfIndex = 4;
+    inlined.state = StorageState::embedded;
+    editor = editorWith({inlined});
+    const EditResult removed = editor.remove(Ids{"inlined"});
+    require(removed.ok && removed.change.removals.empty() && editor.find("inlined")->state == StorageState::locallyHidden,
+            "It is marked for the next save, never dropped.");
+
+    // A type Atlas cannot edit is read-only whatever the flag says.
+    editor = editorWith({fromPdf(box("stamp", Kind::other, {0.1, 0.1, 0.2, 0.2}), "5 0 R")});
+    const Ids stamp{"stamp"};
+    require(!editor.find("stamp")->editable, "The flag is corrected on load.");
+    require(editor.setContents("stamp", "x").reason == "readOnly" && editor.translate(stamp, 0.1, 0).reason == "readOnly"
+                && editor.scale(stamp, {0.1, 0.1, 0.2, 0.2}, {0.1, 0.1, 0.3, 0.3}).reason == "readOnly"
+                && editor.setStyle(stamp, Style{0xFFu, std::nullopt, std::nullopt}).reason == "readOnly"
+                && editor.duplicate(stamp, Ids{"copy"}, 0, 0).reason == "readOnly"
+                && editor.add(box("made", Kind::other, {0.1, 0.1, 0.2, 0.2})).reason == "readOnly"
+                && editor.paste({box("made", Kind::other, {0.1, 0.1, 0.2, 0.2})}, 0, 0).reason == "readOnly",
+            "Every edit of it is refused.");
+    require(editor.find("stamp")->state == StorageState::embedded && !editor.canUndo(), "And it stays as the PDF has it.");
+}
+
+// Review 6: sizes that make no sense never select or erase anything.
+void checkUnusableSizes() {
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    AnnotationEditor editor = editorWith({inkLine("a", 0, {0.1, 0.1}, {0.2, 0.1}), inkLine("b", 0, {0.8, 0.9}, {0.9, 0.9})});
+    const std::vector<Point> spot{{0.5, 0.5}};
+    for (const PageSize size : {PageSize{0, 0}, PageSize{600, 0}, PageSize{-600, 800}, PageSize{nan, 800}, PageSize{600, inf}}) {
+        require(editor.erase(0, spot, 1, size, false).reason == "invalidGeometry", "A page without a size erases nothing.");
+        require(editor.at(0, {0.1, 0.1}, size, 1) == nullptr, "And has nothing to hit.");
+        const Stroke corner{{{0.1, 0.1}, {0.5, 0.1}, {0.5, 0.5}}, {}};
+        require(simplify(corner, size, 0.5) == corner, "And simplifies nothing.");
+        require(!touchedBy({corner}, 1, spot, 5000, size) && eraseAlong({corner}, 1, spot, 5000, size)->size() == 1,
+                "Nor do the geometry functions.");
+    }
+    for (const double radius : {0.0, -1.0, inf, nan}) {
+        require(editor.erase(0, spot, radius, {600, 800}, false).reason == "invalidGeometry", "Nor does such a radius.");
+    }
+    require(editor.erase(0, std::vector<Point>{{nan, 0.5}}, 1, {600, 800}, false).reason == "invalidGeometry", "Nor such a path.");
+    require(editor.size() == 2 && !editor.isErasing(), "Both strokes are still there.");
+}
+
+// Review 9: back to the PDF's content is Embedded again, also after a restart.
+void checkBackToEmbedded() {
+    Annotation note = fromPdf(box("n", Kind::note, {0.1, 0.1, 0.2, 0.2}), "1 0 R");
+    note.contents = "A";
+    note.modified = "2020-01-01T00:00:00Z";
+    AnnotationEditor editor = editorWith({note});
+    editor.setClock([] { return std::string{"2026-12-22T00:00:00Z"}; });
+    require(editor.setContents("n", "B").ok && editor.find("n")->state == StorageState::localOverride, "Changed.");
+    require(editor.setHidden(Ids{"n"}, true).ok, "Hiding is a view setting.");
+    require(editor.setContents("n", "A").ok && editor.find("n")->state == StorageState::embedded
+                && editor.find("n")->modified == note.modified && editor.find("n")->hidden,
+            "The PDF's own text again: Embedded, with the PDF's date.");
+    require(editor.undo().ok && editor.find("n")->state == StorageState::localOverride, "Undo brings the override back.");
+
+    StoredAnnotations document = stored({note});
+    document.annotations[0].contents = "B";
+    document.annotations[0].state = StorageState::localOverride;
+    require(editor.load(document).ok && editor.setContents("n", "A").ok && editor.find("n")->state == StorageState::localOverride,
+            "Without the PDF's version nothing is claimed.");
+    document.pdfVersions = {note};
+    require(editor.load(document).ok && editor.setContents("n", "A").ok && editor.find("n")->state == StorageState::embedded,
+            "With it the match is found after a restart too.");
+}
+
+// Review 12, 13 and 14: selections are resized and copied whole or not at all.
+void checkSelectionEdits() {
+    AnnotationEditor editor = editorWith({box("r", Kind::rectangle, {0.2, 0.2, 0.4, 0.4}), inkLine("flat", 0, {0.1, 0.5}, {0.9, 0.5}),
+                                          inkLine("dot", 0, {0.5, 0.5}, {0.5, 0.5}, 2)});
+    const Ids r{"r"};
+    require(editor.scale(r, {0.2, 0.2, 0.4, 0.4}, {1.1, 0.2, 1.3, 0.4}).reason == "invalidGeometry"
+                && near(editor.find("r")->rect.width(), 0.2),
+            "A box off the page is refused and nothing collapses.");
+    require(editor.scale(r, {0.2, 0.2, 0.4, 0.4}, {0.8, 0.2, 1.3, 0.4}).ok && near(editor.find("r")->rect.left, 0.8)
+                && near(editor.find("r")->rect.right, 1.0),
+            "A box partly off the page ends at the edge.");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    require(editor.scale(r, {0.2, 0.2, 0.4, 0.4}, {nan, 0.2, 0.5, 0.4}).reason == "invalidGeometry", "NaN is refused.");
+    require(editor.scale(Ids{"flat"}, {0.1, 0.5, 0.9, 0.5}, {0.1, 0.5, 0.5, 0.5}).ok
+                && near(bounds(*editor.find("flat")), Rect{0.1, 0.5, 0.5, 0.5}),
+            "A flat line is resized along its length.");
+    require(editor.scale(Ids{"dot"}, {0.5, 0.5, 0.5, 0.5}, {0.4, 0.4, 0.6, 0.6}).reason == "noChange", "A dot has no size.");
+
+    require(editor.duplicate(r, Ids{"copy"}, nan, 0).reason == "invalidGeometry" && !editor.find("copy"), "NaN offsets are refused.");
+    require(editor.duplicate(Ids{"r", "r"}, Ids{"c1", "c2"}, 0, 0).reason == "duplicateId", "One copy per annotation.");
+
+    const Ids twice{"flat", "flat"};
+    require(editor.translate(twice, 0.1, 0).ok && near(bounds(*editor.find("flat")).left, 0.2), "Listed twice, moved once.");
+    require(editor.scale(twice, {0.2, 0.5, 0.6, 0.5}, {0.2, 0.5, 0.4, 0.5}).ok && near(bounds(*editor.find("flat")).right, 0.4),
+            "And resized once.");
+}
+
+// Review 15: every kind of geometry counts towards the limit.
+void checkGeometryLimits() {
+    Annotation mark;
+    mark.id = "h";
+    mark.kind = Kind::highlight;
+    mark.quads.assign(maxPointsPerAnnotation / 4, quadFromRect({0.1, 0.1, 0.2, 0.2}));
+    require(validate(mark).empty(), "Up to the limit.");
+    mark.quads.push_back(mark.quads.front());
+    require(validate(mark) == "tooLarge", "Too many quads are refused.");
+    Annotation ink = inkLine("i", 0, {0.1, 0.1}, {0.2, 0.1});
+    ink.strokes.resize(2);
+    require(validate(ink) == "empty", "An empty stroke is refused.");
+}
+
+void checkLassoAndQuads() {
+    const std::vector<Point> middle{{0.4, 0.4}, {0.6, 0.4}, {0.6, 0.6}, {0.4, 0.6}};
+    require(insideLasso(inkLine("a", 0, {0.1, 0.5}, {0.9, 0.5}, 2), middle), "A lasso around a stroke's middle selects it.");
+    Annotation diagonal;
+    diagonal.kind = Kind::line;
+    diagonal.from = {0.1, 0.1};
+    diagonal.to = {0.9, 0.9};
+    const std::vector<Point> corner{{0.85, 0.05}, {0.95, 0.05}, {0.95, 0.15}, {0.85, 0.15}};
+    require(!insideLasso(diagonal, corner) && insideLasso(diagonal, middle), "A line is selected where it is drawn.");
+
+    // Text running at 45 degrees on a square page.
+    const PageSize page{100, 100};
+    Annotation mark;
+    mark.id = "q";
+    mark.kind = Kind::highlight;
+    mark.width = 0;
+    mark.quads = {{{0.2, 0.3}, {0.6, 0.7}, {0.5, 0.8}, {0.1, 0.4}}};
+    require(near(bounds(mark), Rect{0.1, 0.3, 0.6, 0.8}), "Bounds cover all four corners.");
+    require(hits(mark, {0.35, 0.55}, page, 0) && !hits(mark, {0.55, 0.35}, page, 1), "A rotated quad is hit only on the text.");
+    const std::vector<Point> empty{{0.5, 0.3}, {0.65, 0.3}, {0.65, 0.4}, {0.5, 0.4}};
+    require(!insideLasso(mark, empty), "And not selected through the empty corner of its bounds.");
+    AnnotationEditor editor = editorWith({mark});
+    require(editor.translate(Ids{"q"}, 0.1, 0).ok && near(editor.find("q")->quads[0].bottomLeft, {0.2, 0.4}), "It moves whole.");
+}
+
+// Storing: sequence numbers, revisions, tombstones and what to write again.
+void checkStoring() {
+    StoredAnnotations document = stored({fromPdf(box("n", Kind::note, {0.1, 0.1, 0.2, 0.2}), "1 0 R")});
+    document.revision = 7;
+    document.sourceRevision = "sha-1";
+    AnnotationEditor editor("doc-1");
+    require(editor.load(document).ok && editor.revision() == 7 && !editor.hasUnstored(), "A loaded document is stored.");
+
+    const EditResult added = editor.add(inkLine("i", 0, {0.1, 0.5}, {0.9, 0.5}));
+    const EditResult removed = editor.remove(Ids{"i"});
+    const EditResult undone = editor.undo();
+    require(added.change.sequence < removed.change.sequence && removed.change.sequence < undone.change.sequence,
+            "Changes are numbered without waiting for the store.");
+    require(added.change.restores.empty() && undone.change.restores == Ids{"i"}, "Only undoing a removal is a restore.");
+    require(editor.saveSnapshot().refusal == "notStored", "A save waits for the store.");
+
+    require(editor.confirm(added.change.sequence, 8) && editor.confirm(removed.change.sequence, 9) && editor.revision() == 9,
+            "Confirmed in order.");
+    require(!editor.confirm(added.change.sequence, 10) && !editor.confirm(undone.change.sequence + 1, 10)
+                && !editor.confirm(undone.change.sequence, 9) && editor.revision() == 9,
+            "Old, unknown and backward answers are refused.");
+
+    // The undo was not written. A later edit must still ask for the restore.
+    require(editor.translate(Ids{"i"}, 0, 0.1).change.restores == Ids{"i"}, "The tombstone may still be there.");
+    const AnnotationChange again = editor.unstored();
+    require(again.upserts.size() == 1 && again.restores == Ids{"i"} && again.removals.empty()
+                && near(bounds(again.upserts[0]).top, 0.6),
+            "What failed is written again as one change.");
+    require(editor.confirm(again.sequence, 10) && !editor.hasUnstored() && editor.unstored().empty(), "Then all is stored.");
+    require(editor.translate(Ids{"i"}, 0, 0.1).change.restores.empty(), "And the tombstone is gone.");
+
+    require(editor.undo().ok && editor.undo().ok && editor.undo().ok && !editor.find("i"), "Back to the start.");
+    require(editor.add(inkLine("i", 0, {0.1, 0.5}, {0.9, 0.5})).reason == "duplicateId", "A removed ID is not used for something new.");
+
+    const std::uint64_t late = editor.unstored().sequence;
+    require(editor.load(document).ok && editor.add(inkLine("j", 0, {0.1, 0.5}, {0.9, 0.5})).ok && !editor.confirm(late, 20)
+                && editor.hasUnstored(),
+            "An answer from before a load confirms nothing.");
+}
+
+void checkRestoreDeleted() {
+    Annotation note = fromPdf(box("n", Kind::note, {0.1, 0.1, 0.2, 0.2}), "1 0 R");
+    AnnotationEditor editor = editorWith({note});
+    require(editor.restore(Ids{"n"}).reason == "notDeleted", "Only deleted ones come back.");
+    require(editor.remove(Ids{"n"}).ok && editor.restore(Ids{"n", "n"}).ok && editor.find("n")->state == StorageState::embedded,
+            "An unchanged one is Embedded again.");
+    require(editor.undo().ok && editor.find("n")->state == StorageState::locallyHidden, "Restoring is one undo step.");
+
+    // Deleted in an earlier session.
+    StoredAnnotations document = stored({note});
+    document.annotations[0].state = StorageState::locallyHidden;
+    require(editor.load(document).ok && editor.restore(Ids{"n"}).ok && editor.find("n")->state == StorageState::localOverride,
+            "Without the PDF's version it is not called Embedded.");
+    document.pdfVersions = {note};
+    require(editor.load(document).ok && editor.restore(Ids{"n"}).ok && editor.find("n")->state == StorageState::embedded,
+            "With it, it is.");
+}
+
+void checkEraserGesture() {
+    const PageSize page{600, 800};
+    Annotation pdfInk = fromPdf(inkLine("pdf", 0, {0.1, 0.6}, {0.9, 0.6}), "1 0 R");
+    const std::vector<Annotation> loaded{inkLine("own", 0, {0.1, 0.5}, {0.9, 0.5}), pdfInk, inkLine("small", 0, {0.3, 0.2}, {0.301, 0.2}),
+                                         inkLine("elsewhere", 1, {0.1, 0.5}, {0.9, 0.5})};
+    AnnotationEditor editor = editorWith(loaded);
+    const std::vector<Annotation> before = [&] {
+        std::vector<Annotation> out;
+        for (const Annotation* a : editor.all(true)) out.push_back(*a);
+        return out;
+    }();
+    const auto unchanged = [&] {
+        const std::vector<const Annotation*> now = editor.all(true);
+        return std::equal(now.begin(), now.end(), before.begin(), before.end(), [](const Annotation* a, const Annotation& b) { return *a == b; });
+    };
+    require(editor.extendErase(std::vector<Point>{{0.5, 0.5}}).reason == "notErasing", "Nothing to extend yet.");
+    require(editor.beginErase(0, 6, page, true).ok && editor.isErasing(), "Pen down.");
+    require(editor.extendErase(std::vector<Point>{{0.3, 0.1}}).reason == "noChange", "Nothing there.");
+    // One fast step passes over "small", "own" and "pdf" at once.
+    EditResult step = editor.extendErase(std::vector<Point>{{0.3, 0.9}});
+    require(step.ok && step.ids == Ids{"own", "pdf", "small"} && step.change.empty() && step.change.sequence == 0,
+            "The step from the last position is swept; there is something to redraw and nothing to store.");
+    require(editor.find("own")->strokes.size() == 2 && !editor.find("small"), "The page shows the cut at once.");
+    require(editor.undo().reason == "busy" && !editor.canUndo() && editor.remove(Ids{"own"}).reason == "busy"
+                && editor.add(inkLine("x", 0, {0.1, 0.1}, {0.2, 0.1})).reason == "busy" && editor.saveSnapshot().refusal == "busy"
+                && editor.beginErase(0, 6, page, true).reason == "busy" && !editor.hasUnstored(),
+            "Nothing else happens during the gesture.");
+    editor.cancelErase();
+    require(unchanged() && !editor.canUndo() && !editor.isErasing(), "Cancelling leaves no trace.");
+
+    require(editor.beginErase(0, 6, page, true).ok && editor.extendErase(std::vector<Point>{{0.3, 0.1}, {0.3, 0.9}}).ok
+                && editor.extendErase(std::vector<Point>{{0.7, 0.9}, {0.7, 0.1}}).ok,
+            "A drag down and up again.");
+    const EditResult done = editor.commitErase();
+    require(done.ok && done.change.upserts.size() == 2 && done.change.removals == Ids{"small"} && done.change.sequence > 0,
+            "Pen up gives one change.");
+    require(editor.find("own")->strokes.size() == 3 && editor.find("pdf")->state == StorageState::localOverride
+                && editor.find("elsewhere")->strokes.size() == 1,
+            "Both passes cut, on this page only.");
+    require(editor.undo().ok && unchanged() && !editor.canUndo(), "One undo step for the whole drag.");
+    require(editor.beginErase(0, 6, page, true).ok && editor.commitErase().reason == "noChange" && editor.canRedo(),
+            "A drag over nothing leaves history alone.");
+
+    // A write that fails during a gesture is written again without the preview.
+    require(editor.beginErase(0, 6, page, false).ok && editor.extendErase(std::vector<Point>{{0.3, 0.5}}).ok && !editor.find("own"),
+            "The stroke eraser previews too.");
+    const AnnotationChange again = editor.unstored();
+    require(again.removals.empty() && std::any_of(again.upserts.begin(), again.upserts.end(), [&](const Annotation& a) { return a == before[0]; }),
+            "The preview is not stored.");
+    editor.cancelErase();
+}
+
+void checkPaste() {
+    AnnotationEditor editor = editorWith({inkLine("under", 2, {0.1, 0.1}, {0.2, 0.1})});
+    std::vector<Annotation> clipboard{fromPdf(box("p1", Kind::rectangle, {0.1, 0.1, 0.3, 0.3}), "8 0 R"),
+                                      box("p2", Kind::ellipse, {0.7, 0.1, 0.9, 0.3})};
+    for (Annotation& a : clipboard) a.page = 2;
+    clipboard[0].order = 50;
+    std::vector<Annotation> bad = clipboard;
+    bad[1].id = "under";
+    require(editor.paste(bad, 0, 0).reason == "duplicateId" && editor.size() == 1, "All or none.");
+    bad[1].id = "p2";
+    bad[1].rect = {};
+    require(editor.paste(bad, 0, 0).reason == "empty" && editor.size() == 1, "Also for a bad one.");
+    require(editor.paste({}, 0, 0).reason == "nothingSelected", "Nothing to paste.");
+    const EditResult pasted = editor.paste(clipboard, 0.5, 0);
+    require(pasted.ok && drawingOrder(editor) == "underp1p2" && pasted.change.upserts.size() == 2, "On top, in the given order.");
+    require(near(editor.find("p1")->rect.left, 0.2) && near(editor.find("p2")->rect.right, 1.0),
+            "Moved together, so the space between them stays.");
+    require(editor.find("p1")->state == StorageState::localOnly && !isFromPdf(*editor.find("p1")), "They are Atlas's own.");
+    require(editor.undoKind() == EditKind::paste && editor.undo().ok && editor.size() == 1, "One undo step.");
+}
+
+void checkSaveSnapshot() {
+    Annotation changed = fromPdf(box("changed", Kind::note, {0.1, 0.1, 0.2, 0.2}), "2 0 R");
+    changed.state = StorageState::localOverride;
+    Annotation deleted = fromPdf(box("deleted", Kind::note, {0.1, 0.1, 0.2, 0.2}), "3 0 R");
+    deleted.state = StorageState::locallyHidden;
+    Annotation pending = inkLine("pending", 0, {0.1, 0.1}, {0.2, 0.1});
+    pending.state = StorageState::pendingEmbed;
+    StoredAnnotations document = stored({fromPdf(box("same", Kind::note, {0.1, 0.1, 0.2, 0.2}), "1 0 R"), changed, deleted,
+                                         inkLine("own", 0, {0.1, 0.1}, {0.2, 0.1}), pending});
+    document.revision = 4;
+    document.sourceRevision = "sha-1";
+    AnnotationEditor editor("doc-1");
+    require(editor.load(document).ok, "Loads.");
+    const SaveSnapshot snapshot = editor.saveSnapshot();
+    require(snapshot.refusal.empty() && snapshot.documentId == "doc-1" && snapshot.revision == 4 && snapshot.sourceRevision == "sha-1",
+            "Bound to what it was made from.");
+    require(snapshot.creations.size() == 2 && snapshot.creations[0].id == "own" && snapshot.creations[1].id == "pending"
+                && snapshot.overrides.size() == 1 && snapshot.overrides[0].id == "changed" && snapshot.deletions.size() == 1
+                && snapshot.deletions[0].id == "deleted",
+            "New, changed and deleted are told apart; unchanged ones are left out.");
+    const EditResult edit = editor.translate(Ids{"own"}, 0.1, 0);
+    require(near(bounds(snapshot.creations[0]).left, 0.1) && editor.saveSnapshot().refusal == "notStored", "A copy, not a view.");
+    require(editor.confirm(edit.change.sequence, 5) && editor.saveSnapshot().revision == 5, "The next one has the new revision.");
+    document.annotations[1].state = StorageState::conflict;
+    require(editor.load(document).ok && editor.saveSnapshot().refusal == "resolveFirst", "Conflicts are settled before a save.");
 }
 
 } // namespace
@@ -307,6 +760,21 @@ int main() {
         checkModel();
         checkInkGeometry();
         checkEditor();
+        checkUndoKeepsDrawingOrder();
+        checkEraserContact();
+        checkEraseLimit();
+        checkSimplifyLongStroke();
+        checkLoad();
+        checkUnusableSizes();
+        checkBackToEmbedded();
+        checkSelectionEdits();
+        checkGeometryLimits();
+        checkLassoAndQuads();
+        checkStoring();
+        checkRestoreDeleted();
+        checkEraserGesture();
+        checkPaste();
+        checkSaveSnapshot();
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;

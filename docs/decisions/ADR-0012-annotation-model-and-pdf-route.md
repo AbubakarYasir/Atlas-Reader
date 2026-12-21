@@ -21,8 +21,11 @@ reach the PDF.
    ink, highlight, underline, strikeout, squiggly, note, free text, line,
    arrow, rectangle, ellipse, and `other` for PDF types Atlas shows but does
    not edit (stamps, links, form widgets and the rest). Text is UTF-8 kept
-   exactly as typed, up to 64 KB per note. An annotation keeps its PDF object
-   reference when it came from the PDF.
+   exactly as typed, up to 64 KB per note. Text markup has one four-cornered
+   shape per line, named as the reader sees the text upright, so slanted and
+   rotated text is marked correctly. `order` is the drawing order on the page.
+   An annotation from the PDF keeps its object reference, or its place in the
+   page's `/Annots` array when it has no object of its own.
 2. **Coordinates are page fractions** (0 to 1) of the page as displayed at view
    rotation 0, origin top-left, the frame of the bookmark location envelope
    (ADR-0008). Line widths are in points so a stroke keeps its thickness at
@@ -45,7 +48,10 @@ reach the PDF.
    100,000 points per annotation), changes the in-memory set at once so the
    page redraws, and returns the change for the store to write on a worker
    thread. One eraser pass, one move of a selection or one paste is one undo
-   step; history keeps 500 steps.
+   step; history keeps 500 steps. Changes are numbered. The store writes them
+   in that order and confirms each one. After a failed write it stops and
+   writes everything not yet confirmed, or loads the document again. A save
+   into the PDF is refused while a change is not stored or a conflict is open.
 5. **Where they live before a save:** the profile database, beside the bookmark
    overlay (N6.2), so backup takes one consistent snapshot and annotations
    follow document identity through renames and moves.
@@ -65,7 +71,7 @@ reach the PDF.
 ## Consequences
 
 - Shared models stay format-neutral: the core model has no PDF-only fields
-  except the optional object reference, so EPUB or images later can reuse it.
+  except where the annotation sits in its PDF, so EPUB or images later can reuse it.
 - Rendering of the PDF's own annotations stays with Qt PDF until Atlas has
   read them (N6.2); after that, Atlas draws editable types itself so an edit
   shows at once, and Qt PDF draws the page without them.

@@ -25,6 +25,14 @@ constexpr std::array<std::pair<Kind, const char*>, 12> kNames{{
 
 } // namespace
 
+bool isFromPdf(const Annotation& annotation) noexcept {
+    return !annotation.pdfRef.empty() || annotation.pdfIndex.has_value();
+}
+
+Quad quadFromRect(const Rect& rect) noexcept {
+    return {{rect.left, rect.top}, {rect.right, rect.top}, {rect.right, rect.bottom}, {rect.left, rect.bottom}};
+}
+
 // An all-zero rect means "nothing" (no bounds yet).
 Rect unite(const Rect& a, const Rect& b) {
     if (a == Rect{}) return b;
@@ -54,9 +62,8 @@ Rect bounds(const Annotation& annotation) {
     case Kind::underline:
     case Kind::strikeout:
     case Kind::squiggly:
-        for (const Rect& quad : annotation.quads) {
-            add({quad.left, quad.top});
-            add({quad.right, quad.bottom});
+        for (const Quad& quad : annotation.quads) {
+            for (const Point& corner : {quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft}) add(corner);
         }
         break;
     case Kind::line:

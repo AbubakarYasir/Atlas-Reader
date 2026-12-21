@@ -84,14 +84,14 @@ DialogWindow {
             dialog.truncated = truncated
             dialog.scanning = false
             if (dialog.qaCreate) { dialog.qaCreate = false; dialog.create() }
-            Qt.callLater(() => preview.positionViewAtBeginning()) // the header grew; show it from the top
+            Qt.callLater(preview.positionViewAtBeginning) // the header grew; show it from the top
         }
     }
     onClosed: if (scanning) { scanning = false; view.cancelHeadingScan() }
 
     bodyWidth: 512
     // Tall enough for the options plus a few headings in Urdu's Nastaliq too.
-    fittedHeight: Math.min(Math.round(760 * Math.max(1, I18n.sizeScale)), maximumContentHeight + padding * 2)
+    fittedHeight: Math.min(760, maximumContentHeight + padding * 2)
     padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
 
@@ -110,7 +110,7 @@ DialogWindow {
             text: I18n.t("autoBookmarks.title")
             color: Theme.ink
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(16 * I18n.sizeScale)
+            font.pixelSize: Theme.fontHeading
             font.weight: Font.DemiBold
         }
         // One scrolling list: the options and progress ride in its header, so
@@ -134,14 +134,14 @@ DialogWindow {
             Keys.onSpacePressed: if (currentIndex >= 0) dialog.toggle(dialog.rows[currentIndex])
             currentIndex: -1
             // Start at the top (options first) whenever the list changes.
-            onModelChanged: { currentIndex = -1; Qt.callLater(() => preview.positionViewAtBeginning()) }
+            onModelChanged: { currentIndex = -1; Qt.callLater(preview.positionViewAtBeginning) }
 
             header: ColumnLayout {
                 width: preview.width
                 spacing: Theme.sm
                 // A ListView keeps its scroll offset when the header grows; the
                 // options sit at the top, so show them whole again.
-                onHeightChanged: if (preview.contentY < preview.originY + height) Qt.callLater(() => preview.positionViewAtBeginning())
+                onHeightChanged: if (preview.contentY < preview.originY + height) Qt.callLater(preview.positionViewAtBeginning)
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
@@ -149,7 +149,7 @@ DialogWindow {
                     text: I18n.t("autoBookmarks.intro")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                 }
                 Label {
                     Layout.fillWidth: true
@@ -170,7 +170,7 @@ DialogWindow {
                             text: I18n.isolate(String(index + 1))
                             checked: dialog.levels === index + 1
                             onClicked: dialog.levels = index + 1
-                            Accessible.name: I18n.t("autoBookmarks.levelsA11y", index + 1)
+                            Accessible.name: I18n.t("autoBookmarks.levelsA11y." + (index + 1))
                         }
                     }
                 }
@@ -183,14 +183,18 @@ DialogWindow {
                     font.family: I18n.uiFamily
                     font.weight: Font.DemiBold
                 }
-                Repeater {
-                    model: ["after", "before", "replace"]
-                    delegate: AtlasRadioButton {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        text: I18n.t("autoBookmarks.place." + modelData)
-                        checked: dialog.placement === modelData
-                        onClicked: dialog.placement = modelData
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Repeater {
+                        model: ["after", "before", "replace"]
+                        delegate: AtlasRadioButton {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: I18n.t("autoBookmarks.place." + modelData)
+                            checked: dialog.placement === modelData
+                            onClicked: dialog.placement = modelData
+                        }
                     }
                 }
                 Label {
@@ -201,7 +205,7 @@ DialogWindow {
                     text: I18n.t("autoBookmarks.replaceNote")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                 }
                 // Progress while Atlas reads the book.
                 Label {
@@ -219,6 +223,7 @@ DialogWindow {
                     from: 0
                     to: Math.max(1, dialog.pageCount)
                     value: dialog.pagesDone
+                    Accessible.name: I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount)
                 }
                 AtlasCheckBox {
                     Layout.fillWidth: true
@@ -288,7 +293,7 @@ DialogWindow {
                         horizontalAlignment: Text.AlignLeft
                         color: dialog.checks[row.modelData] ? Theme.ink : Theme.muted
                         font.family: I18n.contentFamily(text) || I18n.uiFamily
-                        font.pixelSize: Math.round(13 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontBody
                         font.weight: row.heading.level === 0 ? Font.DemiBold : Font.Normal
                     }
                     Text {
@@ -296,13 +301,13 @@ DialogWindow {
                         text: I18n.t("autoBookmarks.already")
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(11 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                     }
                     Text {
                         text: dialog.pageLabel(row.heading.page + 1)
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(11 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                     }
                 }
             }
@@ -316,7 +321,7 @@ DialogWindow {
                 text: I18n.t("autoBookmarks.truncated")
                 color: Theme.muted
                 font.family: I18n.uiFamily
-                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                font.pixelSize: Theme.fontCaption
             }
         }
 

@@ -68,7 +68,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
     navPanelWidth_ = std::clamp(settings.value(QStringLiteral("navPanelWidth"), 240).toInt(), 160, 480);
-    if (recentFiles_.size() > kMaxRecentFiles) recentFiles_.resize(kMaxRecentFiles);
+    trimRecentFiles(recentFiles_);
     applyLayoutDirection();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
@@ -333,8 +333,8 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
-    // Four values before the reading direction was saved (beta.3), five since.
-    if (values.size() != 4 && values.size() != 5) return {};
+    // Four values, then the reading direction (beta.3), then the cover page (beta.4).
+    if (values.size() < 4 || values.size() > 6) return {};
     // An INI file gives strings back: convert, or QML's === never matches the
     // saved fit mode and every book reopened at a fixed zoom instead.
     bool ok[4] = {};
@@ -345,20 +345,22 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     if (!ok[0] || !ok[1] || !ok[2] || !ok[3] || page < 1 || !(zoom > 0)) return {};
     QVariantMap position{{QStringLiteral("page"), page}, {QStringLiteral("zoom"), zoom},
                          {QStringLiteral("fit"), fit}, {QStringLiteral("display"), display}};
-    if (values.size() == 5) {
-        const QString rtl = values.at(4).toString();
-        position.insert(QStringLiteral("rightToLeft"), rtl == QLatin1String("1") || rtl == QLatin1String("true"));
-    }
+    const auto flag = [&values](qsizetype index) {
+        const QString text = values.at(index).toString();
+        return text == QLatin1String("1") || text == QLatin1String("true");
+    };
+    if (values.size() >= 5) position.insert(QStringLiteral("rightToLeft"), flag(4));
+    if (values.size() == 6) position.insert(QStringLiteral("coverPage"), flag(5));
     return position;
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft) {
+                                  bool rightToLeft, bool coverPage) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0});
+    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -366,14 +368,18 @@ void AppPreferences::addRecentFile(const QString& path) {
     QStringList next = recentFiles_;
     next.removeAll(path);
     next.prepend(path);
-    // Trim the oldest unpinned entries; pinned files stay in the list.
-    for (qsizetype i = next.size() - 1; i >= 0 && next.size() > kMaxRecentFiles; --i) {
-        if (!pinnedFiles_.contains(next.at(i))) next.removeAt(i);
-    }
+    trimRecentFiles(next);
     if (next == recentFiles_) return;
     recentFiles_ = next;
     save();
     emit recentFilesChanged();
+}
+
+// Drops the oldest unpinned entries. Pinned files stay and do not count, so
+// many pins never keep a newly opened book out of the list.
+void AppPreferences::trimRecentFiles(QStringList& files) const {
+    int unpinned = 0;
+    files.removeIf([&](const QString& path) { return !pinnedFiles_.contains(path) && ++unpinned > kMaxRecentFiles; });
 }
 
 void AppPreferences::removeRecentFile(const QString& path) {
@@ -395,6 +401,15 @@ void AppPreferences::clearHistory() {
     }
     save();
     emit recentFilesChanged();
+}
+
+bool AppPreferences::hasHistory() const {
+    if (std::any_of(recentFiles_.cbegin(), recentFiles_.cend(),
+                    [this](const QString& path) { return !pinnedFiles_.contains(path); }))
+        return true;
+    QSettings settings{settingsFile_, QSettings::IniFormat};
+    settings.beginGroup(QStringLiteral("positions"));
+    return !settings.childKeys().isEmpty();
 }
 
 void AppPreferences::overrideLanguage(const QString& language) {

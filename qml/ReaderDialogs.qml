@@ -61,7 +61,7 @@ Item {
         font.family: I18n.uiFamily
         horizontalAlignment: Text.AlignLeft
         color: Theme.ink
-        font.pixelSize: Math.round(16 * I18n.sizeScale)
+        font.pixelSize: Theme.fontHeading
         font.weight: Font.DemiBold
     }
 
@@ -178,7 +178,7 @@ Item {
                     anchors.margins: Theme.sm
                     text: I18n.ltr(linkDialog.url)
                     color: Theme.ink
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fontCaption
                     wrapMode: Text.WrapAnywhere
                     maximumLineCount: 4
                     elide: Text.ElideRight

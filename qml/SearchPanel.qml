@@ -45,7 +45,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignLeft
                 text: I18n.t("panel.search")
                 color: Theme.ink
-                font.pixelSize: Math.round(13 * I18n.sizeScale)
+                font.pixelSize: Theme.fontBody
             }
             AtlasIconButton {
                 implicitWidth: 26; implicitHeight: 26; iconSize: 14; cornerRadius: 2
@@ -65,6 +65,7 @@ Rectangle {
             font.family: I18n.contentFamily(text) || I18n.uiFamily
             Accessible.name: I18n.t("panel.search")
             onAccepted: panel.run()
+            onCleared: panel.view.clearSearch()
             Keys.onEscapePressed: (event) => { if (text.length > 0) clear(); else panel.closeRequested() }
         }
         ColumnLayout {
@@ -75,14 +76,14 @@ Rectangle {
                 text: I18n.t("find.wholeWords")
                 checked: preferences.searchWholeWords
                 onToggled: preferences.searchWholeWords = checked
-                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                font.pixelSize: Theme.fontCaption
                 padding: 2
             }
             AtlasCheckBox {
                 text: I18n.t("find.matchCase")
                 checked: preferences.searchMatchCase
                 onToggled: preferences.searchMatchCase = checked
-                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                font.pixelSize: Theme.fontCaption
                 padding: 2
             }
         }
@@ -104,7 +105,7 @@ Rectangle {
             text: I18n.t("find.noText")
             color: Theme.warning
             wrapMode: Text.WordWrap
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
         Label {
             Layout.fillWidth: true
@@ -118,7 +119,7 @@ Rectangle {
                 : I18n.t("find.total", panel.view.searchHits.length)
             color: Theme.muted
             wrapMode: Text.WordWrap
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
         ProgressBar {
             Layout.fillWidth: true
@@ -126,6 +127,7 @@ Rectangle {
             Layout.rightMargin: Theme.md
             visible: panel.view.searching
             value: panel.view.searchProgress
+            Accessible.name: I18n.t("find.searching")
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
@@ -153,7 +155,7 @@ Rectangle {
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.before + " " + modelData.match + " " + modelData.after
+                Accessible.name: modelData.before + modelData.match + modelData.after
                 Accessible.selected: index === panel.view.searchIndex
                 onClicked: panel.view.showSearchHit(index)
                 background: Rectangle {
@@ -167,10 +169,14 @@ Rectangle {
                     anchors.topMargin: 5
                     text: I18n.t("find.pageShort", hitRow.modelData.page + 1)
                     color: Theme.muted
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fontCaption
                 }
                 contentItem: Text {
                     id: hitText
+                    // Bold splits a word into separately shaped runs; a zero-width
+                    // joiner on both sides keeps Arabic and Urdu letters connected.
+                    readonly property string joinBefore: hitRow.modelData.joinsBefore ? "\u200D" : ""
+                    readonly property string joinAfter: hitRow.modelData.joinsAfter ? "\u200D" : ""
                     // the page number sits on the trailing side in either direction
                     leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.sm * 2 : Theme.md
                     rightPadding: hitRow.mirrored ? Theme.md : pageNumber.implicitWidth + Theme.sm * 2
@@ -182,8 +188,9 @@ Rectangle {
                     elide: Text.ElideRight
                     color: Theme.ink
                     font.family: I18n.contentFamily(hitRow.modelData.match)
-                    font.pixelSize: 12
-                    text: panel.escapeHtml(hitRow.modelData.before) + " <b>" + panel.escapeHtml(hitRow.modelData.match) + "</b> "
+                    font.pixelSize: Theme.fontCaption
+                    text: panel.escapeHtml(hitRow.modelData.before) + joinBefore + "<b>" + joinBefore
+                        + panel.escapeHtml(hitRow.modelData.match) + joinAfter + "</b>" + joinAfter
                         + panel.escapeHtml(hitRow.modelData.after)
                 }
             }

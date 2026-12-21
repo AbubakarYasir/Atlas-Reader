@@ -311,6 +311,16 @@ void testTwoThousandPageMemorySeries() {
 } // namespace
 
 void testTextSearch() {
+    {   // Older Arabic PDFs hold letters as printed shapes; each finds its plain letters.
+        const atlas::reader::SearchOptions plain{};
+        require(findMatches(u"\uFDF2", u"\u0627\u0644\u0644\u0647", plain).size() == 1, "The Allah ligature is found.");
+        require(findMatches(u"\uFEB3\uFEFC\uFEE1", u"\u0633\u0644\u0627\u0645", plain).size() == 1,
+                "Printed shapes with a lam-alef are found.");
+        require(findMatches(u"\uFB8E\uFE98\uFE8E\uFE8F", u"\u06A9\u062A\u0627\u0628", plain).size() == 1,
+                "Printed Urdu shapes are found.");
+        const auto whole = findMatches(u"\uFDF2", u"\u0627\u0644\u0644\u0647", plain);
+        require(whole.front().start == 0 && whole.front().length == 1, "The highlight covers the one printed sign.");
+    }
     SearchOptions any;
     // Shaped Arabic (presentation forms, as many PDFs store it) matches plain letters.
     // "العلم" stored as isolated alef, initial lam, medial ain, medial lam, final meem; a lam-alef ligature too.

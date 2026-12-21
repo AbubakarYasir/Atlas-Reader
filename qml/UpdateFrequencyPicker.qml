@@ -47,6 +47,6 @@ ColumnLayout {
         color: Theme.muted
         wrapMode: Text.WordWrap
         font.family: I18n.uiFamily
-        font.pixelSize: Math.round(12 * I18n.sizeScale)
+        font.pixelSize: Theme.fontCaption
     }
 }

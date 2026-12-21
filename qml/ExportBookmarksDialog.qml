@@ -30,7 +30,7 @@ DialogWindow {
         horizontalAlignment: Text.AlignLeft
         color: Theme.muted
         font.family: I18n.uiFamily
-        font.pixelSize: Math.round(12 * I18n.sizeScale)
+        font.pixelSize: Theme.fontCaption
         font.weight: Font.DemiBold
     }
 
@@ -62,30 +62,38 @@ DialogWindow {
                     text: I18n.t("exchange.exportTitle")
                     color: Theme.ink
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(16 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontHeading
                     font.weight: Font.DemiBold
                 }
                 Heading { text: I18n.t("exchange.format") }
                 ButtonGroup { id: formats }
-                AtlasRadioButton { id: json; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatJson") }
-                AtlasRadioButton { id: markdown; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatMarkdown") }
-                AtlasRadioButton { id: csv; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatCsv") }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    AtlasRadioButton { id: json; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatJson") }
+                    AtlasRadioButton { id: markdown; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatMarkdown") }
+                    AtlasRadioButton { id: csv; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatCsv") }
+                }
                 Heading { text: I18n.t("exchange.scope") }
                 ButtonGroup { id: scopes }
-                AtlasRadioButton { id: all; Layout.fillWidth: true; ButtonGroup.group: scopes; text: I18n.t("exchange.scopeAll") }
-                AtlasRadioButton {
-                    id: subtree
+                ColumnLayout {
                     Layout.fillWidth: true
-                    ButtonGroup.group: scopes
-                    visible: dialog.selectedTitle.length > 0
-                    text: I18n.t("exchange.scopeSubtree", dialog.selectedTitle)
-                }
-                AtlasRadioButton {
-                    id: local
-                    Layout.fillWidth: true
-                    ButtonGroup.group: scopes
-                    enabled: dialog.hasLocal
-                    text: I18n.t("exchange.scopeLocal")
+                    spacing: 2
+                    AtlasRadioButton { id: all; Layout.fillWidth: true; ButtonGroup.group: scopes; text: I18n.t("exchange.scopeAll") }
+                    AtlasRadioButton {
+                        id: subtree
+                        Layout.fillWidth: true
+                        ButtonGroup.group: scopes
+                        visible: dialog.selectedTitle.length > 0
+                        text: I18n.t("exchange.scopeSubtree", dialog.selectedTitle)
+                    }
+                    AtlasRadioButton {
+                        id: local
+                        Layout.fillWidth: true
+                        ButtonGroup.group: scopes
+                        enabled: dialog.hasLocal
+                        text: I18n.t("exchange.scopeLocal")
+                    }
                 }
             }
         }
@@ -99,6 +107,7 @@ DialogWindow {
                 id: defaultButton
                 kind: "primary"
                 iconName: "arrow_export"
+                mirrorIcon: true
                 text: I18n.t("exchange.exportAction")
                 onClicked: {
                     dialog.close()

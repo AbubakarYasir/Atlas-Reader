@@ -25,7 +25,7 @@ ApplicationWindow {
         : I18n.t("library.title") + " — " + I18n.t("app.name")
 
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: Theme.fontBody
 
     palette.window: Theme.canvas
     palette.windowText: Theme.ink
@@ -262,7 +262,12 @@ ApplicationWindow {
             else if (qaShow === "bookmarks") preferences.navPanel = "bookmarks"
             else if (qaShow.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(qaShow.slice(10))
             else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
-            else if (qaShow === "signatures") preferences.navPanel = "signatures"
+            else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
+            else if (qaShow.indexOf("menu:") === 0) {
+                const name = qaShow.slice(5)
+                if (name === "page" || name === "percent") { if (reader.currentTab) reader.currentTab.menuQa(name) }
+                else ribbon.menuQa(name)
+            }
             else if (qaShow === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
             else if (qaShow === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
@@ -342,7 +347,7 @@ ApplicationWindow {
             customFrame: root.customFrame
             placeTitle: root.inReader && reader.currentTab ? reader.currentTab.title : ""
             onOpenPdfRequested: pdfDialog.open()
-            canSave: root.currentBookmarks !== null && !root.currentBookmarks.saving && root.currentBookmarks.unsavedCount > 0
+            canSave: root.currentBookmarks !== null && !!reader.currentTab && reader.currentTab.canSaveBookmarks
             onSaveRequested: if (reader.currentTab) reader.currentTab.saveBookmarks()
             canUndo: root.currentBookmarks !== null && root.currentBookmarks.canUndo
             canRedo: root.currentBookmarks !== null && root.currentBookmarks.canRedo
@@ -418,6 +423,7 @@ ApplicationWindow {
                         visible: root.inReader
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
                         onToastRequested: (text) => readerDialogs.showToast(text)
+                        onPreferencesRequested: preferencesDialog.openPage("general")
                     }
                 }
             }

@@ -21,8 +21,9 @@ DialogWindow {
             spacing: Theme.md
             Image {
                 source: "assets/branding/atlas-reader-icon.png"
-                sourceSize.width: 40
-                sourceSize.height: 40
+                // Qt does not scale a PNG's sourceSize with the display, so ask for real pixels.
+                sourceSize.width: 40 * Screen.devicePixelRatio
+                sourceSize.height: 40 * Screen.devicePixelRatio
                 Layout.preferredWidth: 40
                 Layout.preferredHeight: 40
                 Accessible.ignored: true
@@ -33,7 +34,7 @@ DialogWindow {
                 text: I18n.t("welcome.title")
                 color: Theme.ink
                 wrapMode: Text.WordWrap
-                font.pixelSize: Math.round(18 * I18n.sizeScale)
+                font.pixelSize: Theme.fontTitle
                 font.weight: Font.DemiBold
             }
         }

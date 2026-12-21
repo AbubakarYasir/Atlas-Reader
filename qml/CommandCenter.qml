@@ -106,7 +106,7 @@ Item {
         const matches = []
         for (const command of commands) {
             const label = I18n.t(command.key)
-            const s = Math.max(score(label, query), score(command.id, query))
+            const s = Math.max(score(label, query), score(I18n.english(command.key), query), score(command.id, query))
             if (s > 0) matches.push({ s: s, command: command, label: label })
         }
         matches.sort((a, b) => b.s - a.s)
@@ -212,7 +212,7 @@ Item {
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
         font.family: I18n.contentFamily(text) || I18n.uiFamily
-        font.pixelSize: Math.round(12 * I18n.sizeScale)
+        font.pixelSize: Theme.fontCaption
         verticalAlignment: TextInput.AlignVCenter
         Accessible.role: Accessible.EditableText
         Accessible.name: I18n.t("commandCenter.open")
@@ -264,7 +264,7 @@ Item {
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
                 color: Theme.muted
-                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                font.pixelSize: Theme.fontCaption
                 text: field.text.trim().length === 0 ? I18n.t("commandCenter.hint") : I18n.t("commandCenter.none")
             }
             ListView {
@@ -296,7 +296,7 @@ Item {
                                    : entry.modelData.kind === "book" ? "commandCenter.books" : "commandCenter.bookmarks")
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(11 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                         font.weight: Font.DemiBold
                         Accessible.role: Accessible.Heading
                     }
@@ -325,6 +325,8 @@ Item {
                         IconImage {
                             Layout.leftMargin: Theme.sm
                             source: Theme.icon(row.modelData.icon)
+                            // Icons that point along the pages turn round with the interface.
+                            mirror: I18n.rtl && ["arrow_previous", "arrow_next", "arrow_left", "arrow_export", "arrow_import", "panel_left"].indexOf(row.modelData.icon) >= 0
                             sourceSize.width: 16; sourceSize.height: 16
                             color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
                         }
@@ -339,7 +341,7 @@ Item {
                                 horizontalAlignment: Text.AlignLeft
                                 color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
                                 font.family: I18n.contentFamily(row.modelData.title) || I18n.uiFamily
-                                font.pixelSize: Math.round(13 * I18n.sizeScale)
+                                font.pixelSize: Theme.fontBody
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -350,7 +352,7 @@ Item {
                                 horizontalAlignment: Text.AlignLeft
                                 color: Theme.muted
                                 font.family: I18n.contentFamily(text) || I18n.uiFamily
-                                font.pixelSize: Math.round(11 * I18n.sizeScale)
+                                font.pixelSize: Theme.fontCaption
                             }
                         }
                         Text {   // shortcut: keys read left to right in every language
@@ -358,7 +360,7 @@ Item {
                             visible: row.modelData.kind === "command" && row.modelData.detail.length > 0
                             text: row.modelData.detail
                             color: Theme.muted
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fontCaption
                             LayoutMirroring.enabled: false
                         }
                     }

@@ -40,7 +40,7 @@ ItemDelegate {
             text: I18n.contentIn(control.text, I18n.uiFamily)   // folder names are user content
             color: Theme.ink
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(14 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
             font.weight: control.selected ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
         }
@@ -48,7 +48,7 @@ ItemDelegate {
             visible: control.detail.length > 0
             text: control.detail
             color: Theme.warning
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
     }
 

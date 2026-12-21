@@ -81,7 +81,7 @@ Rectangle {
                         anchors.verticalCenterOffset: -1
                         text: I18n.t(tabButton.modelData.key)
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(14 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontBody
                         font.weight: tabButton.selected ? Font.DemiBold : Font.Normal
                         color: tabButton.selected ? Theme.brand : Theme.muted
                     }
@@ -407,7 +407,12 @@ Rectangle {
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.chromeLine }
 
     // ---- menus
-    Menu {
+    // Visual QA (--show menu:<name>)
+    function menuQa(name) {
+        const menus = { clipboard: clipboardMenu, zoom: zoomMenu, fit: fitMenu, rotate: rotateMenu, colors: colorsMenu, view: viewSettingMenu }
+        if (menus[name]) menus[name].popup(ribbon, ribbon.width / 3, ribbon.height)
+    }
+    AtlasMenu {
         id: clipboardMenu
         AtlasMenuItem {
             text: I18n.t("action.copy") + "\tCtrl+C"
@@ -425,7 +430,7 @@ Rectangle {
             onTriggered: ribbon.viewport.clearSelection()
         }
     }
-    Menu {
+    AtlasMenu {
         id: zoomMenu
         AtlasMenuItem { text: I18n.t("zoom.in") + "\tCtrl+="; onTriggered: ribbon.viewport.zoomBy(1.25) }
         AtlasMenuItem { text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomBy(0.8) }
@@ -438,16 +443,15 @@ Rectangle {
         AtlasMenuItem { text: I18n.t("zoom.zoomTo") + "\tCtrl+M"; onTriggered: ribbon.zoomToRequested() }
         MenuSeparator {}
         Repeater {
-            // Foxit's zoom list, 1 % to 6400 %
-            model: [0.0833, 0.125, 0.25, 0.3333, 0.5, 0.6667, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64]
-            delegate: MenuItem {
+            model: AppState.zoomLevels
+            delegate: AtlasMenuItem {
                 required property var modelData
                 text: I18n.t("cmd.zoomTo", I18n.isolate((Math.round(modelData * 10000) / 100) + "%"))
                 onTriggered: ribbon.zoomTo(modelData)
             }
         }
     }
-    Menu {
+    AtlasMenu {
         id: fitMenu
         AtlasMenuItem {
             text: I18n.t("zoom.actualSize") + "\tCtrl+1"
@@ -472,16 +476,16 @@ Rectangle {
             onTriggered: ribbon.viewport.fitVisible()
         }
     }
-    Menu {
+    AtlasMenu {
         id: rotateMenu
         AtlasMenuItem { text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: ribbon.viewport.rotateView(1) }
         AtlasMenuItem { text: I18n.t("cmd.rotateCounterclockwise") + "\tCtrl+Shift+-"; onTriggered: ribbon.viewport.rotateView(-1) }
     }
-    Menu {
+    AtlasMenu {
         id: colorsMenu
         Repeater {
             model: 4
-            delegate: MenuItem {
+            delegate: AtlasMenuItem {
                 required property int index
                 text: I18n.t("view.colors." + index)
                 checkable: true
@@ -490,27 +494,15 @@ Rectangle {
             }
         }
     }
-    Menu {
+    AtlasMenu {
         id: viewSettingMenu
-        Menu {
+        AtlasMenu {
             title: I18n.t("cmd.statusBar")
             AtlasMenuItem { text: I18n.t("cmd.statusShow"); checkable: true; checked: preferences.statusBarMode === 0; onTriggered: preferences.statusBarMode = 0 }
             AtlasMenuItem { text: I18n.t("cmd.statusAuto"); checkable: true; checked: preferences.statusBarMode === 1; onTriggered: preferences.statusBarMode = 1 }
             AtlasMenuItem { text: I18n.t("cmd.statusHide"); checkable: true; checked: preferences.statusBarMode === 2; onTriggered: preferences.statusBarMode = 2 }
         }
-        Menu {
-            title: I18n.t("panel.navigation")
-            AtlasMenuItem { text: I18n.t("panel.show") + "\tF4"; enabled: preferences.navPanel === ""; onTriggered: preferences.navPanel = "bookmarks" }
-            MenuSeparator {}
-            AtlasMenuItem { text: I18n.t("panel.bookmarks"); checkable: true; checked: preferences.navPanel === "bookmarks"; onTriggered: preferences.navPanel = checked ? "bookmarks" : "" }
-            AtlasMenuItem { text: I18n.t("panel.pages"); checkable: true; checked: preferences.navPanel === "pages"; onTriggered: preferences.navPanel = checked ? "pages" : "" }
-            MenuSeparator {}
-            AtlasMenuItem {
-                text: I18n.t("panel.reset")
-                onTriggered: { preferences.navPanel = "bookmarks"; preferences.navPanelWidth = 240; preferences.rightPanel = "" }
-            }
-            AtlasMenuItem { text: I18n.t("panel.hide") + "\tF4"; enabled: preferences.navPanel !== ""; onTriggered: preferences.navPanel = "" }
-        }
+        PanelsMenu {}
         AtlasMenuItem { text: I18n.t("nav.library"); onTriggered: readerController.showLibrary() }
         AtlasMenuItem {
             text: I18n.t("cmd.fullScreen") + "\tF11"

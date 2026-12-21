@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Skins (Foxit File > Skins): mode Light / Dark / Use system setting, and for
@@ -18,7 +19,7 @@ ColumnLayout {
         visible: panel.showTitle
         text: I18n.t("backstage.skins")
         color: Theme.ink
-        font.pixelSize: Math.round(20 * I18n.sizeScale)
+        font.pixelSize: Theme.fontTitle
         Layout.bottomMargin: Theme.sm
     }
 
@@ -90,11 +91,28 @@ ColumnLayout {
                         ToolTip.text: I18n.t("skins.color." + Theme.themeColorNames[index])
                         onClicked: panel.target.themeColor = index
                         background: Rectangle {
-                            radius: 4
+                            radius: width / 2
                             color: Theme.themeColors[swatch.index]
                             opacity: swatch.enabled ? 1 : 0.35
-                            border.width: swatch.checked || swatch.visualFocus ? 3 : 0
-                            border.color: swatch.visualFocus ? Theme.focusRing : Theme.ink
+                            // As in Foxit, a white tick marks the chosen colour; an ink
+                            // border was invisible on the near-black default.
+                            IconImage {
+                                anchors.centerIn: parent
+                                visible: swatch.checked
+                                source: Theme.icon("checkmark")
+                                sourceSize.width: 18
+                                sourceSize.height: 18
+                                color: "#ffffff"
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                radius: width / 2
+                                visible: swatch.visualFocus
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.focusRing
+                            }
                         }
                     }
                 }

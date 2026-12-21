@@ -41,6 +41,16 @@ int main(int argc, char** argv) {
             for (int i = 30; i < 60; ++i) prefs.addRecentFile(QStringLiteral("C:/Books/%1.pdf").arg(i));
             require(prefs.recentFiles().contains(QStringLiteral("C:/Books/25.pdf")),
                     "A pinned file must survive the Recent list limit.");
+            const auto unpinned = prefs.recentFiles().size() - 1;
+            for (int i = 0; i < 60; ++i) prefs.setPinned(QStringLiteral("C:/Books/%1.pdf").arg(i), true);
+            prefs.addRecentFile(QStringLiteral("C:/Books/new.pdf"));
+            require(prefs.recentFiles().first() == QStringLiteral("C:/Books/new.pdf"),
+                    "A newly opened book is listed however many books are pinned.");
+            for (int i = 0; i < 60; ++i)
+                if (i != 25) prefs.setPinned(QStringLiteral("C:/Books/%1.pdf").arg(i), false);
+            prefs.addRecentFile(QStringLiteral("C:/Books/newer.pdf"));
+            require(prefs.recentFiles().size() == unpinned + 1, "Without the pins the list is back at its limit.");
+            require(prefs.hasHistory(), "There is a history to clear.");
         }
         {
             atlas::app::AppPreferences prefs{file};
@@ -59,6 +69,7 @@ int main(int argc, char** argv) {
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},
                     "Clear History keeps pinned files only.");
             require(prefs.positionFor(book).isEmpty(), "Clear History forgets reading positions.");
+            require(!prefs.hasHistory(), "With only pinned files left there is nothing to clear.");
             // N5.3 Identity and Security: exact text in any script, defaults on.
             require(prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options default on.");
             prefs.setIdentityName(QStringLiteral("  أبو بكر ياسر  "));
@@ -119,6 +130,7 @@ int main(int argc, char** argv) {
             migrated.setDefaultReadingDirection(1);
             migrated.savePosition(QStringLiteral("C:/books/urdu.pdf"), 7, 1.0, 1, 2, true);
             migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
+            migrated.savePosition(QStringLiteral("C:/books/cover.pdf"), 4, 1.0, 1, 2, false, true);
             migrated.setWrapBookmarks(true);
             migrated.setThemeColor(3);
             atlas::app::AppPreferences reread{old};
@@ -128,6 +140,9 @@ int main(int argc, char** argv) {
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
                     "Each book keeps its own reading direction.");
+            require(reread.positionFor(QStringLiteral("C:/books/cover.pdf")).value(QStringLiteral("coverPage")).toBool()
+                        && !reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("coverPage")).toBool(),
+                    "Each book remembers whether its cover stands alone.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

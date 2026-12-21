@@ -16,7 +16,7 @@ RowLayout {
         id: label
         color: Theme.inkStrong
         font.family: I18n.uiFamily
-        font.pixelSize: Math.round(13 * I18n.sizeScale)
+        font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignLeft
         Accessible.ignored: true

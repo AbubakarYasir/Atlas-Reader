@@ -17,7 +17,7 @@ TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: Theme.fontBody
 
     background: Rectangle {
         radius: Theme.radiusControl

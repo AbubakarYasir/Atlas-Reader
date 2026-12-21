@@ -16,7 +16,7 @@ ApplicationWindow {
     property int closePolicy: Popup.CloseOnEscape
     // Upper bound for the content height before it must scroll; dialogs that
     // scroll their own body read it.
-    readonly property int maximumContentHeight: Math.max(240, (Screen.desktopAvailableHeight || 900) - 160)
+    readonly property int maximumContentHeight: Math.max(240, (Screen.desktopAvailableHeight || 900) - 80)
     signal opened()
     signal closed()
     onVisibleChanged: if (!visible) closed()
@@ -35,7 +35,7 @@ ApplicationWindow {
     maximumHeight: fittedHeight
 
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: Theme.fontBody
     palette.window: Theme.raised
     palette.windowText: Theme.ink
     palette.base: Theme.raised
@@ -51,13 +51,31 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     onBodyChanged: if (body) {
-        body.parent = holder
+        body.parent = holder.contentItem
         body.x = Qt.binding(() => win.padding)
         body.y = Qt.binding(() => win.padding)
         body.width = Qt.binding(() => win.width - win.padding * 2)
-        body.height = Qt.binding(() => win.height - win.padding * 2)
+        body.height = Qt.binding(() => Math.max(win.height - win.padding * 2, holder.overflows ? body.implicitHeight : 0))
     }
-    Item { id: holder; anchors.fill: parent }
+    // A body taller than the screen allows scrolls; it is never squeezed.
+    Flickable {
+        id: holder
+        readonly property bool overflows: win.body !== null && Math.ceil(win.body.implicitHeight) > win.maximumContentHeight
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: overflows ? win.body.implicitHeight + win.padding * 2 : height
+        interactive: overflows
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: holder.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+    }
+    // Keyboard focus never lands on a control that is scrolled out of view.
+    onActiveFocusItemChanged: {
+        if (!holder.overflows || !activeFocusItem || activeFocusItem === body) return
+        const top = activeFocusItem.mapToItem(holder.contentItem, 0, 0).y
+        const bottom = top + activeFocusItem.height
+        if (top < holder.contentY) holder.contentY = Math.max(0, top - win.padding)
+        else if (bottom > holder.contentY + holder.height) holder.contentY = Math.min(holder.contentHeight - holder.height, bottom + win.padding - holder.height)
+    }
 
     function open() {
         if (transientParent) {

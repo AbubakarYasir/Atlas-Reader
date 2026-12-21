@@ -71,7 +71,7 @@ AbstractButton {
                     id: label1
                     text: control.lines[0]
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
                 }
                 MenuCaret {

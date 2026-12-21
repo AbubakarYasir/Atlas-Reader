@@ -23,6 +23,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml/qqml.h>
@@ -34,10 +35,34 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <qt_windows.h>
+#endif
+
 namespace {
+
+// The running Atlas owns this profile but does not answer. Opening it a second
+// time could mix up two windows' work, so this start says why it stops.
+void showNotAnswering(const QString& language) {
+    const QString text =
+        language == QStringLiteral("ar")   ? QStringLiteral("أطلس مفتوح بالفعل لكنه لا يستجيب. أغلقه ثم حاول مرة أخرى.")
+        : language == QStringLiteral("ur") ? QStringLiteral("اٹلس پہلے سے کھلا ہے مگر جواب نہیں دے رہا۔ اسے بند کر کے دوبارہ کوشش کریں۔")
+                                           : QStringLiteral("Atlas Reader is already open but isn't responding. Close it and try again.");
+#ifdef Q_OS_WIN
+    const UINT direction = language == QStringLiteral("en") ? 0U : (MB_RTLREADING | MB_RIGHT);
+    MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(text.utf16()), L"Atlas Reader",
+                MB_OK | MB_ICONWARNING | direction);
+#else
+    std::fputs(qPrintable(text + QLatin1Char('\n')), stderr);
+#endif
+}
 
 std::filesystem::path filesystemPath(const QString& value) {
 #ifdef _WIN32
@@ -218,8 +243,25 @@ int main(int argc, char* argv[]) {
     // One window per user and profile: a second start (double-clicking another
     // PDF) hands its files to the running Atlas and quits (ADR-0011).
     atlas::app::SingleInstance singleInstance(profileDirectory);
+    // Two starts at the same moment both find nobody listening; the lock lets
+    // one of them own the profile. A lock left by a crash is taken over.
+    QDir{}.mkpath(profileDirectory);
+    QLockFile profileLock{QDir{profileDirectory}.filePath(QStringLiteral("atlas.lock"))};
+    profileLock.setStaleLockTime(0);
     if (!qaRun) {
         if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
+        if (!profileLock.tryLock(0) && profileLock.error() == QLockFile::LockFailedError) {
+            for (int attempt = 0; attempt < 12; ++attempt) {
+                if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
+                if (profileLock.tryLock(250)) break; // the other one has just closed
+            }
+            if (!profileLock.isLocked()) {
+                const atlas::app::AppPreferences saved{
+                    QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini"))};
+                showNotAnswering(saved.language());
+                return EXIT_FAILURE;
+            }
+        }
         if (!singleInstance.listen()) qCInfo(atlas::logging::startup) << "Another start could not reach this window";
     }
     atlas::app::LibraryController libraryController(

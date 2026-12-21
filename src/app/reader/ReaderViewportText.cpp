@@ -32,6 +32,12 @@ void ReaderViewport::ensureTextWorker() {
     textWorker_->moveToThread(&textThread_);
     connect(&textThread_, &QThread::finished, textWorker_, &QObject::deleteLater);
     connect(textWorker_, &DocumentTextWorker::info, this, &ReaderViewport::onTextInfo);
+    connect(textWorker_, &DocumentTextWorker::textFound, this, [this](quint64 revision) {
+        if (revision != documentRevision_ || hasText_) return;
+        hasText_ = true;
+        emit textInfoChanged();
+        requestPageText();
+    });
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
     connect(textWorker_, &DocumentTextWorker::pageLinks, this, &ReaderViewport::onPageLinks);
@@ -50,21 +56,16 @@ void ReaderViewport::ensureTextWorker() {
             [this](quint64 id, int page, const QRectF& fraction) {
                 if (id != contentBoxRequest_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount())
                     return;
-                const QSizeF points = pageSizePoints(page + 1);
-                const double contentWidthPoints = std::max(1.0, fraction.width() * points.width());
+                // `fraction` is of the page as stored; the view may show it turned.
+                const auto index = static_cast<std::size_t>(page);
+                const QSizeF size = uprightPageSize(index);
+                const QRectF box{fraction.x() * size.width(), fraction.y() * size.height(),
+                                 fraction.width() * size.width(), fraction.height() * size.height()};
+                const bool turned = static_cast<int>(layout_.settings().viewRotation) % 2 != 0;
+                const double contentWidthPoints = std::max(1.0, turned ? box.height() : box.width());
                 const double available = width() - 2.0 * layout_.settings().pageGap;
-                if (fitMode_ != FitMode::None) {
-                    fitMode_ = FitMode::None;
-                    emit fitModeChanged();
-                }
                 setZoom(available / (contentWidthPoints * atlas::reader::kPointsToLogicalPixels));
-                const auto rect = layout_.pageRect(static_cast<std::size_t>(page));
-                const QRectF content = pointsToContent(
-                    static_cast<std::size_t>(page),
-                    QRectF{fraction.x() * points.width(), fraction.y() * points.height(),
-                           fraction.width() * points.width(), fraction.height() * points.height()});
-                Q_UNUSED(rect);
-                setContentX(content.x() - layout_.settings().pageGap);
+                setContentX(pointsToContent(index, box).x() - layout_.settings().pageGap);
             });
     textThread_.setObjectName(QStringLiteral("AtlasDocumentText"));
     textThread_.start(QThread::LowPriority);
@@ -114,6 +115,7 @@ void ReaderViewport::find(const QString& query, bool matchCase, bool wholeWords)
     searchIndex_ = -1;
     searchProgress_ = 0.0;
     if (!textWorker_ || searchQuery_.isEmpty()) {
+        if (latestSearch_) latestSearch_->fetch_add(1); // the running search is over
         searching_ = false;
         emit searchChanged();
         update();
@@ -124,6 +126,7 @@ void ReaderViewport::find(const QString& query, bool matchCase, bool wholeWords)
     searchWantsFirstHit_ = true;
     emit searchChanged();
     const int fromPage = std::max(0, currentPage_ - 1);
+    searchFromPage_ = fromPage;
     QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, query = searchQuery_, matchCase, wholeWords, fromPage] {
         worker->search(id, query, matchCase, wholeWords, fromPage);
     }, Qt::QueuedConnection);
@@ -137,24 +140,22 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
     searchProgress_ = pageCount > 0 ? static_cast<qreal>(pagesDone) / pageCount : 1.0;
     if (finished) {
         searching_ = false;
-        // Results arrive starting at the current page and wrap; keep reading order for the list.
+        // Results arrive starting at the current page and wrap; keep reading order for the list
+        // and keep the hit that is shown.
+        const QVariant shown = searchIndex_ >= 0 && searchIndex_ < searchHits_.size() ? searchHits_.at(searchIndex_)
+                                                                                      : QVariant{};
         std::stable_sort(searchHits_.begin(), searchHits_.end(), [](const QVariant& a, const QVariant& b) {
             return a.toMap().value(QStringLiteral("page")).toInt() < b.toMap().value(QStringLiteral("page")).toInt();
         });
-        if (searchIndex_ >= 0) {
-            // Keep the shown hit selected after sorting.
-            const int page = currentPage_ - 1;
-            for (int i = 0; i < searchHits_.size(); ++i) {
-                if (searchHits_.at(i).toMap().value(QStringLiteral("page")).toInt() >= page) {
-                    searchIndex_ = i;
-                    break;
-                }
-            }
-        }
+        if (shown.isValid()) searchIndex_ = static_cast<int>(searchHits_.indexOf(shown));
     }
     if (searchWantsFirstHit_ && !searchHits_.isEmpty()) {
         searchWantsFirstHit_ = false;
-        showSearchHit(0);
+        // The first match from the page being read, else from the start.
+        const auto next = std::find_if(searchHits_.cbegin(), searchHits_.cend(), [this](const QVariant& hit) {
+            return hit.toMap().value(QStringLiteral("page")).toInt() >= searchFromPage_;
+        });
+        showSearchHit(next == searchHits_.cend() ? 0 : static_cast<int>(std::distance(searchHits_.cbegin(), next)));
         return;
     }
     emit searchChanged();
@@ -171,10 +172,13 @@ void ReaderViewport::showSearchHit(int index) {
     if (page >= 0 && static_cast<std::size_t>(page) < layout_.pageCount()) {
         recordJump();
         if (!rects.isEmpty()) {
-            const QRectF area = pointsToContent(static_cast<std::size_t>(page), rects.first().toRectF());
+            const auto target = static_cast<std::size_t>(page);
+            const bool otherRow = singlePageMode() && layout_.rowOf(target) != singleRow_;
+            if (otherRow) fitPageFor(target);
+            const QRectF area = pointsToContent(target, rects.first().toRectF());
             // Bring the hit into view with some context above it.
-            if (area.top() < contentY_ || area.bottom() > contentY_ + height()) {
-                setContentY(area.top() - height() / 3.0);
+            if (otherRow || area.top() < contentY_ || area.bottom() > contentY_ + height()) {
+                scrollToPage(target, area.top() - height() / 3.0);
             }
             if (area.left() < contentX_ || area.right() > contentX_ + width()) {
                 setContentX(area.left() - width() / 3.0);
@@ -220,6 +224,10 @@ void ReaderViewport::onSelected(quint64 requestId, int page, const QString& text
 
 void ReaderViewport::copySelection() {
     if (selectedText_.isEmpty()) return;
+    if (!copyAllowed_) {
+        emit copyRefused();
+        return;
+    }
     // Shaped Arabic glyphs and typographic ligatures copy as plain letters (NFKC).
     if (auto* clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(selectedText_.normalized(QString::NormalizationForm_KC));
@@ -278,39 +286,45 @@ std::optional<QVariantMap> ReaderViewport::linkAt(QPointF itemPos) const {
     return std::nullopt;
 }
 
+void ReaderViewport::followLinkAt(qreal x, qreal y) {
+    const auto link = linkAt({x, y});
+    if (!link) return;
+    const QString url = link->value(QStringLiteral("url")).toString();
+    const int page = link->value(QStringLiteral("page")).toInt();
+    if (!url.isEmpty()) emit externalLinkRequested(url);
+    else if (page >= 0) goToDestination(page, link->value(QStringLiteral("location")).toPointF());
+}
+
 void ReaderViewport::goToDestination(int zeroBasedPage, QPointF location) {
     if (layout_.pageCount() == 0) return;
     const auto page = static_cast<std::size_t>(std::clamp(zeroBasedPage, 0, static_cast<int>(layout_.pageCount()) - 1));
     recordJump();
     // Some files carry garbage or /Fit destinations: trust only a point on the page.
-    const QSizeF pagePoints = pageSizePoints(static_cast<int>(page) + 1);
+    const QSizeF size = uprightPageSize(page);
     const bool usable = std::isfinite(location.x()) && std::isfinite(location.y()) && location.y() > 0.0 &&
-                        location.y() <= pagePoints.height() && location.x() >= 0.0 &&
-                        location.x() <= pagePoints.width();
-    if (usable) {
-        const QRectF target = pointsToContent(page, QRectF{location, QSizeF{1, 1}});
-        setContentY(target.top() - layout_.settings().pageGap);
-    } else {
-        jumpToIndex(page);
-    }
+                        location.y() <= size.height() && location.x() >= 0.0 && location.x() <= size.width();
+    if (usable) revealPoint(page, location);
+    else jumpToIndex(page);
+}
+
+void ReaderViewport::revealPoint(std::size_t page, QPointF points) {
+    fitPageFor(page);
+    const QRectF target = pointsToContent(page, QRectF{points, QSizeF{1, 1}});
+    scrollToPage(page, target.top() - layout_.settings().pageGap);
+    // Sideways only when the point is out of view, so a zoomed page does not jump about.
+    if (target.left() < contentX_ || target.right() > contentX_ + width()) setContentX(target.left() - width() / 8.0);
 }
 
 void ReaderViewport::goToNormalized(int zeroBasedPage, qreal fx, qreal fy) {
     if (layout_.pageCount() == 0) return;
     const auto page = static_cast<std::size_t>(std::clamp(zeroBasedPage, 0, static_cast<int>(layout_.pageCount()) - 1));
+    recordJump();
     if (!std::isfinite(fx) || !std::isfinite(fy) || fy <= 0.0 || fy > 1.0) {
-        recordJump();
         jumpToIndex(page);
         return;
     }
-    const QSizeF size = pageSizePoints(static_cast<int>(page) + 1);
-    const bool upright = static_cast<int>(layout_.settings().viewRotation) % 2 == 0;
-    const double w = upright ? size.width() : size.height();
-    const double h = upright ? size.height() : size.width();
-    const QPointF location{std::clamp(fx, 0.0, 1.0) * w, fy * h};
-    recordJump();
-    const QRectF target = pointsToContent(page, QRectF{location, QSizeF{1, 1}});
-    setContentY(target.top() - layout_.settings().pageGap);
+    const QSizeF size = uprightPageSize(page);
+    revealPoint(page, {std::clamp(fx, 0.0, 1.0) * size.width(), fy * size.height()});
 }
 
 QVariantMap ReaderViewport::viewLocation() const {
@@ -344,6 +358,7 @@ std::optional<std::size_t> ReaderViewport::pageAtContent(QPointF content) const 
     const auto band = layout_.pagesInBand(content.y() - 1.0, 2.0);
     if (!band) return std::nullopt;
     for (std::size_t i = band->first; i <= band->last; ++i) {
+        if (singlePageMode() && layout_.rowOf(i) != singleRow_) continue; // not on screen
         const auto r = layout_.pageRect(i);
         if (content.x() >= r.x && content.x() <= r.right() && content.y() >= r.y && content.y() <= r.bottom()) return i;
     }
@@ -452,12 +467,7 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
     if (tool_ == HandTool) setCursor(Qt::OpenHandCursor);
     if (!dragged_) {
         // A click: follow a link (any tool), otherwise clear the selection.
-        if (const auto link = linkAt(event->position())) {
-            const QString url = link->value(QStringLiteral("url")).toString();
-            const int page = link->value(QStringLiteral("page")).toInt();
-            if (!url.isEmpty()) emit externalLinkRequested(url);
-            else if (page >= 0) goToDestination(page, link->value(QStringLiteral("location")).toPointF());
-        }
+        followLinkAt(event->position().x(), event->position().y());
     } else if (tool_ == SnapshotTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
         finishSnapshot(QRectF{rubberBand_}); // a copy: finishSnapshot clears the box
     } else if (tool_ == MarqueeTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
@@ -505,6 +515,10 @@ void ReaderViewport::finishSnapshot(const QRectF& itemRect) {
     // it stands, so the box (fill and border) was copied into every snapshot.
     rubberBand_ = {};
     update();
+    if (!copyAllowed_) {
+        emit copyRefused();
+        return;
+    }
     const QImage frame = w->grabWindow();
     if (frame.isNull()) return;
     const qreal dpr = frame.devicePixelRatio() > 0 ? frame.devicePixelRatio() : 1.0;
@@ -517,17 +531,15 @@ void ReaderViewport::finishSnapshot(const QRectF& itemRect) {
 }
 
 void ReaderViewport::finishMarquee(const QRectF& itemRect) {
+    if (layout_.pageCount() == 0) return;
+    // Hold on to the point of the page: margins and gaps between pages do not zoom.
     const QPointF centre = toContent(itemRect.center());
-    const double factor = std::min(width() / itemRect.width(), height() / itemRect.height());
-    if (fitMode_ != FitMode::None) {
-        fitMode_ = FitMode::None;
-        emit fitModeChanged();
-    }
-    const double oldZoom = zoom();
-    setZoom(oldZoom * factor);
-    const double scale = zoom() / oldZoom;
-    setContentX(centre.x() * scale - width() / 2.0);
-    setContentY(centre.y() * scale - height() / 2.0);
+    const auto page = pageAtContent(centre).value_or(layout_.pageAt(centre.y()).value_or(0));
+    const QPointF points = contentToPoints(page, centre);
+    setZoom(zoom() * std::min(width() / itemRect.width(), height() / itemRect.height()));
+    const QPointF target = pointsToContent(page, QRectF{points, QSizeF{0, 0}}).topLeft();
+    setContentX(target.x() - width() / 2.0);
+    scrollToPage(page, target.y() - height() / 2.0);
 }
 
 // ------------------------------------------------------------ commands

@@ -19,8 +19,9 @@ DialogWindow {
             spacing: Theme.md
             Image {
                 source: "assets/branding/atlas-reader-icon.png"
-                sourceSize.width: 48
-                sourceSize.height: 48
+                // Qt does not scale a PNG's sourceSize with the display, so ask for real pixels.
+                sourceSize.width: 48 * Screen.devicePixelRatio
+                sourceSize.height: 48 * Screen.devicePixelRatio
                 Layout.preferredWidth: 48
                 Layout.preferredHeight: 48
                 Accessible.ignored: true
@@ -30,7 +31,7 @@ DialogWindow {
                 Label {
                     text: I18n.t("app.name")
                     color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontTitle
                     font.weight: Font.DemiBold
                 }
                 Label {
@@ -89,7 +90,7 @@ DialogWindow {
                 Label {
                     text: I18n.ltr("dereksol.com · info@dereksol.com")
                     color: Theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -100,7 +101,7 @@ DialogWindow {
             horizontalAlignment: I18n.rtl ? Text.AlignRight : Text.AlignLeft
             text: I18n.t("about.notices")
             color: Theme.muted
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
             wrapMode: Text.WordWrap
         }
         AtlasButton {

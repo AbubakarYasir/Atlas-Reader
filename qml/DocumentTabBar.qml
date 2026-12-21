@@ -67,13 +67,13 @@ Rectangle {
                 color: tabItem.active ? Theme.brand : Theme.ink
                 elide: Text.ElideRight
                 font.family: I18n.contentFamily(text) || I18n.uiFamily
-                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                font.pixelSize: Theme.fontCaption
             }
             AtlasIconButton {
                 visible: tabItem.closable && (tabItem.active || tabItem.hovered)
                 Layout.rightMargin: 3
-                implicitWidth: 18
-                implicitHeight: 18
+                implicitWidth: Theme.touch ? 34 : 18
+                implicitHeight: Theme.touch ? 34 : 18
                 iconSize: 12
                 cornerRadius: 2
                 iconName: "dismiss"
@@ -106,6 +106,8 @@ Rectangle {
             orientation: ListView.Horizontal
             clip: true
             interactive: false
+            Accessible.role: Accessible.PageTabList
+            Accessible.name: I18n.t("panel.openTabs")
             model: readerController
             currentIndex: readerController.activeIndex
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
@@ -119,21 +121,27 @@ Rectangle {
                 onCloseRequested: readerController.closeAt(index)
                 onContextMenuRequested: { tabMenu.tabIndex = index; tabMenu.popup() }
             }
-            Menu { // Foxit tab context menu
+            AtlasMenu { // Foxit tab context menu
                 id: tabMenu
+                // Left and right as the reader sees them: tabs run from right to left in Arabic and Urdu.
                 property int tabIndex: -1
+                readonly property bool hasLater: tabIndex < tabList.count - 1
                 AtlasMenuItem { text: I18n.t("tab.closeThis"); onTriggered: readerController.closeAt(tabMenu.tabIndex) }
                 AtlasMenuItem { text: I18n.t("tab.closeOthers"); enabled: tabList.count > 1; onTriggered: readerController.closeOthers(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeLeft"); enabled: tabMenu.tabIndex > 0; onTriggered: readerController.closeLeft(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeRight"); enabled: tabMenu.tabIndex < tabList.count - 1; onTriggered: readerController.closeRight(tabMenu.tabIndex) }
+                AtlasMenuItem { text: I18n.t("tab.closeLeft"); enabled: I18n.rtl ? tabMenu.hasLater : tabMenu.tabIndex > 0; onTriggered: I18n.rtl ? readerController.closeRight(tabMenu.tabIndex) : readerController.closeLeft(tabMenu.tabIndex) }
+                AtlasMenuItem { text: I18n.t("tab.closeRight"); enabled: I18n.rtl ? tabMenu.tabIndex > 0 : tabMenu.hasLater; onTriggered: I18n.rtl ? readerController.closeLeft(tabMenu.tabIndex) : readerController.closeRight(tabMenu.tabIndex) }
                 AtlasMenuItem { text: I18n.t("tab.closeAll"); onTriggered: readerController.closeAll() }
                 MenuSeparator {}
                 AtlasMenuItem { text: I18n.t("tab.copyPath"); onTriggered: readerController.copyPathAt(tabMenu.tabIndex) }
                 AtlasMenuItem { text: I18n.t("tab.showInFolder"); onTriggered: readerController.showInFolderAt(tabMenu.tabIndex) }
             }
             WheelHandler {
-                onWheel: (event) => tabList.contentX = Math.max(0, Math.min(tabList.contentWidth - tabList.width,
-                    tabList.contentX - event.angleDelta.y))
+                onWheel: (event) => {
+                    if (tabList.contentWidth <= tabList.width) return
+                    const first = tabList.originX      // negative when the tabs run right to left
+                    const step = I18n.rtl ? event.angleDelta.y : -event.angleDelta.y
+                    tabList.contentX = Math.max(first, Math.min(first + tabList.contentWidth - tabList.width, tabList.contentX + step))
+                }
             }
         }
 
@@ -146,7 +154,7 @@ Rectangle {
             iconName: "chevron_down"
             text: I18n.t("tabs.all")
             onClicked: allTabs.popup(this, 0, height)
-            Menu {
+            AtlasMenu {
                 id: allTabs
                 AtlasMenuItem {
                     text: I18n.t("nav.library")
@@ -156,7 +164,7 @@ Rectangle {
                 }
                 Instantiator {
                     model: readerController
-                    delegate: MenuItem {
+                    delegate: AtlasMenuItem {
                         required property int index
                         required property string title
                         text: I18n.contentIn(title, I18n.uiFamily)

@@ -1,4 +1,5 @@
 #include "app/reader/DocumentTextWorker.h"
+#include "app/reader/SearchSnippet.h"
 
 #include "core/bookmarks/HeadingDetector.h"
 #include "core/reader/TextSearch.h"
@@ -35,32 +36,6 @@
 namespace atlas::app {
 
 namespace {
-
-// Context snippets are for display: fold shaped Arabic to plain letters and
-// drop control, private-use and replacement characters some PDFs extract.
-QString displaySnippet(const QString& raw) {
-    const QString folded = raw.normalized(QString::NormalizationForm_KC);
-    QString out;
-    out.reserve(folded.size());
-    for (const QChar c : folded) {
-        const auto category = c.category();
-        if (category == QChar::Other_Control || category == QChar::Other_PrivateUse ||
-            category == QChar::Other_NotAssigned || c == QChar::ReplacementCharacter) {
-            continue;
-        }
-        out.append(c);
-    }
-    return out.simplified();
-}
-
-// Drops a trailing partial word from a context snippet.
-QString trailingWords(const QString& raw) {
-    QString tail = raw.simplified();
-    if (raw.size() < 40) return tail; // reached the end of the page text
-    const qsizetype space = tail.lastIndexOf(QLatin1Char(' '));
-    if (space > 0) tail.truncate(space);
-    return tail;
-}
 
 std::u16string toU16(const QString& text) {
     return std::u16string{reinterpret_cast<const char16_t*>(text.utf16()), static_cast<std::size_t>(text.size())};
@@ -239,7 +214,7 @@ void collectLines(QPdfDocument& document, int page, std::vector<atlas::bookmarks
                 box = box.united(polygon.boundingRect());
         }
         if (box.isEmpty()) continue;
-        const QString line = displaySnippet(text.mid(spans[i].start, spans[i].length));
+        const QString line = displayText(text.mid(spans[i].start, spans[i].length));
         if (line.isEmpty()) continue;
         atlas::bookmarks::TextLine entry;
         entry.page = page;
@@ -372,12 +347,30 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
         const QString label = document_->pageLabel(page).trimmed();
         labels.push_back(label.isEmpty() ? QString::number(page + 1) : label);
     }
-    // A book is "image-only" when none of the first pages carries text.
+    // Scanned front pages say nothing about the rest: the first pages answer at
+    // once for most books, and only when they have no text are the others read,
+    // a few at a time so other text work is not held up.
     bool hasText = false;
-    for (int page = 0; page < std::min(count, 12) && !hasText; ++page) {
-        hasText = !document_->getAllText(page).text().trimmed().isEmpty();
-    }
+    const int first = std::min(count, 12);
+    for (int page = 0; page < first && !hasText; ++page) hasText = pageHasText(page);
     emit info(revision_, outline, labels, hasText);
+    if (!hasText && first < count) lookForText(revision_, first);
+}
+
+bool DocumentTextWorker::pageHasText(int page) const {
+    return !document_->getAllText(page).text().trimmed().isEmpty();
+}
+
+void DocumentTextWorker::lookForText(quint64 revision, int fromPage) {
+    if (!document_ || revision != revision_) return;
+    const int stop = std::min(document_->pageCount(), fromPage + 8);
+    for (int page = fromPage; page < stop; ++page) {
+        if (!pageHasText(page)) continue;
+        emit textFound(revision);
+        return;
+    }
+    if (stop < document_->pageCount())
+        QMetaObject::invokeMethod(this, [this, revision, stop] { lookForText(revision, stop); }, Qt::QueuedConnection);
 }
 
 void DocumentTextWorker::search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords,
@@ -402,15 +395,13 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, bool mat
             QVariantMap entry;
             entry.insert(QStringLiteral("page"), page);
             entry.insert(QStringLiteral("rects"), rectsOf(hit));
-            const int before = std::max(0, static_cast<int>(match.start) - 40);
-            QString lead = text.mid(before, static_cast<int>(match.start) - before).simplified();
-            if (before > 0) { // start the context at a whole word
-                const qsizetype space = lead.indexOf(QLatin1Char(' '));
-                if (space >= 0) lead = lead.mid(space + 1);
-            }
-            entry.insert(QStringLiteral("before"), displaySnippet(lead));
-            entry.insert(QStringLiteral("match"), displaySnippet(text.mid(static_cast<int>(match.start), static_cast<int>(match.length))));
-            entry.insert(QStringLiteral("after"), displaySnippet(trailingWords(text.mid(static_cast<int>(match.start + match.length), 40))));
+            const SearchSnippet snippet = searchSnippet(text, static_cast<qsizetype>(match.start),
+                                                        static_cast<qsizetype>(match.length));
+            entry.insert(QStringLiteral("before"), snippet.before);
+            entry.insert(QStringLiteral("match"), snippet.match);
+            entry.insert(QStringLiteral("after"), snippet.after);
+            entry.insert(QStringLiteral("joinsBefore"), snippet.joinsBefore);
+            entry.insert(QStringLiteral("joinsAfter"), snippet.joinsAfter);
             batch.push_back(entry);
         }
         const auto now = std::chrono::steady_clock::now();

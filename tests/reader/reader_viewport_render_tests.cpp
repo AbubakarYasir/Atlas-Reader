@@ -201,8 +201,19 @@ int main(int argc, char** argv) {
         viewport->goToPage(1);
         viewport->nextPage();
         require(viewport->currentPage() == 2, "With a cover page the first spread starts at page 2.");
-        viewport->setPageDisplay(1);
+        // The last page is reached and left again in every layout, and Next knows it.
+        viewport->goToPage(kPages);
+        require(viewport->currentPage() >= kPages - 1 && !viewport->hasNextPage() && viewport->hasPreviousPage(),
+                "The last spread has nothing after it.");
         viewport->setCoverPage(false);
+        viewport->setPageDisplay(0);
+        viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Page);
+        viewport->goToPage(kPages);
+        require(viewport->currentPage() == kPages && !viewport->hasNextPage(), "Single Page reaches the last page.");
+        viewport->goToPage(1);
+        require(viewport->currentPage() == 1 && viewport->hasNextPage() && !viewport->hasPreviousPage(),
+                "The first page has nothing before it.");
+        viewport->setPageDisplay(1);
 
         // N4.5 text: info, search (incl. whole words), selection, word count.
         require(waitFor([&] { return viewport->textReady(); }), "Document text information must arrive.");
@@ -260,6 +271,18 @@ int main(int argc, char** argv) {
         viewport->find(QStringLiteral("PAGE"), false, false);
         require(waitFor([&] { return !viewport->searching(); }), "Search must finish.");
         require(viewport->searchHits().size() == kPages, "Case-insensitive search must find every page.");
+        viewport->clearSearch();
+        viewport->setPageDisplay(0);
+        viewport->goToPage(3);
+        viewport->find(QStringLiteral("page 42"), false, true);
+        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42,
+                "In Single Page view a search shows the page of its match.");
+        viewport->clearSearch();
+        viewport->setPageDisplay(1);
+        viewport->goToPage(20);
+        viewport->find(QStringLiteral("page"), false, false);
+        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 20,
+                "A search starts at the page being read, not at the start of the book.");
         viewport->find(QStringLiteral("PAGE"), true, false);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->searchHits().isEmpty(),
                 "Match Case must not match different case.");
@@ -312,6 +335,43 @@ int main(int argc, char** argv) {
             require(differing < snap.width() * snap.height() / 100,
                     "SnapShot must not include the selection box (copied image differs from the page).");
             viewport->setTool(atlas::app::ReaderViewport::HandTool);
+        }
+
+        // A book that starts with scanned pages still has text: the answer comes
+        // later, when the first page with words is found (page 31 of 40 here).
+        {
+            const QString scanned = dir.filePath(QStringLiteral("scanned front.pdf"));
+            {
+                QPdfWriter writer{scanned};
+                writer.setResolution(72);
+                QPainter painter{&writer};
+                for (int page = 1; page <= 40; ++page) {
+                    if (page > 1) writer.newPage();
+                    painter.fillRect(QRect{40, 40, 160, 160}, QColor{20, 20, 20});
+                    if (page != 31) continue;
+                    QFont font = bookFont();
+                    font.setPixelSize(30);
+                    painter.setFont(font);
+                    painter.drawText(QRect{0, 300, 500, 80}, Qt::AlignCenter, QStringLiteral("Chapter one"));
+                }
+            }
+            controller.openLocalFile(QUrl::fromLocalFile(scanned));
+            require(waitFor([&] {
+                        return controller.data(controller.index(1), atlas::app::ReaderController::StatusRole)
+                                   .toString() == QStringLiteral("ready");
+                    }),
+                    "The second book opens.");
+            auto* second = new atlas::app::ReaderViewport{window.contentItem()};
+            second->setSize({800, 480});
+            second->setController(&controller);
+            second->setSessionId(controller.data(controller.index(1), atlas::app::ReaderController::SessionIdRole)
+                                     .toULongLong());
+            second->setActive(true);
+            require(waitFor([&] { return second->textReady(); }), "The first pages answer at once.");
+            require(waitFor([&] { return second->hasText(); }), "Text after scanned front pages is found.");
+            second->setActive(false);
+            settle(200);
+            delete second;
         }
 
         // The renderer holds the document in memory, not the file.

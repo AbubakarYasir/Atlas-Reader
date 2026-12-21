@@ -164,6 +164,12 @@ int main(int argc, char* argv[]) {
             require(detailAt(restored, 1) == QStringLiteral("password-required"),
                 "Restart must not silently reuse a previously supplied password.");
             requirePasswordsAbsent(readSettings(profileDirectory));
+            restored.showLibrary();
+            {
+                atlas::app::ReaderController library{toPath(profileDirectory)};
+                require(library.rowCount() == 2 && library.activeIndex() == -1,
+                    "When the Library was in front, it comes back in front.");
+            }
             restored.setRestoreEnabled(false);
             require(!readSettings(profileDirectory).contains("simple.pdf"),
                 "Disabling restoration must remove the stored source paths.");

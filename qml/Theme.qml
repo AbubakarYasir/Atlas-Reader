@@ -86,6 +86,13 @@ QtObject {
     readonly property int xl: 24
     readonly property int xxl: 32
 
+    // ---- type (§4.2). Pixel sizes on the one scale; nothing is smaller than caption.
+    readonly property int fontDisplay: 28
+    readonly property int fontTitle: 20
+    readonly property int fontHeading: 16
+    readonly property int fontBody: 14
+    readonly property int fontCaption: 12
+
     // ---- shape
     readonly property int radiusSmall: 4
     readonly property int radiusControl: 8

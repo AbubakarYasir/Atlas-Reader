@@ -19,8 +19,10 @@ CheckBox {
     Accessible.checkable: true
     Accessible.checked: checked
     Accessible.focusable: true
-    Accessible.onToggleAction: if (enabled) toggle()
-    Accessible.onPressAction: if (enabled) toggle()
+    // toggle() alone sends neither signal, so pages waiting for one missed the change.
+    function press() { if (enabled) { toggle(); toggled(); clicked() } }
+    Accessible.onToggleAction: press()
+    Accessible.onPressAction: press()
 
     indicator: Rectangle {
         implicitWidth: 16

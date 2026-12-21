@@ -52,6 +52,9 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(FitMode fitMode READ fitMode WRITE setFitMode NOTIFY fitModeChanged)
     Q_PROPERTY(int currentPage READ currentPage NOTIFY currentPageChanged)
+    // Another page or spread before or after the one shown.
+    Q_PROPERTY(bool hasPreviousPage READ hasPreviousPage NOTIFY rowChanged)
+    Q_PROPERTY(bool hasNextPage READ hasNextPage NOTIFY rowChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString errorKey READ errorKey NOTIFY loadingChanged)
@@ -70,6 +73,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
+    // The PDF allows copying text and pictures out of it (its own permission).
+    Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
     Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
     Q_PROPERTY(int tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
@@ -102,6 +107,8 @@ public:
     void setContentY(qreal value);
     [[nodiscard]] qreal contentWidth() const;
     [[nodiscard]] qreal contentHeight() const;
+    [[nodiscard]] bool hasPreviousPage() const { return rowPlace_.first; }
+    [[nodiscard]] bool hasNextPage() const { return rowPlace_.second; }
     [[nodiscard]] qreal zoom() const { return layout_.settings().zoom; }
     void setZoom(qreal zoom);
     [[nodiscard]] FitMode fitMode() const { return fitMode_; }
@@ -183,6 +190,7 @@ public:
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
     // Page size in points with /Rotate and the view rotation applied; for thumbnails.
+    Q_INVOKABLE void followLinkAt(qreal x, qreal y); // item coordinates; nothing when no link is there
     Q_INVOKABLE QSizeF pageSizePoints(int oneBasedPage) const;
     [[nodiscard]] bool canGoBack() const { return history_.canGoBack(); }
     [[nodiscard]] bool canGoForward() const { return history_.canGoForward(); }
@@ -220,6 +228,9 @@ signals:
     void headingsProgress(int pagesDone, int pageCount);
     void headingsReady(const QVariantList& headings, double bodySize, bool truncated);
     void snapshotCopied();
+    void copyRefused();
+    void rowChanged();
+    void copyAllowedChanged();
     void contextMenuRequested(qreal x, qreal y);
 
 protected:
@@ -246,6 +257,13 @@ private:
     void scheduleRender();
     void runSchedule();
     void applyFit();
+    void fitPageFor(std::size_t page);               // Fit Page follows the page it shows
+    void applyContentY(qreal value);
+    void showRow(std::size_t row, qreal value);      // single-page modes: that row, scrolled inside its range
+    void scrollToPage(std::size_t page, qreal value); // that page's row in single-page modes
+    void revealPoint(std::size_t page, QPointF points);
+    [[nodiscard]] qreal maxContentY() const;
+    [[nodiscard]] QSizeF uprightPageSize(std::size_t page) const; // points, before the view rotation
     void relayout();
     void zoomAround(double zoom, QPointF anchor);
     void clampScroll();
@@ -290,6 +308,7 @@ private:
 
     atlas::reader::ViewportLayout layout_;
     atlas::reader::ViewHistory history_;
+    std::pair<bool, bool> rowPlace_{}; // a row before, a row after
     std::size_t singleRow_{}; // current row in single-page modes
 
     QThread textThread_;
@@ -305,10 +324,12 @@ private:
     bool searching_{};
     qreal searchProgress_{};
     bool searchWantsFirstHit_{};
+    int searchFromPage_{}; // zero-based page the search started on
     quint64 selectionRequest_{};
     int selectionPage_{-1};
     QVariantList selectionRects_;
     QString selectedText_;
+    bool copyAllowed_{true};
     std::unordered_map<int, QVariantList> links_;
     std::unordered_map<int, bool> linksRequested_;
     QString hoveredLink_;

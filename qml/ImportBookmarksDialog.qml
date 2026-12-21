@@ -53,7 +53,7 @@ DialogWindow {
                     text: I18n.t("exchange.importTitle")
                     color: Theme.ink
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(16 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontHeading
                     font.weight: Font.DemiBold
                 }
                 Label {
@@ -81,7 +81,7 @@ DialogWindow {
                     text: I18n.t("exchange.place")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     font.weight: Font.DemiBold
                 }
                 ButtonGroup { id: modes }
@@ -102,7 +102,7 @@ DialogWindow {
                     text: I18n.t("exchange.importSafety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -116,6 +116,7 @@ DialogWindow {
                 id: defaultButton
                 kind: "primary"
                 iconName: "arrow_import"
+                mirrorIcon: true
                 text: I18n.t("exchange.importAction")
                 onClicked: {
                     dialog.close()

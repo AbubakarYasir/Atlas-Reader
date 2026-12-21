@@ -32,7 +32,7 @@ Rectangle {
             horizontalAlignment: Text.AlignLeft
             text: I18n.t("panel.signatures")
             color: Theme.ink
-            font.pixelSize: Math.round(13 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
@@ -61,7 +61,7 @@ Rectangle {
                     horizontalAlignment: Text.AlignLeft
                     text: I18n.t("signatures.certified")
                     color: Theme.ink
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -74,7 +74,7 @@ Rectangle {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignLeft
             color: panel.fields.length > 0 ? Theme.ink : Theme.muted
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
             text: !panel.checked ? I18n.t("signatures.checking")
                 : !panel.inspected ? I18n.t("signatures.notInspected")
                 : panel.fields.length === 0 ? I18n.t("signatures.none")
@@ -132,7 +132,7 @@ Rectangle {
                             horizontalAlignment: Text.AlignLeft
                             color: Theme.ink
                             font.family: I18n.contentFamily(text) || I18n.uiFamily
-                            font.pixelSize: Math.round(13 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontBody
                         }
                         Text {
                             id: stateLabel
@@ -142,7 +142,7 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             color: Theme.muted
                             font.family: I18n.uiFamily
-                            font.pixelSize: Math.round(11 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontCaption
                         }
                     }
                     Text {
@@ -152,7 +152,7 @@ Rectangle {
                         text: I18n.t("signatures.page", row.modelData.page)
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(11 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                     }
                 }
             }
@@ -167,7 +167,7 @@ Rectangle {
             horizontalAlignment: Text.AlignLeft
             text: I18n.t("signatures.notValidated")
             color: Theme.muted
-            font.pixelSize: Math.round(11 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
     }
 }

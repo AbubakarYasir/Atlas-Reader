@@ -29,6 +29,7 @@ DYNAMIC = {
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
                            "historyStale", "other"],
     "autoBookmarks.place.": ["after", "before", "replace"],
+    "autoBookmarks.levelsA11y.": ["1", "2", "3", "4"],
     "skins.color.": ["blue", "midnight", "sky", "teal", "plum", "graphite"],
     "capability.state.": ["restricted", "readOnly", "locked", "signed", "changed", "unknown", "writable"],
     "capability.reason.": ["missing", "offline", "cloudPlaceholder", "passwordRequired", "unsupportedSecurity",

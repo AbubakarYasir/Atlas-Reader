@@ -1,0 +1,26 @@
+#pragma once
+
+#include <QString>
+
+namespace atlas::app {
+
+// The words around a search match, for the results list. Joining the three parts
+// gives back the text as it reads in the document: a space appears only where
+// the document has one, so a match inside a word stays part of that word.
+struct SearchSnippet {
+    QString before;
+    QString match;
+    QString after;
+    // The match is drawn bold, which splits an Arabic or Urdu word into runs that
+    // are shaped apart. These say where letters must stay joined across the edge.
+    bool joinsBefore{false};
+    bool joinsAfter{false};
+};
+
+[[nodiscard]] SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length);
+
+// Display form of extracted text: plain letters instead of shaped Arabic forms,
+// without control, private-use and replacement characters, spaces collapsed.
+[[nodiscard]] QString displayText(const QString& raw);
+
+} // namespace atlas::app

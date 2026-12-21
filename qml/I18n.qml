@@ -22,8 +22,6 @@ QtObject {
     readonly property string urduFamily: atlasUrduFontFamily
     readonly property string listArabicFamily: atlasListArabicFontFamily
     readonly property string uiFamily: language === "ur" ? urduFamily : language === "ar" ? arabicFamily : systemFamily
-    // One size for every language, as in Foxit.
-    readonly property real sizeScale: 1.0
 
     // Font for user content (titles, names), chosen by the text's own script so
     // Arabic and Urdu share one font, so a tree never switches fonts row by row.
@@ -76,6 +74,8 @@ QtObject {
     }
 
     // Plural-aware helper: picks key + ".one" or key + ".other".
+    // The English label, for finding a command by its English name in any language.
+    function english(key) { return Strings.tables.en[key] || "" }
     function n(key, count) {
         return t(count === 1 ? key + ".one" : key + ".other", count)
     }

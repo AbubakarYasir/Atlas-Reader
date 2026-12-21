@@ -49,11 +49,12 @@ Rectangle {
             border.color: Theme.focusRing
         }
         contentItem: Text {
-            leftPadding: 5
+            leftPadding: 15
+            rightPadding: 15
             text: stageItem.text
             color: stageItem.selected ? Theme.accentText : stageItem.enabled ? Theme.ink : Theme.muted
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(14 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
             font.weight: stageItem.selected ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
@@ -81,7 +82,7 @@ Rectangle {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.topMargin: 12
-                spacing: 2
+                spacing: 7   // Foxit: 31 px items on a 38 px pitch
                 StageItem { id: openItem; text: I18n.t("backstage.open"); selected: stage.page === "open"; onClicked: stage.page = "open" }
                 StageDivider {}
                 StageItem {
@@ -113,6 +114,8 @@ Rectangle {
 
             ColumnLayout {
                 Layout.preferredWidth: 299
+                Layout.maximumWidth: 299
+                Layout.fillWidth: false
                 Layout.fillHeight: true
                 spacing: 4
                 Label {
@@ -121,14 +124,15 @@ Rectangle {
                     Layout.bottomMargin: 18
                     text: I18n.t("backstage.open")
                     color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontTitle
                 }
                 StageItem {
                     Layout.leftMargin: 14
                     Layout.rightMargin: 14
                     text: I18n.t("backstage.recent")
-                    selected: false
-                    background: Rectangle { radius: 2; color: Theme.hover }
+                    Accessible.selected: true
+                    background: Rectangle { radius: 2; color: Theme.hover; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.focusRing }
+                    onClicked: if (recentList.count > 0) { recentList.currentIndex = 0; recentList.itemAtIndex(0).forceActiveFocus(Qt.TabFocusReason) }
                 }
                 StageItem {
                     Layout.leftMargin: 14
@@ -150,7 +154,7 @@ Rectangle {
                     Layout.bottomMargin: 16
                     text: I18n.t("backstage.recent")
                     color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontTitle
                 }
                 Label {
                     Layout.leftMargin: 28
@@ -160,6 +164,8 @@ Rectangle {
                 }
                 ListView {
                     id: recentList
+                    Accessible.role: Accessible.List
+                    Accessible.name: I18n.t("backstage.recent")
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.leftMargin: 28
@@ -186,7 +192,7 @@ Rectangle {
                             onTapped: (point) => recentMenu.popup(row, point.position.x, point.position.y)
                         }
                         Keys.onMenuPressed: recentMenu.popup(row, 0, row.height)
-                        Menu {
+                        AtlasMenu {
                             id: recentMenu
                             AtlasMenuItem { text: I18n.t("action.open"); onTriggered: { readerController.openLocalPath(row.modelData); stage.closeRequested() } }
                             AtlasMenuItem {
@@ -224,7 +230,7 @@ Rectangle {
                                     color: Theme.ink
                                     elide: Text.ElideRight
                                     font.family: I18n.contentFamily(text)
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.fontBody
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -233,7 +239,7 @@ Rectangle {
                                     color: Theme.muted
                                     elide: Text.ElideMiddle
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fontCaption
                                 }
                             }
                             AtlasIconButton {
@@ -265,14 +271,23 @@ Rectangle {
 
         // ---- Skins
         ScrollView {
+            id: skinsPage
             visible: stage.page === "skins"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            SkinsPanel {
-                x: 28
-                y: 22
-                width: Math.min(560, stage.width - Theme.backstageListWidth - 56)
-                showTitle: true
+            contentWidth: availableWidth
+            contentHeight: skinsPanel.implicitHeight + 44
+            Item {
+                width: skinsPage.availableWidth
+                height: skinsPage.contentHeight
+                SkinsPanel {
+                    id: skinsPanel
+                    anchors.left: parent.left     // the right side in Arabic and Urdu
+                    anchors.leftMargin: 28
+                    y: 22
+                    width: Math.min(560, parent.width - 56)
+                    showTitle: true
+                }
             }
         }
     }

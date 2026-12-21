@@ -24,7 +24,7 @@ Button {
     Keys.onReturnPressed: clicked()
     Keys.onEnterPressed: clicked()
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: Theme.fontBody
     Accessible.name: text
 
     icon.source: iconName.length > 0 ? Theme.icon(iconName) : ""
@@ -41,12 +41,16 @@ Button {
     // Icon and label stay centred when the button is wider than they are
     // (OK / Cancel / Apply share a minimum width).
     contentItem: Item {
-        implicitWidth: row.implicitWidth
+        id: content
+        // The natural width comes from the label itself, never from the row it
+        // is laid out in: a label sized from the row it widens collapses to zero.
+        readonly property real iconSpace: control.iconName.length > 0
+            ? control.icon.width + (control.text.length > 0 ? control.spacing : 0) : 0
+        implicitWidth: iconSpace + Math.ceil(label.implicitWidth)
         implicitHeight: row.implicitHeight
     Row {
         id: row
         anchors.centerIn: parent
-        width: Math.min(implicitWidth, parent.width)
         spacing: control.spacing
         layoutDirection: control.mirrored ? Qt.RightToLeft : Qt.LeftToRight
         IconImage {
@@ -59,12 +63,14 @@ Button {
             mirror: control.mirrorIcon && control.mirrored
         }
         Text {
+            id: label
+            objectName: "buttonLabel"
             anchors.verticalCenter: parent.verticalCenter
             text: control.text
             font: control.font
             color: control.contentColor
             elide: Text.ElideRight
-            width: Math.min(implicitWidth, row.width - (control.iconName.length > 0 ? control.icon.width + control.spacing : 0))
+            width: Math.min(Math.ceil(implicitWidth), Math.max(0, content.width - content.iconSpace))
             visible: text.length > 0
         }
     }
@@ -83,7 +89,8 @@ Button {
         }
         border.width: control.visualFocus ? 2 : Theme.highContrast ? 1 : (control.kind === "secondary" || control.kind === "danger" ? 1 : 0)
         border.color: control.visualFocus ? Theme.focusRing
-            : control.kind === "danger" ? Theme.dangerBorder : Theme.line
+            : control.kind === "danger" ? Theme.dangerBorder
+            : Theme.dark && !Theme.highContrast ? Qt.alpha(Theme.controlBorder, 0.6) : Theme.line
         Behavior on color { ColorAnimation { duration: Theme.fast } }
     }
 }

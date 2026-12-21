@@ -25,7 +25,7 @@ Rectangle {
             horizontalAlignment: Text.AlignLeft
             text: I18n.t("panel.pages")
             color: Theme.ink
-            font.pixelSize: Math.round(13 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
@@ -91,7 +91,7 @@ Rectangle {
                     anchors.topMargin: 3
                     text: cell.index + 1
                     color: cell.current ? Theme.accent : Theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fontCaption
                 }
                 HoverHandler { id: hover }
                 TapHandler { onTapped: if (panel.view) panel.view.goToPage(cell.index + 1) }

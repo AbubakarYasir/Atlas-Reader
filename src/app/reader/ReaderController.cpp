@@ -288,6 +288,7 @@ void ReaderController::showLibrary() {
     if (!libraryVisible_) {
         libraryVisible_ = true;
         emit activeIndexChanged();
+        saveSessions();
     }
 }
 
@@ -446,8 +447,10 @@ void ReaderController::restoreSessions() {
     if (!restoreEnabled_) return;
     const QStringList sources = settings.value(QStringLiteral("sources")).toStringList();
     const int active = settings.value(QStringLiteral("active"), -1).toInt(); // read before opening rewrites it
+    const bool library = settings.value(QStringLiteral("library"), false).toBool();
     for (const QString& source : sources) beginOpen(source);
     if (active >= 0 && active < rowCount()) setActiveIndex(active); // the tab that was in front
+    if (library) showLibrary();
 }
 
 void ReaderController::saveSessions() const {
@@ -462,6 +465,7 @@ void ReaderController::saveSessions() const {
     for (const auto& session : model_.sessions()) sources.push_back(pathToQString(session.source));
     settings.setValue(QStringLiteral("sources"), sources);
     settings.setValue(QStringLiteral("active"), model_.activeIndex());
+    settings.setValue(QStringLiteral("library"), libraryVisible_);
 }
 
 QString ReaderController::settingsPath() const {

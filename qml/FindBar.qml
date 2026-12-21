@@ -65,6 +65,7 @@ Rectangle {
             Accessible.name: I18n.t("find.title")
             Accessible.description: "Ctrl+F"
             onAccepted: bar.run()
+            onCleared: bar.view.clearSearch()
             Keys.onPressed: (event) => {
                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ShiftModifier)) {
                     bar.view.findPrevious(); event.accepted = true
@@ -77,7 +78,7 @@ Rectangle {
             Layout.minimumWidth: 64
             horizontalAlignment: Text.AlignHCenter
             color: bar.view.searchQuery.length > 0 && !bar.view.searching && bar.view.searchHits.length === 0 ? Theme.danger : Theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontCaption
             text: bar.view.searchQuery.length === 0 ? ""
                 : bar.view.searching && bar.view.searchHits.length === 0 ? I18n.t("find.searching")
                 : bar.view.searchHits.length === 0 ? I18n.t("find.noResults")
@@ -105,7 +106,7 @@ Rectangle {
             iconName: "options"
             text: I18n.t("find.options")
             onClicked: optionsMenu.popup(optionsButton, 0, optionsButton.height)
-            Menu {
+            AtlasMenu {
                 id: optionsMenu
                 AtlasMenuItem {
                     text: I18n.t("find.wholeWords")

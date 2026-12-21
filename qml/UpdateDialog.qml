@@ -44,7 +44,7 @@ DialogWindow {
             horizontalAlignment: Text.AlignLeft
             text: I18n.t("updates.title")
             color: Theme.ink
-            font.pixelSize: Math.round(16 * I18n.sizeScale)
+            font.pixelSize: Theme.fontHeading
             font.weight: Font.DemiBold
         }
         RowLayout {
@@ -65,7 +65,7 @@ DialogWindow {
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
-                onTextChanged: if (dialog.opened && text.length > 0) Accessible.announce(text, Accessible.Polite)
+                onTextChanged: if (dialog.visible && text.length > 0) Accessible.announce(text, Accessible.Polite)
             }
         }
         ProgressBar {

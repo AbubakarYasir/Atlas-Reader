@@ -135,13 +135,15 @@ public:
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft = false);
-    // Most recent first, at most kMaxRecentFiles local paths.
+                                  bool rightToLeft = false, bool coverPage = false);
+    // Most recent first, at most kMaxRecentFiles paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
     Q_INVOKABLE void removeRecentFile(const QString& path);
     // Preferences → History: forget unpinned recent files and saved reading positions.
     Q_INVOKABLE void clearHistory();
+    // Something to clear: an unpinned recent file or a saved reading position.
+    Q_INVOKABLE bool hasHistory() const;
 
     static constexpr int kThemeColorCount = 7; // 0 = DerekSol (default), then the Atlas colours
     static constexpr int kMaxRecentFiles = 20;
@@ -174,6 +176,7 @@ signals:
     void searchOptionsChanged();
 
 private:
+    void trimRecentFiles(QStringList& files) const;
     void save() const;
     void applyLayoutDirection() const;
 

@@ -55,7 +55,7 @@ Rectangle {
         Image {
             Layout.leftMargin: 12
             Layout.rightMargin: 11
-            source: "assets/branding/atlas-reader-icon.png"
+            source: "assets/branding/atlas-reader-icon-18.svg"
             sourceSize.width: 18
             sourceSize.height: 18
             Layout.preferredWidth: 18
@@ -152,7 +152,7 @@ Rectangle {
             color: Theme.titleBarText
             elide: Text.ElideMiddle
             font.family: I18n.contentFamily(text) || I18n.uiFamily
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
 
         CommandCenter {

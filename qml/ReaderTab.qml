@@ -37,8 +37,10 @@ Rectangle {
 
     signal linkConfirmRequested(string url)
     signal toastRequested(string text)
+    signal preferencesRequested()
 
-    function focusPageBox() { pageBox.forceActiveFocus() }
+    // Ctrl+G also works while the status bar is hidden: it shows until the page box is left.
+    function focusPageBox() { statusArea.asked = true; pageBox.forceActiveFocus() }
 
     // ---- N5.3 bookmarks: this book's overlay, attached once the outline is read
     BookmarkModel {
@@ -94,8 +96,13 @@ Rectangle {
     Connections {
         target: bookmarkModel
         function onRecoveryResolved(result) {
-            tab.toastRequested(I18n.t((result === "kept" || result === "restored") ? "bookmarks.readOnly.recoveredReopen" : "save.reason.recoveryRequired"))
+            tab.toastRequested(tab.recoveryMessage(result))
         }
+    }
+    function recoveryMessage(result) {
+        if (result === "kept" || result === "restored") return I18n.t("bookmarks.readOnly.recoveredReopen")
+        const known = ["busy", "backupMissing", "notSafe", "copyFailed", "replaceFailed", "noJournal"]
+        return I18n.t("recovery.failed." + (known.indexOf(result) >= 0 ? result : "other"))
     }
     // The current bookmark follows the top of the view within the page, so
     // a chapter starting mid-page lights up once it reaches the top.
@@ -118,11 +125,21 @@ Rectangle {
     // ---- N5.4 Save into the PDF (Ctrl+S, Quick Access Save, ADR-0009)
     property bool saveAsked: false          // the preview was shown for this book
     property bool saveRemovesHidden: false
+    // The answer about bookmarks deleted in Atlas holds for exactly the ones it
+    // was given for; deleting another PDF bookmark asks again.
+    property string answeredHidden: ""
+    readonly property bool hiddenToAnswer: bookmarkModel.hiddenKey.length > 0 && bookmarkModel.hiddenKey !== answeredHidden
+    readonly property bool canSaveBookmarks: !bookmarkModel.saving && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer)
     property string qaSave: ""              // visual QA: save after Auto Create ("ask" or "confirm")
     SaveBookmarksDialog {
         id: saveDialog
         bookmarks: bookmarkModel
-        onAccepted: (removeHidden) => tab.runSave(removeHidden)
+        onAccepted: (removeHidden, copy) => {
+            tab.saveRemovesHidden = removeHidden
+            tab.answeredHidden = bookmarkModel.hiddenKey
+            if (copy) tab.chooseCopy()
+            else tab.runSave(removeHidden)
+        }
     }
     function saveMessage(reason) {
         const messages = {
@@ -138,14 +155,14 @@ Rectangle {
             qpdfUnavailable: I18n.t("save.reason.engine"),
             replaceUnverified: I18n.t("save.reason.restored"),
             recoveryRequired: I18n.t("save.reason.recoveryRequired"),
-            overlayChanged: I18n.t("save.reason.reopen")
+            overlayChanged: I18n.t("save.reason.edited")
         }
         return messages[reason] || I18n.t("save.reason.unsafe")
     }
     function saveBookmarks() {
         if (!tab.ready || bookmarkModel.saving) return
         if (!bookmarkModel.editable) {
-            tab.toastRequested(I18n.t("bookmarks.readOnly." + (bookmarkModel.statusReason || "storageError")))
+            tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
         if (tab.capability && tab.capability.checked && !tab.capability.canEmbedOutline) {
@@ -157,12 +174,12 @@ Rectangle {
                                    : I18n.t("save.reason.notPermitted"))
             return
         }
-        const preview = bookmarkModel.savePreview(tab.saveRemovesHidden)
-        if (preview.refusal) {
+        const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
+        if (preview.refusal && !(preview.refusal === "nothingToSave" && tab.hiddenToAnswer)) {
             tab.toastRequested(tab.saveMessage(preview.refusal))
             return
         }
-        if (!tab.saveAsked) saveDialog.ask()
+        if (!tab.saveAsked || tab.hiddenToAnswer) saveDialog.ask(false)
         else tab.runSave(tab.saveRemovesHidden)
     }
     // Save a Copy (Ctrl+Shift+S): the bookmarks into a new PDF; works for
@@ -178,9 +195,13 @@ Rectangle {
     function saveCopy() {
         if (!tab.ready || bookmarkModel.saving) return
         if (bookmarkModel.status !== "editable") {
-            tab.toastRequested(I18n.t("bookmarks.readOnly." + (bookmarkModel.statusReason || "storageError")))
+            tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
+        if (tab.hiddenToAnswer) saveDialog.ask(true)
+        else tab.chooseCopy()
+    }
+    function chooseCopy() {
         const folder = tab.sourcePath.replace(/[\\/][^\\/]*$/, "")
         const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
         copyDialog.currentFolder = "file:///" + folder.replace(/^\/+/, "")
@@ -304,7 +325,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 color: Theme.ink
                 font.family: I18n.uiFamily
-                font.pixelSize: Math.round(14 * I18n.sizeScale)
+                font.pixelSize: Theme.fontBody
             }
             BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: bookmarkModel.exchanging }
             AtlasButton {
@@ -327,7 +348,7 @@ Rectangle {
     function importBookmarks() {
         if (!tab.ready) return
         if (!bookmarkModel.editable) {
-            tab.toastRequested(I18n.t("bookmarks.readOnly." + (bookmarkModel.statusReason || "storageError")))
+            tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
         importFile.currentFolder = tab.bookmarkFolder()
@@ -351,7 +372,7 @@ Rectangle {
     function openAutoBookmarks() {
         if (!tab.ready) return
         if (!bookmarkModel.editable) {
-            tab.toastRequested(I18n.t("bookmarks.readOnly." + (bookmarkModel.statusReason || "storageError")))
+            tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
         autoBookmarks.start()
@@ -369,6 +390,11 @@ Rectangle {
     Connections {
         target: view
         function onTextInfoChanged() { tab.attachBookmarks() }
+    }
+    // Visual QA (--show menu:page, menu:percent)
+    function menuQa(name) {
+        if (name === "percent") percentMenu.popup(tab, tab.width - 260, 40)
+        else pageMenu.popup(tab, tab.width / 2, 20)
     }
     // Visual QA (--show bookmarks-find:<text>, bookmarks-menu, bookmarks-add, bookmarks-expand)
     function bookmarksQa(action) {
@@ -455,6 +481,7 @@ Rectangle {
         const saved = preferences.positionFor(tab.sourcePath)
         if (saved.page !== undefined) {
             view.pageDisplay = saved.display
+            view.coverPage = saved.coverPage === true
             view.rightToLeft = saved.rightToLeft !== undefined ? saved.rightToLeft
                                                                : preferences.defaultReadingDirection === 1
             if (saved.fit === 1) view.fitMode = ReaderViewport.Width
@@ -474,12 +501,14 @@ Rectangle {
     function finishRestore() {
         if (pendingPage < 0) return
         if (view.currentPage !== pendingPage) view.goToPage(pendingPage)
-        if (view.currentPage === pendingPage) pendingPage = -1
+        // Side by side, the page shown can be the other one of its spread. Either
+        // way this was the last try: waiting for more kept the book from being saved.
+        pendingPage = -1
     }
     function savePosition() {
         if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
         const fit = view.fitMode === ReaderViewport.Width ? 1 : view.fitMode === ReaderViewport.Page ? 2 : 0
-        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft)
+        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage)
     }
     Timer { id: saveTimer; interval: 1200; onTriggered: tab.savePosition() }
     Connections {
@@ -489,9 +518,14 @@ Rectangle {
         function onZoomChanged() { if (tab.restored) saveTimer.restart() }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onExternalLinkRequested(url) { tab.linkConfirmRequested(url) }
+        function onCopyRefused() { tab.toastRequested(I18n.t("toast.copyNotAllowed")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
-            pageMenu.link = view.hoveredLink
+            // "#12" is a link inside the book; anything else is an address.
+            const inside = view.hoveredLink.startsWith("#")
+            pageMenu.link = inside ? "" : view.hoveredLink
+            pageMenu.linkPage = inside ? parseInt(view.hoveredLink.slice(1)) : 0
+            pageMenu.at = Qt.point(x, y)
             pageMenu.popup(view, x, y)
         }
     }
@@ -514,6 +548,8 @@ Rectangle {
                 visible: !AppState.chromeHidden
                 color: Theme.rail
                 Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: railMenu.popup() }
+                PanelsMenu { id: railMenu }
                 Column {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 18
@@ -600,6 +636,8 @@ Rectangle {
                     controller: readerController
                     sessionId: tab.sessionId
                     active: tab.visible && tab.ready
+                    // The PDF's own permission; unknown (not checked yet) does not block reading.
+                    copyAllowed: !(tab.capability && tab.capability.checked && tab.capability.inspected && tab.capability.canCopyText === false)
                     readingColors: preferences.readingColors
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
@@ -616,6 +654,7 @@ Rectangle {
                     anchors.bottom: parent.bottom
                     anchors.right: parent.right
                     orientation: Qt.Vertical
+                    Accessible.name: I18n.t("panel.scrollVertical")
                     policy: view.contentHeight > view.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                     size: view.contentHeight > 0 ? view.height / view.contentHeight : 1
                     position: view.contentHeight > 0 ? view.contentY / view.contentHeight : 0
@@ -626,6 +665,7 @@ Rectangle {
                     anchors.right: vbar.left
                     anchors.bottom: parent.bottom
                     orientation: Qt.Horizontal
+                    Accessible.name: I18n.t("panel.scrollHorizontal")
                     policy: view.contentWidth > view.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                     size: view.contentWidth > 0 ? view.width / view.contentWidth : 1
                     position: view.contentWidth > 0 ? view.contentX / view.contentWidth : 0
@@ -636,6 +676,7 @@ Rectangle {
                     anchors.centerIn: parent
                     running: view.loading
                     visible: running
+                    Accessible.name: I18n.t("reader.state.loading")
                 }
                 Label {
                     anchors.centerIn: parent
@@ -669,7 +710,7 @@ Rectangle {
                             text: I18n.t("find.noText")
                             color: Theme.ink
                             elide: Text.ElideRight
-                            font.pixelSize: Math.round(12 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontCaption
                         }
                         AtlasIconButton {
                             implicitWidth: 24; implicitHeight: 24; iconSize: 12; cornerRadius: 2
@@ -706,7 +747,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: I18n.t("autoScroll.active")
                         color: Theme.raised
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fontCaption
                     }
                 }
 
@@ -742,7 +783,7 @@ Rectangle {
                         Label {
                             text: I18n.t("status.pageOf", view.currentPage, view.pageCount)
                             color: Theme.ink
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fontBody
                             Layout.leftMargin: Theme.xs
                             Layout.rightMargin: Theme.xs
                         }
@@ -775,9 +816,10 @@ Rectangle {
             id: statusArea
             Layout.fillWidth: true
             readonly property bool autoHide: preferences.statusBarMode === 1
-            readonly property bool shown: !AppState.chromeHidden && preferences.statusBarMode !== 2
-                && (!autoHide || statusHover.hovered || pageBox.activeFocus)
-            Layout.preferredHeight: AppState.chromeHidden || preferences.statusBarMode === 2 ? 0
+            property bool asked: false
+            readonly property bool shown: !AppState.chromeHidden && (asked || preferences.statusBarMode !== 2
+                && (!autoHide || statusHover.hovered || pageBox.activeFocus))
+            Layout.preferredHeight: AppState.chromeHidden || preferences.statusBarMode === 2 && !asked ? 0
                 : autoHide ? (shown ? Theme.statusBarHeight : 6) : Theme.statusBarHeight
             visible: Layout.preferredHeight > 0
             HoverHandler { id: statusHover }
@@ -796,15 +838,15 @@ Rectangle {
                 spacing: 0
 
                 component StatusButton: AtlasIconButton {
-                    implicitWidth: 26
-                    implicitHeight: 26
+                    implicitWidth: Theme.touch ? 38 : 26
+                    implicitHeight: Theme.touch ? 38 : 26
                     iconSize: 16
                     cornerRadius: 2
                     mirrorIcon: true
                 }
 
-                StatusButton { iconName: "arrow_previous"; text: I18n.t("nav.firstPage"); shortcutHint: "Ctrl+Home"; enabled: view.currentPage > 1; onClicked: view.firstPage() }
-                StatusButton { iconName: "chevron_left"; text: I18n.t("nav.previousPage"); shortcutHint: "Ctrl+Page Up"; enabled: view.currentPage > 1; onClicked: view.previousPage() }
+                StatusButton { iconName: "arrow_previous"; text: I18n.t("nav.firstPage"); shortcutHint: "Ctrl+Home"; enabled: view.hasPreviousPage; onClicked: view.firstPage() }
+                StatusButton { iconName: "chevron_left"; text: I18n.t("nav.previousPage"); shortcutHint: "Ctrl+Page Up"; enabled: view.hasPreviousPage; onClicked: view.previousPage() }
                 Rectangle { // page box: "n / total" in one field, as in Foxit
                     Layout.leftMargin: 4
                     Layout.rightMargin: 4
@@ -827,7 +869,7 @@ Rectangle {
                             color: Theme.ink
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.accentText
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fontCaption
                             selectByMouse: true
                             Accessible.role: Accessible.EditableText
                             Accessible.name: I18n.t("nav.goToPage")
@@ -845,23 +887,22 @@ Rectangle {
                                 }
                                 view.forceActiveFocus()
                             }
-                            onActiveFocusChanged: if (activeFocus) selectAll()
+                            onActiveFocusChanged: if (activeFocus) selectAll(); else statusArea.asked = false
                             Keys.onEscapePressed: view.forceActiveFocus()
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: tab.hasLabels ? "(" + view.currentPage + " / " + view.pageCount + ")" : "/ " + view.pageCount
                             color: Theme.muted
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fontCaption
                         }
                     }
                 }
-                StatusButton { iconName: "chevron_right"; text: I18n.t("nav.nextPage"); shortcutHint: "Ctrl+Page Down"; enabled: view.currentPage < view.pageCount; onClicked: view.nextPage() }
-                StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "End"; enabled: view.currentPage < view.pageCount; onClicked: view.lastPage() }
+                StatusButton { iconName: "chevron_right"; text: I18n.t("nav.nextPage"); shortcutHint: "Ctrl+Page Down"; enabled: view.hasNextPage; onClicked: view.nextPage() }
+                StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "End"; enabled: view.hasNextPage; onClicked: view.lastPage() }
                 Rectangle { width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
-                // Previous/next view are temporal (Alt+Left/Right), so they never mirror.
-                StatusButton { iconName: "arrow_left"; mirrorIcon: false; text: I18n.t("nav.previousView"); shortcutHint: "Alt+Left"; enabled: view.canGoBack; onClicked: view.goBack() }
-                StatusButton { iconName: "arrow_right"; mirrorIcon: false; text: I18n.t("nav.nextView"); shortcutHint: "Alt+Right"; enabled: view.canGoForward; onClicked: view.goForward() }
+                StatusButton { iconName: "arrow_left"; text: I18n.t("nav.previousView"); shortcutHint: "Alt+Left"; enabled: view.canGoBack; onClicked: view.goBack() }
+                StatusButton { iconName: "arrow_right"; text: I18n.t("nav.nextView"); shortcutHint: "Alt+Right"; enabled: view.canGoForward; onClicked: view.goForward() }
 
                 Item { Layout.fillWidth: true }
 
@@ -900,7 +941,7 @@ Rectangle {
                             text: capabilityChip.state.length > 0 ? I18n.t("capability.state." + capabilityChip.state) : ""
                             color: Theme.ink
                             font.family: I18n.uiFamily
-                            font.pixelSize: Math.round(11 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontCaption
                         }
                     }
                     Popup {
@@ -933,7 +974,7 @@ Rectangle {
                                     text: "• " + I18n.t("capability.reason." + modelData)
                                     color: Theme.ink
                                     wrapMode: Text.WordWrap
-                                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                    font.pixelSize: Theme.fontCaption
                                 }
                             }
                             Label {
@@ -943,7 +984,7 @@ Rectangle {
                                 text: I18n.t("capability.local")
                                 color: Theme.muted
                                 wrapMode: Text.WordWrap
-                                font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                font.pixelSize: Theme.fontCaption
                             }
                             AtlasButton {
                                 Layout.alignment: Qt.AlignRight
@@ -977,9 +1018,9 @@ Rectangle {
                 Slider {
                     id: zoomSlider
                     Layout.preferredWidth: tab.width > 900 ? 120 : 80
-                    from: Math.log(0.1)
-                    to: Math.log(8)
-                    value: Math.log(Math.max(0.1, view.zoom))
+                    from: Math.log(0.05)   // the whole range Atlas can zoom
+                    to: Math.log(64)
+                    value: Math.log(view.zoom)
                     onMoved: view.zoom = Math.exp(value)
                     Accessible.name: I18n.t("zoom.level")
                     background: Rectangle {
@@ -1013,17 +1054,17 @@ Rectangle {
                     contentItem: Text {
                         text: I18n.isolate(Math.round(view.zoom * 100) + "%")
                         color: Theme.ink
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fontCaption
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    Menu {
+                    AtlasMenu {
                         id: percentMenu
                         Repeater {
-                            model: [0.5, 0.75, 1, 1.25, 1.5, 2, 4]
-                            delegate: MenuItem {
+                            model: AppState.zoomLevels
+                            delegate: AtlasMenuItem {
                                 required property var modelData
-                                text: I18n.isolate(Math.round(modelData * 100) + "%")
+                                text: I18n.isolate((Math.round(modelData * 10000) / 100) + "%")
                                 onTriggered: view.zoom = modelData
                             }
                         }
@@ -1064,7 +1105,7 @@ Rectangle {
             Layout.fillWidth: true
             text: I18n.contentIn(tab.title, I18n.systemFamily)
             color: Theme.ink
-            font.pixelSize: 22
+            font.pixelSize: Theme.fontTitle
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideMiddle
@@ -1079,7 +1120,7 @@ Rectangle {
                 : I18n.t("reader.state.malformed")
             color: tab.detail === "incorrect-password" ? Theme.danger : Theme.muted
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(15 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
         }
@@ -1126,14 +1167,14 @@ Rectangle {
             visible: tab.status === "passwordRequired"
             text: I18n.t("reader.passwordNotSaved")
             color: Theme.muted
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
             horizontalAlignment: Text.AlignHCenter
         }
         Label {
             Layout.fillWidth: true
             text: I18n.ltr(I18n.contentIn(tab.sourcePath, I18n.systemFamily))
             color: Theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontCaption
             elide: Text.ElideMiddle
             horizontalAlignment: Text.AlignHCenter
         }
@@ -1154,9 +1195,17 @@ Rectangle {
     }
 
     // ---- page context menu (Foxit: right-click on the page)
-    Menu {
+    AtlasMenu {
         id: pageMenu
         property string link: ""
+        property int linkPage: 0
+        property point at
+        AtlasMenuItem {
+            visible: pageMenu.linkPage > 0
+            height: visible ? implicitHeight : 0
+            text: I18n.t("link.goTo", tab.pageLabel(pageMenu.linkPage))
+            onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
+        }
         AtlasMenuItem {
             visible: pageMenu.link.length > 0
             height: visible ? implicitHeight : 0
@@ -1169,7 +1218,7 @@ Rectangle {
             text: I18n.t("link.open")
             onTriggered: tab.linkConfirmRequested(pageMenu.link)
         }
-        MenuSeparator { visible: pageMenu.link.length > 0; height: visible ? implicitHeight : 0 }
+        MenuSeparator { visible: pageMenu.link.length > 0 || pageMenu.linkPage > 0; height: visible ? implicitHeight : 0 }
         AtlasMenuItem {
             text: I18n.t("action.copy") + "\tCtrl+C"
             enabled: view.selectedText.length > 0
@@ -1183,8 +1232,8 @@ Rectangle {
         AtlasMenuItem { text: I18n.t("cmd.marqueeZoom"); checkable: true; checked: view.tool === ReaderViewport.MarqueeTool; onTriggered: view.tool = ReaderViewport.MarqueeTool }
         AtlasMenuItem { text: I18n.t("cmd.snapshot") + "\tAlt+7"; checkable: true; checked: view.tool === ReaderViewport.SnapshotTool; onTriggered: view.tool = ReaderViewport.SnapshotTool }
         MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("nav.previousPage"); enabled: view.currentPage > 1; onTriggered: view.previousPage() }
-        AtlasMenuItem { text: I18n.t("nav.nextPage"); enabled: view.currentPage < view.pageCount; onTriggered: view.nextPage() }
+        AtlasMenuItem { text: I18n.t("nav.previousPage"); enabled: view.hasPreviousPage; onTriggered: view.previousPage() }
+        AtlasMenuItem { text: I18n.t("nav.nextPage"); enabled: view.hasNextPage; onTriggered: view.nextPage() }
         AtlasMenuItem { text: I18n.t("nav.previousView") + "\tAlt+Left"; enabled: view.canGoBack; onTriggered: view.goBack() }
         MenuSeparator {}
         AtlasMenuItem { text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
@@ -1192,5 +1241,17 @@ Rectangle {
         MenuSeparator {}
         AtlasMenuItem { text: I18n.t("cmd.rotateClockwise"); onTriggered: view.rotateView(1) }
         AtlasMenuItem { text: I18n.t("cmd.rotateCounterclockwise"); onTriggered: view.rotateView(-1) }
+        AtlasMenuItem { text: I18n.t("cmd.reverseView"); checkable: true; checked: view.rightToLeft; onTriggered: view.rightToLeft = !view.rightToLeft }
+        AtlasMenu {
+            title: I18n.t("cmd.pageFit")
+            AtlasMenuItem { text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
+            AtlasMenuItem { text: I18n.t("zoom.fitPage") + "\tCtrl+0"; checkable: true; checked: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
+            AtlasMenuItem { text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; checkable: true; checked: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
+            AtlasMenuItem { text: I18n.t("zoom.fitVisible") + "\tCtrl+3"; onTriggered: view.fitVisible() }
+        }
+        MenuSeparator {}
+        AtlasMenuItem { text: I18n.t("cmd.readMode") + "\tCtrl+H"; checkable: true; checked: AppState.readMode; onTriggered: AppState.readMode = !AppState.readMode }
+        PanelsMenu {}
+        AtlasMenuItem { text: I18n.t("prefs.title") + "\tCtrl+K"; onTriggered: tab.preferencesRequested() }
     }
 }

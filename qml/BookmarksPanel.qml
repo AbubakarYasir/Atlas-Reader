@@ -33,11 +33,16 @@ Rectangle {
     // Ctrl+wheel). Every script at the same size, as in Foxit.
     readonly property int textSize: preferences.bookmarkTextSize
     property real wheelRest: 0
+    // Why the bookmarks can't be changed, for the notice here and the tab's messages.
+    function readOnlyMessage() {
+        const reason = bookmarks.statusReason || "storageError"
+        return I18n.t("bookmarks.readOnly." + (reason === "outlineUnsupported" && bookmarks.totalCount === 0 ? "outlineUnreadable" : reason))
+    }
     function titleSize(title) { return textSize }
     function zoomText(steps) { preferences.bookmarkTextSize = textSize + steps }
     // Every row the same height whatever its script, so Urdu, Arabic and English
     // rows line up as in Foxit: 26 px at the default 14 px text.
-    readonly property int rowHeight: Math.max(Theme.touch ? 34 : 24, Math.round(textSize * 1.85))
+    readonly property int rowHeight: Math.max(Theme.touch ? 40 : 24, Math.round(textSize * 1.85))
     property string editingId: ""
 
     // ---- actions
@@ -54,8 +59,11 @@ Rectangle {
     // Ctrl+B and the Bookmark buttons: a bookmark for what the reader shows now.
     function addHere(asChild) {
         if (!canEdit) { toastRequested(I18n.t("bookmarks.readOnly." + (bookmarks.statusReason || "storageError"))); return }
+        // Row numbers change when the filter goes: follow the bookmark itself.
+        const anchor = rowData(list.currentIndex).nodeId
         bookmarks.filter = ""
-        const row = bookmarks.addBookmark(list.currentIndex, asChild, defaultTitle(), view.viewLocation())
+        const at = anchor !== undefined ? bookmarks.reveal(anchor) : -1
+        const row = bookmarks.addBookmark(at, asChild, defaultTitle(), view.viewLocation())
         if (row >= 0) {
             list.currentIndex = row
             list.positionViewAtIndex(row, ListView.Contain)
@@ -122,6 +130,7 @@ Rectangle {
 
     function openMenu(row, x, y, item) {
         if (row >= 0) list.currentIndex = row
+        rowMenu.row = -1 // read the bookmark again, also when it is the same row
         rowMenu.row = row
         rowMenu.popup(item || list, x, y)
     }
@@ -156,7 +165,7 @@ Rectangle {
             color: Theme.ink
             elide: Text.ElideRight
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(13 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
         }
         RowLayout {
             Layout.fillWidth: true
@@ -225,7 +234,7 @@ Rectangle {
             placeholderText: I18n.t("bookmarks.find")
             Accessible.name: I18n.t("bookmarks.find")
             font.family: I18n.contentFamily(text) || I18n.uiFamily
-            font.pixelSize: Math.round(13 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
             onTextChanged: panel.bookmarks.filter = text
             Keys.onEscapePressed: (event) => {
                 if (text.length > 0) clear()
@@ -263,10 +272,10 @@ Rectangle {
                     horizontalAlignment: Text.AlignLeft
                     color: Theme.ink
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     text: panel.bookmarks.saving ? I18n.t("save.saving")
                           : panel.bookmarks.status === "readOnly"
-                          ? I18n.t("bookmarks.readOnly." + (panel.bookmarks.statusReason || "storageError"))
+                          ? panel.readOnlyMessage()
                           : panel.bookmarks.outlineChangedOutside && !panel.bookmarks.reconcileInfo.held
                             ? I18n.t("bookmarks.outlineChanged") : ""
                 }
@@ -305,7 +314,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignLeft
                         color: Theme.ink
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                         text: {
                             const info = reconcileNotice.info
                             if (info.held === "largeRemoval") return I18n.t("reconcile.largeRemoval", info.removed)
@@ -351,10 +360,11 @@ Rectangle {
             horizontalAlignment: Text.AlignLeft
             color: Theme.muted
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
             text: panel.bookmarks.status === "loading" ? ""
                   : panel.bookmarks.totalCount === 0
-                    ? (panel.canEdit ? I18n.t("bookmarks.empty") : I18n.t("bookmarks.none"))
+                    ? (panel.canEdit ? I18n.t("bookmarks.empty")
+                       : panel.bookmarks.statusReason === "outlineUnsupported" ? "" : I18n.t("bookmarks.none"))
                   : panel.bookmarks.filter.length > 0 && list.count === 0 ? I18n.t("bookmarks.noMatches") : ""
         }
         BusyIndicator {
@@ -362,6 +372,7 @@ Rectangle {
             Layout.topMargin: Theme.md
             visible: panel.bookmarks.status === "loading" || (panel.view && !panel.view.textReady)
             running: visible
+            Accessible.name: I18n.t("panel.loadingBookmarks")
         }
 
         // ---- the tree
@@ -456,7 +467,9 @@ Rectangle {
                 readonly property bool editing: nodeId === panel.editingId
                 readonly property bool marked: storage !== "embedded"
                 readonly property bool filtering: panel.bookmarks.filter.length > 0
-                readonly property real indent: 4 + depth * 14
+                // Deep levels stop moving in once the title would have under 110 px left;
+                // the level is still in the tooltip and for screen readers.
+                readonly property real indent: 4 + Math.min(depth * 14, Math.max(0, width - 154))
                 // Arrow and icon centre on the title's first line.
                 readonly property real lineCenter: editing ? panel.rowHeight / 2
                                                            : column.y + titleText.implicitHeight / 2
@@ -513,7 +526,7 @@ Rectangle {
                         id: arrow
                         x: panel.mirrored ? parent.width - width - row.indent : row.indent
                         y: row.lineCenter - height / 2
-                        implicitWidth: 18; implicitHeight: 18; iconSize: 12; cornerRadius: 2
+                        implicitWidth: 18; implicitHeight: Theme.touch ? 40 : 18; iconSize: Theme.touch ? 16 : 12; cornerRadius: 2
                         visible: row.hasChildren
                         focusPolicy: Qt.NoFocus
                         // Explicit per direction: the tree's arrows follow the interface,
@@ -591,7 +604,7 @@ Rectangle {
                             }
                             textFormat: Text.PlainText
                             font.family: I18n.listFamily(text)
-                            font.pixelSize: Math.max(10, panel.textSize - 2)
+                            font.pixelSize: Math.min(panel.textSize, Math.max(Theme.fontCaption, panel.textSize - 2))
                             color: Theme.muted
                             elide: Text.ElideMiddle
                             horizontalAlignment: Text.AlignLeft
@@ -658,63 +671,31 @@ Rectangle {
                                                               : I18n.t("bookmarks.hiddenCount.other", panel.bookmarks.hiddenCount)
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(11 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     elide: Text.ElideRight
                 }
             }
         }
     }
 
-    component BookmarkMenuItem: AtlasMenuItem {}
-
     // ---- bookmark menu (right-click, Shift+F10, Menu key, Options button)
-    Menu {
+    AtlasMenu {
         id: rowMenu
-        margins: Theme.sm
-        height: Math.min(implicitHeight, Math.max(Theme.menuRowMinimum,
-            (panel.Window.window ? panel.Window.window.height : panel.height) - 2 * margins))
-        contentItem: ListView {
-            id: menuList
-            implicitHeight: contentHeight
-            model: rowMenu.contentModel
-            currentIndex: rowMenu.currentIndex
-            clip: true
-            interactive: contentHeight > height
-            ScrollBar.vertical: ScrollBar {
-                policy: menuList.contentHeight > menuList.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                active: menuList.contentHeight > menuList.height
-                contentItem: Rectangle {
-                    implicitWidth: Theme.xs
-                    implicitHeight: Theme.xs
-                    radius: Theme.radiusSmall
-                    color: Theme.muted
-                }
-            }
-        }
         property int row: -1
         readonly property var data: row >= 0 ? panel.rowData(row) : ({})
         readonly property bool hasRow: row >= 0 && data.nodeId !== undefined
+        readonly property var moves: row >= 0 ? panel.bookmarks.moveOptions(row) : ({})
         readonly property bool frozen: data.storage === "locally_hidden" || data.storage === "conflict"
-        // As wide as the longest command, so nothing is cut off in any language.
-        width: {
-            let widest = 0
-            for (let i = 0; i < count; ++i) {
-                const item = itemAt(i)
-                if (item && item.visible) widest = Math.max(widest, item.implicitWidth)
-            }
-            return Math.min(Math.max(Theme.menuMinimumWidth, widest + leftPadding + rightPadding), Theme.menuMaximumWidth)
-        }
-
-        BookmarkMenuItem { text: I18n.t("bookmarks.goTo"); enabled: rowMenu.hasRow && rowMenu.data.page >= 0; onTriggered: panel.go(rowMenu.row) }
+        AtlasMenuItem { text: I18n.t("bookmarks.goTo"); enabled: rowMenu.hasRow && rowMenu.data.page >= 0; onTriggered: panel.go(rowMenu.row) }
         // N5.4 conflicts: the reader decides.
-        BookmarkMenuItem {
+        AtlasMenuItem {
             text: I18n.t("reconcile.keepMine")
             visible: rowMenu.data.storage === "conflict"
             height: visible ? implicitHeight : 0
             enabled: panel.canEdit
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, true))
         }
-        BookmarkMenuItem {
+        AtlasMenuItem {
             text: I18n.t("reconcile.takePdf")
             visible: rowMenu.data.storage === "conflict" && rowMenu.data.fromPdf === true
             height: visible ? implicitHeight : 0
@@ -722,18 +703,18 @@ Rectangle {
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, false))
         }
         MenuSeparator {}
-        BookmarkMenuItem { text: I18n.t("bookmarks.add"); enabled: panel.canEdit; onTriggered: panel.addHere(false) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.addChild"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.addHere(true) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.rename"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.startRename(rowMenu.row) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.setDestination"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
-        BookmarkMenuItem {
+        AtlasMenuItem { text: I18n.t("bookmarks.add"); enabled: panel.canEdit; onTriggered: panel.addHere(false) }
+        AtlasMenuItem { text: I18n.t("bookmarks.addChild"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.addHere(true) }
+        AtlasMenuItem { text: I18n.t("bookmarks.rename"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.startRename(rowMenu.row) }
+        AtlasMenuItem { text: I18n.t("bookmarks.setDestination"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
+        AtlasMenuItem {
             text: rowMenu.data.fromPdf ? I18n.t("bookmarks.hide") : I18n.t("bookmarks.delete")
             visible: !(rowMenu.data.storage === "locally_hidden")
             height: visible ? implicitHeight : 0
             enabled: panel.canEdit && rowMenu.hasRow && rowMenu.data.storage !== "conflict"
             onTriggered: panel.select(panel.bookmarks.remove(rowMenu.row))
         }
-        BookmarkMenuItem {
+        AtlasMenuItem {
             text: I18n.t("bookmarks.unhide")
             visible: rowMenu.data.storage === "locally_hidden"
             height: visible ? implicitHeight : 0
@@ -741,24 +722,25 @@ Rectangle {
             onTriggered: panel.select(panel.bookmarks.setHidden(rowMenu.row, false))
         }
         MenuSeparator {}
-        BookmarkMenuItem { text: I18n.t("bookmarks.moveUp"); enabled: panel.canEdit && rowMenu.hasRow && panel.bookmarks.filter.length === 0; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.moveDown"); enabled: panel.canEdit && rowMenu.hasRow && panel.bookmarks.filter.length === 0; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.indent"); enabled: panel.canEdit && rowMenu.hasRow && panel.bookmarks.filter.length === 0; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
-        BookmarkMenuItem { text: I18n.t("bookmarks.outdent"); enabled: panel.canEdit && rowMenu.hasRow && rowMenu.data.depth > 0 && panel.bookmarks.filter.length === 0; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
+        AtlasMenuItem { text: I18n.t("bookmarks.moveUp"); enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
+        AtlasMenuItem { text: I18n.t("bookmarks.moveDown"); enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
+        AtlasMenuItem { text: I18n.t("bookmarks.indent"); enabled: rowMenu.moves.indent === true; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
+        AtlasMenuItem { text: I18n.t("bookmarks.outdent"); enabled: rowMenu.moves.outdent === true; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
         MenuSeparator {}
-        BookmarkMenuItem { text: I18n.t("bookmarks.undo"); enabled: panel.bookmarks.canUndo; onTriggered: panel.bookmarks.undo() }
-        BookmarkMenuItem { text: I18n.t("bookmarks.redo"); enabled: panel.bookmarks.canRedo; onTriggered: panel.bookmarks.redo() }
+        AtlasMenuItem { text: I18n.t("bookmarks.undo"); enabled: panel.bookmarks.canUndo; onTriggered: panel.bookmarks.undo() }
+        AtlasMenuItem { text: I18n.t("bookmarks.redo"); enabled: panel.bookmarks.canRedo; onTriggered: panel.bookmarks.redo() }
         MenuSeparator {}
-        BookmarkMenuItem { text: I18n.t("autoBookmarks.menu"); enabled: panel.canEdit; onTriggered: panel.autoCreateRequested() }
-        BookmarkMenuItem { text: I18n.t("exchange.import"); enabled: panel.canEdit; onTriggered: panel.importRequested() }
-        BookmarkMenuItem { text: I18n.t("exchange.export"); enabled: panel.bookmarks.totalCount > 0; onTriggered: panel.exportRequested() }
-        BookmarkMenuItem {
+        AtlasMenuItem { text: I18n.t("autoBookmarks.menu"); enabled: panel.canEdit; onTriggered: panel.autoCreateRequested() }
+        AtlasMenuItem { text: I18n.t("exchange.import"); enabled: panel.canEdit; onTriggered: panel.importRequested() }
+        AtlasMenuItem { text: I18n.t("exchange.export"); enabled: panel.bookmarks.totalCount > 0; onTriggered: panel.exportRequested() }
+        MenuSeparator {}
+        AtlasMenuItem {
             text: I18n.t("bookmarks.wrapLong")
             checkable: true
             checked: preferences.wrapBookmarks
             onTriggered: preferences.wrapBookmarks = checked
         }
-        BookmarkMenuItem {
+        AtlasMenuItem {
             text: I18n.t("bookmarks.showHidden")
             checkable: true
             checked: panel.bookmarks.showHidden

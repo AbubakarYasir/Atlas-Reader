@@ -117,7 +117,17 @@ void ReaderViewport::setActive(bool active) {
 }
 
 qreal ReaderViewport::contentWidth() const { return layout_.contentSize().width; }
-qreal ReaderViewport::contentHeight() const { return layout_.contentSize().height; }
+// In single-page modes the last page can end above the bottom of the view, so
+// the scrollable height is what the last page's position needs.
+qreal ReaderViewport::contentHeight() const {
+    return singlePageMode() ? std::max<qreal>(layout_.contentSize().height, maxContentY() + height())
+                            : layout_.contentSize().height;
+}
+
+qreal ReaderViewport::maxContentY() const {
+    if (singlePageMode() && !layout_.rows().empty()) return rowScrollRange(layout_.rows().size() - 1).second;
+    return std::max<qreal>(0.0, layout_.contentSize().height - height());
+}
 
 void ReaderViewport::setContentX(qreal value) {
     const qreal maxX = std::max<qreal>(0.0, contentWidth() - width());
@@ -129,15 +139,31 @@ void ReaderViewport::setContentX(qreal value) {
 }
 
 void ReaderViewport::setContentY(qreal value) {
-    const qreal maxY = std::max<qreal>(0.0, contentHeight() - height());
-    value = std::clamp<qreal>(std::isfinite(value) ? value : 0.0, 0.0, maxY);
+    value = std::clamp<qreal>(std::isfinite(value) ? value : 0.0, 0.0, maxContentY());
     if (singlePageMode() && !layout_.rows().empty()) {
         // One page (or spread) at a time: a jump selects the row, scrolling stays inside it.
-        const auto row = layout_.pageAt(value + layout_.settings().pageGap).value_or(0);
-        singleRow_ = layout_.rowOf(row);
-        const auto [low, high] = rowScrollRange(singleRow_);
-        value = std::clamp(value, low, high);
+        const auto page = layout_.pageAt(value + layout_.settings().pageGap).value_or(0);
+        showRow(layout_.rowOf(page), value);
+        return;
     }
+    applyContentY(value);
+}
+
+void ReaderViewport::showRow(std::size_t row, qreal value) {
+    const bool turned = row != singleRow_;
+    singleRow_ = row;
+    const auto [low, high] = rowScrollRange(row);
+    value = std::clamp(value, low, high);
+    if (turned && qFuzzyCompare(1.0 + contentY_, 1.0 + value)) contentY_ = -1.0; // still another page
+    applyContentY(value);
+}
+
+void ReaderViewport::scrollToPage(std::size_t page, qreal value) {
+    if (singlePageMode()) showRow(layout_.rowOf(page), value);
+    else setContentY(value);
+}
+
+void ReaderViewport::applyContentY(qreal value) {
     if (qFuzzyCompare(1.0 + contentY_, 1.0 + value)) return;
     contentY_ = value;
     emit scrollChanged();
@@ -164,7 +190,8 @@ void ReaderViewport::zoomAround(double zoom, QPointF anchor) {
     std::optional<std::size_t> page;
     double fraction = 0.0;
     if (layout_.pageCount() > 0) {
-        page = layout_.pageAt(contentY_ + anchor.y());
+        page = singlePageMode() ? layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first
+                                : layout_.pageAt(contentY_ + anchor.y());
         const auto before = layout_.pageRect(*page);
         fraction = before.height > 0 ? (contentY_ + anchor.y() - before.y) / before.height : 0.0;
         fraction = std::clamp(fraction, -1.0, 2.0); // margins/gaps scale with their page
@@ -217,12 +244,24 @@ void ReaderViewport::goToPage(int oneBasedPage) {
 }
 
 void ReaderViewport::jumpToIndex(std::size_t index) {
-    setContentY(layout_.scrollOffsetForPage(index));
+    fitPageFor(index);
+    scrollToPage(index, layout_.scrollOffsetForPage(index));
+}
+
+void ReaderViewport::fitPageFor(std::size_t page) {
+    if (fitMode_ != FitMode::Page || width() <= 0.0 || height() <= 0.0) return;
+    zoomAround(layout_.fitPageZoom({width(), height()}, page), QPointF{width() / 2.0, 0.0});
+}
+
+QSizeF ReaderViewport::uprightPageSize(std::size_t page) const {
+    const QSizeF size = pageSizePoints(static_cast<int>(page) + 1);
+    return static_cast<int>(layout_.settings().viewRotation) % 2 == 0 ? size : size.transposed();
 }
 
 atlas::reader::ViewPosition ReaderViewport::currentPosition() const {
     if (layout_.pageCount() == 0) return {};
-    const auto index = layout_.pageAt(contentY_).value_or(0);
+    const auto index = singlePageMode() ? layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first
+                                        : layout_.pageAt(contentY_).value_or(0);
     const auto rect = layout_.pageRect(index);
     const double fraction = rect.height > 0.0 ? std::clamp((contentY_ - rect.y) / rect.height, 0.0, 1.0) : 0.0;
     return {index, fraction};
@@ -231,8 +270,9 @@ atlas::reader::ViewPosition ReaderViewport::currentPosition() const {
 void ReaderViewport::showPosition(const atlas::reader::ViewPosition& position) {
     if (layout_.pageCount() == 0) return;
     const auto index = std::min(position.page, layout_.pageCount() - 1);
+    fitPageFor(index);
     const auto rect = layout_.pageRect(index);
-    setContentY(std::max(layout_.scrollOffsetForPage(index), rect.y + position.fraction * rect.height));
+    scrollToPage(index, std::max(layout_.scrollOffsetForPage(index), rect.y + position.fraction * rect.height));
 }
 
 void ReaderViewport::recordJump() {
@@ -290,11 +330,13 @@ void ReaderViewport::scrollBy(qreal delta) {
     const auto [low, high] = rowScrollRange(singleRow_);
     const qreal target = contentY_ + delta;
     if (delta > 0 && contentY_ >= high - 0.5 && singleRow_ + 1 < layout_.rows().size()) {
-        setContentY(rowScrollRange(singleRow_ + 1).first); // turn to the next page
+        fitPageFor(layout_.rows()[singleRow_ + 1].first);
+        showRow(singleRow_ + 1, rowScrollRange(singleRow_ + 1).first); // turn to the next page
     } else if (delta < 0 && contentY_ <= low + 0.5 && singleRow_ > 0) {
-        setContentY(rowScrollRange(singleRow_ - 1).second); // back to the end of the previous page
+        fitPageFor(layout_.rows()[singleRow_ - 1].first);
+        showRow(singleRow_ - 1, rowScrollRange(singleRow_ - 1).second); // back to the end of the previous page
     } else {
-        setContentY(std::clamp(target, low, high));
+        showRow(singleRow_, target);
     }
 }
 
@@ -340,10 +382,7 @@ void ReaderViewport::previousPage() {
     else jumpToIndex(0);
 }
 
-void ReaderViewport::firstPage() {
-    recordJump();
-    setContentY(0.0);
-}
+void ReaderViewport::firstPage() { goToPage(1); }
 
 void ReaderViewport::lastPage() {
     if (layout_.pageCount() > 0) goToPage(static_cast<int>(layout_.pageCount()));
@@ -360,7 +399,7 @@ void ReaderViewport::rotateView(int quarterTurns) {
     emit rotationChanged();
     if (fitMode_ != FitMode::None) applyFit();
     relayout();
-    if (page > 0) goToPage(page);
+    if (page > 0) jumpToIndex(static_cast<std::size_t>(page - 1));
 }
 
 void ReaderViewport::setReadingColors(int colors) {
@@ -472,6 +511,7 @@ void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& 
     errorKey_.clear();
     contentY_ = 0.0;
     contentX_ = 0.0;
+    singleRow_ = 0;
     emit loadingChanged();
     emit layoutChanged();
     applyFit();
@@ -588,19 +628,36 @@ void ReaderViewport::relayout() {
 }
 
 void ReaderViewport::clampScroll() {
-    contentY_ = std::clamp<qreal>(contentY_, 0.0, std::max<qreal>(0.0, contentHeight() - height()));
+    if (singlePageMode() && !layout_.rows().empty()) {
+        singleRow_ = std::min(singleRow_, layout_.rows().size() - 1);
+        const auto [low, high] = rowScrollRange(singleRow_);
+        contentY_ = std::clamp(contentY_, low, high);
+    } else {
+        contentY_ = std::clamp<qreal>(contentY_, 0.0, maxContentY());
+    }
     contentX_ = std::clamp<qreal>(contentX_, 0.0, std::max<qreal>(0.0, contentWidth() - width()));
 }
 
 void ReaderViewport::updateCurrentPage() {
     int page = 0;
     if (layout_.pageCount() > 0) {
-        const auto index = layout_.pageAt(contentY_ + height() / 3.0);
+        const auto index = singlePageMode()
+                               ? std::optional{layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first}
+                               : layout_.pageAt(contentY_ + height() / 3.0);
         page = index ? static_cast<int>(*index) + 1 : 1;
     }
     if (page != currentPage_) {
         currentPage_ = page;
         emit currentPageChanged();
+    }
+    std::pair<bool, bool> place{};
+    if (page > 0) {
+        const auto row = layout_.rowOf(static_cast<std::size_t>(page - 1));
+        place = {row > 0, row + 1 < layout_.rows().size()};
+    }
+    if (place != rowPlace_) {
+        rowPlace_ = place;
+        emit rowChanged();
     }
 }
 
@@ -620,6 +677,7 @@ void ReaderViewport::geometryChange(const QRectF& newGeometry, const QRectF& old
         applyFit();
     }
     clampScroll();
+    if (singlePageMode()) emit layoutChanged(); // the scrollable height depends on the view's height
     emit scrollChanged();
     updateCurrentPage();
     scheduleRender();
@@ -715,8 +773,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         break;
     case Qt::Key_Space: scrollByPages(shift ? -1.0 : 1.0); break;
     case Qt::Key_Home:
-        recordJump();
-        setContentY(0.0);
+        goToPage(1);
         break;
     case Qt::Key_End:
         recordJump();
@@ -857,12 +914,12 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 
     if (!documentReady_ || !active_ || layout_.pageCount() == 0) return root;
     auto band = layout_.pagesInBand(contentY_, height());
-    if (!band) return root;
     if (singlePageMode() && singleRow_ < layout_.rows().size()) {
         // Single-page modes show only the current page or spread.
         const auto& row = layout_.rows()[singleRow_];
         band = atlas::reader::PageRange{row.first, row.last};
     }
+    if (!band) return root;
 
     const double dpr = devicePixelRatio();
     const int wanted = atlas::reader::scaleBucketFor(layout_.settings().zoom *

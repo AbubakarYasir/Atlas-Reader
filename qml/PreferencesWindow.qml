@@ -30,7 +30,7 @@ ApplicationWindow {
     color: Theme.raised
 
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: Theme.fontBody
     palette.window: Theme.raised
     palette.windowText: Theme.ink
     palette.base: Theme.raised
@@ -46,17 +46,28 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     readonly property var categories: [
-        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader" },
-        { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen" },
-        { id: "history", key: "prefs.history", words: "recent history clear" },
-        { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو" },
-        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse" },
-        { id: "search", key: "prefs.search.title", words: "search find case whole words arabic" },
-        { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
-        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night" },
-        { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author" },
-        { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check" },
-        { id: "updates", key: "prefs.updates", words: "update updater version check github new" }
+        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader",
+          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode"] },
+        { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen",
+          settings: ["prefs.openSetting", "prefs.rememberPosition"] },
+        { id: "history", key: "prefs.history", words: "recent history clear",
+          settings: ["prefs.recentFiles", "prefs.clearHistory"] },
+        { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
+          settings: ["prefs.languageGroup"] },
+        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
+          settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.readingDirection"] },
+        { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
+          settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase"] },
+        { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
+          settings: ["skins.mode", "skins.lightTheme", "skins.themeColor"] },
+        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night",
+          settings: ["prefs.readingColorsGroup"] },
+        { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author",
+          settings: ["prefs.identity.name", "prefs.identity.organization", "prefs.identity.email"] },
+        { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check",
+          settings: ["prefs.security.recheck", "prefs.security.showStatus"] },
+        { id: "updates", key: "prefs.updates", words: "update updater version check github new",
+          settings: ["updates.frequency", "updates.check"] }
     ]
     // Foxit lists categories alphabetically, in the interface language.
     readonly property var sortedCategories: {
@@ -66,7 +77,8 @@ ApplicationWindow {
     readonly property var shownCategories: {
         const q = searchField.text.trim().toLowerCase()
         return sortedCategories.filter(c => q.length === 0
-            || I18n.t(c.key).toLowerCase().indexOf(q) >= 0 || c.words.indexOf(q) >= 0)
+            || I18n.t(c.key).toLowerCase().indexOf(q) >= 0 || c.words.indexOf(q) >= 0
+            || c.settings.some(key => I18n.t(key).toLowerCase().indexOf(q) >= 0))
     }
     readonly property string pageTitle: {
         const found = categories.find(c => c.id === win.page)
@@ -95,6 +107,8 @@ ApplicationWindow {
         property string identityName
         property string identityOrganization
         property string identityEmail
+        property bool clearHistory
+        property bool hasHistory
     }
     function load() {
         draft.restoreSession = readerController.restoreEnabled
@@ -116,8 +130,10 @@ ApplicationWindow {
         draft.identityName = preferences.identityName
         draft.identityOrganization = preferences.identityOrganization
         draft.identityEmail = preferences.identityEmail
+        draft.clearHistory = false
+        draft.hasHistory = preferences.hasHistory()
     }
-    readonly property bool dirty: draft.restoreSession !== readerController.restoreEnabled
+    readonly property bool dirty: draft.clearHistory || draft.restoreSession !== readerController.restoreEnabled
         || draft.touchMode !== preferences.touchMode
         || draft.rememberPosition !== preferences.rememberPosition
         || draft.defaultPageDisplay !== preferences.defaultPageDisplay
@@ -133,10 +149,11 @@ ApplicationWindow {
         || draft.recheckOnReturn !== preferences.recheckOnReturn
         || draft.showDocumentStatus !== preferences.showDocumentStatus
         || draft.updateCheckDays !== preferences.updateCheckDays
-        || draft.identityName.trim() !== preferences.identityName
-        || draft.identityOrganization.trim() !== preferences.identityOrganization
-        || draft.identityEmail.trim() !== preferences.identityEmail
+        || draft.identityName !== preferences.identityName
+        || draft.identityOrganization !== preferences.identityOrganization
+        || draft.identityEmail !== preferences.identityEmail
     function apply() {
+        if (draft.clearHistory) preferences.clearHistory()
         readerController.restoreEnabled = draft.restoreSession
         preferences.touchMode = draft.touchMode
         preferences.rememberPosition = draft.rememberPosition
@@ -152,15 +169,16 @@ ApplicationWindow {
         preferences.recheckOnReturn = draft.recheckOnReturn
         preferences.showDocumentStatus = draft.showDocumentStatus
         preferences.updateCheckDays = draft.updateCheckDays
-        preferences.identityName = draft.identityName.trim()
-        preferences.identityOrganization = draft.identityOrganization.trim()
-        preferences.identityEmail = draft.identityEmail.trim()
+        preferences.identityName = draft.identityName
+        preferences.identityOrganization = draft.identityOrganization
+        preferences.identityEmail = draft.identityEmail
         preferences.language = draft.language   // last: the window redraws in the new language
         load()
     }
 
     function openPage(name) {
-        page = name || "general"
+        // An unknown name opens General rather than an empty page.
+        page = categories.some(c => c.id === name) ? name : "general"
         load()
         searchField.text = ""
         atlasSystem.refresh()
@@ -179,8 +197,12 @@ ApplicationWindow {
     function cancel() { close() }      // staged changes are dropped; the next open reloads
     function accept() { apply(); close() }
 
-    Shortcut { sequence: "Esc"; onActivated: win.cancel() }
-    Shortcut { sequence: StandardKey.Find; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
+    // Escape first empties the search field, then closes, as in Windows Settings.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: if (searchField.activeFocus && searchField.text.length > 0) searchField.clear(); else win.cancel()
+    }
+    Shortcut { sequences: [StandardKey.Find]; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
 
     // ---------------------------------------------------------------- layout
     ColumnLayout {
@@ -266,7 +288,7 @@ ApplicationWindow {
                                 text: cat.text
                                 color: cat.selected ? Theme.inkStrong : Theme.ink
                                 font.family: I18n.uiFamily
-                                font.pixelSize: Math.round(13 * I18n.sizeScale)
+                                font.pixelSize: Theme.fontBody
                                 font.weight: cat.selected ? Font.DemiBold : Font.Normal
                                 horizontalAlignment: Text.AlignLeft
                                 verticalAlignment: Text.AlignVCenter
@@ -314,7 +336,7 @@ ApplicationWindow {
                         Layout.bottomMargin: Theme.lg
                         text: win.pageTitle
                         color: Theme.inkStrong
-                        font.pixelSize: Math.round(20 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontTitle
                         font.weight: Font.DemiBold
                         horizontalAlignment: Text.AlignLeft
                         Accessible.role: Accessible.Heading
@@ -374,9 +396,10 @@ ApplicationWindow {
                                 AtlasButton {
                                     iconName: "history"
                                     text: I18n.t("prefs.clearHistory")
-                                    enabled: preferences.recentFiles.length > 0
-                                    onClicked: preferences.clearHistory()
+                                    enabled: draft.hasHistory && !draft.clearHistory
+                                    onClicked: draft.clearHistory = true
                                 }
+                                SettingsHint { visible: draft.clearHistory; text: I18n.t("prefs.clearHistoryPending") }
                             }
                         }
 
@@ -562,7 +585,7 @@ ApplicationWindow {
                                     }
                                     Label {
                                         color: Theme.muted
-                                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                        font.pixelSize: Theme.fontCaption
                                         text: isNaN(preferences.lastUpdateCheck.getTime())
                                               ? I18n.t("updates.notChecked")
                                               : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat))
@@ -625,6 +648,6 @@ ApplicationWindow {
         horizontalAlignment: Text.AlignLeft
         color: Theme.muted
         wrapMode: Text.WordWrap
-        font.pixelSize: Math.round(12 * I18n.sizeScale)
+        font.pixelSize: Theme.fontCaption
     }
 }

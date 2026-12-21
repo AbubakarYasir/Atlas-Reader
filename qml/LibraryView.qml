@@ -29,12 +29,12 @@ Item {
     // Book names can use any supported script regardless of interface language.
     // Reserve both title lines and metadata from actual font metrics, not a
     // fixed card height that lets the layout push actions outside the border.
-    FontMetrics { id: latinTitleMetrics; font.family: I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: arabicTitleMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: urduTitleMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: latinDetailMetrics; font.family: I18n.systemFamily; font.pixelSize: 12 }
-    FontMetrics { id: arabicDetailMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: 12 }
-    FontMetrics { id: urduDetailMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: 12 }
+    FontMetrics { id: latinTitleMetrics; font.family: I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: arabicTitleMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: urduTitleMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: latinDetailMetrics; font.family: I18n.systemFamily; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: arabicDetailMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: urduDetailMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: Theme.fontCaption }
     readonly property real gridTitleLineHeight: Math.ceil(Math.max(latinTitleMetrics.height, arabicTitleMetrics.height, urduTitleMetrics.height))
     readonly property real gridDetailHeight: Math.ceil(Math.max(latinDetailMetrics.height, arabicDetailMetrics.height, urduDetailMetrics.height))
     readonly property real gridCardHeight: Theme.libraryCoverHeight + 2 * gridTitleLineHeight
@@ -73,7 +73,7 @@ Item {
                 Label {
                     text: I18n.t("library.section.library")
                     color: Theme.muted
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     font.weight: Font.DemiBold
                     Layout.leftMargin: Theme.sm
                     Layout.bottomMargin: Theme.xs
@@ -105,7 +105,7 @@ Item {
                         horizontalAlignment: Text.AlignLeft
                         text: I18n.t("library.section.folders")
                         color: Theme.muted
-                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                         font.weight: Font.DemiBold
                         Layout.leftMargin: Theme.sm
                     }
@@ -140,7 +140,7 @@ Item {
                     Layout.fillWidth: true
                     text: I18n.ltr(atlasVersion)
                     color: Theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fontCaption
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
@@ -168,7 +168,7 @@ Item {
                             : I18n.t("library.title")
                         color: Theme.ink
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(26 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontDisplay
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -273,14 +273,14 @@ Item {
                     required property string fileExtension
                     required property string availability
                     required property bool favorite
-                    readonly property bool canOpen: availability === "available" || availability === "readOnly"
+                    readonly property bool canOpen: ["available", "readOnly", "locked"].indexOf(availability) >= 0 // a locked book asks for its password
                     readonly property bool hasDistinctTitle: bookTitle.length > 0
                         && bookTitle.toLowerCase() !== fileStem.toLowerCase()
                         && bookTitle.toLowerCase() !== fileName.toLowerCase()
                     readonly property string displayTitle: fileStem || fileName
                     readonly property string detailLine: [hasDistinctTitle ? bookTitle : "", bookAuthor]
                         .filter(function(part) { return part.length > 0 }).join("  ·  ")
-                    readonly property bool showBadge: !canOpen || availability === "readOnly"
+                    readonly property bool showBadge: availability !== "available"
                     width: GridView.view.cellWidth
                     height: GridView.view.cellHeight
                     Accessible.role: Accessible.ListItem
@@ -320,7 +320,7 @@ Item {
                                     text: (bookCell.fileExtension || "FILE").toUpperCase()
                                     color: bookCell.canOpen ? Theme.accent : Theme.warning
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -334,7 +334,7 @@ Item {
                                     text: I18n.content(bookCell.displayTitle)
                                     color: Theme.ink
                                     font.family: I18n.contentFamily(text)
-                                    font.pixelSize: 15
+                                    font.pixelSize: Theme.fontBody
                                     font.weight: Font.DemiBold
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideRight
@@ -345,7 +345,7 @@ Item {
                                     text: I18n.content(bookCell.detailLine)
                                     color: Theme.muted
                                     font.family: I18n.contentFamily(text)
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fontCaption
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideRight
                                 }
@@ -354,7 +354,7 @@ Item {
                                     text: I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
                                     color: Theme.muted
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fontCaption
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideMiddle
                                 }
@@ -371,7 +371,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: library.availabilityText(bookCell.availability)
                                     color: Theme.warning
-                                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                    font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -418,7 +418,7 @@ Item {
                                     text: (bookCell.fileExtension || "FILE").toUpperCase()
                                     color: bookCell.canOpen ? Theme.accent : Theme.warning
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -427,7 +427,7 @@ Item {
                                 text: I18n.content(bookCell.displayTitle)
                                 color: Theme.ink
                                 font.family: I18n.contentFamily(text)
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fontBody
                                 font.weight: Font.DemiBold
                                 horizontalAlignment: Text.AlignLeft
                                 wrapMode: Text.Wrap
@@ -439,7 +439,7 @@ Item {
                                 text: bookCell.detailLine.length > 0 ? I18n.content(bookCell.detailLine) : I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
                                 color: Theme.muted
                                 font.family: bookCell.detailLine.length > 0 ? I18n.contentFamily(text) : I18n.systemFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fontCaption
                                 horizontalAlignment: Text.AlignLeft
                                 elide: bookCell.detailLine.length > 0 ? Text.ElideRight : Text.ElideMiddle
                             }
@@ -458,7 +458,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: library.availabilityText(bookCell.availability)
                                         color: Theme.warning
-                                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                                        font.pixelSize: Theme.fontCaption
                                         font.weight: Font.DemiBold
                                     }
                                 }
@@ -506,7 +506,7 @@ Item {
                             : I18n.t("library.empty.noBooks")
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(15 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontBody
                         wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -546,7 +546,7 @@ Item {
                     horizontalAlignment: Text.AlignLeft
                     text: I18n.t("review.title")
                     color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontTitle
                     font.weight: Font.DemiBold
                 }
                 AtlasIconButton { iconName: "dismiss"; text: I18n.t("action.close"); onClicked: reviewPopup.close() }

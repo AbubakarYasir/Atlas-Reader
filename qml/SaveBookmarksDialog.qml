@@ -9,13 +9,15 @@ import QtQuick.Layouts
 // same book go straight ahead with the same choice.
 DialogWindow {
     id: dialog
-    title: I18n.t("save.title")
+    title: I18n.t(copy ? "save.copyTitle" : "save.title")
 
     required property var bookmarks     // BookmarkModel
-    signal accepted(bool removeHidden)
+    property bool copy: false           // asked before Save a Copy instead
+    signal accepted(bool removeHidden, bool copy)
 
     property var preview: ({})
-    function ask() {
+    function ask(forCopy) {
+        copy = forCopy
         removeHidden.checked = false
         preview = bookmarks.savePreview(false)
         open()
@@ -29,7 +31,7 @@ DialogWindow {
     body: ColumnLayout {
         spacing: Theme.md
         Accessible.role: Accessible.Dialog
-        Accessible.name: I18n.t("save.title")
+        Accessible.name: dialog.title
         // Enter presses the default button unless another button has focus.
         focus: true
         Keys.onReturnPressed: if (defaultButton.enabled) defaultButton.clicked()
@@ -51,10 +53,10 @@ DialogWindow {
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("save.title")
+                    text: dialog.title
                     color: Theme.ink
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(16 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontHeading
                     font.weight: Font.DemiBold
                 }
                 Label {
@@ -75,10 +77,10 @@ DialogWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
-                    text: I18n.t("save.safety")
+                    text: I18n.t(dialog.copy ? "save.copySafety" : "save.safety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -91,9 +93,9 @@ DialogWindow {
                 id: defaultButton
                 kind: "primary"
                 iconName: "save"
-                text: I18n.t("save.action")
-                enabled: !dialog.current.refusal
-                onClicked: { dialog.close(); dialog.accepted(removeHidden.checked) }
+                text: I18n.t(dialog.copy ? "save.copyNext" : "save.action")
+                enabled: !dialog.current.refusal || (dialog.copy && dialog.current.refusal === "nothingToSave")
+                onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.copy) }
             }
         }
     }

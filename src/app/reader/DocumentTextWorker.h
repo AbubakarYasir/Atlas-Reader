@@ -51,6 +51,7 @@ public slots:
 
 signals:
     void info(quint64 revision, const QVariantList& outline, const QStringList& pageLabels, bool hasText);
+    void textFound(quint64 revision); // later than info(): the first pages were scans
     void searchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
     void selected(quint64 requestId, int page, const QString& text, const QVariantList& rects);
     void pageLinks(quint64 revision, int page, const QVariantList& links);
@@ -61,6 +62,8 @@ signals:
     void headingsReady(quint64 scanId, const QVariantList& headings, double bodySize, bool truncated);
 
 private:
+    [[nodiscard]] bool pageHasText(int page) const;
+    void lookForText(quint64 revision, int fromPage);
     void scanSlice();
 
     struct HeadingScan;

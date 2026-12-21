@@ -62,6 +62,9 @@ UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 LicenseFile={#StageDir}\LICENSE.txt
 WizardStyle=modern
+; One picture per display scale, 100% to 250%. PNG needs Inno Setup 6.5.2 or newer.
+WizardImageFile=images\wizard-202x386.png,images\wizard-269x515.png,images\wizard-336x643.png,images\wizard-403x772.png,images\wizard-430x824.png,images\wizard-498x953.png,images\wizard-534x1022.png
+WizardSmallImageFile=images\wizard-small-58.png,images\wizard-small-77.png,images\wizard-small-97.png,images\wizard-small-116.png,images\wizard-small-124.png,images\wizard-small-143.png,images\wizard-small-159.png
 Compression=lzma2/max
 SolidCompression=yes
 ; Updates: close a running Atlas through Restart Manager, then replace it.
@@ -92,6 +95,8 @@ Name: "desktopicon"; Description: "{cm:DesktopIconTask}"; Flags: unchecked
 ; excluded by name: excluding only their files ("\samples\*") would still
 ; create them empty, because of createallsubdirs.
 Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "\samples,\docs,\START-HERE.md,\SHA256SUMS.txt,\measure-startup.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Icon of PDF files opened by Atlas (DefaultIcon below).
+Source: "..\assets\windows\atlas-pdf-document.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:AppDescription}"
@@ -105,7 +110,7 @@ Root: HKA; Subkey: "Software\DerekSol"; Flags: uninsdeletekeyifempty
 ; PDF file type owned by Atlas.
 Root: HKA; Subkey: "Software\Classes\{#AppProgId}"; ValueType: string; ValueName: ""; ValueData: "{cm:PdfTypeName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\{#AppProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "{cm:PdfTypeName}"
-Root: HKA; Subkey: "Software\Classes\{#AppProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
+Root: HKA; Subkey: "Software\Classes\{#AppProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\atlas-pdf-document.ico"""
 Root: HKA; Subkey: "Software\Classes\{#AppProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 ; Offered in "Open with" for .pdf (never takes the user's choice).
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "{#AppProgId}"; ValueData: ""; Flags: uninsdeletevalue

@@ -1,0 +1,211 @@
+// N6.3: an open book's annotations, from the PDF through the store and back.
+// Works on copies of fixture A020 in a temporary folder.
+
+#include "app/annotations/AnnotationDocument.h"
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/index/SqliteLibraryIndex.h"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDeadlineTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+using namespace atlas::annotations;
+using atlas::app::AnnotationDocument;
+using atlas::app::AnnotationService;
+
+void require(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+template <typename Done> void waitFor(Done&& done, const char* what) {
+    QDeadlineTimer limit{20000};
+    while (!done()) {
+        require(!limit.hasExpired(), std::string{"Timed out: "} + what);
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
+    }
+}
+
+std::filesystem::path fsPath(const QString& path) { return std::filesystem::path{path.toStdU16String()}; }
+
+struct Book final {
+    QTemporaryDir folder;
+    QString pdf;
+    std::filesystem::path profile;
+    QString id{QStringLiteral("book-1")};
+
+    explicit Book(const char* fixture) {
+        require(folder.isValid(), "A temporary folder is required.");
+        pdf = folder.filePath(QStringLiteral("book.pdf"));
+        put(fixture);
+        profile = fsPath(folder.filePath(QStringLiteral("library.sqlite3")));
+        atlas::index::SqliteLibraryIndex index{profile};
+        index.registerOpenedFile(id.toStdString(), fsPath(pdf));
+    }
+    // Another program saves the file: new content, new time.
+    void put(const char* fixture) const {
+        QFile::remove(pdf);
+        require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/") + QString::fromLatin1(fixture), pdf), "Copying the fixture.");
+        QFile file{pdf};
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+        require(file.open(QIODevice::ReadWrite), "Opening the copy.");
+        static int minutes = 0;
+        file.setFileTime(QDateTime::currentDateTime().addSecs(-60 * ++minutes), QFileDevice::FileModificationTime);
+    }
+};
+
+Annotation stroke(double x) {
+    Annotation a;
+    a.kind = Kind::ink;
+    a.strokes = {Stroke{{{x, 0.5}, {x + 0.1, 0.6}}, {}}};
+    return a;
+}
+
+void open(AnnotationDocument& document, const Book& book) {
+    document.attach(book.pdf, book.id);
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "opening");
+}
+void settle(const AnnotationDocument& document) {
+    waitFor([&] { return !document.editor().hasUnstored(); }, "storing");
+}
+
+void checkBook() {
+    Book book{"A020_annotations.pdf"};
+    std::string mine;
+    {
+        AnnotationService service{book.profile};
+        AnnotationDocument document;
+        document.setService(&service);
+        document.setProperty("author", QStringLiteral("قاری"));
+        QSet<int> pages;
+        QObject::connect(&document, &AnnotationDocument::pagesChanged, [&](const QSet<int>& p) { pages.unite(p); });
+        open(document, book);
+        require(document.status() == QStringLiteral("ready") && document.count() == 19 && document.unsavedCount() == 0,
+                "The PDF's annotations are there.");
+        require(pages == QSet<int>({0, 1, 2}), "Every page with annotations is redrawn.");
+
+        // Several strokes at once, faster than they can be stored.
+        for (int i = 0; i < 40; ++i) mine = document.add(stroke(0.01 * i));
+        require(document.count() == 59 && !mine.empty(), "Drawing does not wait for the store.");
+        settle(document);
+        require(document.editor().find(mine)->author == "قاری" && !document.editor().find(mine)->created.empty(),
+                "New ones carry the reader's name and the time.");
+
+        document.select({mine});
+        require(document.duplicateSelected() && document.selection().size() == 1 && document.selected().front() != mine,
+                "The copy is selected.");
+        require(document.removeSelected() && document.selection().isEmpty() && document.undo() && document.undo(), "Undo.");
+        require(document.count() == 59, "Undo takes the copy back.");
+        require(document.beginErase(0, 6, {600, 800}, false), "Erasing.");
+        const Point path[] = {{0.05, 0.55}};
+        document.extendErase(path);
+        document.endErase(false);
+        require(document.count() == 59, "A cancelled eraser changes nothing.");
+        document.add(stroke(0.8)); // not waited for: closing must store it
+    }
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    require(document.count() == 60 && document.unsavedCount() == 41, "Nothing is lost when a book is closed at once.");
+
+    // Edit one of the PDF's, then the PDF loses it.
+    std::string highlight;
+    for (const auto* a : document.editor().all()) {
+        if (a->pdfName == "hl-1") highlight = a->id;
+    }
+    document.select({highlight});
+    require(document.styleSelected(QColor{0, 128, 0}, -1, -1), "Colour.");
+    require(document.editor().find(highlight)->state == StorageState::localOverride
+                && document.editor().pdfVersion(highlight)->color == 0xFFCC00FFu,
+            "A change is Atlas's until it is saved.");
+    settle(document);
+    document.detach();
+    require(document.status() == QStringLiteral("none") && document.count() == 0, "Closed.");
+
+    book.put("A001_simple_text.pdf"); // another book under the same name
+    open(document, book);
+    require(document.status() == QStringLiteral("differentDocument") && !document.editable(), "Another book is not touched.");
+    require(document.add(stroke(0.2)).empty(), "Nothing can be drawn before the reader decides.");
+    document.detach();
+    book.put("A020_annotations.pdf");
+    open(document, book);
+    require(document.status() == QStringLiteral("ready") && document.count() == 60, "The right book has everything.");
+    document.detach();
+
+    book.put("A001_simple_text.pdf");
+    open(document, book);
+    document.followPdf();
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "following");
+    require(document.status() == QStringLiteral("ready") && document.conflictCount() == 1 && document.count() == 42,
+            "The reader's work stays, and the changed one asks: " + std::to_string(document.count()));
+    document.resolve(QString::fromStdString(highlight), false);
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "resolving");
+    require(document.conflictCount() == 0 && document.count() == 41, "Taking the PDF's side lets it go.");
+}
+
+void checkConflictKept() {
+    Book book{"A020_annotations.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    std::string note;
+    for (const auto* a : document.editor().all()) {
+        if (a->contents == "first thought") note = a->id;
+    }
+    document.select({note});
+    require(document.styleSelected(QColor{Qt::red}, -1, -1), "Colour.");
+    settle(document);
+    document.detach();
+    book.put("A001_simple_text.pdf");
+    open(document, book);
+    if (document.status() == QStringLiteral("differentDocument")) document.followPdf();
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "following");
+    require(document.conflictCount() == 1, "One conflict.");
+    document.resolve(QString::fromStdString(note), true);
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "resolving");
+    const auto* kept = document.editor().find(note);
+    require(kept != nullptr && kept->state == StorageState::localOnly && kept->contents == "first thought", "Kept as Atlas's own.");
+}
+
+void checkUnreadPdf() {
+    Book book{"A008_password_rc4_40.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    require(document.status() == QStringLiteral("pdfUnread") && document.editable(), "Notes work on a PDF that cannot be read.");
+    require(!document.add(stroke(0.3)).empty(), "Drawing on it.");
+    settle(document);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app{argc, argv};
+    if (atlas::app::QpdfInspector::locate().isEmpty()) {
+        std::cout << "qpdf not found; annotation document tests skipped.\n";
+        return 0;
+    }
+    try {
+        checkBook();
+        checkConflictKept();
+        checkUnreadPdf();
+    } catch (const std::exception& error) {
+        std::cerr << "Annotation document test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "Annotation document: opening, drawing, closing and conflicts passed.\n";
+    return 0;
+}

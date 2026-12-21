@@ -230,12 +230,6 @@ QString resolveSaveRecovery(SqliteBookmarkOverlay& store, const QString& path, c
     return settle("restored");
 }
 
-std::string fileRevision(const QString& path) {
-    const QFileInfo info{path};
-    if (!info.exists()) return {};
-    return "size=" + std::to_string(info.size()) + ";mtime=" + std::to_string(info.lastModified().toMSecsSinceEpoch());
-}
-
 bool keepCurrentAfterRecovery(const QString& path, const QString& password,
                               const std::string& documentId, const std::filesystem::path& backupRoot,
                               const SafeSaveFault& fault) {

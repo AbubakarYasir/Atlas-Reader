@@ -8,8 +8,10 @@
 #include "core/annotations/AnnotationEditor.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atlas::annotations {
@@ -32,5 +34,16 @@ struct ReconcileResult final {
 // `reading` is what the PDF has now, in page and drawing order, without IDs.
 [[nodiscard]] ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Annotation>& reading,
                                         const std::function<std::string()>& newId);
+
+// The reader's decision about a conflict. Keeping Atlas's version makes it a change
+// to be saved (or Atlas's own again, when the PDF no longer has it); taking the
+// PDF's drops Atlas's, and with it an annotation that has left the PDF.
+enum class ConflictChoice : std::uint8_t { keepAtlas, takePdf };
+struct Resolution final {
+    bool ok{false};
+    StoredAnnotations stored;
+    bool dropped{false}; // the annotation is gone, as the reader chose
+};
+[[nodiscard]] Resolution resolveConflict(StoredAnnotations stored, std::string_view id, ConflictChoice choice);
 
 } // namespace atlas::annotations

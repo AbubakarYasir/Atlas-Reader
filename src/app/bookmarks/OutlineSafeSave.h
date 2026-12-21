@@ -15,6 +15,7 @@
 // attempt verified atomic restoration; recoveryRequired means restoration was
 // not proved and the current file and backup must both be retained.
 
+#include "app/document/FileRevision.h"
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
@@ -102,8 +103,5 @@ using SafeSaveFault = std::function<bool(std::string_view step)>;
 // the PDF's own security does not allow changing its outline.
 [[nodiscard]] SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& target,
                                               const SafeSaveFault& fault = {});
-
-// "size=…;mtime=…": the revision stamp the overlay's base snapshot records.
-[[nodiscard]] std::string fileRevision(const QString& path);
 
 } // namespace atlas::app

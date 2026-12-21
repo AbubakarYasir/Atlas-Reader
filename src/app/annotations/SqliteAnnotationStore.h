@@ -40,6 +40,7 @@ struct ReplaceCommit final {
     std::vector<Annotation> annotations;
     std::vector<Annotation> pdfVersions; // of changed, deleted and conflicting ones
     SourceStamp source;
+    std::vector<std::string> discarded; // conflicting ones the reader chose to drop
 };
 
 // The stored revision is not the caller's: load the document again.

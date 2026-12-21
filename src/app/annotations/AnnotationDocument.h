@@ -1,0 +1,120 @@
+#pragma once
+
+// N6.3: one open book's annotations for the page view and QML. Every command
+// changes the editor at once, so the page redraws in the same frame; storing
+// follows on the service's thread. One write is on its way at a time and carries
+// everything not yet stored, so a failed write is simply part of the next one.
+
+#include "app/annotations/AnnotationService.h"
+#include "core/annotations/AnnotationEditor.h"
+
+#include <QColor>
+#include <QObject>
+#include <QPointer>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace atlas::app {
+
+class AnnotationDocument final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(atlas::app::AnnotationService* service READ service WRITE setService NOTIFY serviceChanged)
+    // "none", "loading", "ready", "pdfUnread", "differentDocument" or "storageError"
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString statusReason READ statusReason NOTIFY statusChanged)
+    Q_PROPERTY(bool editable READ editable NOTIFY statusChanged)
+    Q_PROPERTY(bool notStored READ notStored NOTIFY storedChanged) // the last write failed; it is tried again
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
+    Q_PROPERTY(int count READ count NOTIFY changed)
+    Q_PROPERTY(int unsavedCount READ unsavedCount NOTIFY changed) // not in the PDF yet
+    Q_PROPERTY(int conflictCount READ conflictCount NOTIFY changed)
+    Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
+    Q_PROPERTY(QString author MEMBER author_ NOTIFY authorChanged)
+
+public:
+    explicit AnnotationDocument(QObject* parent = nullptr);
+    ~AnnotationDocument() override;
+
+    [[nodiscard]] AnnotationService* service() const { return service_; }
+    void setService(AnnotationService* service);
+    [[nodiscard]] QString status() const { return status_; }
+    [[nodiscard]] QString statusReason() const { return statusReason_; }
+    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("ready") || status_ == QStringLiteral("pdfUnread"); }
+    [[nodiscard]] bool notStored() const { return notStored_; }
+    [[nodiscard]] bool canUndo() const { return editable() && editor_.canUndo(); }
+    [[nodiscard]] bool canRedo() const { return editable() && editor_.canRedo(); }
+    [[nodiscard]] int count() const;
+    [[nodiscard]] int unsavedCount() const;
+    [[nodiscard]] int conflictCount() const;
+    [[nodiscard]] QStringList selection() const;
+
+    // `documentId` is the library's ID for the open file.
+    Q_INVOKABLE void attach(const QString& path, const QString& documentId);
+    Q_INVOKABLE void detach();
+    Q_INVOKABLE void followPdf(); // after differentDocument
+    Q_INVOKABLE bool undo();
+    Q_INVOKABLE bool redo();
+    Q_INVOKABLE void clearSelection() { select({}); }
+    Q_INVOKABLE bool removeSelected();
+    Q_INVOKABLE bool duplicateSelected();
+    Q_INVOKABLE bool styleSelected(const QColor& color, qreal opacity, qreal width); // negative: leave as it is
+    Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
+
+    // For the page view (UI thread).
+    [[nodiscard]] const annotations::AnnotationEditor& editor() const { return editor_; }
+    [[nodiscard]] const std::vector<std::string>& selected() const { return selection_; }
+    void select(std::vector<std::string> ids);
+    // A new annotation of Atlas's own; the ID, author and time are filled in.
+    // Returns its ID, or "" when it was refused.
+    std::string add(annotations::Annotation annotation);
+    bool translateSelected(double dx, double dy);
+    bool scaleSelected(const annotations::Rect& from, const annotations::Rect& to);
+    bool beginErase(int page, double radius, annotations::PageSize size, bool partial);
+    void extendErase(std::span<const annotations::Point> path);
+    void endErase(bool keep);
+
+signals:
+    void serviceChanged();
+    void statusChanged();
+    void storedChanged();
+    void historyChanged();
+    void changed();
+    void pagesChanged(const QSet<int>& pages); // to redraw
+    void selectionChanged();
+    void authorChanged();
+    void refused(const QString& reason);
+    // The PDF was changed by another program since Atlas last read it.
+    void pdfFollowed(int added, int updated, int removed, int conflicts);
+
+private:
+    void opened(AnnotationOpenResult result);
+    void setStatus(const QString& status, const QString& reason = {});
+    bool finish(const annotations::EditResult& result); // announces, then stores
+    [[nodiscard]] QSet<int> pagesOf(const std::vector<std::string>& ids) const;
+    void store();
+    void flush();
+
+    QPointer<AnnotationService> service_;
+    annotations::AnnotationEditor editor_{""};
+    QString path_;
+    std::string documentId_;
+    QString status_{QStringLiteral("none")};
+    QString statusReason_;
+    QString author_;
+    std::vector<std::string> selection_;
+    std::unordered_map<std::string, int> pageOf_; // where each one is, or was before it was deleted
+    quint64 generation_{}; // answers for an earlier book are dropped
+    bool writing_{false};
+    bool notStored_{false};
+    QTimer retry_;
+};
+
+} // namespace atlas::app

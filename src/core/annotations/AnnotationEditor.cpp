@@ -149,6 +149,11 @@ const Annotation* AnnotationEditor::find(std::string_view id) const {
     return found == keys_.end() ? nullptr : &items_.at(found->second);
 }
 
+const Annotation* AnnotationEditor::pdfVersion(std::string_view id) const {
+    const auto found = pdfVersions_.find(std::string{id});
+    return found == pdfVersions_.end() ? nullptr : &found->second;
+}
+
 std::vector<const Annotation*> AnnotationEditor::all(bool includeDeleted) const {
     std::vector<const Annotation*> out;
     for (const auto& [key, a] : items_) {

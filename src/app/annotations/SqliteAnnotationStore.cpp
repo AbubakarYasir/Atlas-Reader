@@ -406,7 +406,9 @@ std::int64_t SqliteAnnotationStore::replace(std::string_view documentId, std::in
         for (const Annotation& a : impl_->live(documentId)) {
             if (kept.contains(a.id)) continue;
             // Only what the PDF had, untouched, or what the reader deleted may go.
-            if (a.state != StorageState::embedded && a.state != StorageState::locallyHidden) {
+            const bool chosen = a.state == StorageState::conflict
+                                && std::find(commit.discarded.begin(), commit.discarded.end(), a.id) != commit.discarded.end();
+            if (!chosen && a.state != StorageState::embedded && a.state != StorageState::locallyHidden) {
                 throw StoreRuleViolation{"wouldLoseWork"};
             }
             rows.erase(a.id);

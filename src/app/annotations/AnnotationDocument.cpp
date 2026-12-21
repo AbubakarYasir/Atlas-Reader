@@ -1,0 +1,295 @@
+#include "app/annotations/AnnotationDocument.h"
+
+#include <QDateTime>
+#include <QUuid>
+
+#include <algorithm>
+#include <utility>
+
+namespace atlas::app {
+
+using namespace annotations;
+
+namespace {
+
+constexpr int retryMs = 5000;
+constexpr double duplicateOffsetPoints = 12.0;
+
+std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
+
+std::string utf8(const QString& text) {
+    const QByteArray bytes = text.toUtf8();
+    return {bytes.constData(), static_cast<std::size_t>(bytes.size())};
+}
+
+} // namespace
+
+AnnotationDocument::AnnotationDocument(QObject* parent) : QObject(parent) {
+    retry_.setSingleShot(true);
+    retry_.setInterval(retryMs);
+    connect(&retry_, &QTimer::timeout, this, &AnnotationDocument::store);
+}
+
+AnnotationDocument::~AnnotationDocument() { flush(); }
+
+void AnnotationDocument::setService(AnnotationService* service) {
+    if (service_ == service) return;
+    detach();
+    service_ = service;
+    emit serviceChanged();
+}
+
+int AnnotationDocument::count() const { return static_cast<int>(editor_.all().size()); }
+
+int AnnotationDocument::unsavedCount() const {
+    const auto all = editor_.all(true);
+    return static_cast<int>(std::count_if(all.begin(), all.end(), [](const Annotation* a) { return a->state != StorageState::embedded; }));
+}
+
+int AnnotationDocument::conflictCount() const {
+    const auto all = editor_.all();
+    return static_cast<int>(std::count_if(all.begin(), all.end(), [](const Annotation* a) { return a->state == StorageState::conflict; }));
+}
+
+QStringList AnnotationDocument::selection() const {
+    QStringList ids;
+    for (const auto& id : selection_) ids << QString::fromStdString(id);
+    return ids;
+}
+
+void AnnotationDocument::setStatus(const QString& status, const QString& reason) {
+    if (status_ == status && statusReason_ == reason) return;
+    status_ = status;
+    statusReason_ = reason;
+    emit statusChanged();
+    emit historyChanged();
+}
+
+void AnnotationDocument::attach(const QString& path, const QString& documentId) {
+    const std::string id = documentId.toStdString();
+    if (path == path_ && id == documentId_ && status_ != QStringLiteral("storageError")) return;
+    detach();
+    if (!service_ || id.empty()) return;
+    path_ = path;
+    documentId_ = id;
+    setStatus(QStringLiteral("loading"));
+    service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
+        if (asked == generation_) opened(std::move(result));
+    });
+}
+
+void AnnotationDocument::followPdf() {
+    if (!service_ || status_ != QStringLiteral("differentDocument")) return;
+    setStatus(QStringLiteral("loading"));
+    service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
+        if (asked == generation_) opened(std::move(result));
+    }, true);
+}
+
+void AnnotationDocument::detach() {
+    flush();
+    ++generation_;
+    writing_ = false;
+    retry_.stop();
+    const QSet<int> pages = pagesOf([this] {
+        std::vector<std::string> ids;
+        for (const auto& [id, page] : pageOf_) ids.push_back(id);
+        return ids;
+    }());
+    editor_ = AnnotationEditor{""};
+    pageOf_.clear();
+    path_.clear();
+    documentId_.clear();
+    select({});
+    if (notStored_) {
+        notStored_ = false;
+        emit storedChanged();
+    }
+    setStatus(QStringLiteral("none"));
+    if (!pages.isEmpty()) emit pagesChanged(pages);
+    emit changed();
+}
+
+void AnnotationDocument::opened(AnnotationOpenResult result) {
+    using Status = AnnotationOpenResult::Status;
+    if (result.status == Status::storageError) {
+        setStatus(QStringLiteral("storageError"));
+        return;
+    }
+    AnnotationEditor editor{documentId_};
+    if (!editor.load(std::move(result.stored)).ok) {
+        setStatus(QStringLiteral("storageError"), QStringLiteral("damaged"));
+        return;
+    }
+    editor.setClock([] { return utf8(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)); });
+    QSet<int> pages;
+    for (const auto& [id, page] : pageOf_) pages.insert(page);
+    editor_ = std::move(editor);
+    pageOf_.clear();
+    for (const Annotation* a : editor_.all(true)) {
+        pageOf_.emplace(a->id, static_cast<int>(a->page));
+        pages.insert(static_cast<int>(a->page));
+    }
+    std::erase_if(selection_, [this](const std::string& id) { return editor_.find(id) == nullptr; });
+    switch (result.status) {
+    case Status::ready: setStatus(QStringLiteral("ready")); break;
+    case Status::pdfUnread: setStatus(QStringLiteral("pdfUnread"), result.error); break;
+    case Status::differentDocument: setStatus(QStringLiteral("differentDocument")); break;
+    case Status::storageError: break;
+    }
+    emit pagesChanged(pages);
+    emit selectionChanged();
+    emit historyChanged();
+    emit changed();
+    if (result.updated + result.removed + result.returned + result.conflicts > 0) {
+        emit pdfFollowed(static_cast<int>(result.added), static_cast<int>(result.updated + result.returned),
+                         static_cast<int>(result.removed), static_cast<int>(result.conflicts));
+    }
+}
+
+QSet<int> AnnotationDocument::pagesOf(const std::vector<std::string>& ids) const {
+    QSet<int> pages;
+    for (const auto& id : ids) {
+        if (const auto found = pageOf_.find(id); found != pageOf_.end()) pages.insert(found->second);
+    }
+    return pages;
+}
+
+bool AnnotationDocument::finish(const EditResult& result) {
+    if (!result.ok) {
+        if (result.reason != "noChange") emit refused(QString::fromStdString(result.reason));
+        return false;
+    }
+    for (const auto& id : result.ids) {
+        if (const Annotation* a = editor_.find(id)) pageOf_.insert_or_assign(id, static_cast<int>(a->page));
+    }
+    const auto gone = [this](const std::string& id) {
+        const Annotation* a = editor_.find(id);
+        return a == nullptr || a->state == StorageState::locallyHidden;
+    };
+    if (std::erase_if(selection_, gone) > 0) emit selectionChanged();
+    emit pagesChanged(pagesOf(result.ids));
+    emit historyChanged();
+    emit changed();
+    store();
+    return true;
+}
+
+void AnnotationDocument::store() {
+    if (writing_ || !service_ || documentId_.empty() || !editor_.hasUnstored()) return;
+    AnnotationChange change = editor_.unstored();
+    const auto sequence = change.sequence;
+    writing_ = true;
+    service_->write(documentId_, editor_.revision(), std::move(change), this,
+                    [this, sequence, asked = generation_](const AnnotationWriteResult& result) {
+        if (asked != generation_) return;
+        writing_ = false;
+        const bool failed = !result.ok;
+        if (result.ok) editor_.confirm(sequence, result.revision);
+        if (failed != notStored_) {
+            notStored_ = failed;
+            emit storedChanged();
+        }
+        if (failed) retry_.start();
+        else store(); // what was drawn meanwhile
+    });
+}
+
+void AnnotationDocument::flush() {
+    if (editor_.isErasing()) editor_.cancelErase();
+    if (service_ && !documentId_.empty() && editor_.hasUnstored()) {
+        service_->flush(documentId_, editor_.revision(), editor_.unstored());
+    }
+}
+
+bool AnnotationDocument::undo() { return editable() && finish(editor_.undo()); }
+bool AnnotationDocument::redo() { return editable() && finish(editor_.redo()); }
+
+void AnnotationDocument::select(std::vector<std::string> ids) {
+    if (ids == selection_) return;
+    QSet<int> pages = pagesOf(selection_);
+    selection_ = std::move(ids);
+    pages.unite(pagesOf(selection_));
+    emit selectionChanged();
+    emit pagesChanged(pages);
+}
+
+std::string AnnotationDocument::add(Annotation annotation) {
+    if (!editable()) {
+        emit refused(status_);
+        return {};
+    }
+    annotation.id = newId();
+    annotation.author = utf8(author_);
+    std::string id = annotation.id;
+    return finish(editor_.add(std::move(annotation))) ? id : std::string{};
+}
+
+bool AnnotationDocument::removeSelected() { return editable() && !selection_.empty() && finish(editor_.remove(selection_)); }
+
+bool AnnotationDocument::duplicateSelected() {
+    if (!editable() || selection_.empty()) return false;
+    std::vector<std::string> ids(selection_.size());
+    std::generate(ids.begin(), ids.end(), newId);
+    // About 12 points down and right on a usual page, like Foxit's own copies.
+    const EditResult result = editor_.duplicate(selection_, ids, duplicateOffsetPoints / 612.0, duplicateOffsetPoints / 792.0);
+    if (!finish(result)) return false;
+    select(std::move(ids));
+    return true;
+}
+
+bool AnnotationDocument::styleSelected(const QColor& color, qreal opacity, qreal width) {
+    if (!editable() || selection_.empty()) return false;
+    Style style;
+    if (color.isValid()) {
+        style.color = static_cast<std::uint32_t>(color.red()) << 24 | static_cast<std::uint32_t>(color.green()) << 16
+                      | static_cast<std::uint32_t>(color.blue()) << 8 | 0xFFu;
+    }
+    if (opacity >= 0) style.opacity = static_cast<float>(opacity);
+    if (width >= 0) style.width = static_cast<float>(width);
+    return finish(editor_.setStyle(selection_, style));
+}
+
+void AnnotationDocument::resolve(const QString& id, bool keepAtlas) {
+    if (!editable() || !service_) return;
+    if (writing_ || editor_.hasUnstored()) { // settle on top of everything that is stored
+        emit refused(QStringLiteral("notStored"));
+        return;
+    }
+    setStatus(QStringLiteral("loading"));
+    service_->resolve(documentId_, id.toStdString(), keepAtlas ? ConflictChoice::keepAtlas : ConflictChoice::takePdf, this,
+                      [this, asked = generation_](AnnotationOpenResult result) {
+        if (asked == generation_) opened(std::move(result));
+    });
+}
+
+bool AnnotationDocument::translateSelected(double dx, double dy) {
+    return editable() && !selection_.empty() && finish(editor_.translate(selection_, dx, dy));
+}
+
+bool AnnotationDocument::scaleSelected(const Rect& from, const Rect& to) {
+    return editable() && !selection_.empty() && finish(editor_.scale(selection_, from, to));
+}
+
+bool AnnotationDocument::beginErase(int page, double radius, PageSize size, bool partial) {
+    return editable() && page >= 0 && editor_.beginErase(static_cast<std::uint32_t>(page), radius, size, partial).ok;
+}
+
+void AnnotationDocument::extendErase(std::span<const Point> path) {
+    const EditResult result = editor_.extendErase(path);
+    if (result.ok) emit pagesChanged(pagesOf(result.ids));
+}
+
+void AnnotationDocument::endErase(bool keep) {
+    if (!editor_.isErasing()) return;
+    if (keep) {
+        finish(editor_.commitErase());
+        return;
+    }
+    editor_.cancelErase();
+    QSet<int> pages;
+    for (const auto& [id, page] : pageOf_) pages.insert(page);
+    emit pagesChanged(pages);
+}
+
+} // namespace atlas::app

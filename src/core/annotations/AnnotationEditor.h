@@ -120,6 +120,8 @@ public:
     [[nodiscard]] const std::string& documentId() const noexcept { return documentId_; }
     [[nodiscard]] std::size_t size() const noexcept { return items_.size(); }
     [[nodiscard]] const Annotation* find(std::string_view id) const;
+    // The PDF's own version of an annotation changed or deleted in Atlas, if any.
+    [[nodiscard]] const Annotation* pdfVersion(std::string_view id) const;
     // By page, then drawing order; deleted (LocallyHidden) ones are left out unless asked.
     [[nodiscard]] std::vector<const Annotation*> all(bool includeDeleted = false) const;
     [[nodiscard]] std::vector<const Annotation*> onPage(std::uint32_t page) const;

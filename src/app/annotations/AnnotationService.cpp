@@ -1,0 +1,205 @@
+#include "app/annotations/AnnotationService.h"
+
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/FileRevision.h"
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/index/SqliteLibraryIndex.h"
+
+#include <QMetaObject>
+#include <QSemaphore>
+#include <QUuid>
+
+#include <algorithm>
+#include <exception>
+#include <utility>
+
+namespace atlas::app {
+
+using namespace annotations;
+
+struct AnnotationService::Storage final {
+    std::filesystem::path databasePath;
+    std::unique_ptr<SqliteAnnotationStore> store;
+
+    SqliteAnnotationStore& open() {
+        if (!store) {
+            // Opening the library index first brings the profile to the current schema.
+            index::SqliteLibraryIndex{databasePath};
+            store = std::make_unique<SqliteAnnotationStore>(databasePath);
+        }
+        return *store;
+    }
+};
+
+namespace {
+
+bool isLocalWork(const Annotation& a) { return a.state != StorageState::embedded; }
+
+std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
+
+AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path, const std::string& documentId,
+                              const QString& password, bool followPdf) {
+    using Status = AnnotationOpenResult::Status;
+    AnnotationOpenResult result;
+    StoreSnapshot snapshot = store.load(documentId);
+    const std::string revision = fileRevision(path);
+    if (!revision.empty() && snapshot.source.revision == revision) {
+        result.stored = std::move(snapshot.stored);
+        result.status = Status::ready;
+        return result;
+    }
+    const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), path, password);
+    if (!pdf.ok || revision.empty() || fileRevision(path) != revision) { // changed while it was read
+        result.error = pdf.ok ? QStringLiteral("changedWhileReading") : pdf.error;
+        result.stored = std::move(snapshot.stored);
+        result.status = Status::pdfUnread;
+        return result;
+    }
+    ReconcileResult merged = reconcile(snapshot.stored, pdf.annotations, newId);
+    const auto& before = snapshot.stored.annotations;
+    const bool localWork = std::any_of(before.begin(), before.end(), isLocalWork);
+    const bool hadPdfOnes = std::any_of(before.begin(), before.end(), [](const auto& a) { return isFromPdf(a); });
+    const bool otherId = !snapshot.source.fileId.empty() && !pdf.fileId.empty() && snapshot.source.fileId != pdf.fileId;
+    // Programs that write a new file ID on every save are common, so the ID alone
+    // is not enough: nothing else may fit either.
+    if (!followPdf && localWork && otherId
+        && (snapshot.source.pageCount != pdf.pageCount || (hadPdfOnes && merged.matched == 0))) {
+        result.stored = std::move(snapshot.stored);
+        result.status = Status::differentDocument;
+        return result;
+    }
+    const auto stored = store.replace(documentId, snapshot.stored.revision,
+                                      {merged.annotations, merged.pdfVersions, {revision, pdf.fileId, pdf.pageCount}, {}});
+    result.stored = {std::move(merged.annotations), std::move(merged.pdfVersions), revision, stored};
+    result.added = merged.added;
+    result.updated = merged.updated;
+    result.removed = merged.removed;
+    result.returned = merged.returned;
+    result.conflicts = merged.conflicts;
+    result.status = Status::ready;
+    return result;
+}
+
+AnnotationWriteResult writeChange(SqliteAnnotationStore& store, const std::string& documentId, std::int64_t expected,
+                                  const AnnotationChange& change) {
+    AnnotationWriteResult result;
+    try {
+        result.revision = store.apply(documentId, expected, change);
+        result.ok = true;
+    } catch (const StoreRuleViolation& violation) {
+        result.reason = violation.reason();
+    } catch (const StoreRevisionConflict&) {
+        result.reason = "revisionConflict";
+    } catch (const std::exception&) {
+        result.reason = "storageError";
+    }
+    return result;
+}
+
+} // namespace
+
+AnnotationService::AnnotationService(std::filesystem::path databasePath, QObject* parent)
+    : QObject(parent), storage_(std::make_shared<Storage>()) {
+    storage_->databasePath = std::move(databasePath);
+    thread_.setObjectName(QStringLiteral("atlas-annotations"));
+    worker_ = new QObject;
+    worker_->moveToThread(&thread_);
+    connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
+    thread_.start();
+}
+
+AnnotationService::~AnnotationService() {
+    post([](Storage& storage) { storage.store.reset(); }); // after every queued write
+    waitForIdle();
+    thread_.quit();
+    thread_.wait();
+}
+
+void AnnotationService::post(std::function<void(Storage&)> job) {
+    QMetaObject::invokeMethod(
+        worker_, [shared = storage_, task = std::move(job)] { task(*shared); }, Qt::QueuedConnection);
+}
+
+void AnnotationService::waitForIdle() {
+    QSemaphore done;
+    post([&done](Storage&) { done.release(); });
+    done.acquire();
+}
+
+// Called on the worker. The destructor waits for the worker, so `this` is alive.
+template <typename Result>
+void AnnotationService::answer(const QPointer<QObject>& receiver, std::function<void(Result)> done, Result result) {
+    QMetaObject::invokeMethod(
+        this,
+        [receiver, reply = std::move(done), value = std::move(result)]() mutable {
+            if (receiver) reply(std::move(value));
+        },
+        Qt::QueuedConnection);
+}
+
+void AnnotationService::open(const QString& path, const std::string& documentId, QObject* receiver,
+                             std::function<void(AnnotationOpenResult)> done, bool followPdf) {
+    QString password = passwordSource_ ? passwordSource_(path) : QString{};
+    post([this, path, documentId, password, followPdf, target = QPointer<QObject>{receiver},
+          callback = std::move(done)](Storage& storage) mutable {
+        AnnotationOpenResult result;
+        try {
+            result = openBook(storage.open(), path, documentId, password, followPdf);
+        } catch (const std::exception&) {
+            result = {};
+        }
+        password.fill(u'\0');
+        answer<AnnotationOpenResult>(target, std::move(callback), std::move(result));
+    });
+}
+
+void AnnotationService::write(const std::string& documentId, std::int64_t expectedRevision, AnnotationChange change,
+                              QObject* receiver, std::function<void(AnnotationWriteResult)> done) {
+    post([this, documentId, expectedRevision, change = std::move(change), target = QPointer<QObject>{receiver},
+          callback = std::move(done)](Storage& storage) mutable {
+        AnnotationWriteResult result;
+        try {
+            result = writeChange(storage.open(), documentId, expectedRevision, change);
+        } catch (const std::exception&) {
+            result.reason = "storageError";
+        }
+        answer<AnnotationWriteResult>(target, std::move(callback), std::move(result));
+    });
+}
+
+void AnnotationService::flush(const std::string& documentId, std::int64_t revision, AnnotationChange change) {
+    post([documentId, revision, change = std::move(change)](Storage& storage) {
+        try {
+            auto& store = storage.open();
+            if (writeChange(store, documentId, revision, change).reason == "revisionConflict") {
+                static_cast<void>(writeChange(store, documentId, revision + 1, change));
+            }
+        } catch (const std::exception&) {
+        }
+    });
+}
+
+void AnnotationService::resolve(const std::string& documentId, const std::string& id, ConflictChoice choice,
+                                QObject* receiver, std::function<void(AnnotationOpenResult)> done) {
+    post([this, documentId, id, choice, target = QPointer<QObject>{receiver},
+          callback = std::move(done)](Storage& storage) mutable {
+        AnnotationOpenResult result;
+        try {
+            auto& store = storage.open();
+            StoreSnapshot snapshot = store.load(documentId);
+            auto settled = resolveConflict(snapshot.stored, id, choice);
+            if (settled.ok) {
+                ReplaceCommit commit{settled.stored.annotations, settled.stored.pdfVersions, snapshot.source, {}};
+                if (settled.dropped) commit.discarded.push_back(id);
+                store.replace(documentId, snapshot.stored.revision, commit);
+            }
+            result.stored = store.load(documentId).stored;
+            result.status = AnnotationOpenResult::Status::ready;
+        } catch (const std::exception&) {
+            result = {};
+        }
+        answer<AnnotationOpenResult>(target, std::move(callback), std::move(result));
+    });
+}
+
+} // namespace atlas::app

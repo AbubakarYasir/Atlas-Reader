@@ -103,6 +103,38 @@ bool sameLook(const Annotation& a, const Annotation& b) {
            && a.author == b.author;
 }
 
+Resolution resolveConflict(StoredAnnotations stored, std::string_view id, ConflictChoice choice) {
+    Resolution result;
+    const auto same = [id](const Annotation& a) { return a.id == id; };
+    const auto mine = std::find_if(stored.annotations.begin(), stored.annotations.end(), same);
+    if (mine == stored.annotations.end() || mine->state != StorageState::conflict) return result;
+    const auto pdf = std::find_if(stored.pdfVersions.begin(), stored.pdfVersions.end(), same);
+    const bool inPdf = pdf != stored.pdfVersions.end();
+    if (choice == ConflictChoice::keepAtlas) {
+        if (inPdf) {
+            mine->state = StorageState::localOverride;
+        } else {
+            mine->state = StorageState::localOnly;
+            mine->pdfRef.clear();
+            mine->pdfIndex.reset();
+            mine->pdfName.clear();
+        }
+    } else if (inPdf) {
+        Annotation taken = *pdf;
+        taken.order = mine->order;
+        taken.hidden = mine->hidden;
+        taken.state = StorageState::embedded;
+        *mine = std::move(taken);
+        stored.pdfVersions.erase(pdf);
+    } else {
+        stored.annotations.erase(mine);
+        result.dropped = true;
+    }
+    result.stored = std::move(stored);
+    result.ok = true;
+    return result;
+}
+
 ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Annotation>& reading,
                           const std::function<std::string()>& newId) {
     ReconcileResult result;

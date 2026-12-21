@@ -29,6 +29,15 @@ bool isFromPdf(const Annotation& annotation) noexcept {
     return !annotation.pdfRef.empty() || annotation.pdfIndex.has_value();
 }
 
+bool matchesPdf(const Annotation& annotation, const Annotation& pdfVersion) {
+    Annotation asRead = pdfVersion;
+    asRead.hidden = annotation.hidden;
+    asRead.modified = annotation.modified;
+    asRead.order = annotation.order;
+    asRead.state = annotation.state;
+    return asRead == annotation;
+}
+
 Quad quadFromRect(const Rect& rect) noexcept {
     return {{rect.left, rect.top}, {rect.right, rect.top}, {rect.right, rect.bottom}, {rect.left, rect.bottom}};
 }

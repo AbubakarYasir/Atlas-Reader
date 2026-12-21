@@ -85,6 +85,10 @@ add_library(atlas_annotation_core STATIC
     src/core/annotations/Annotation.h
     src/core/annotations/AnnotationEditor.cpp
     src/core/annotations/AnnotationEditor.h
+    src/core/annotations/AnnotationReconcile.cpp
+    src/core/annotations/AnnotationReconcile.h
+    src/core/annotations/GeometryCodec.cpp
+    src/core/annotations/GeometryCodec.h
     src/core/annotations/InkGeometry.cpp
     src/core/annotations/InkGeometry.h
     src/core/annotations/PageGeometry.cpp
@@ -142,10 +146,21 @@ atlas_enable_warnings(atlas_library_index)
 add_library(atlas_bookmark_store STATIC
     src/app/bookmarks/SqliteBookmarkOverlay.cpp
     src/app/bookmarks/SqliteBookmarkOverlay.h
+    src/app/storage/SqliteProfile.h
 )
 target_include_directories(atlas_bookmark_store PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_bookmark_store PUBLIC atlas_core atlas_bookmark_overlay unofficial::sqlite3::sqlite3)
 atlas_enable_warnings(atlas_bookmark_store)
+
+add_library(atlas_annotation_store STATIC
+    src/app/annotations/SqliteAnnotationStore.cpp
+    src/app/annotations/SqliteAnnotationStore.h
+    src/app/storage/SqliteProfile.h
+)
+target_include_directories(atlas_annotation_store PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(atlas_annotation_store PUBLIC atlas_annotation_core)
+target_link_libraries(atlas_annotation_store PRIVATE unofficial::sqlite3::sqlite3)
+atlas_enable_warnings(atlas_annotation_store)
 
 add_library(atlas_library_scanner STATIC
     src/app/index/LibraryScanner.cpp
@@ -230,6 +245,10 @@ atlas_enable_warnings(atlas_library_ui)
 
 add_library(atlas_reader_ui STATIC
     src/app/document/DocumentCapabilityCheck.cpp
+    src/app/document/QpdfAnnotationReader.cpp
+    src/app/document/QpdfAnnotationReader.h
+    src/app/document/QpdfJson.cpp
+    src/app/document/QpdfJson.h
     src/app/document/QpdfOutlineWriter.cpp
     src/app/document/DocumentCapabilityCheck.h
     src/app/reader/ReaderController.cpp
@@ -249,7 +268,7 @@ add_library(atlas_reader_ui STATIC
 target_include_directories(atlas_reader_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_reader_ui PUBLIC atlas_document_policy
     atlas_reader_session atlas_reader_viewport atlas_library_document_inspector atlas_bookmark_overlay
-    Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Quick Qt6::Pdf
+    atlas_annotation_core Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Quick Qt6::Pdf
 )
 atlas_enable_warnings(atlas_reader_ui)
 
@@ -466,6 +485,16 @@ target_link_libraries(atlas_annotation_core_tests PRIVATE atlas_annotation_core)
 atlas_enable_warnings(atlas_annotation_core_tests)
 add_test(NAME atlas_annotation_core COMMAND atlas_annotation_core_tests)
 
+add_executable(atlas_annotation_store_tests tests/annotations/annotation_store_tests.cpp)
+target_link_libraries(atlas_annotation_store_tests PRIVATE atlas_annotation_store atlas_library_index)
+atlas_enable_warnings(atlas_annotation_store_tests)
+add_test(NAME atlas_annotation_store COMMAND atlas_annotation_store_tests)
+
+add_executable(atlas_annotation_reconcile_tests tests/annotations/annotation_reconcile_tests.cpp)
+target_link_libraries(atlas_annotation_reconcile_tests PRIVATE atlas_annotation_core)
+atlas_enable_warnings(atlas_annotation_reconcile_tests)
+add_test(NAME atlas_annotation_reconcile COMMAND atlas_annotation_reconcile_tests)
+
 add_executable(atlas_bookmark_overlay_tests tests/bookmarks/bookmark_overlay_tests.cpp)
 target_link_libraries(atlas_bookmark_overlay_tests PRIVATE atlas_bookmark_overlay)
 atlas_enable_warnings(atlas_bookmark_overlay_tests)
@@ -528,6 +557,13 @@ target_compile_definitions(atlas_qpdf_outline_writer_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_qpdf_outline_writer_tests)
 add_test(NAME atlas_qpdf_outline_writer COMMAND atlas_qpdf_outline_writer_tests)
+
+add_executable(atlas_qpdf_annotation_reader_tests tests/document/qpdf_annotation_reader_tests.cpp)
+target_link_libraries(atlas_qpdf_annotation_reader_tests PRIVATE atlas_reader_ui)
+target_compile_definitions(atlas_qpdf_annotation_reader_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_qpdf_annotation_reader_tests)
+add_test(NAME atlas_qpdf_annotation_reader COMMAND atlas_qpdf_annotation_reader_tests)
 
 add_executable(atlas_app_preferences_tests tests/app/app_preferences_tests.cpp)
 target_link_libraries(atlas_app_preferences_tests PRIVATE atlas_app_support)

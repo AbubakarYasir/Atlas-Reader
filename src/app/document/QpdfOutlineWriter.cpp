@@ -1,13 +1,12 @@
 #include "app/document/QpdfOutlineWriter.h"
 
+#include "app/document/QpdfJson.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <QCryptographicHash>
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonValue>
-#include <QProcess>
-#include <QRegularExpression>
 #include <QFile>
 
 #include <algorithm>
@@ -18,40 +17,11 @@
 namespace atlas::app {
 namespace {
 
-constexpr int kQpdfTimeoutMs = 120000;
-
-struct Run final {
-    int exitCode{-1};
-    QByteArray output;
-    QByteArray errors;
-};
-
-// The password goes through standard input, never the command line.
-Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
-    Run result;
-    if (!password.isEmpty()) arguments << QStringLiteral("--password-file=-");
-    arguments << QStringLiteral("--");
-    for (const auto& file : files) arguments << QDir::toNativeSeparators(file);
-    QProcess process;
-    process.start(qpdf, arguments, QIODevice::ReadWrite);
-    if (!process.waitForStarted(5000)) return result;
-    if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
-    process.closeWriteChannel();
-    if (!process.waitForFinished(kQpdfTimeoutMs)) {
-        process.kill();
-        process.waitForFinished(2000);
-        return result;
-    }
-    result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
-    result.output = process.readAllStandardOutput();
-    result.errors = process.readAllStandardError();
-    return result;
-}
-
-bool isRef(const QJsonValue& value) {
-    static const QRegularExpression pattern{QStringLiteral("^\\d+ \\d+ R$")};
-    return value.isString() && pattern.match(value.toString()).hasMatch();
-}
+using qpdfjson::inherited;
+using qpdfjson::isRef;
+using qpdfjson::Objects;
+using qpdfjson::Run;
+using qpdfjson::runQpdf;
 
 // Object references are renumbered when qpdf writes; compare structure, not
 // numbers. Page references become their page index so destinations compare.
@@ -86,21 +56,6 @@ QJsonObject withoutLinks(QJsonObject dict) {
     for (const auto& key : linkKeys()) dict.remove(key);
     return dict;
 }
-
-struct Objects final {
-    QJsonObject map;
-    [[nodiscard]] QJsonObject dict(const QString& ref) const {
-        const QJsonObject wrapper = map.value(QStringLiteral("obj:") + ref).toObject();
-        if (wrapper.contains(QStringLiteral("value"))) return wrapper.value(QStringLiteral("value")).toObject();
-        return wrapper.value(QStringLiteral("stream")).toObject().value(QStringLiteral("dict")).toObject();
-    }
-    [[nodiscard]] QJsonValue resolve(const QJsonValue& value) const {
-        if (!isRef(value)) return value;
-        const QJsonObject wrapper = map.value(QStringLiteral("obj:") + value.toString()).toObject();
-        if (wrapper.contains(QStringLiteral("value"))) return wrapper.value(QStringLiteral("value"));
-        return wrapper.value(QStringLiteral("stream")).toObject().value(QStringLiteral("dict"));
-    }
-};
 
 // A fingerprint of everything reachable from the roots it is given, whatever
 // numbers the objects have: each object is numbered in the order it is met, so
@@ -188,17 +143,6 @@ private:
     qsizetype next_{0};
     QCryptographicHash hash_{QCryptographicHash::Sha256};
 };
-
-// A page attribute, inherited through /Parent when the page does not set it.
-QJsonValue inherited(const Objects& objects, QJsonObject node, const QString& key) {
-    for (int depth = 0; depth < 64; ++depth) {
-        if (node.contains(key)) return objects.resolve(node.value(key));
-        const QJsonValue parent = node.value(QStringLiteral("/Parent"));
-        if (!isRef(parent)) break;
-        node = objects.dict(parent.toString());
-    }
-    return {};
-}
 
 std::optional<bookmarks::PageGeometry> geometryOf(const QJsonValue& box, const QJsonValue& rotate) {
     const QJsonArray numbers = box.toArray();

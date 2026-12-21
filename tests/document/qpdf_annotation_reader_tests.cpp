@@ -1,0 +1,149 @@
+// N6.2: reading a PDF's annotations through qpdf (ADR-0012), on fixture A020:
+// every type, plain, cropped and rotated pages, and everything that must come
+// back read-only because Atlas could not write its look again.
+
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfAnnotationReader.h"
+#include "core/annotations/AnnotationEditor.h"
+
+#include <QCoreApplication>
+#include <QFile>
+
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+using namespace atlas::annotations;
+using atlas::app::PdfAnnotations;
+using atlas::app::QpdfAnnotationReader;
+
+void require(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+bool near(double a, double b) { return std::abs(a - b) < 1e-9; }
+bool near(Point p, double x, double y) { return near(p.x, x) && near(p.y, y); }
+bool near(const Rect& r, double left, double top, double right, double bottom) {
+    return near(r.left, left) && near(r.top, top) && near(r.right, right) && near(r.bottom, bottom);
+}
+
+void checkDates() {
+    const auto iso = [](const char* text) { return QpdfAnnotationReader::isoDate(QString::fromLatin1(text)); };
+    require(iso("D:20261222093000+05'00'") == "2026-12-22T04:30:00Z", "Time zones are applied.");
+    require(iso("D:20261222093000-0130") == "2026-12-22T11:00:00Z", "Zones without quotes are read.");
+    require(iso("D:20261222093000Z") == "2026-12-22T09:30:00Z" && iso("20261222") == "2026-12-22T00:00:00Z",
+            "Short dates are read.");
+    require(iso("yesterday").empty() && iso("D:20261399").empty() && iso("").empty(), "Other text is not a date.");
+}
+
+const Annotation& byRef(const PdfAnnotations& pdf, const std::string& ref) {
+    for (const auto& a : pdf.annotations) {
+        if (a.pdfRef == ref + " 0 R") return a;
+    }
+    throw std::runtime_error("Annotation " + ref + " was not read.");
+}
+
+void checkFixture(const QString& qpdf) {
+    const auto pdf = QpdfAnnotationReader::read(qpdf, QStringLiteral(ATLAS_FIXTURE_DIR "/A020_annotations.pdf"), {});
+    require(pdf.ok && pdf.pageCount == 3, "The fixture is read.");
+    require(pdf.fileId == "a020a020a020a020a020a020a020a020", "The file's permanent ID is read.");
+    require(pdf.annotations.size() == 19, "Links, fields and pop-ups are left out: " + std::to_string(pdf.annotations.size()));
+
+    const auto& highlight = byRef(pdf, "10");
+    require(highlight.kind == Kind::highlight && highlight.editable && highlight.quads.size() == 2, "Highlight.");
+    require(near(highlight.quads[0].topLeft, 0.1, 0.1) && near(highlight.quads[0].topRight, 0.6, 0.1)
+                && near(highlight.quads[0].bottomLeft, 0.1, 0.125) && near(highlight.quads[0].bottomRight, 0.6, 0.125),
+            "Quads keep their corners.");
+    require(highlight.color == 0xFFCC00FFu && highlight.opacity == 0.5f && highlight.pdfName == "hl-1"
+                && highlight.author == "Reader" && highlight.contents == "حاشیہ: ہر حدیث"
+                && highlight.created == "2026-12-22T04:30:00Z" && highlight.modified == "2026-12-22T10:00:00Z",
+            "Colour, opacity, name, author, text and dates.");
+    const auto& strike = byRef(pdf, "11").quads.at(0);
+    require(near(strike.topLeft, 0.1, 0.2) && near(strike.bottomRight, 0.6, 0.225) && near(strike.topRight, 0.6, 0.2),
+            "Quads written going round the shape are read the same way.");
+    const auto& ink = byRef(pdf, "12");
+    require(ink.editable && ink.strokes.size() == 2 && ink.strokes[0].points.size() == 3 && ink.width == 2.5f
+                && near(ink.strokes[0].points[1], 0.15, 0.25),
+            "Ink.");
+    const auto& note = byRef(pdf, "13");
+    require(note.kind == Kind::note && note.editable && note.contents == "first thought", "Note.");
+    const auto& text = byRef(pdf, "14");
+    require(text.kind == Kind::freeText && text.editable && text.fontSize == 14.0f && text.color == 0x0000FFFFu, "Typed text.");
+    const auto& arrow = byRef(pdf, "15");
+    require(arrow.kind == Kind::arrow && arrow.editable && near(arrow.from, 0.1, 0.475) && near(arrow.to, 260.0 / 600, 0.425),
+            "Arrow.");
+    const auto& line = byRef(pdf, "16");
+    require(line.kind == Kind::line && line.color == 0xFF0000FFu && line.width == 3.0f, "Line with a CMYK colour.");
+    const auto& square = byRef(pdf, "17");
+    require(square.kind == Kind::rectangle && square.editable && near(square.rect, 302.0 / 600, 0.2525, 418.0 / 600, 0.3225),
+            "Rectangle, inside its margins.");
+
+    for (const auto* ref : {"18", "19", "20", "21", "22", "24", "25"}) {
+        require(!byRef(pdf, ref).editable, std::string{"Must be read-only: "} + ref);
+    }
+    require(byRef(pdf, "18").kind == Kind::ellipse, "A filled ellipse is still known as one.");
+    require(byRef(pdf, "20").kind == Kind::other && byRef(pdf, "20").contents == "stamp", "Stamps are listed.");
+    require(byRef(pdf, "22").kind == Kind::other, "A highlight without its area is only a place on the page.");
+    require(byRef(pdf, "23").hidden && byRef(pdf, "23").kind == Kind::squiggly, "Hidden in the PDF is hidden in Atlas.");
+    const auto& away = byRef(pdf, "24").rect;
+    require(away.right <= 1.0 && away.left >= 0.0 && !away.empty(), "One outside the page is still on it in Atlas.");
+
+    int inlineCount = 0;
+    for (const auto& a : pdf.annotations) {
+        if (!a.pdfRef.empty()) continue;
+        ++inlineCount;
+        require(a.pdfIndex == 16u && a.kind == Kind::underline && a.editable, "One without its own object keeps its place.");
+    }
+    require(inlineCount == 1, "Only the underline has no object.");
+    require(near(byRef(pdf, "30").rect, 0.25, 0.5, 0.5, 0.75) && byRef(pdf, "30").page == 1, "The crop box is the page.");
+    const auto& turned = byRef(pdf, "31").quads.at(0);
+    require(near(turned.topLeft, 0.25, 0.25) && near(turned.topRight, 0.5, 0.25) && near(turned.bottomLeft, 0.25, 0.5),
+            "On a turned page corners are named as the text reads.");
+
+    // Everything that was read can be opened by the editor.
+    StoredAnnotations stored{pdf.annotations, {}, "rev", 1};
+    int id = 0;
+    for (auto& a : stored.annotations) a.id = "id-" + std::to_string(id++);
+    AnnotationEditor editor{"doc"};
+    const auto loaded = editor.load(stored);
+    require(loaded.ok, loaded.ok ? "" : "The editor refused " + loaded.rejected.front().id + ": " + loaded.rejected.front().reason);
+}
+
+void checkOtherFiles(const QString& qpdf) {
+    const auto file = [](const char* name) { return QStringLiteral(ATLAS_FIXTURE_DIR "/") + QString::fromLatin1(name); };
+    const auto links = QpdfAnnotationReader::read(qpdf, file("A003_outlines_links.pdf"), {});
+    require(links.ok && links.annotations.empty(), "Links are not comments.");
+    require(QpdfAnnotationReader::read(qpdf, file("A017_signed_approval.pdf"), {}).annotations.empty(),
+            "Signature fields are not comments.");
+    const auto locked = QpdfAnnotationReader::read(qpdf, file("A008_password_rc4_40.pdf"), {});
+    require(!locked.ok && locked.error == QStringLiteral("unreadable"), "Without its password a locked file is refused.");
+    require(QpdfAnnotationReader::read(QStringLiteral("no-such-qpdf"), file("A001_simple_text.pdf"), {}).error
+                == QStringLiteral("qpdfUnavailable"),
+            "A missing qpdf is named.");
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app{argc, argv};
+    try {
+        checkDates();
+        for (const auto* bad : {"", "{}", "[]", "{\"qpdf\":[{},{}]", "{\"qpdf\":[1]}"}) {
+            require(!QpdfAnnotationReader::parse(bad).ok, "Damaged output is refused.");
+        }
+        const QString qpdf = atlas::app::QpdfInspector::locate();
+        if (qpdf.isEmpty()) {
+            std::cout << "qpdf not found; annotation reading tests skipped.\n";
+            return 0;
+        }
+        checkFixture(qpdf);
+        checkOtherFiles(qpdf);
+    } catch (const std::exception& error) {
+        std::cerr << "Annotation reader test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "Annotation reader: types, geometry, dates and read-only cases passed.\n";
+    return 0;
+}

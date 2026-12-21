@@ -310,6 +310,22 @@
       "expected_pages": 30,
       "mutation_allowed": true,
       "password_fixture": false
+    },
+    {
+      "id": "A020",
+      "file": "generated/A020_annotations.pdf",
+      "sha256": "0c91999dd6ce8cc7aa520b3420575a6d65f75b4c2f114eab2e158e604ab84dd8",
+      "source": "synthetic-atlas",
+      "license": "CC0-1.0 / dedicated test fixture generated for Atlas",
+      "created_by": "source/generate_a020_annotations.py",
+      "purpose": [
+        "every-annotation-type",
+        "cropped-and-rotated-page-annotations",
+        "read-only-annotation-cases"
+      ],
+      "expected_pages": 3,
+      "mutation_allowed": true,
+      "password_fixture": false
     }
   ]
 }

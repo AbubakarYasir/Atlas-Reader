@@ -87,6 +87,7 @@ struct Annotation final {
     std::uint32_t color{0xE5484DFFu}; // 0xRRGGBBAA
     float opacity{1.0f};      // 0–1 (highlighter presets use less than 1)
     float width{1.5f};        // stroke or border width in points
+    float fontSize{12.0f};    // free text, in points
     std::vector<Stroke> strokes; // ink
     std::vector<Quad> quads;     // text markup, one per line
     Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
@@ -101,12 +102,16 @@ struct Annotation final {
     // inside the page's /Annots array has no object reference, only its index.
     std::string pdfRef;       // "12 0 R"
     std::optional<std::uint32_t> pdfIndex;
+    std::string pdfName;      // its /NM, which other programs keep; Atlas writes the ID there
     bool editable{true};      // false for PDF types Atlas shows read-only
     friend bool operator==(const Annotation&, const Annotation&) = default;
 };
 
 // True when the PDF holds this annotation, changed in Atlas or not.
 [[nodiscard]] bool isFromPdf(const Annotation& annotation) noexcept;
+// True when an annotation is still as the PDF has it. Whether it is shown, its
+// drawing order, its time stamp and its state are not part of that.
+[[nodiscard]] bool matchesPdf(const Annotation& annotation, const Annotation& pdfVersion);
 [[nodiscard]] Quad quadFromRect(const Rect& rect) noexcept;
 // The area an annotation covers, in page fractions (without its line width).
 [[nodiscard]] Rect bounds(const Annotation& annotation);

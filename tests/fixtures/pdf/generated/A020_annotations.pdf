@@ -1,0 +1,122 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 600 800] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 25 0 R << /Type /Annot /Subtype /Underline /Rect [60 300 360 320] /QuadPoints [60 320 360 320 60 300 360 300] /C [0 0.5 0] >> << /Type /Annot /Subtype /Link /Rect [0 0 50 50] /A << /S /URI /URI (https://example.org/) >> >>] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /CropBox [100 200 500 700] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> /Annots [30 0 R] >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /CropBox [100 200 500 700] /Rotate 90 /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> /Annots [31 0 R] >>
+endobj
+6 0 obj
+<< /Length 65 >>
+stream
+BT /F1 24 Tf 60 740 Td (Atlas N6 Fixture A020 annotations) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Highlight /NM (hl-1) /Rect [60 660 360 720] /QuadPoints [60 720 360 720 60 700 360 700 60 680 240 680 60 660 240 660] /C [1 0.8 0] /CA 0.5 /T (Reader) /Contents <FEFF062D0627063406CC06C1003A002006C106310020062D062F06CC062B> /CreationDate (D:20261222093000+05'00') /M (D:20261222100000Z) >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /StrikeOut /Rect [60 620 360 640] /QuadPoints [60 620 360 620 360 640 60 640] /C [1 0 0] >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Ink /Rect [60 540 160 600] /InkList [[60 540 90 600 160 560] [100 550 110 555]] /C [0 0 1] /BS << /W 2.5 >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (first thought) /C [1 1 0] /Name /Comment /Popup 26 0 R >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [60 480 260 510] /DA (0 0 1 rg /Helv 14 Tf) /Contents (typed) >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Line /Rect [60 420 260 460] /L [60 420 260 460] /LE [/None /OpenArrow] /C [0] >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Line /Rect [60 380 260 410] /L [60 380 260 410] /C [0 1 1 0] /Border [0 0 3] >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Square /Rect [300 540 420 600] /RD [2 2 2 2] /C [0 0 0] /BS << /W 4 >> >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Circle /Rect [440 540 560 600] /C [0 0 0] /IC [1 1 1] >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /Square /Rect [300 460 420 520] /C [0 0 0] /BS << /W 1 /S /D /D [3 2] >> >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Stamp /Rect [440 460 560 520] /Name /Draft /Contents (stamp) >>
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (a reply) /IRT 13 0 R /C [1 1 0] >>
+endobj
+22 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [60 340 360 360] /C [1 1 0] /F 132 >>
+endobj
+23 0 obj
+<< /Type /Annot /Subtype /Squiggly /Rect [60 340 360 360] /QuadPoints [60 360 360 360 60 340 360 340] /C [1 0 1] /F 2 >>
+endobj
+24 0 obj
+<< /Type /Annot /Subtype /Square /Rect [900 900 950 950] /C [0 0 0] >>
+endobj
+25 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [300 380 500 410] /DA (0 g /Helv 0 Tf) /Contents (fits its box) >>
+endobj
+26 0 obj
+<< /Type /Annot /Subtype /Popup /Rect [420 600 560 700] /Parent 13 0 R >>
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Square /Rect [200 325 300 450] /C [0 0 0] >>
+endobj
+31 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [200 325 300 450] /QuadPoints [200 325 200 450 300 325 300 450] /C [1 1 0] >>
+endobj
+xref
+0 32
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000157 00000 n 
+0000000597 00000 n 
+0000000743 00000 n 
+0000000900 00000 n 
+0000001014 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000001084 00000 n 
+0000001416 00000 n 
+0000001549 00000 n 
+0000001702 00000 n 
+0000001842 00000 n 
+0000001964 00000 n 
+0000002087 00000 n 
+0000002209 00000 n 
+0000002325 00000 n 
+0000002424 00000 n 
+0000002541 00000 n 
+0000002647 00000 n 
+0000002764 00000 n 
+0000002860 00000 n 
+0000002997 00000 n 
+0000003084 00000 n 
+0000003208 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000003298 00000 n 
+0000003385 00000 n 
+trailer
+<< /Size 32 /Root 1 0 R /ID [<A020A020A020A020A020A020A020A020> <A020A020A020A020A020A020A020A021>] >>
+startxref
+3521
+%%EOF

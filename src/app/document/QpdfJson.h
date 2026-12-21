@@ -1,0 +1,38 @@
+#pragma once
+
+// Running the qpdf CLI and walking its JSON (version 2) output. Shared by the
+// outline and annotation code in app/document; nothing outside it uses qpdf.
+
+#include <QByteArray>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QString>
+#include <QStringList>
+
+namespace atlas::app::qpdfjson {
+
+struct Run final {
+    int exitCode{-1}; // -1: did not start, did not finish or crashed
+    QByteArray output;
+    QByteArray errors;
+    // qpdf exits with 3 when it read the file but had to warn about it.
+    [[nodiscard]] bool readable() const noexcept { return exitCode == 0 || exitCode == 3; }
+};
+
+// The password goes through standard input, never the command line.
+[[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
+
+// "12 0 R"
+[[nodiscard]] bool isRef(const QJsonValue& value);
+
+struct Objects final {
+    QJsonObject map; // the second element of the "qpdf" array
+    // An object's dictionary (a stream's dictionary for a stream).
+    [[nodiscard]] QJsonObject dict(const QString& ref) const;
+    [[nodiscard]] QJsonValue resolve(const QJsonValue& value) const;
+};
+
+// A page attribute, inherited through /Parent when the page does not set it.
+[[nodiscard]] QJsonValue inherited(const Objects& objects, QJsonObject node, const QString& key);
+
+} // namespace atlas::app::qpdfjson

@@ -21,16 +21,6 @@ bool validColor(float value) { return std::isfinite(value) && value >= 0.0f && v
 
 EditResult refuse(std::string reason) { return {false, std::move(reason), {}, {}}; }
 
-// Show/hide, the time stamp, the drawing order and the state are Atlas's own.
-bool matchesPdf(const Annotation& annotation, const Annotation& pdfVersion) {
-    Annotation asRead = pdfVersion;
-    asRead.hidden = annotation.hidden;
-    asRead.modified = annotation.modified;
-    asRead.order = annotation.order;
-    asRead.state = annotation.state;
-    return asRead == annotation;
-}
-
 } // namespace
 
 std::string validate(const Annotation& annotation) {
@@ -38,7 +28,8 @@ std::string validate(const Annotation& annotation) {
     if (!bookmarks::isValidUtf8(annotation.contents) || !bookmarks::isValidUtf8(annotation.author)) return "invalidText";
     if (annotation.contents.size() > AnnotationEditor::maxContentsBytes) return "tooLong";
     if (!validColor(annotation.opacity) || !std::isfinite(annotation.width) || annotation.width < 0.0f
-        || annotation.width > 144.0f) {
+        || annotation.width > 144.0f || !std::isfinite(annotation.fontSize) || annotation.fontSize < 1.0f
+        || annotation.fontSize > 1000.0f) {
         return "invalidStyle";
     }
     std::size_t points = 0;

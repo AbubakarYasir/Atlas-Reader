@@ -1,8 +1,7 @@
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 
+#include "app/storage/SqliteProfile.h"
 #include "core/bookmarks/OverlayTreeIndex.h"
-
-#include <sqlite3.h>
 
 #include <algorithm>
 #include <limits>
@@ -15,124 +14,12 @@
 namespace atlas::bookmarks {
 namespace {
 
-constexpr int profileApplicationId = 0x41544C53; // "ATLS", shared with the library index
-constexpr int minimumSchemaVersion = 5;          // migration 5 adds the overlay tables
+using storage::execute;
+using storage::scalar;
+using storage::Statement;
+using storage::Transaction;
 
-[[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path) {
-    const auto utf8 = path.generic_u8string();
-    return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
-}
-
-[[noreturn]] void fail(sqlite3* db, std::string_view operation) {
-    std::string message{operation};
-    message += ": ";
-    message += sqlite3_errmsg(db);
-    throw std::runtime_error(message);
-}
-
-void execute(sqlite3* db, const char* sql) {
-    char* error = nullptr;
-    if (sqlite3_exec(db, sql, nullptr, nullptr, &error) != SQLITE_OK) {
-        std::string message{"Bookmark overlay statement failed"};
-        if (error != nullptr) {
-            message += ": ";
-            message += error;
-            sqlite3_free(error);
-        }
-        throw std::runtime_error(message);
-    }
-}
-
-class Statement final {
-public:
-    Statement(sqlite3* db, const char* sql) : db_(db) {
-        if (sqlite3_prepare_v2(db, sql, -1, &statement_, nullptr) != SQLITE_OK) {
-            fail(db, "Preparing a bookmark overlay statement");
-        }
-    }
-    ~Statement() { sqlite3_finalize(statement_); }
-    Statement(const Statement&) = delete;
-    Statement& operator=(const Statement&) = delete;
-
-    void text(int index, std::string_view value) {
-        if (value.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-            throw std::length_error("Bookmark text exceeds SQLite's supported value size.");
-        }
-        // An empty view may have a null data pointer, which SQLite reads as NULL.
-        const char* data = value.data() == nullptr ? "" : value.data();
-        if (sqlite3_bind_text(statement_, index, data, static_cast<int>(value.size()), SQLITE_TRANSIENT) != SQLITE_OK) {
-            fail(db_, "Binding bookmark text");
-        }
-    }
-    void optionalText(int index, const std::optional<std::string>& value) {
-        if (value) text(index, *value);
-        else null(index);
-    }
-    void textOrNull(int index, std::string_view value) {
-        if (value.empty()) null(index);
-        else text(index, value);
-    }
-    void integer(int index, std::int64_t value) {
-        if (sqlite3_bind_int64(statement_, index, value) != SQLITE_OK) fail(db_, "Binding a bookmark value");
-    }
-    void null(int index) {
-        if (sqlite3_bind_null(statement_, index) != SQLITE_OK) fail(db_, "Binding a bookmark value");
-    }
-
-    [[nodiscard]] bool row() {
-        const int result = sqlite3_step(statement_);
-        if (result == SQLITE_ROW) return true;
-        if (result == SQLITE_DONE) return false;
-        fail(db_, "Reading the bookmark overlay");
-    }
-    void run() {
-        if (sqlite3_step(statement_) != SQLITE_DONE) fail(db_, "Writing the bookmark overlay");
-    }
-    void reset() {
-        sqlite3_reset(statement_);
-        sqlite3_clear_bindings(statement_);
-    }
-
-    [[nodiscard]] bool isNull(int column) const { return sqlite3_column_type(statement_, column) == SQLITE_NULL; }
-    [[nodiscard]] std::string string(int column) const {
-        const auto* data = reinterpret_cast<const char*>(sqlite3_column_text(statement_, column));
-        const int size = sqlite3_column_bytes(statement_, column);
-        return data == nullptr ? std::string{} : std::string{data, static_cast<std::size_t>(size)};
-    }
-    [[nodiscard]] std::optional<std::string> optionalString(int column) const {
-        if (isNull(column)) return std::nullopt;
-        return string(column);
-    }
-    [[nodiscard]] std::int64_t int64(int column) const { return sqlite3_column_int64(statement_, column); }
-
-private:
-    sqlite3* db_{};
-    sqlite3_stmt* statement_{};
-};
-
-[[nodiscard]] std::int64_t scalar(sqlite3* db, const char* sql) {
-    Statement statement{db, sql};
-    if (!statement.row()) throw std::runtime_error("The profile database returned no value.");
-    return statement.int64(0);
-}
-
-class Transaction final {
-public:
-    explicit Transaction(sqlite3* db) : db_(db) { execute(db_, "BEGIN IMMEDIATE"); }
-    ~Transaction() {
-        if (!done_) sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr);
-    }
-    Transaction(const Transaction&) = delete;
-    Transaction& operator=(const Transaction&) = delete;
-    void commit() {
-        execute(db_, "COMMIT");
-        done_ = true;
-    }
-
-private:
-    sqlite3* db_{};
-    bool done_{false};
-};
+constexpr int minimumSchemaVersion = 5; // migration 5 adds the overlay tables
 
 [[nodiscard]] StorageState storedState(const std::string& name) {
     const auto state = parseStateName(name);
@@ -388,29 +275,7 @@ private:
 
 SqliteBookmarkOverlay::SqliteBookmarkOverlay(const std::filesystem::path& databasePath)
     : impl_{std::make_unique<Impl>()} {
-    const auto path = pathToUtf8(databasePath);
-    // No CREATE flag: the overlay never makes a profile on its own.
-    if (sqlite3_open_v2(path.c_str(), &impl_->db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK) {
-        const std::string message = impl_->db == nullptr ? "out of memory" : sqlite3_errmsg(impl_->db);
-        sqlite3_close_v2(impl_->db);
-        impl_->db = nullptr;
-        throw std::runtime_error("Could not open the Atlas profile for bookmarks: " + message);
-    }
-    try {
-        sqlite3_busy_timeout(impl_->db, 5000);
-        execute(impl_->db, "PRAGMA foreign_keys = ON");
-        execute(impl_->db, "PRAGMA synchronous = FULL");
-        if (scalar(impl_->db, "PRAGMA application_id") != profileApplicationId) {
-            throw std::runtime_error("The selected database is not an Atlas profile.");
-        }
-        if (scalar(impl_->db, "PRAGMA user_version") < minimumSchemaVersion) {
-            throw std::runtime_error("The Atlas profile has not been upgraded for bookmarks yet.");
-        }
-    } catch (...) {
-        sqlite3_close_v2(impl_->db);
-        impl_->db = nullptr;
-        throw;
-    }
+    impl_->db = storage::openProfile(databasePath, minimumSchemaVersion);
 }
 
 SqliteBookmarkOverlay::~SqliteBookmarkOverlay() {

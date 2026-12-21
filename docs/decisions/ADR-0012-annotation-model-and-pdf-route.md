@@ -55,6 +55,17 @@ reach the PDF.
 5. **Where they live before a save:** the profile database, beside the bookmark
    overlay (N6.2), so backup takes one consistent snapshot and annotations
    follow document identity through renames and moves.
+   Migration 6 adds the tables. The PDF's own version of an annotation changed
+   or deleted in Atlas is kept beside it, and geometry is stored exactly, so
+   undoing a change gives back what the PDF has. An annotation is never stored
+   as `Embedded` unless it matches that version. Reading the PDF again follows
+   the PDF where the reader did nothing, keeps all local work, and marks a
+   conflict where both changed the same annotation. Annotations are matched by
+   the PDF's own name for them (`/NM`), then by look and place; an uncertain
+   match is never made.
+   Atlas edits an annotation only when it can write back all of its look. One
+   with a dashed or cloudy border, a fill, a callout, mixed text formatting, a
+   reply link or a lock is shown read-only.
 6. **Route into the PDF (N6.5):** the N5 safe-save pipeline (ADR-0009) with the
    same reading and writing tools: `qpdf --json=2` to read `/Annots`, and
    `qpdf --update-from-json` to write new annotation objects, change

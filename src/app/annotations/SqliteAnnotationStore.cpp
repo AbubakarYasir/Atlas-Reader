@@ -1,0 +1,447 @@
+#include "app/annotations/SqliteAnnotationStore.h"
+
+#include "app/storage/SqliteProfile.h"
+#include "core/annotations/GeometryCodec.h"
+
+#include <array>
+#include <limits>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace atlas::annotations {
+namespace {
+
+using storage::execute;
+using storage::Statement;
+using storage::Transaction;
+
+constexpr int minimumSchemaVersion = 6; // migration 6 adds the annotation tables
+
+constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
+    {StorageState::embedded, "embedded"},
+    {StorageState::localOnly, "local_only"},
+    {StorageState::pendingEmbed, "pending_embed"},
+    {StorageState::localOverride, "local_override"},
+    {StorageState::locallyHidden, "locally_hidden"},
+    {StorageState::conflict, "conflict"},
+}};
+
+[[nodiscard]] std::string_view stateName(StorageState state) {
+    for (const auto& [value, name] : stateNames) {
+        if (value == state) return name;
+    }
+    throw StoreRuleViolation{"unknownState"};
+}
+
+[[nodiscard]] StorageState storedState(std::string_view stored) {
+    for (const auto& [value, name] : stateNames) {
+        if (name == stored) return value;
+    }
+    throw std::runtime_error("The profile contains an unknown annotation state.");
+}
+
+[[nodiscard]] bool isAtlasOnly(StorageState state) noexcept {
+    return state == StorageState::localOnly || state == StorageState::pendingEmbed;
+}
+
+// The columns both tables share, in the order bindShared and readShared use.
+constexpr const char* sharedColumns =
+    "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
+    "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size";
+constexpr int sharedColumnCount = 19;
+
+void bindShared(Statement& statement, std::string_view documentId, const Annotation& a) {
+    statement.text(1, documentId);
+    statement.text(2, a.id);
+    statement.integer(3, a.page);
+    statement.integer(4, a.order);
+    statement.text(5, kindName(a.kind));
+    statement.integer(6, a.color);
+    statement.real(7, a.opacity);
+    statement.real(8, a.width);
+    statement.blob(9, encodeGeometry(a));
+    statement.text(10, a.contents);
+    statement.text(11, a.author);
+    statement.text(12, a.created);
+    statement.text(13, a.modified);
+    statement.integer(14, a.hidden ? 1 : 0);
+    statement.integer(15, a.editable ? 1 : 0);
+    statement.textOrNull(16, a.pdfRef);
+    if (a.pdfIndex) statement.integer(17, *a.pdfIndex);
+    else statement.null(17);
+    statement.text(18, a.pdfName);
+    statement.real(19, a.fontSize);
+}
+
+[[nodiscard]] std::uint32_t unsigned32(std::int64_t value) {
+    if (value < 0 || value > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::runtime_error("The profile contains a damaged annotation.");
+    }
+    return static_cast<std::uint32_t>(value);
+}
+
+[[nodiscard]] Annotation readShared(const Statement& row) {
+    Annotation a;
+    a.id = row.string(1);
+    a.page = unsigned32(row.int64(2));
+    a.order = row.int64(3);
+    a.color = unsigned32(row.int64(5));
+    a.opacity = static_cast<float>(row.real(6));
+    a.width = static_cast<float>(row.real(7));
+    if (!kindFromName(row.string(4), a.kind) || !decodeGeometry(row.bytes(8), a)) {
+        throw std::runtime_error("The profile contains a damaged annotation.");
+    }
+    a.contents = row.string(9);
+    a.author = row.string(10);
+    a.created = row.string(11);
+    a.modified = row.string(12);
+    a.hidden = row.int64(13) != 0;
+    a.editable = row.int64(14) != 0;
+    a.pdfRef = row.string(15);
+    if (!row.isNull(16)) a.pdfIndex = unsigned32(row.int64(16));
+    a.pdfName = row.string(17);
+    a.fontSize = static_cast<float>(row.real(18));
+    return a;
+}
+
+} // namespace
+
+struct SqliteAnnotationStore::Impl final {
+    sqlite3* db{};
+    mutable std::mutex mutex;
+    std::function<void(std::string_view)> faultHook;
+
+    [[nodiscard]] std::int64_t revision(std::string_view documentId) const {
+        Statement statement{db, "SELECT revision FROM annotation_sets WHERE document_id = ?1"};
+        statement.text(1, documentId);
+        return statement.row() ? statement.int64(0) : 0;
+    }
+
+    void expectRevision(std::string_view documentId, std::int64_t expected) const {
+        if (revision(documentId) != expected) {
+            throw StoreRevisionConflict{"The annotations changed since they were loaded."};
+        }
+    }
+
+    void ensureSet(std::string_view documentId) const {
+        Statement statement{db, "INSERT INTO annotation_sets(document_id, revision) VALUES (?1, 0) "
+                                "ON CONFLICT(document_id) DO NOTHING"};
+        statement.text(1, documentId);
+        statement.run();
+    }
+
+    [[nodiscard]] std::int64_t bumpRevision(std::string_view documentId) const {
+        Statement statement{db, "UPDATE annotation_sets SET revision = revision + 1, "
+                                "updated_utc_ms = unixepoch('subsec') * 1000 WHERE document_id = ?1"};
+        statement.text(1, documentId);
+        statement.run();
+        return revision(documentId);
+    }
+
+    [[nodiscard]] std::vector<Annotation> live(std::string_view documentId) const {
+        Statement statement{db, (std::string{"SELECT "} + sharedColumns + ", storage_state FROM annotations "
+                                 "WHERE document_id = ?1 AND deleted_utc_ms IS NULL ORDER BY page_index, draw_order")
+                                    .c_str()};
+        statement.text(1, documentId);
+        std::vector<Annotation> result;
+        while (statement.row()) {
+            result.push_back(readShared(statement));
+            result.back().state = storedState(statement.string(sharedColumnCount));
+        }
+        return result;
+    }
+
+    [[nodiscard]] std::vector<Annotation> pdfVersions(std::string_view documentId) const {
+        Statement statement{db, (std::string{"SELECT "} + sharedColumns +
+                                 " FROM annotation_pdf_versions WHERE document_id = ?1 ORDER BY annotation_id")
+                                    .c_str()};
+        statement.text(1, documentId);
+        std::vector<Annotation> result;
+        while (statement.row()) {
+            result.push_back(readShared(statement));
+            result.back().state = StorageState::embedded;
+        }
+        return result;
+    }
+
+    void step(std::string_view name) const {
+        if (faultHook) faultHook(name);
+    }
+};
+
+namespace {
+
+// Reads and writes single rows with statements prepared once per transaction.
+class Rows final {
+public:
+    Rows(sqlite3* db, std::string_view documentId)
+        : documentId_{documentId},
+          find_{db, (std::string{"SELECT "} + sharedColumns +
+                     ", storage_state, deleted_utc_ms IS NOT NULL FROM annotations "
+                     "WHERE document_id = ?1 AND annotation_id = ?2")
+                        .c_str()},
+          findVersion_{db, (std::string{"SELECT "} + sharedColumns +
+                            " FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2")
+                               .c_str()},
+          write_{db, (std::string{"INSERT INTO annotations("} + sharedColumns +
+                      ", storage_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, "
+                      "?16, ?17, ?18, ?19, ?20) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
+                      "page_index = excluded.page_index, draw_order = excluded.draw_order, kind = excluded.kind, "
+                      "color = excluded.color, opacity = excluded.opacity, width = excluded.width, "
+                      "geometry = excluded.geometry, contents = excluded.contents, author = excluded.author, "
+                      "created = excluded.created, modified = excluded.modified, hidden = excluded.hidden, "
+                      "editable = excluded.editable, pdf_ref = excluded.pdf_ref, pdf_index = excluded.pdf_index, "
+                      "pdf_name = excluded.pdf_name, font_size = excluded.font_size, "
+                      "storage_state = excluded.storage_state, updated_utc_ms = unixepoch('subsec') * 1000, "
+                      "deleted_utc_ms = NULL")
+                         .c_str()},
+          writeVersion_{db, (std::string{"INSERT INTO annotation_pdf_versions("} + sharedColumns +
+                             ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, "
+                             "?18, ?19)")
+                                .c_str()},
+          dropVersion_{db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2"},
+          retire_{db, "UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 "
+                      "WHERE document_id = ?1 AND annotation_id = ?2"},
+          erase_{db, "DELETE FROM annotations WHERE document_id = ?1 AND annotation_id = ?2"} {}
+
+    struct Found final {
+        Annotation annotation;
+        bool deleted{false};
+    };
+
+    [[nodiscard]] std::optional<Found> find(std::string_view id) {
+        key(find_, id);
+        if (!find_.row()) return std::nullopt;
+        Found found{readShared(find_), find_.int64(sharedColumnCount + 1) != 0};
+        found.annotation.state = storedState(find_.string(sharedColumnCount));
+        return found;
+    }
+    [[nodiscard]] std::optional<Annotation> version(std::string_view id) {
+        key(findVersion_, id);
+        if (!findVersion_.row()) return std::nullopt;
+        return readShared(findVersion_);
+    }
+    void write(const Annotation& annotation) {
+        write_.reset();
+        bindShared(write_, documentId_, annotation);
+        write_.text(sharedColumnCount + 1, stateName(annotation.state));
+        write_.run();
+    }
+    void writeVersion(const Annotation& annotation) {
+        writeVersion_.reset();
+        bindShared(writeVersion_, documentId_, annotation);
+        writeVersion_.run();
+    }
+    void dropVersion(std::string_view id) { run(dropVersion_, id); }
+    void retire(std::string_view id) { run(retire_, id); }
+    void erase(std::string_view id) { run(erase_, id); }
+
+private:
+    void key(Statement& statement, std::string_view id) {
+        statement.reset();
+        statement.text(1, documentId_);
+        statement.text(2, id);
+    }
+    void run(Statement& statement, std::string_view id) {
+        key(statement, id);
+        statement.run();
+    }
+
+    std::string_view documentId_;
+    Statement find_;
+    Statement findVersion_;
+    Statement write_;
+    Statement writeVersion_;
+    Statement dropVersion_;
+    Statement retire_;
+    Statement erase_;
+};
+
+} // namespace
+
+SqliteAnnotationStore::SqliteAnnotationStore(const std::filesystem::path& databasePath)
+    : impl_{std::make_unique<Impl>()} {
+    impl_->db = storage::openProfile(databasePath, minimumSchemaVersion);
+}
+
+SqliteAnnotationStore::~SqliteAnnotationStore() {
+    if (impl_->db != nullptr) sqlite3_close_v2(impl_->db);
+}
+
+void SqliteAnnotationStore::setFaultHookForTesting(std::function<void(std::string_view)> hook) {
+    std::lock_guard lock{impl_->mutex};
+    impl_->faultHook = std::move(hook);
+}
+
+StoreSnapshot SqliteAnnotationStore::load(std::string_view documentId) const {
+    std::lock_guard lock{impl_->mutex};
+    // One read transaction, so the revision and the rows come from the same moment.
+    execute(impl_->db, "BEGIN");
+    try {
+        StoreSnapshot snapshot;
+        {
+            Statement set{impl_->db, "SELECT revision, source_revision, source_file_id, source_page_count "
+                                     "FROM annotation_sets WHERE document_id = ?1"};
+            set.text(1, documentId);
+            if (set.row()) {
+                snapshot.stored.revision = set.int64(0);
+                snapshot.source = {set.string(1), set.string(2), unsigned32(set.int64(3))};
+                snapshot.stored.sourceRevision = snapshot.source.revision;
+            }
+        }
+        snapshot.stored.annotations = impl_->live(documentId);
+        snapshot.stored.pdfVersions = impl_->pdfVersions(documentId);
+        execute(impl_->db, "COMMIT");
+        return snapshot;
+    } catch (...) {
+        sqlite3_exec(impl_->db, "ROLLBACK", nullptr, nullptr, nullptr);
+        throw;
+    }
+}
+
+std::int64_t SqliteAnnotationStore::apply(std::string_view documentId, std::int64_t expectedRevision,
+                                          const AnnotationChange& change) {
+    std::lock_guard lock{impl_->mutex};
+    Transaction transaction{impl_->db};
+    impl_->expectRevision(documentId, expectedRevision);
+    if (change.empty()) return expectedRevision;
+    impl_->ensureSet(documentId);
+
+    std::int64_t revision = 0;
+    {
+        Rows rows{impl_->db, documentId};
+        std::unordered_set<std::string_view> touched;
+        std::set<std::uint32_t> pages;
+        const std::unordered_set<std::string_view> restores{change.restores.begin(), change.restores.end()};
+
+        for (const std::string& id : change.removals) {
+            if (!touched.insert(id).second) throw StoreRuleViolation{"duplicateChange"};
+            const auto stored = rows.find(id);
+            // Drawn and removed again before the first write reached the store.
+            if (!stored || stored->deleted) continue;
+            if (!isAtlasOnly(stored->annotation.state)) throw StoreRuleViolation{"sourceMustBeHidden"};
+            rows.retire(id);
+        }
+        for (const Annotation& next : change.upserts) {
+            if (!touched.insert(next.id).second) throw StoreRuleViolation{"duplicateChange"};
+            if (std::string problem = validate(next); !problem.empty()) throw StoreRuleViolation{problem};
+            if (next.order < 0 || next.order >= AnnotationEditor::maxOrder) throw StoreRuleViolation{"invalidOrder"};
+            if (isAtlasOnly(next.state) == isFromPdf(next)) throw StoreRuleViolation{"sourceChanged"};
+            pages.insert(next.page);
+
+            const auto stored = rows.find(next.id);
+            if (!stored || stored->deleted) {
+                if (!isAtlasOnly(next.state)) throw StoreRuleViolation{"unknownAnnotation"};
+                if (stored && !restores.contains(next.id)) throw StoreRuleViolation{"retiredId"};
+                rows.write(next);
+                continue;
+            }
+            const Annotation& previous = stored->annotation;
+            if (previous.state == StorageState::conflict || next.state == StorageState::conflict) {
+                throw StoreRuleViolation{"resolveFirst"};
+            }
+            if (next.kind != previous.kind || next.page != previous.page) throw StoreRuleViolation{"kindOrPageChanged"};
+            if (next.pdfRef != previous.pdfRef || next.pdfIndex != previous.pdfIndex) {
+                throw StoreRuleViolation{"sourceChanged"};
+            }
+            if (isFromPdf(next)) {
+                const auto version =
+                    previous.state == StorageState::embedded ? std::optional{previous} : rows.version(next.id);
+                if (next.state == StorageState::embedded) {
+                    // Only what the PDF really has may be called embedded.
+                    if (!version || !matchesPdf(next, *version)) throw StoreRuleViolation{"falseEmbedded"};
+                    rows.dropVersion(next.id);
+                } else if (previous.state == StorageState::embedded) {
+                    rows.writeVersion(previous);
+                }
+            }
+            rows.write(next);
+        }
+
+        Statement clash{impl_->db, "SELECT 1 FROM annotations WHERE document_id = ?1 AND page_index = ?2 "
+                                   "AND deleted_utc_ms IS NULL GROUP BY draw_order HAVING count(*) > 1 LIMIT 1"};
+        for (const std::uint32_t page : pages) {
+            clash.reset();
+            clash.text(1, documentId);
+            clash.integer(2, page);
+            if (clash.row()) throw StoreRuleViolation{"duplicateOrder"};
+        }
+        clash.reset();
+        revision = impl_->bumpRevision(documentId);
+    }
+    impl_->step("apply:beforeCommit");
+    transaction.commit();
+    return revision;
+}
+
+std::int64_t SqliteAnnotationStore::replace(std::string_view documentId, std::int64_t expectedRevision,
+                                            const ReplaceCommit& commit) {
+    if (commit.source.revision.empty()) throw StoreRuleViolation{"missingSourceRevision"};
+    {
+        // The editor's own rules decide, so a stored set can always be opened.
+        AnnotationEditor check{std::string{documentId}};
+        const auto loaded = check.load({commit.annotations, commit.pdfVersions, commit.source.revision, 0});
+        if (!loaded.ok) throw StoreRuleViolation{loaded.rejected.front().reason};
+    }
+    std::unordered_set<std::string_view> versions;
+    for (const Annotation& version : commit.pdfVersions) versions.insert(version.id);
+    std::unordered_map<std::string_view, const Annotation*> kept;
+    for (const Annotation& a : commit.annotations) {
+        kept.emplace(a.id, &a);
+        const bool changed = a.state == StorageState::localOverride || a.state == StorageState::locallyHidden;
+        if (changed && !versions.contains(a.id)) throw StoreRuleViolation{"missingPdfVersion"};
+    }
+
+    std::lock_guard lock{impl_->mutex};
+    Transaction transaction{impl_->db};
+    impl_->expectRevision(documentId, expectedRevision);
+    impl_->ensureSet(documentId);
+    std::int64_t revision = 0;
+    {
+        Rows rows{impl_->db, documentId};
+        for (const Annotation& a : impl_->live(documentId)) {
+            if (kept.contains(a.id)) continue;
+            // Only what the PDF had, untouched, or what the reader deleted may go.
+            if (a.state != StorageState::embedded && a.state != StorageState::locallyHidden) {
+                throw StoreRuleViolation{"wouldLoseWork"};
+            }
+            rows.erase(a.id);
+        }
+        Statement clear{impl_->db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1"};
+        clear.text(1, documentId);
+        clear.run();
+        for (const Annotation& a : commit.annotations) {
+            if (const auto stored = rows.find(a.id); stored && stored->deleted) throw StoreRuleViolation{"retiredId"};
+            rows.write(a);
+        }
+        for (const Annotation& version : commit.pdfVersions) {
+            if (kept.at(version.id)->state != StorageState::embedded) rows.writeVersion(version);
+        }
+        Statement source{impl_->db, "UPDATE annotation_sets SET source_revision = ?2, source_file_id = ?3, "
+                                    "source_page_count = ?4 WHERE document_id = ?1"};
+        source.text(1, documentId);
+        source.text(2, commit.source.revision);
+        source.text(3, commit.source.fileId);
+        source.integer(4, commit.source.pageCount);
+        source.run();
+        revision = impl_->bumpRevision(documentId);
+    }
+    impl_->step("replace:beforeCommit");
+    transaction.commit();
+    return revision;
+}
+
+std::vector<std::string> SqliteAnnotationStore::documentsWithLocalWork() const {
+    std::lock_guard lock{impl_->mutex};
+    Statement statement{impl_->db, "SELECT DISTINCT document_id FROM annotations WHERE deleted_utc_ms IS NULL "
+                                   "AND storage_state <> 'embedded' ORDER BY document_id"};
+    std::vector<std::string> result;
+    while (statement.row()) result.push_back(statement.string(0));
+    return result;
+}
+
+} // namespace atlas::annotations

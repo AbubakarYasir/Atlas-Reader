@@ -16,7 +16,7 @@ namespace atlas::index {
 namespace {
 
 constexpr int applicationId = 0x41544C53; // "ATLS"
-constexpr int currentSchemaVersion = 5;
+constexpr int currentSchemaVersion = 6;
 constexpr int maxSearchResults = 100;
 
 [[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path) {
@@ -410,7 +410,77 @@ CREATE TABLE bookmark_node_tags (
 ) WITHOUT ROWID;
 )sql";
 
-        const std::array<const char*, 5> migrations{migration1, migration2, migration3, migration4, migration5};
+        // N6.2 annotations (ADR-0012). `annotations` is what the reader sees;
+        // `annotation_pdf_versions` keeps the PDF's own version of one that was
+        // changed or deleted in Atlas, so it can be put back. The repository
+        // (app/annotations/SqliteAnnotationStore) owns all access.
+        constexpr const char* migration6 = R"sql(
+CREATE TABLE annotation_sets (
+    document_id TEXT PRIMARY KEY NOT NULL REFERENCES documents(document_id) ON DELETE RESTRICT,
+    revision INTEGER NOT NULL CHECK (revision >= 0),
+    source_revision TEXT NOT NULL DEFAULT '',
+    source_file_id TEXT NOT NULL DEFAULT '',
+    source_page_count INTEGER NOT NULL DEFAULT 0 CHECK (source_page_count >= 0),
+    updated_utc_ms INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+);
+CREATE TABLE annotations (
+    document_id TEXT NOT NULL REFERENCES annotation_sets(document_id) ON DELETE RESTRICT,
+    annotation_id TEXT NOT NULL CHECK (length(annotation_id) > 0),
+    page_index INTEGER NOT NULL CHECK (page_index >= 0),
+    draw_order INTEGER NOT NULL CHECK (draw_order >= 0),
+    kind TEXT NOT NULL CHECK (kind IN ('ink', 'highlight', 'underline', 'strikeout', 'squiggly', 'note',
+        'freeText', 'line', 'arrow', 'rectangle', 'ellipse', 'other')),
+    color INTEGER NOT NULL,
+    opacity REAL NOT NULL,
+    width REAL NOT NULL,
+    geometry BLOB NOT NULL,
+    contents TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created TEXT NOT NULL,
+    modified TEXT NOT NULL,
+    hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+    editable INTEGER NOT NULL CHECK (editable IN (0, 1)),
+    pdf_ref TEXT NULL,
+    pdf_index INTEGER NULL CHECK (pdf_index IS NULL OR pdf_index >= 0),
+    pdf_name TEXT NOT NULL,
+    font_size REAL NOT NULL,
+    storage_state TEXT NOT NULL CHECK (storage_state IN (
+        'embedded', 'local_only', 'pending_embed', 'local_override', 'locally_hidden', 'conflict')),
+    updated_utc_ms INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    deleted_utc_ms INTEGER NULL,
+    PRIMARY KEY (document_id, annotation_id),
+    CHECK ((storage_state IN ('local_only', 'pending_embed')) = (pdf_ref IS NULL AND pdf_index IS NULL))
+);
+CREATE INDEX annotations_page ON annotations(document_id, page_index, draw_order) WHERE deleted_utc_ms IS NULL;
+CREATE TABLE annotation_pdf_versions (
+    document_id TEXT NOT NULL,
+    annotation_id TEXT NOT NULL CHECK (length(annotation_id) > 0),
+    page_index INTEGER NOT NULL CHECK (page_index >= 0),
+    draw_order INTEGER NOT NULL CHECK (draw_order >= 0),
+    kind TEXT NOT NULL CHECK (kind IN ('ink', 'highlight', 'underline', 'strikeout', 'squiggly', 'note',
+        'freeText', 'line', 'arrow', 'rectangle', 'ellipse', 'other')),
+    color INTEGER NOT NULL,
+    opacity REAL NOT NULL,
+    width REAL NOT NULL,
+    geometry BLOB NOT NULL,
+    contents TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created TEXT NOT NULL,
+    modified TEXT NOT NULL,
+    hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+    editable INTEGER NOT NULL CHECK (editable IN (0, 1)),
+    pdf_ref TEXT NULL,
+    pdf_index INTEGER NULL CHECK (pdf_index IS NULL OR pdf_index >= 0),
+    pdf_name TEXT NOT NULL,
+    font_size REAL NOT NULL,
+    PRIMARY KEY (document_id, annotation_id),
+    FOREIGN KEY (document_id, annotation_id) REFERENCES annotations(document_id, annotation_id) ON DELETE CASCADE,
+    CHECK (pdf_ref IS NOT NULL OR pdf_index IS NOT NULL)
+);
+)sql";
+
+        const std::array<const char*, 6> migrations{migration1, migration2, migration3,
+                                                    migration4, migration5, migration6};
         while (version < currentSchemaVersion) {
             applyMigration(db, version + 1, migrations.at(static_cast<std::size_t>(version)));
             ++version;

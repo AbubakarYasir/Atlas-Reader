@@ -71,13 +71,13 @@ Neutral colours measured (Atlas uses these values for its neutral roles, [DESIGN
 Foxit: **File → Skins**, mode Light / Dark / Use system setting; in Light mode a *Colourful* option tints the title bar with a theme colour. Atlas copies this model:
 
 - **Mode:** Light, Dark, System.
-- **Light theme:** *Classic* (neutral title bar) or *Colourful* (title bar in the theme colour). Theme colours come from the **Atlas logo** (§2.1): Atlas Blue (default), Midnight, Sky, Teal, Plum, Graphite. Never Foxit purple.
+- **Light theme:** *Classic* (neutral title bar) or *Colourful* (title bar in the theme colour). Theme colours come from the **Atlas logo** (§2.1): Atlas Blue, Midnight, Sky, Teal, Plum, Graphite. The default since 2026-12-10 is the publisher's DerekSol skin ([DESIGN.md](DESIGN.md)). Never Foxit purple.
 - **Touch mode** button on the Quick Access Toolbar: larger targets in ribbon and toolbar (+8 px).
 - Reading colours (Paper, Sepia, Night, High contrast) stay in **Accessibility → Reading Option** and View, like Foxit's "Replace document colours".
 
 ### 2.1 Atlas colours from the logo
 
-Atlas's own colour is built from its logo (`assets/branding/atlas-reader-icon.png`): deep navy globe, royal-blue pages, cyan bookmark and compass, ice-white paper. Foxit's neutral greys stay; Foxit's purple is never used.
+The logo (`assets/branding/atlas-reader-icon.png`, chosen by the owner on 22 December 2026) is an open book on a blue rounded square, with a white page, an ice-blue page and a pointed doorway at the spine, half navy and half sky blue. Atlas's own colour was built from the earlier logo and stays as it is by the owner's decision, so "From the logo" in the table names parts of that earlier drawing (navy globe, royal-blue pages, cyan bookmark and star, ice-white paper). Foxit's neutral greys stay; Foxit's purple is never used.
 
 | Role | Light | Dark | From the logo | Contrast |
 |---|---|---|---|---|
@@ -87,7 +87,7 @@ Atlas's own colour is built from its logo (`assets/branding/atlas-reader-icon.pn
 | `brandDeep` (title bar in Colourful skin) | `#0b3d91` | none | Navy globe | white 10:1 |
 | `highlight` (decorative only: bookmark marks, progress) | `#00a0f8` | `#00a0f8` | Cyan bookmark | not for text |
 
-Colourful title-bar choices: **Atlas Blue** `#0b3d91` (default), **Midnight** `#0a2f6e`, **Sky** `#0b4fae`, **Teal** `#155e75`, **Plum** `#6b3a6b`, **Graphite** `#3c4148`; all keep white text ≥ 7:1.
+Colourful title-bar choices: **DerekSol** `#0b1014` (default), **Atlas Blue** `#0b3d91`, **Midnight** `#0a2f6e`, **Sky** `#0b4fae`, **Teal** `#155e75`, **Plum** `#6b3a6b`, **Graphite** `#3c4148`; all keep white text ≥ 7:1.
 
 ## 3. Complete Foxit feature catalogue and Atlas plan
 
@@ -209,6 +209,64 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Export (JSON/Markdown + FDF/XFDF), show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text N6 · Summarize Track D · FDF via e-mail Track I |
 | Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties, set as default N6 · status, checkmark, labels Track I |
 | Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
+
+#### 3.8.1 How the Comment tools behave
+
+Watched in Foxit PDF Editor 2026.1.1 on 22 December 2026, on a copied test PDF. The still pictures this
+document was first written from do not show any of this. "Atlas" says what N6 does with it.
+
+| Action | Foxit | Atlas |
+|---|---|---|
+| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The tool stays chosen. | Same |
+| Selected mark | A small floating bar opens beside it: copy text (text marks only), open note, colour, Format pane. | Same |
+| Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
+| Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order. Status and checkmark wait for the review features. |
+| Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
+| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
+| Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same without rotation, which the ink model does not have |
+| Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
+| Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | Same |
+| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Same |
+| Typewriter | Click and type. Escape finishes the text and returns to Hand. Default text is blue, 9 pt. | Same |
+| Escape | Leaves the tool and clears the selection. | Same |
+| Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same |
+| Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Page, Type, Author, Date, Color |
+| Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Same groups that Atlas supports. Escape closes it. |
+| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview and style |
+| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | Rectangle, Oval, Arrow, Line |
+| Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |
+
+Preferences seen there: Commenting has a Pencil Settings group (select drawings while drawing, highlight text
+with the pencil, click to create, joining time of 2 seconds). Tablet has pressure and "hide the cursor when a
+pen is used", both on. Reading has Page vs Document ("For large documents, only read the currently visible
+pages"), the page count that makes a document large (50) and the reading order choice.
+
+#### 3.8.2 What Atlas takes from Xournal++
+
+The owner asked for this study on 2026-12-22. It covers the behaviour, not the code: Xournal++ is GPL and Atlas is
+MIT, so no code, icons or files are copied. The source and manual were read first (`master`, commit `46f3688e`).
+Then the installed program (1.3.5+dev) was used with a mouse on a copied test PDF. The rows marked "used" were seen
+there. The others come from the source only. Nothing was tried with a pen or by touch.
+
+| Subject | Xournal++ | Atlas in N6 |
+|---|---|---|
+| Selected text (used) | A small bar opens at the pointer with copy, highlight, underline and strikethrough. It covers the next lines. Its highlight takes the text tool's own colour, black at first, so it blacked out the line | The same bar, placed clear of the selected lines. Highlight always uses the highlighter's colour. The result is real PDF markup, one undo for all lines |
+| Highlighter (used) | Multiplied over the page, no pressure | The same, so the text under it stays black |
+| Touch while writing | Palm rejection is off until found in Preferences. It then blocks touch for one second after the pen | On from the start. Pen writes, fingers move and zoom the page |
+| Pen eraser end and buttons | The eraser end erases; a held button holds another tool | The same. The earlier tool returns when released |
+| Eraser (used) | Cuts strokes while moving. One drag is one undo. A quick drag across two lines cut one and missed the other | The same, but the whole path between two pointer positions erases, so no stroke is missed |
+| Pointer | The eraser shows its size. Users report it too large or missing at some zoom levels | True size at every zoom |
+| Shapes | Shift keeps sides equal, Ctrl draws from the centre, turning snaps every 15 degrees | The same, shown while drawing |
+| Points | Moves under 0.3 pt are dropped, and so are the zero-pressure moves as the pen lifts | The same |
+| Pressure | One straight-line response | Soft, medium or hard |
+| Shake correction | Several methods, off by default | One light setting, off by default |
+| Object selection (used) | Only objects fully inside the frame are taken. Eight handles, with separate marks for delete and turn. A move is one undo | The same frame and handles. Delete stays on the keyboard and menu, not as a mark beside the drawing |
+| Choosing a shape (used) | The shape menu is greyed out until the pen is chosen, with no reason given | Shapes can always be chosen |
+| Clicking outside a selection (used) | Deselects | The same. The click does not also draw |
+
+Left out on purpose: a separate notes file beside the PDF, snapping to a grid the page does not show, autosave that
+stops the pen, white paint offered as erasing, and shortcuts that cannot be changed. Users ask Xournal++ for the
+last one more than for most things. In Atlas that is planned as Track H, not in N6.
 
 ### 3.9 View
 

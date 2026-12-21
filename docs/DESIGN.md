@@ -10,7 +10,7 @@ This is the design contract. A user-facing change is done only when it meets thi
 
 Atlas looks **designed** when it has:
 
-- Foxit's neutral surface family and one Atlas Blue accent from the logo, used sparingly;
+- Foxit's neutral surface family and one accent (DerekSol red by default, Atlas Blue in Skins), used sparingly;
 - hierarchy built from type size, weight and space, not from boxes and color;
 - everything aligned to a 4 px grid, with generous space in the Library and calm density in reader panels;
 - borders before shadows; a single soft shadow only for the page and floating surfaces;

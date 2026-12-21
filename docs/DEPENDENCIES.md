@@ -50,7 +50,7 @@ Then: pin the exact version and source, add it through vcpkg manifest mode (Qt s
 - **SQLite:** public domain; still record provenance for the SBOM and security maintenance. No proprietary extensions.
 - **PDFium (if ever reconsidered):** a pinned official build route, an audit of Chromium third-party notices, codecs and fonts, and a new ADR. The distributor repository's MIT license is not PDFium's notice set.
 - **Fonts, icons, samples, screenshots:** commit or ship only with known redistribution rights. Private PDFs never enter Git. Competitor screenshots are reference material only.
-- **Brand mark:** the owner-selected mark in `assets/branding` (2026-09-27); see its README for checksums and the no-modification rule.
+- **Brand mark:** the owner-selected "Doorway" mark in `assets/branding` (2026-12-22, replacing the mark of 2026-09-27); see its README for checksums and the no-modification rule.
 
 **Every RC/stable ships:** the Atlas MIT license, third-party licenses and notices, exact dependency versions, required source links or offers, Qt LGPL compliance material, an SBOM (SPDX or CycloneDX), checksums and build provenance. License inventory never waits until installer week.
 

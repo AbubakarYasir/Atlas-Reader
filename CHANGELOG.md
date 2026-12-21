@@ -4,6 +4,39 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
+## Repairs and new icon (unreleased) (2026-12-22)
+
+Earlier work was checked again, against the code and against Foxit in use. These faults were found and repaired.
+
+**Saving and bookmarks**
+
+- Save to PDF now compares every object in the file before and after, and stops if anything other than the bookmarks changed. It also stops when the new file cannot be read back.
+- Save waits for bookmark changes that are still being stored. Agreeing to remove hidden bookmarks counts only for the bookmarks you were shown.
+- When an interrupted save cannot be repaired, Atlas says why: no backup, no space, another save running, or not safe.
+- Export can no longer write over the PDF that is open, and keeps each bookmark under the right parent. Import keeps the shape of deep trees. "Replace existing bookmarks" removes all the old ones.
+- Notes and tags on a bookmark are kept when another program removes that bookmark from the PDF.
+- Text in PDFs that forbid copying can no longer be copied.
+
+**Reading**
+
+- Search starts from the page you are on, turns to the right page in Single Page view, finds text in books whose first pages are scans, and matches more Arabic letter forms. Clearing the box clears the results.
+- The last page can always be reached in Single Page view. Fit Page fits each page as you turn. Fit Visible works on rotated pages. Marquee Zoom goes to the area you marked. Links and bookmarks scroll sideways when they need to.
+- The status bar has the full zoom list. Links inside the book no longer offer to open in a browser.
+
+**Windows, menus and languages**
+
+- The Library comes back in front if it was in front when you closed Atlas. New files appear in the recent list even with twenty pinned ones.
+- Clear History in Preferences waits for OK or Apply, like every other setting.
+- In Arabic and Urdu: Close Left and Close Right close the side you see, arrows point the right way, and the Command Center also finds commands by their English names.
+- Every menu has one layout: shortcuts line up in their own column, commands that cannot run now are grey, and a long menu scrolls. Move Up, Move Down and Nest are grey when there is nowhere to move.
+- Dialogs taller than the screen scroll, so their buttons are always reachable at 200% scaling. Buttons have a visible border in dark mode. English command names use one style of capitals.
+- Books that need a password open from the Library and ask for it.
+- Arabic and Urdu wording and number forms corrected. More controls have names for screen readers. Touch mode has larger targets.
+
+**New icon**
+
+- Atlas has a new icon, an open doorway, in the app, the installer and on PDF files.
+
 ## Design correction (unreleased) (2026-12-10)
 
 - Atlas reopens the PDFs you had open last time, with the same tab in front, and opens each book where you stopped reading. Both are on by default (Preferences → General and Documents). Reading position was broken: books reopened on page 1.

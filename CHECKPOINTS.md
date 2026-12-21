@@ -84,7 +84,7 @@ Background open from the Library or a direct path; one tab per file; tab switchi
 ### N4.2: Virtual viewport ✅ Implemented and verified (CI `41242163280`, 45/45)
 
 - Engine-independent page geometry and render requests; visible pages render first, then neighbors; obsolete work is cancelled.
-- Scale buckets, texture ownership, cache keys, eviction and hard CPU/GPU memory budgets. Never render the whole document up front.
+- Scale buckets, texture ownership, cache keys, eviction and CPU/GPU memory budgets. The texture budget limits what is kept for later: pages on screen are always kept, so very large visible pages can pass it. Never render the whole document up front.
 - While zooming or scrolling fast, show the existing texture and sharpen asynchronously; never block input.
 - **Tests:** mixed sizes, all rotations, crop/media boxes, fast jumps, resize and scale changes, cancellation, cache invalidation, a 2,000-page memory series (memory must not grow with page count).
 
@@ -196,7 +196,7 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 
 | | Sub-stage | Status |
 |---|---|---|
-| N6.1 | **Annotation core**: model for every type below, page fractions to PDF user space for every `/Rotate` and crop box, simplify, hit test, partial and whole-stroke erasing, lasso and rectangle selection, move and resize, editing engine with undo/redo and the storage-state rules (pure C++, `core/annotations`) | Implemented; `atlas_annotation_core` tests; CI pending |
+| N6.1 | **Annotation core**: model for every type below, page fractions to PDF user space for every `/Rotate` and crop box, simplify, hit test, partial and whole-stroke erasing, lasso and rectangle selection, move and resize, editing engine with undo/redo and the storage-state rules (pure C++, `core/annotations`). Reviewed again on 2026-12-22: 15 faults found and fixed | Implemented; `atlas_annotation_core` tests; CI pending |
 | N6.R | **Product design correction** (owner directive, 2026-12-10; runs before N6.2): reopen last session and reading position (on by default, fixed); Preferences as a separate owned window with staged OK/Cancel/Apply and Foxit's wording; bookmark tree with per-direction arrows, icons, Foxit-placed titles and text zoom; one Arabic-script font everywhere ([ADR-0013](docs/decisions/ADR-0013-one-arabic-script-font.md)); DerekSol skin as default; trilingual [terminology](docs/TERMINOLOGY.md); window-type rules in [DESIGN.md §5.1](docs/DESIGN.md#51-window-types-owner-directive-2026-12-10); then the audit of every other screen ([ledger](docs/baselines/DESIGN_AUDIT.md)) | In progress: D-01–D-12, D-15–D-18 Implemented; D-13, D-14 open |
 | N6.2 | **Annotation store and reading**: profile database table with storage states and tombstones, reading the PDF's own annotations through `qpdf --json=2` (types Atlas can't edit shown read-only), reconciliation on reopen | Planned |
 | N6.3 | **Live ink**: GPU stroke layer on the page (scene graph, never waiting on storage), pen and highlighter presets, pressure where the pen reports it, pan never draws, eraser, selection handles, undo/redo keys | Planned |

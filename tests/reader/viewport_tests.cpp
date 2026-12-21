@@ -216,6 +216,19 @@ void testSchedulerSupersedesStaleWork() {
                            [](const TextureKey& key) { return key.page == 400; });
 
     // Cached pages are skipped entirely.
+    {
+        // Textures dropped (window moved to another screen) while pages render:
+        // their late answers must not pass for the new work.
+        RenderScheduler restarted(2);
+        const auto none = [](const TextureKey&) { return false; };
+        const auto before = restarted.update(planRenders(layout, stateAt(layout, 0, 1080.0)), none);
+        restarted.reset();
+        const auto after = restarted.update(planRenders(layout, stateAt(layout, 20, 1080.0)), none);
+        require(!before.start.empty() && !after.start.empty(), "Both plans start work.");
+        for (const auto& [ticket, request] : before.start) {
+            require(!restarted.isCurrent(ticket), "A ticket is never used twice.");
+        }
+    }
     RenderScheduler fresh(4);
     const auto cachedAll = fresh.update(planRenders(layout, stateAt(layout, 5)),
                                         [](const TextureKey&) { return true; });

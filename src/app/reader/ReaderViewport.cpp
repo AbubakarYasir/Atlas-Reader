@@ -474,7 +474,7 @@ void ReaderViewport::openDocument() {
     emit loadingChanged();
     cancellation_->clear();
     ticketKeys_.clear();
-    scheduler_ = atlas::reader::RenderScheduler{2};
+    scheduler_.reset();
     queueTextureRelease(cache_.clear());
     QMetaObject::invokeMethod(worker_, "open", Qt::QueuedConnection,
                               Q_ARG(QString, source->path), Q_ARG(QString, source->password),
@@ -828,7 +828,7 @@ void ReaderViewport::dropAllTextures() {
         for (const auto& entry : ticketKeys_) cancellation_->cancel(entry.first);
     }
     ticketKeys_.clear();
-    scheduler_ = atlas::reader::RenderScheduler{2};
+    scheduler_.reset();
     (void)cache_.clear();
     uploads_.clear();
     releases_.clear();

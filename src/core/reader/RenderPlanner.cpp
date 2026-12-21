@@ -171,6 +171,11 @@ SchedulerActions RenderScheduler::update(const RenderPlan& plan,
     return actions;
 }
 
+void RenderScheduler::reset() {
+    queued_.clear();
+    inFlight_.clear();
+}
+
 SchedulerActions RenderScheduler::finished(RenderTicket ticket) {
     if (inFlight_.erase(ticket) == 0) {
         return {};

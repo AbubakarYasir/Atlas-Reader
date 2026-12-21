@@ -112,6 +112,10 @@ public:
     // whose ticket is no longer current.
     [[nodiscard]] bool isCurrent(RenderTicket ticket) const;
 
+    // Forgets all work. Ticket numbers go on, so a late result or a late cancel of
+    // the work before can never be taken for new work.
+    void reset();
+
     [[nodiscard]] std::size_t inFlightCount() const noexcept { return inFlight_.size(); }
     [[nodiscard]] std::size_t queuedCount() const noexcept { return queued_.size(); }
 

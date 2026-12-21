@@ -17,6 +17,7 @@ NAMED_ROLES = {"Button", "CheckBox", "RadioButton", "EditableText", "ComboBox", 
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")  # names are Arabic and Urdu too; Windows consoles default to cp1252
     path = sys.argv[1]
     lines = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
     nodes = [n for n in lines if not n.get("focusReport")]

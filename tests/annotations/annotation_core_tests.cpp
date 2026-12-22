@@ -1092,6 +1092,7 @@ int main() {
     try {
         checkPageGeometry();
         checkModel();
+        for (int kind = 0; kind <= static_cast<int>(EditKind::revert); ++kind) require(editKindName(static_cast<EditKind>(kind)) != "unknown", "Undo has a name for every step.");
         checkShapesAndLooks();
         checkReadingOrder();
         checkInkGeometry();

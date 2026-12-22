@@ -1,6 +1,7 @@
 #include "app/annotations/AnnotationDocument.h"
 
 #include "app/annotations/AnnotationStyle.h"
+#include "app/annotations/CommentImport.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/document/FileRevision.h"
 #include "app/document/QpdfAnnotationReader.h"
@@ -8,6 +9,7 @@
 
 #include <QClipboard>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QRectF>
@@ -18,6 +20,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
+#include <iterator>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -695,34 +699,52 @@ static std::vector<Annotation> parentsFirst(std::vector<Annotation> comments) {
     return out;
 }
 
-void AnnotationDocument::importFrom(const QUrl& file) {
-    if (!allowed()) return;
-    const QString from = file.isLocalFile() ? file.toLocalFile() : file.toString();
-    QtConcurrent::run([from, book = path_, bookPassword = service_->passwordFor(path_), password = service_->passwordFor(from)] {
+void AnnotationDocument::importFrom(const QList<QUrl>& files) {
+    if (!allowed() || files.isEmpty()) return;
+    struct Source {
+        QString path;
+        QString password;
+    };
+    std::vector<Source> sources;
+    for (const QUrl& file : files) {
+        const QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+        sources.push_back({path, service_->passwordFor(path)});
+    }
+    QtConcurrent::run([sources = std::move(sources), book = path_, bookPassword = service_->passwordFor(path_)] {
         constexpr qint64 largest = 256LL * 1024 * 1024; // of a list of comments; a PDF is read by qpdf
-        ImportedComments out;
         const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), book, bookPassword);
-        QFile source{from};
-        if (pdf.frames.empty()) out.error = QStringLiteral("pdfUnread");
-        else if (!source.open(QIODevice::ReadOnly)) out.error = QStringLiteral("unreadable");
-        else {
-            QByteArray bytes = source.read(1024);
-            if (!bytes.contains("%PDF-")) {
-                if (source.size() > largest) out.error = QStringLiteral("unreadable");
-                else bytes += source.readAll();
+        std::vector<ImportedFile> read;
+        for (const Source& from : sources) {
+            ImportedComments out;
+            QFile source{from.path};
+            if (pdf.frames.empty()) out.error = QStringLiteral("pdfUnread");
+            else if (!source.open(QIODevice::ReadOnly)) out.error = QStringLiteral("unreadable");
+            else {
+                QByteArray bytes = source.read(1024);
+                if (!bytes.contains("%PDF-")) {
+                    if (source.size() > largest) out.error = QStringLiteral("unreadable");
+                    else bytes += source.readAll();
+                }
+                if (out.error.isEmpty()) out = readCommentFile(bytes, from.path, from.password, pdf.frames);
             }
-            if (out.error.isEmpty()) out = readCommentFile(bytes, from, password, pdf.frames);
+            read.push_back({QFileInfo{from.path}.fileName(), std::move(out)});
         }
-        return out;
-    }).then(this, [this, asked = generation_](ImportedComments found) {
-        if (asked == generation_) addImported(std::move(found));
+        return read;
+    }).then(this, [this, asked = generation_](std::vector<ImportedFile> read) {
+        if (asked == generation_) addImported(std::move(read));
     });
 }
 
-void AnnotationDocument::addImported(ImportedComments found) {
-    if (!found.error.isEmpty()) return emit imported(found.error, 0, 0, 0, 0, 0);
+void AnnotationDocument::addImported(std::vector<ImportedFile> files) {
+    // Several files are one step: what cannot be read is named, the others come in.
+    const QString error = files.front().found.error;
+    QStringList unread;
+    std::erase_if(files, [&unread](const ImportedFile& file) {
+        if (!file.found.error.isEmpty()) unread << file.name;
+        return !file.found.error.isEmpty();
+    });
+    if (files.empty()) return emit imported(error, 0, 0, 0, 0, 0, unread);
     if (!allowed()) return;
-    found.comments = parentsFirst(std::move(found.comments));
     // The same comment again: of one kind, by one person, in one place, with the same words, about the same.
     const auto same = [](const Annotation& a, const Annotation& b) {
         const Rect x = bounds(a);
@@ -731,49 +753,72 @@ void AnnotationDocument::addImported(ImportedComments found) {
         return a.kind == b.kind && a.page == b.page && a.author == b.author && a.replyTo == b.replyTo && a.contents == b.contents && close(x.left, y.left) && close(x.top, y.top)
                && close(x.right, y.right) && close(x.bottom, y.bottom);
     };
+    // The later word counts, whoever's file it is in.
+    const auto heard = [](const Review& mine, const Review& other) {
+        Review both = mine;
+        if (!other.status.empty() && other.status != mine.status && (mine.statusAt.empty() || other.statusAt > mine.statusAt)) {
+            both.status = other.status;
+            both.statusBy = other.statusBy;
+            both.statusAt = other.statusAt;
+        }
+        if (other.checked && !mine.checked && (mine.checkedAt.empty() || other.checkedAt > mine.checkedAt)) {
+            both.checked = true;
+            both.checkedBy = other.checkedBy;
+            both.checkedAt = other.checkedAt;
+        }
+        return both;
+    };
     std::unordered_map<std::uint32_t, std::vector<const Annotation*>> here;
     for (const Annotation* a : editor_.all()) here[a->page].push_back(a);
-    std::unordered_map<std::string, std::string> ids; // in the file -> in the book
-    std::vector<Annotation> fresh;
-    std::unordered_map<std::string, std::uint32_t> pages; // of what is new
+    std::deque<Annotation> fresh; // stays where it is while it grows
+    std::unordered_map<std::string, Annotation*> isFresh;
     std::map<std::string, Review> said;
     int already = 0;
-    for (Annotation& a : found.comments) {
-        if (!a.replyTo.empty()) { // an answer is where its comment is
-            a.replyTo = ids.at(a.replyTo);
-            const Annotation* parent = editor_.find(a.replyTo);
-            a.page = parent != nullptr ? parent->page : pages.at(a.replyTo);
-        }
-        const auto& list = here[a.page];
-        const auto twin = std::ranges::find_if(list, [&](const Annotation* b) { return same(a, *b); });
-        const std::string id = twin == list.end() ? newId() : (*twin)->id;
-        ids.emplace(std::exchange(a.id, id), id);
-        if (twin == list.end()) {
-            pages.emplace(id, a.page);
-            fresh.push_back(std::move(a));
-        } else {
+    int leftOut = 0;
+    int simplified = 0;
+    for (ImportedFile& file : files) {
+        leftOut += file.found.leftOut;
+        simplified += file.found.simplified;
+        const std::size_t before = fresh.size();
+        std::unordered_map<std::string, std::string> ids;    // in the file -> in the book
+        std::unordered_map<std::string, std::string> groups; // a name in one file is not that of another
+        for (Annotation& a : parentsFirst(std::move(file.found.comments))) {
+            if (!a.replyTo.empty()) { // an answer is where its comment is
+                a.replyTo = ids.at(a.replyTo);
+                const auto parent = isFresh.find(a.replyTo);
+                a.page = parent != isFresh.end() ? parent->second->page : editor_.find(a.replyTo)->page;
+            }
+            const auto& list = here[a.page];
+            const auto twin = std::ranges::find_if(list, [&](const Annotation* b) { return same(a, *b); });
+            const std::string id = twin == list.end() ? newId() : (*twin)->id;
+            ids.emplace(std::exchange(a.id, id), id);
+            if (!a.group.empty()) {
+                const std::string known = twin == list.end() ? std::string{} : (*twin)->group;
+                a.group = groups.try_emplace(a.group, known.empty() ? newId() : known).first->second;
+            }
+            if (twin == list.end()) {
+                fresh.push_back(std::move(a));
+                isFresh.emplace(id, &fresh.back());
+                continue;
+            }
             ++already;
+            if (const auto other = isFresh.find(id); other != isFresh.end()) {
+                other->second->review = heard(other->second->review, a.review);
+                continue;
+            }
             if ((*twin)->state == StorageState::conflict) continue; // settled first
-            const auto heard = said.find(id); // the file may have it twice
-            const Review mine = heard != said.end() ? heard->second : (*twin)->review;
-            Review both = mine;
-            if (!a.review.status.empty() && a.review.status != mine.status && (mine.statusAt.empty() || a.review.statusAt > mine.statusAt)) {
-                both.status = a.review.status;
-                both.statusBy = a.review.statusBy;
-                both.statusAt = a.review.statusAt;
-            }
-            if (a.review.checked && !mine.checked && (mine.checkedAt.empty() || a.review.checkedAt > mine.checkedAt)) {
-                both.checked = true;
-                both.checkedBy = a.review.checkedBy;
-                both.checkedAt = a.review.checkedAt;
-            }
-            if (both != mine) said.insert_or_assign(id, std::move(both));
+            const auto known = said.find(id); // the file may have it twice
+            const Review mine = known != said.end() ? known->second : (*twin)->review;
+            if (Review both = heard(mine, a.review); both != mine) said.insert_or_assign(id, std::move(both));
         }
+        // Two alike in one file are two; the same in the next file is one of them.
+        for (std::size_t i = before; i < fresh.size(); ++i) here[fresh[i].page].push_back(&fresh[i]);
     }
     const std::vector<std::pair<std::string, Review>> reviews{said.begin(), said.end()};
-    if (fresh.empty() && reviews.empty()) return emit imported({}, 0, already, found.leftOut, 0, 0);
+    if (fresh.empty() && reviews.empty()) return emit imported({}, 0, already, leftOut, 0, 0, unread);
     const int added = static_cast<int>(fresh.size());
-    if (finish(editor_.importAll(std::move(fresh), reviews))) emit imported({}, added, already, found.leftOut, found.simplified, static_cast<int>(reviews.size()));
+    if (finish(editor_.importAll({std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end())}, reviews)))
+        emit imported({}, added, already, leftOut, simplified, static_cast<int>(reviews.size()), unread);
 }
 
 bool AnnotationDocument::selectPage(int page) {

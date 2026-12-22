@@ -465,9 +465,9 @@ ApplicationWindow {
     FileDialog {
         id: pdfDialog
         title: I18n.t("dialog.openPdf")
-        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)", I18n.t("dialog.commentsFilter") + " (*.fdf *.xfdf *.atlas-comments.json)"]
         fileMode: FileDialog.OpenFiles
-        onAccepted: selectedFiles.forEach(file => readerController.openLocalFile(file))
+        onAccepted: readerController.openFiles(selectedFiles)
     }
 
     Connections {
@@ -673,12 +673,15 @@ ApplicationWindow {
     }
     Connections {
         target: readerController
+        function onCommentsWithoutBook(book) {
+            readerDialogs.showProblem(book.length > 0 ? I18n.t("drop.bookNotFound", I18n.isolate(book)) : I18n.t("drop.needsBook"))
+        }
         function onDroppedSorted(books, folders, comments, bookmarks, others) {
             const tab = root.inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab : null
             const notes = comments.concat(bookmarks)
             // The notes belong to the book in front, so they go in before another one comes.
             if (tab) {
-                for (const file of comments) tab.commentHub.annotations.importFrom(readerController.fileUrl(file))
+                if (comments.length > 0) tab.commentHub.importFiles(comments)
                 if (bookmarks.length > 0) tab.previewImport(readerController.fileUrl(bookmarks[0]))
             }
             for (const folder of folders) libraryController.addRoot(readerController.fileUrl(folder))

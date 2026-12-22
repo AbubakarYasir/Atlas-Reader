@@ -74,7 +74,7 @@ public:
     void openRequest(const QString& request);
     Q_INVOKABLE bool isOpen(const QUrl& file) const;
     Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
-    Q_INVOKABLE QVariantMap takeStart(quint64 sessionId); // page (zero-based), label, words: those that were asked for
+    Q_INVOKABLE QVariantMap takeStart(quint64 sessionId); // page (zero-based), label, words, comments (files to import): those that were asked for
     // Which of these files are gone; asked apart from the window, then filesMissing.
     Q_INVOKABLE void lookForFiles(const QStringList& paths);
     Q_INVOKABLE void closeAt(int index);
@@ -83,6 +83,8 @@ public:
     [[nodiscard]] bool canReopen() const { return !closed_.isEmpty(); }
     Q_INVOKABLE void reopenClosed();
     Q_INVOKABLE void forgetClosed();
+    // Chosen in Open: books, and lists of comments with the book each was made for.
+    Q_INVOKABLE void openFiles(const QList<QUrl>& files);
     // What was dropped on the window; the files are looked at apart from it, then droppedSorted.
     Q_INVOKABLE void sortDropped(const QList<QUrl>& files);
     Q_INVOKABLE void retryAt(int index);
@@ -149,6 +151,7 @@ signals:
     void countChanged();
     void restoreEnabledChanged();
     void closedChanged();
+    void commentsWithoutBook(const QString& book); // what the file calls it, or ""
     void droppedSorted(const QStringList& books, const QStringList& folders, const QStringList& comments,
         const QStringList& bookmarks, int others);
 
@@ -164,6 +167,7 @@ private:
     void endWalk();
     void beginOpen(const QString& sourcePath);
     void askFor(QVariantMap start); // for the tab in front
+    void openWithBooks(const QStringList& comments);
     void wake();                    // reads the book in front when it only had its tab
     void launchOpen(
         std::uint64_t sessionId,

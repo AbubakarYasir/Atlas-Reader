@@ -102,7 +102,7 @@ public:
     // Comments out of a file: read in the background, then added as one step.
     // `imported` tells how it went; those already in the book are not added again,
     // but get the status or tick they have in the file when it is the later one (`reviewed`).
-    Q_INVOKABLE void importFrom(const QUrl& file);
+    Q_INVOKABLE void importFrom(const QList<QUrl>& files);
     Q_INVOKABLE void choose(const QStringList& ids);      // these and no others, on any page
     Q_INVOKABLE void toggleChosen(const QString& id);
     Q_INVOKABLE bool selectPage(int page); // every comment on it; false when there is none
@@ -199,7 +199,8 @@ signals:
     void unplacedChanged();
     void damagedChanged();
     // error: "", or as in ImportedComments, or why nothing can be added.
-    void imported(const QString& error, int added, int already, int leftOut, int simplified, int reviewed);
+    // `error` when none could be read; `unread` names the files that could not.
+    void imported(const QString& error, int added, int already, int leftOut, int simplified, int reviewed, const QStringList& unread);
     void refused(const QString& reason);
     void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.
@@ -210,7 +211,7 @@ signals:
 
 private:
     void opened(AnnotationOpenResult result);
-    void addImported(ImportedComments found);
+    void addImported(std::vector<ImportedFile> files);
     void setStatus(const QString& status, const QString& reason = {});
     bool step(const annotations::EditResult& result);
     bool finish(const annotations::EditResult& result); // announces, then stores

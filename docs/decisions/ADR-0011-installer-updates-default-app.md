@@ -54,7 +54,8 @@ are each a few lines, and the result is a single `.exe` people expect.
   support address, version, icon and size; uninstall from Settings → Apps.
 - **Registration as a PDF reader** (in the install's registry hive, HKCU or
   HKLM): ProgID `AtlasReader.PDF`; `.pdf\OpenWithProgids`; the application's
-  `SupportedTypes`; `Capabilities` under `Software\DerekSol\Atlas Reader` and
+  `SupportedTypes`; ProgID `AtlasReader.Comments` with the same for `.fdf` and
+  `.xfdf` (since N6.R); `Capabilities` under `Software\DerekSol\Atlas Reader` and
   an entry in `RegisteredApplications`. Atlas then appears in Default apps and
   in "Open with". The installer never writes the user's choice (`UserChoice`).
 - **"Make Atlas Reader my PDF reader"** is a task on the last page, ticked by

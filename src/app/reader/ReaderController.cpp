@@ -1,5 +1,6 @@
 #include "app/reader/ReaderController.h"
 
+#include "app/annotations/CommentImport.h"
 #include "app/index/LibraryMetadataPolicy.h"
 #include "app/platform/FreeMemory.h"
 #include "app/reader/PdfLinks.h"
@@ -23,11 +24,17 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <map>
 #include <ranges>
 #include <utility>
 
 namespace atlas::app {
 namespace {
+
+[[nodiscard]] bool isCommentList(const QString& name) {
+    return std::ranges::any_of(std::initializer_list<const char*>{".fdf", ".xfdf", ".atlas-comments.json"},
+                               [&name](const char* ending) { return name.endsWith(QLatin1String(ending), Qt::CaseInsensitive); });
+}
 
 [[nodiscard]] std::string toUtf8(const QString& value) {
     const auto bytes = value.toUtf8();
@@ -224,7 +231,56 @@ QString ReaderController::requestFor(const QString& argument, const QString& pag
     return QString::fromLatin1(request.toEncoded());
 }
 
+void ReaderController::openFiles(const QList<QUrl>& files) {
+    QStringList comments;
+    for (const QUrl& file : files) {
+        if (isCommentList(file.toLocalFile())) comments << file.toLocalFile();
+        else openLocalFile(file);
+    }
+    openWithBooks(comments);
+}
+
+// Only the name is taken from the file: the book is the one in front, or lies beside it.
+void ReaderController::openWithBooks(const QStringList& files) {
+    if (files.isEmpty()) return;
+    struct Found {
+        QString file;
+        QString book;  // its path
+        QString named;
+    };
+    QtConcurrent::run([files] {
+        constexpr qint64 largest = 256LL * 1024 * 1024;
+        std::vector<Found> all;
+        for (const QString& path : files) {
+            Found found{path, {}, {}};
+            QFile content{path};
+            if (content.size() <= largest && content.open(QIODevice::ReadOnly)) found.named = bookOfComments(content.readAll());
+            const QDir folder = QFileInfo{path}.dir();
+            for (const QString& name : {found.named, QUrl::fromPercentEncoding(found.named.toUtf8())}) {
+                if (found.book.isEmpty() && name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) && QFileInfo{folder.filePath(name)}.isFile()) found.book = folder.filePath(name);
+            }
+            all.push_back(std::move(found));
+        }
+        return all;
+    }).then(this, [this](const std::vector<Found>& all) {
+        std::map<QString, QStringList> byBook;
+        const int at = activeIndex();
+        const QString front = at < 0 ? QString{} : pathToQString(model_.sessions().at(static_cast<std::size_t>(at)).source);
+        for (const Found& found : all) {
+            const bool isFront = !found.named.isEmpty() && QFileInfo{front}.fileName().compare(found.named, Qt::CaseInsensitive) == 0;
+            const QString book = isFront ? front : found.book;
+            if (book.isEmpty()) emit commentsWithoutBook(found.named);
+            else byBook[book] << found.file;
+        }
+        for (const auto& [book, comments] : byBook) {
+            openLocalPath(book);
+            askFor({{QStringLiteral("comments"), comments}});
+        }
+    });
+}
+
 void ReaderController::openRequest(const QString& request) {
+    if (isCommentList(request)) return openWithBooks({request});
     if (!request.startsWith(QStringLiteral("file:"))) {
         openLocalPath(request);
         return;
@@ -344,8 +400,7 @@ void ReaderController::sortDropped(const QList<QUrl>& files) {
             if (path.isEmpty()) ++sorted.others;
             else if (info.isDir()) sorted.folders.append(path);
             else if (!info.isFile()) ++sorted.others;
-            else if (name.endsWith(QStringLiteral(".fdf")) || name.endsWith(QStringLiteral(".xfdf"))
-                || name.endsWith(QStringLiteral(".atlas-comments.json"))) sorted.comments.append(path);
+            else if (isCommentList(name)) sorted.comments.append(path);
             else if (name.endsWith(QStringLiteral(".atlas-bookmarks.json")) || name.endsWith(QStringLiteral(".xml"))) sorted.bookmarks.append(path);
             else {
                 // A PDF is one by what it holds, whatever it is called.

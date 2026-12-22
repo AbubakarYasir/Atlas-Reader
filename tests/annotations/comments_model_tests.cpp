@@ -95,6 +95,7 @@ struct ImportResult final {
     int added{};
     int already{};
     int leftOut{};
+    QStringList unread{};
 };
 
 std::string looks(const Annotation& a) {
@@ -104,12 +105,14 @@ std::string looks(const Annotation& a) {
     return out + " strokes " + std::to_string(a.strokes.size()) + " quads " + std::to_string(a.quads.size());
 }
 
-ImportResult imported(AnnotationDocument& document, const QString& file) {
+ImportResult imported(AnnotationDocument& document, const QStringList& files) {
     std::optional<ImportResult> result;
-    const auto link = QObject::connect(&document, &AnnotationDocument::imported, [&](const QString& error, int added, int already, int leftOut, int, int) {
-        result = ImportResult{error, added, already, leftOut};
+    const auto link = QObject::connect(&document, &AnnotationDocument::imported, [&](const QString& error, int added, int already, int leftOut, int, int, const QStringList& unread) {
+        result = ImportResult{error, added, already, leftOut, unread};
     });
-    document.importFrom(QUrl::fromLocalFile(file));
+    QList<QUrl> urls;
+    for (const QString& file : files) urls << QUrl::fromLocalFile(file);
+    document.importFrom(urls);
     waitFor([&] { return result.has_value(); }, "the import");
     QObject::disconnect(link);
     return *result;
@@ -179,7 +182,7 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
     std::vector<const Annotation*> own;
     std::ranges::copy_if(wanted, std::back_inserter(own), [](const Annotation* a) { return a->kind != Kind::other && !a->hiddenInPdf; });
     for (const char* name : {"/all.fdf", "/all.xfdf", "/all.atlas-comments.json"}) {
-        const ImportResult again = imported(source, folder + QLatin1String(name));
+        const ImportResult again = imported(source, {folder + QLatin1String(name)});
         require(again.error.isEmpty() && again.added == 0 && again.already == std::ssize(own),
                 std::string{"Nothing twice: "} + name + " " + std::to_string(again.added) + " " + std::to_string(again.already));
     }
@@ -205,7 +208,7 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
         static_cast<void>(target.lockSelected(false));
         require(target.removeSelected(), "The copy is emptied.");
         const int before = target.count();
-        const ImportResult result = imported(target, name);
+        const ImportResult result = imported(target, {name});
         require(result.error.isEmpty() && result.added == std::ssize(own),
                 label + ": " + result.error.toStdString() + " " + std::to_string(result.added) + " of " + std::to_string(own.size()));
         const auto got = target.editor().all();
@@ -239,7 +242,7 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
                            "4 0 obj<</Type/Annot/Subtype/Stamp/Page 0/Rect[0 0 50 50]/AP<</N 6 0 R>>>>endobj\n"
                            "5 0 obj<</Type/Annot/Subtype/Text/Page 70/Rect[0 0 9 9]>>endobj\n"
                            "6 0 obj<</Length 9>>stream\nq 1 0 obj\nendstream endobj\ntrailer\n<</Root 1 0 R>>\n%%EOF";
-    ImportResult result = imported(target, written(folder + QStringLiteral("/other.fdf"), fdf));
+    ImportResult result = imported(target, {written(folder + QStringLiteral("/other.fdf"), fdf)});
     require(result.error.isEmpty() && result.added == 2 && result.leftOut == 2, "Two of four: " + std::to_string(result.added) + " " + std::to_string(result.leftOut));
     const auto isNew = [&target](const char* words) {
         const auto all = target.editor().all();
@@ -253,14 +256,14 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
                             "<square page=\"0\" rect=\"100,100,200,150\" color=\"#00FF00\" width=\"2\" style=\"dash\" dashes=\"4,4\" flags=\"print\" title=\"X\">"
                             "<contents-richtext><body xmlns=\"http://www.w3.org/1999/xhtml\"><p>rich <b>words</b></p><p>second</p></body></contents-richtext><popup page=\"0\" rect=\"0,0,1,1\"/></square>"
                             "<text page=\"0\" rect=\"1,1,20,20\" flags=\"hidden\"/></annots></xfdf>";
-    result = imported(target, written(folder + QStringLiteral("/other.xfdf"), xfdf));
+    result = imported(target, {written(folder + QStringLiteral("/other.xfdf"), xfdf)});
     require(result.added == 1 && result.leftOut == 1 && isNew("rich words\nsecond").dash == std::vector<float>{4.0f}, "Rich words and dashes.");
-    require(imported(target, written(folder + QStringLiteral("/page.xfdf"), QByteArray{xfdf}.replace("page=\"0\"", "page=\"9\""))).error == QStringLiteral("pages"),
+    require(imported(target, {written(folder + QStringLiteral("/page.xfdf"), QByteArray{xfdf}.replace("page=\"0\"", "page=\"9\""))}).error == QStringLiteral("pages"),
             "For pages that are not there.");
     const QByteArray pair = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
                             "<square page=\"0\" rect=\"300,100,400,150\" color=\"#00FF00\" name=\"g2\" inreplyto=\"g1\" replyType=\"group\"><contents>one of two</contents></square>"
                             "<circle page=\"0\" rect=\"300,200,400,250\" color=\"#00FF00\" name=\"g1\"/></annots></xfdf>";
-    require(imported(target, written(folder + QStringLiteral("/pair.xfdf"), pair)).added == 2 && target.editor().groupOf(isNew("one of two").id).size() == 2, "A group is read.");
+    require(imported(target, {written(folder + QStringLiteral("/pair.xfdf"), pair)}).added == 2 && target.editor().groupOf(isNew("one of two").id).size() == 2, "A group is read.");
     // Two readers say the same of one comment; an answer stands on another page, before what it answers.
     const QByteArray talk = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
                             "<text page=\"1\" rect=\"100,700,120,720\" name=\"r1\" inreplyto=\"q\" title=\"Ali\"><contents>agreed</contents></text>"
@@ -268,17 +271,33 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
                             "<text page=\"0\" rect=\"100,100,120,120\" name=\"r2\" inreplyto=\"q\" title=\"Omar\"><contents>agreed</contents></text>"
                             "<text page=\"0\" rect=\"300,300,320,320\" name=\"a\" inreplyto=\"b\"><contents>ring a</contents></text>"
                             "<text page=\"0\" rect=\"300,300,320,320\" name=\"b\" inreplyto=\"a\"><contents>ring b</contents></text></annots></xfdf>";
-    result = imported(target, written(folder + QStringLiteral("/talk.xfdf"), talk));
+    result = imported(target, {written(folder + QStringLiteral("/talk.xfdf"), talk)});
     require(result.added == 5 && target.editor().repliesTo(isNew("is it so?").id).size() == 2, "Both answers come: " + std::to_string(result.added) + ", " + std::to_string(result.already) + ", left out " + std::to_string(result.leftOut));
     for (const Annotation* reply : target.editor().repliesTo(isNew("is it so?").id)) require(reply->page == 0, "An answer is on the page of its comment.");
     require(isNew("ring a").replyTo.empty() != isNew("ring b").replyTo.empty(), "A ring is opened.");
-    result = imported(target, written(folder + QStringLiteral("/talk.xfdf"), talk));
+    result = imported(target, {written(folder + QStringLiteral("/talk.xfdf"), talk)});
     require(result.added == 0 && result.already == 5, "All are here already: " + std::to_string(result.added));
-    require(imported(target, written(folder + QStringLiteral("/no.json"), "{\"format\":\"other\"}")).error == QStringLiteral("unreadable")
-                && imported(target, written(folder + QStringLiteral("/no.txt"), "words")).error == QStringLiteral("unreadable")
-                && imported(target, folder + QStringLiteral("/none.fdf")).error == QStringLiteral("unreadable")
-                && imported(target, clean).error == QStringLiteral("nothing"),
+    require(imported(target, {written(folder + QStringLiteral("/no.json"), "{\"format\":\"other\"}")}).error == QStringLiteral("unreadable")
+                && imported(target, {written(folder + QStringLiteral("/no.txt"), "words")}).error == QStringLiteral("unreadable")
+                && imported(target, {folder + QStringLiteral("/none.fdf")}).error == QStringLiteral("unreadable")
+                && imported(target, {clean}).error == QStringLiteral("nothing"),
             "What is no list of comments is told.");
+    // Three readers send their files back: what two of them have comes once, and all of it is one step.
+    const auto sent = [&](const QString& name, const QByteArray& own) {
+        return written(folder + name, "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><f href=\"C:\\Books\\my%20book.pdf\"/><annots>"
+                                      "<text page=\"0\" rect=\"200,100,220,120\" name=\"q\" title=\"X\"><contents>for everyone</contents></text>"
+                                      "<text page=\"0\" rect=\"200,100,220,120\" name=\"r\" inreplyto=\"q\" title=\"" + own + "\"><contents>from " + own + "</contents></text></annots></xfdf>");
+    };
+    const auto count = target.editor().size();
+    result = imported(target, {sent(QStringLiteral("/ali.xfdf"), "Ali"), folder + QStringLiteral("/none.fdf"), sent(QStringLiteral("/omar.xfdf"), "Omar")});
+    require(result.error.isEmpty() && result.added == 3 && result.already == 1 && result.unread == QStringList{QStringLiteral("none.fdf")}, "One comment, two answers, one file that is not there.");
+    require(target.editor().repliesTo(isNew("for everyone").id).size() == 2, "Both answer the same comment.");
+    require(target.undo() && target.editor().size() == count, "One step takes all of it back.");
+    {
+        QFile file{folder + QStringLiteral("/ali.xfdf")};
+        require(file.open(QIODevice::ReadOnly) && atlas::app::bookOfComments(file.readAll()) == QStringLiteral("my%20book.pdf"), "The book it names, without its folder.");
+    }
+    require(atlas::app::bookOfComments("words").isEmpty(), "No list, no book.");
     // A date from anywhere in the world is the same moment here.
     const auto dated = atlas::app::readCommentFile(R"({"format":"atlas-comments","schemaVersion":"1.0.0","comments":[{"id":"d","page":0,"kind":"note",
         "rect":[0.1,0.1,0.13,0.12],"contents":"later","created":"2026-12-22T01:30:00+05:00","modified":"2026-12-22"}]})", {}, {}, std::vector<atlas::annotations::PageFrame>(3));

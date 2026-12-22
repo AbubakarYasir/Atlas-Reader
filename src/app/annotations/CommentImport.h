@@ -23,11 +23,19 @@ struct ImportedComments final {
     int simplified{}; // drawn by Atlas a little differently than by the program that made them
 };
 
+struct ImportedFile final {
+    QString name;
+    ImportedComments found;
+};
+
 // `frames`: the pages of the book the comments are for. `path` is only opened again for a PDF.
 [[nodiscard]] ImportedComments readCommentFile(const QByteArray& bytes, const QString& path, const QString& password,
                                                const std::vector<annotations::PageFrame>& frames);
 
-// The parts of it, tested on their own. Both give {"annots": [...], "objects": {...}}, empty for a damaged file.
+// What a list of comments calls the PDF it was made for, without a folder; empty when it does not say.
+[[nodiscard]] QString bookOfComments(const QByteArray& bytes);
+
+// The parts of it, tested on their own. Both give {"annots": [...], "objects": {...}, "book": name}, empty for a damaged file.
 [[nodiscard]] QJsonObject fdfObjects(const QByteArray& bytes);
 [[nodiscard]] QJsonObject xfdfObjects(const QByteArray& bytes);
 

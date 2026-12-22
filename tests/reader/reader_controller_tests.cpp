@@ -381,6 +381,32 @@ int main(int argc, char* argv[]) {
         }
 
         {
+            // A list of comments opens with the book it names, when that lies beside it.
+            using atlas::app::ReaderController;
+            const auto write = [&](const QString& name, const QByteArray& book) {
+                QFile file{temp.filePath(name)};
+                require(file.open(QIODevice::WriteOnly) && file.write("<xfdf><f href=\"" + book + "\"/><annots/></xfdf>") > 0, "Could not write a list of comments.");
+                return QUrl::fromLocalFile(file.fileName());
+            };
+            copyFixture(simplePdf, temp, QStringLiteral("my book.pdf"));
+            ReaderController controller{toPath(temp.filePath(QStringLiteral("lists")))};
+            QStringList lost;
+            QObject::connect(&controller, &ReaderController::commentsWithoutBook, [&](const QString& name) { lost << name; });
+            const auto settled = [&](const auto& done) {
+                QElapsedTimer timer;
+                for (timer.start(); !done() && timer.elapsed() < 5000;) QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+                return done();
+            };
+            const QUrl first = write(QStringLiteral("one.xfdf"), "C:/elsewhere/my%20book.pdf");
+            const QUrl second = write(QStringLiteral("two.XFDF"), "my book.pdf");
+            controller.openFiles({first, second, write(QStringLiteral("three.xfdf"), "../../gone.pdf")});
+            require(settled([&] { return controller.rowCount() > 0 && !lost.isEmpty(); }) && lost == QStringList{QStringLiteral("gone.pdf")}, "The one without its book is told.");
+            const QVariantMap start = controller.takeStart(controller.data(controller.index(0), ReaderController::SessionIdRole).toULongLong());
+            require(controller.rowCount() == 1 && start.value(QStringLiteral("comments")).toStringList() == (QStringList{first.toLocalFile(), second.toLocalFile()}),
+                "Its book opens once, with both lists: " + start.value(QStringLiteral("comments")).toStringList().join(u' ').toStdString());
+        }
+
+        {
             using atlas::app::ReaderController;
             ReaderController controller{toPath(temp.filePath(QStringLiteral("places")))};
             const auto asked = [&](const QString& request) {

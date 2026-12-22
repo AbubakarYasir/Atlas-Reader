@@ -507,7 +507,10 @@ QJsonObject fdfObjects(const QByteArray& bytes) {
     };
     const QJsonObject fdf = resolved(resolved(trailer.value(key("/Root"))).toObject().value(key("/FDF"))).toObject();
     if (fdf.isEmpty()) return {};
-    return {{key("annots"), resolved(fdf.value(key("/Annots"))).toArray()}, {key("objects"), objects}};
+    const QJsonValue book = resolved(fdf.value(key("/F"))); // a name, or a file with a name for every alphabet
+    const QJsonObject file = book.toObject();
+    const QString name = file.isEmpty() ? book.toString() : resolved(file.contains(key("/UF")) ? file.value(key("/UF")) : file.value(key("/F"))).toString();
+    return {{key("annots"), resolved(fdf.value(key("/Annots"))).toArray()}, {key("objects"), objects}, {key("book"), name.startsWith(QStringLiteral("u:")) ? name.sliced(2) : QString{}}};
 }
 
 QJsonObject xfdfObjects(const QByteArray& bytes) {
@@ -521,7 +524,9 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
     QXmlStreamReader xml{bytes};
     if (!xml.readNextStartElement() || xml.name() != QLatin1String("xfdf")) return {};
     QJsonArray annots;
+    QString book;
     while (xml.readNextStartElement()) {
+        if (xml.name() == QLatin1String("f")) book = xml.attributes().value(QLatin1String("href")).toString();
         if (xml.name() != QLatin1String("annots")) {
             xml.skipCurrentElement();
             continue;
@@ -590,7 +595,15 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
         }
     }
     if (xml.hasError()) return {};
-    return {{key("annots"), annots}, {key("objects"), QJsonObject{}}};
+    return {{key("annots"), annots}, {key("objects"), QJsonObject{}}, {key("book"), book}};
+}
+
+QString bookOfComments(const QByteArray& bytes) {
+    const QByteArrayView start = QByteArrayView{bytes}.first(std::min<qsizetype>(bytes.size(), 1024));
+    const QString named = start.contains("%FDF-")               ? fdfObjects(bytes).value(key("book")).toString()
+                          : start.trimmed().startsWith('{') ? QJsonDocument::fromJson(bytes).object().value(key("document")).toObject().value(key("fileName")).toString()
+                                                            : xfdfObjects(bytes).value(key("book")).toString();
+    return named.sliced(1 + std::max({named.lastIndexOf(u'/'), named.lastIndexOf(u'\\'), named.lastIndexOf(u':')}));
 }
 
 ImportedComments readCommentFile(const QByteArray& bytes, const QString& path, const QString& password, const std::vector<PageFrame>& frames) {

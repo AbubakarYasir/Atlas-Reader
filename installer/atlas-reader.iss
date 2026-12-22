@@ -23,6 +23,7 @@
 #define AppName "Atlas Reader"
 #define AppExe "atlas_reader.exe"
 #define AppProgId "AtlasReader.PDF"
+#define CommentsProgId "AtlasReader.Comments"
 #define CapabilitiesKey "Software\DerekSol\Atlas Reader\Capabilities"
 
 [Setup]
@@ -84,6 +85,7 @@ en.DefaultAppTask=Make Atlas Reader my PDF reader (Windows asks you to confirm)
 en.DesktopIconTask=Create a desktop shortcut
 en.StartAtlas=Start Atlas Reader
 en.PdfTypeName=PDF document
+en.CommentsTypeName=Comments of a PDF
 en.AppDescription=Read PDF books and keep your research and bookmarks with them.
 
 [Tasks]
@@ -114,14 +116,25 @@ Root: HKA; Subkey: "Software\Classes\{#AppProgId}\DefaultIcon"; ValueType: strin
 Root: HKA; Subkey: "Software\Classes\{#AppProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 ; Offered in "Open with" for .pdf (never takes the user's choice).
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "{#AppProgId}"; ValueData: ""; Flags: uninsdeletevalue
+; Lists of comments (FDF, XFDF), in the same way.
+Root: HKA; Subkey: "Software\Classes\{#CommentsProgId}"; ValueType: string; ValueName: ""; ValueData: "{cm:CommentsTypeName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#CommentsProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "{cm:CommentsTypeName}"
+Root: HKA; Subkey: "Software\Classes\{#CommentsProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
+Root: HKA; Subkey: "Software\Classes\{#CommentsProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.fdf\OpenWithProgids"; ValueType: string; ValueName: "{#CommentsProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.xfdf\OpenWithProgids"; ValueType: string; ValueName: "{#CommentsProgId}"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".fdf"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".xfdf"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 ; Listed in Settings -> Apps -> Default apps.
 Root: HKA; Subkey: "{#CapabilitiesKey}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"
 Root: HKA; Subkey: "{#CapabilitiesKey}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDescription}"
 Root: HKA; Subkey: "{#CapabilitiesKey}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\{#AppExe}"",0"
 Root: HKA; Subkey: "{#CapabilitiesKey}\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "{#AppProgId}"
+Root: HKA; Subkey: "{#CapabilitiesKey}\FileAssociations"; ValueType: string; ValueName: ".fdf"; ValueData: "{#CommentsProgId}"
+Root: HKA; Subkey: "{#CapabilitiesKey}\FileAssociations"; ValueType: string; ValueName: ".xfdf"; ValueData: "{#CommentsProgId}"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#AppName}"; ValueData: "{#CapabilitiesKey}"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#AppExe}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe}"; Flags: uninsdeletekey
 

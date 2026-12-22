@@ -956,6 +956,7 @@ Rectangle {
             wantedPlace = start // the names of the pages come with the text
             showWantedPlace()
         }
+        if (start.comments !== undefined) hub.importFiles(start.comments)
         if (start.page === undefined) return
         pendingPage = Math.min(view.pageCount, start.page + 1)
         pendingPlace = { down: 0, across: 0 }

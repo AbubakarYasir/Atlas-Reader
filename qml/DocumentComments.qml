@@ -30,8 +30,11 @@ Item {
         service: annotationService
         author: preferences.identityName.trim() || preferences.systemUserName
         onRefused: (reason) => hub.warn(CommentTools.refusal(reason))
-        onImported: (error, added, already, leftOut, simplified, reviewed) => {
-            if (error.length > 0) return hub.warn(I18n.t("comments.importError." + error))
+        onStatusChanged: if (hub.waiting.length > 0) hub.importFiles([])
+        onImported: (error, added, already, leftOut, simplified, reviewed, unread) => {
+            if (error.length > 0 && unread.length < 2) return hub.warn(I18n.t("comments.importError." + error))
+            if (unread.length > 0) hub.warn(I18n.t("comments.importedNot", unread.map(name => I18n.isolate(name)).join("\n")))
+            if (error.length > 0) return
             const statuses = reviewed > 0 ? "\n" + I18n.t("comments.importedStatus", reviewed) : ""
             if (added === 0) return hub.say(I18n.t("comments.importedBefore") + statuses)
             const words = leftOut > 0 ? I18n.t("comments.importedSome", added, leftOut) : I18n.t("comments.imported", added)
@@ -222,12 +225,21 @@ Item {
         }
     }
     function importComments() { importFile.open() }
+    property var waiting: []            // lists of comments that were opened before the book was read
+    function importFiles(paths) {
+        waiting = waiting.concat(paths)
+        if (["none", "loading", "saving"].indexOf(annotations.status) >= 0) return
+        const files = waiting
+        waiting = []
+        if (annotations.canEdit) annotations.importFrom(files.map(path => readerController.fileUrl(path)))
+        else warn(I18n.t("comments.importError.pdfUnread"))
+    }
     FileDialog {
         id: importFile
         title: I18n.t("comments.import")
-        fileMode: FileDialog.OpenFile
+        fileMode: FileDialog.OpenFiles
         nameFilters: [I18n.t("comments.filterImport") + " (*.fdf *.xfdf *.atlas-comments.json *.json *.pdf)"]
-        onAccepted: annotations.importFrom(selectedFile)
+        onAccepted: annotations.importFrom(selectedFiles)
     }
     function exportTo(file, scope) {
         const name = String(file).toLowerCase()

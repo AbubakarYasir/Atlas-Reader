@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QGuiApplication>
+#include <QMetaProperty>
 #include <QScreen>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -19,6 +20,94 @@ void require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+using atlas::app::AppPreferences;
+
+// Something else than the setting has now, tried until the setting takes it.
+QVariantList others(const QVariant& now) {
+    switch (now.typeId()) {
+    case QMetaType::Bool: return {!now.toBool()};
+    case QMetaType::Int: {
+        QVariantList tries;
+        for (const int by : {1, -1, 2, 4, 20, 50, -20, 150, 900}) tries << now.toInt() + by;
+        return tries;
+    }
+    case QMetaType::Double: return {now.toDouble() + 3, now.toDouble() - 1};
+    case QMetaType::QString: return {QStringLiteral("ur"), QStringLiteral("dark"), QStringLiteral("fitWidth"), QStringLiteral("comments"),
+                                     QStringLiteral("format"), QStringLiteral("classic"), QStringLiteral("red"), QStringLiteral("page"),
+                                     QStringLiteral("Arial"), QStringLiteral("ابو بکر")};
+    case QMetaType::QStringList: return {QStringList{QStringLiteral("example.org")}};
+    case QMetaType::QVariantMap: return {QVariantMap{{QStringLiteral("bold"), true}, {QStringLiteral("#ff0000"), QStringLiteral("proof")},
+                                                             {QStringLiteral("plain"), true}, {QStringLiteral("noRepeats"), true},
+                                                             {QStringLiteral("open"), false}},
+                                                 QVariantMap{{QStringLiteral("plain"), false}, {QStringLiteral("noRepeats"), false},
+                                                             {QStringLiteral("open"), true}}};
+    default: return {};
+    }
+}
+
+// Every setting that can be changed is still changed at the next start.
+void everySettingIsKept(const QString& file) {
+    const QMetaObject& all = AppPreferences::staticMetaObject;
+    int kept = 0;
+    std::string lost;
+    for (int i = all.propertyOffset(); i < all.propertyCount(); ++i) {
+        const QMetaProperty setting = all.property(i);
+        if (!setting.isWritable()) continue;
+        QFile::remove(file);
+        QVariant wanted;
+        {
+            AppPreferences prefs{file};
+            const QVariant before = setting.read(&prefs);
+            for (const QVariant& other : others(before)) {
+                setting.write(&prefs, other);
+                if (setting.read(&prefs) != before) break;
+            }
+            wanted = setting.read(&prefs);
+            if (wanted == before) { lost += std::string{" "} + setting.name() + " (could not be changed)"; continue; }
+        }
+        AppPreferences again{file};
+        if (setting.read(&again) == wanted) ++kept;
+        else lost += std::string{" "} + setting.name();
+    }
+    require(lost.empty(), "Settings not kept:" + lost);
+    require(kept > 70, "Every setting was looked at.");
+}
+
+// A settings file with nonsense in it still opens, and what is read from it can be used:
+// writing it back changes nothing, so every value was brought into its range.
+void damagedFileOpens(const QString& file) {
+    QFile::remove(file);
+    const QMetaObject& all = AppPreferences::staticMetaObject;
+    {
+        AppPreferences prefs{file};
+        for (int i = all.propertyOffset(); i < all.propertyCount(); ++i) {
+            const QMetaProperty setting = all.property(i);
+            if (!setting.isWritable()) continue;
+            const QVariant before = setting.read(&prefs);
+            for (const QVariant& other : others(before)) {
+                setting.write(&prefs, other);
+                if (setting.read(&prefs) != before) break;
+            }
+        }
+    }
+    const QStringList keys = QSettings{file, QSettings::IniFormat}.allKeys();
+    for (const QVariant& nonsense : QVariantList{QStringLiteral("xyz"), -999999, 1e99, QString{}, QStringList{QStringLiteral("a"), QStringLiteral("b")}}) {
+        QFile::remove(file);
+        {
+            QSettings raw{file, QSettings::IniFormat};
+            for (const QString& key : keys) raw.setValue(key, nonsense);
+        }
+        AppPreferences prefs{file};
+        for (int i = all.propertyOffset(); i < all.propertyCount(); ++i) {
+            const QMetaProperty setting = all.property(i);
+            const QVariant read = setting.read(&prefs);
+            if (!setting.isWritable()) continue;
+            setting.write(&prefs, read);
+            require(setting.read(&prefs) == read, std::string{"Out of range: "} + setting.name() + " from " + nonsense.toString().toStdString());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -28,6 +117,8 @@ int main(int argc, char** argv) {
         require(dir.isValid(), "temporary directory");
         const QString file = dir.filePath(QStringLiteral("settings.ini"));
         const QString book = QStringLiteral("C:/Books/كتاب.pdf");
+        everySettingIsKept(dir.filePath(QStringLiteral("each.ini")));
+        damagedFileOpens(dir.filePath(QStringLiteral("damaged.ini")));
         {
             atlas::app::AppPreferences prefs{file};
             require(prefs.positionFor(book).isEmpty(), "A new book has no saved position.");

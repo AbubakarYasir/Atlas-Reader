@@ -505,6 +505,54 @@ void checkClickWithTool() {
     require(why == QStringLiteral("eraserInkOnly"), "Over a rectangle: " + why.toStdString());
 }
 
+// One comment, then the Hand again, as in Foxit; with Keep Tool Selected, one after another.
+void checkStayingTool() {
+    Reader r{writeBook};
+    waitFor([&] { return r.view->property("textReady").toBool(); }, "the text");
+    r.view->setProperty("keepTool", false);
+    for (const int tool : {View::RectangleTool, View::EllipseTool, View::ArrowTool, View::LineTool}) {
+        const int before = r.notes->count();
+        r.pen(tool, Qt::red, 2);
+        r.drag({r.at(0.2, 0.3), r.at(0.4, 0.4)});
+        require(r.notes->count() == before + 1 && r.view->tool() == View::HandTool, "One, then the Hand: tool " + std::to_string(tool));
+        r.notes->clearSelection();
+    }
+    r.view->setProperty("keepTool", true);
+    r.pen(View::RectangleTool, Qt::red, 2);
+    const int before = r.notes->count();
+    r.drag({r.at(0.2, 0.5), r.at(0.4, 0.55)});
+    r.drag({r.at(0.5, 0.5), r.at(0.7, 0.55)});
+    r.drag({r.at(0.2, 0.6), r.at(0.4, 0.65)});
+    require(r.notes->count() == before + 3 && r.view->tool() == View::RectangleTool, "Three in a row with the tool kept.");
+
+    // Replace Text over two pages: struck on both, and the new words belong to the end.
+    r.view->setProperty("keepTool", false);
+    r.view->setZoom(0.5);
+    settle(300);
+    r.measure();
+    const int shapes = r.notes->count();
+    r.pen(View::ReplaceTextTool, Qt::red, 1);
+    r.drag({r.at(0.45, 0.095), r.at(0.2, 1.115)});
+    waitFor([&] { return r.notes->count() > shapes; }, "the struck words");
+    const auto made = [&](std::size_t page, Kind kind) {
+        for (const Annotation* a : r.notes->editor().onPage(page)) {
+            if (a->kind == kind && !a->quads.empty()) return true;
+        }
+        return false;
+    };
+    require(made(0, Kind::strikeout) && made(1, Kind::caret) && r.view->tool() == View::HandTool, "Struck on both, the mark on the last.");
+    require(r.notes->undo() && r.notes->count() == shapes, "One Undo takes them.");
+
+    // The menu key and Shift+F10 open the menu of what is chosen, or of the page.
+    std::vector<QPointF> asked;
+    QObject::connect(r.view, &View::contextMenuRequested, r.view, [&](qreal x, qreal y) { asked.emplace_back(x, y); });
+    r.key(Qt::Key_Menu);
+    r.key(Qt::Key_F10, Qt::ShiftModifier);
+    require(asked.size() == 2, "Both keys open the page's menu.");
+    const QRectF all{0, 0, r.view->width(), r.view->height()};
+    require(all.contains(asked[0]) && all.contains(asked[1]), "The menu opens inside the page area.");
+}
+
 // Space held down is the Hand while another tool is on.
 void checkSpace() {
     Reader r{writeBook};
@@ -830,7 +878,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting}, {"turning", checkTurning}, {"tidying", checkTidying},
-        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"clicks", checkClickWithTool}, {"space", checkSpace}, {"pages", checkOverTwoPages}, {"tab", checkTabThroughComments}, {"signs", checkNoteSigns}, {"finger", checkFingerReach}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"clicks", checkClickWithTool}, {"staying", checkStayingTool}, {"space", checkSpace}, {"pages", checkOverTwoPages}, {"tab", checkTabThroughComments}, {"signs", checkNoteSigns}, {"finger", checkFingerReach}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

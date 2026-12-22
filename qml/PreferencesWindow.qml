@@ -55,7 +55,7 @@ ApplicationWindow {
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
           settings: ["prefs.languageGroup"] },
         { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
-          settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.readingDirection"] },
+          settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes",
@@ -100,6 +100,7 @@ ApplicationWindow {
         property int defaultReadingDirection
         property bool searchMatchCase
         property bool searchWholeWords
+        property bool keepZoom
         property string language
         property string themeMode
         property string skin
@@ -130,6 +131,7 @@ ApplicationWindow {
         draft.defaultReadingDirection = preferences.defaultReadingDirection
         draft.searchMatchCase = preferences.searchMatchCase
         draft.searchWholeWords = preferences.searchWholeWords
+        draft.keepZoom = preferences.keepZoom
         draft.language = preferences.language
         draft.themeMode = preferences.themeMode
         draft.skin = preferences.skin
@@ -159,6 +161,7 @@ ApplicationWindow {
         || draft.defaultReadingDirection !== preferences.defaultReadingDirection
         || draft.searchMatchCase !== preferences.searchMatchCase
         || draft.searchWholeWords !== preferences.searchWholeWords
+        || draft.keepZoom !== preferences.keepZoom
         || draft.language !== preferences.language
         || draft.themeMode !== preferences.themeMode
         || draft.skin !== preferences.skin
@@ -186,6 +189,7 @@ ApplicationWindow {
         preferences.defaultReadingDirection = draft.defaultReadingDirection
         preferences.searchMatchCase = draft.searchMatchCase
         preferences.searchWholeWords = draft.searchWholeWords
+        preferences.keepZoom = draft.keepZoom
         preferences.themeMode = draft.themeMode
         preferences.skin = draft.skin
         preferences.themeColor = draft.themeColor
@@ -472,7 +476,7 @@ ApplicationWindow {
                             SettingsGroup {
                                 title: I18n.t("prefs.defaultZoom")
                                 Repeater {
-                                    model: ["zoom.fitWidth", "zoom.fitPage", "zoom.actualSize"]
+                                    model: ["zoom.fitWidth", "zoom.fitPage", "zoom.actualSize", "zoom.fitHeight"]
                                     delegate: AtlasRadioButton {
                                         required property int index
                                         required property var modelData
@@ -481,6 +485,13 @@ ApplicationWindow {
                                         onClicked: draft.defaultZoom = index
                                     }
                                 }
+                                AtlasCheckBox {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("prefs.keepZoom")
+                                    checked: draft.keepZoom
+                                    onToggled: draft.keepZoom = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.keepZoomHint") }
                             }
                             SettingsGroup {
                                 title: I18n.t("prefs.readingDirection")

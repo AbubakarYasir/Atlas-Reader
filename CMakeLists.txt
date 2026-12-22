@@ -291,6 +291,8 @@ add_library(atlas_reader_ui STATIC
     src/app/reader/PageThumbnailProvider.cpp
     src/app/reader/DocumentTextWorker.cpp
     src/app/reader/DocumentTextWorker.h
+    src/app/reader/PdfLinks.cpp
+    src/app/reader/PdfLinks.h
     src/app/reader/SearchSnippet.cpp
     src/app/reader/SearchSnippet.h
     src/app/reader/ReaderViewportInk.cpp
@@ -346,7 +348,7 @@ set(ATLAS_QML_FILES
     qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/PagePinch.qml qml/BookmarkPropertiesDialog.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/OptionButton.qml qml/AtlasComboBox.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasToolTip.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/PagePinch.qml qml/BookmarkPropertiesDialog.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/OptionButton.qml qml/AtlasComboBox.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
 # A QML file left out of the list builds, and then the app does not start.
@@ -594,6 +596,11 @@ add_executable(atlas_reconcile_tests tests/bookmarks/reconcile_tests.cpp)
 target_link_libraries(atlas_reconcile_tests PRIVATE atlas_bookmark_overlay)
 atlas_enable_warnings(atlas_reconcile_tests)
 add_test(NAME atlas_reconcile COMMAND atlas_reconcile_tests)
+
+add_executable(atlas_pdf_links_tests tests/reader/pdf_links_tests.cpp)
+target_link_libraries(atlas_pdf_links_tests PRIVATE atlas_reader_ui)
+atlas_enable_warnings(atlas_pdf_links_tests)
+add_test(NAME atlas_pdf_links COMMAND atlas_pdf_links_tests)
 
 add_executable(atlas_bookmark_exchange_tests tests/bookmarks/bookmark_exchange_tests.cpp)
 target_link_libraries(atlas_bookmark_exchange_tests PRIVATE atlas_bookmark_ui)

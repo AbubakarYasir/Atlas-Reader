@@ -135,6 +135,7 @@ public:
     // Zoom values for fit modes, given the viewport size in logical px.
     [[nodiscard]] double fitWidthZoom(double viewportWidth) const;
     [[nodiscard]] double fitPageZoom(SizeF viewport, std::size_t referencePage) const;
+    [[nodiscard]] double fitHeightZoom(double viewportHeight, std::size_t referencePage) const;
 
     // Rows (pages shown together) and the row holding a page.
     [[nodiscard]] const std::vector<PageRow>& rows() const noexcept { return rows_; }

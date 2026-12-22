@@ -206,6 +206,7 @@ ApplicationWindow {
         case "actualSize": view.actualSize(); break
         case "fitPage": view.fitMode = ReaderViewport.Page; break
         case "fitWidth": view.fitMode = ReaderViewport.Width; break
+        case "fitHeight": view.fitMode = ReaderViewport.Height; break
         case "fitVisible": view.fitVisible(); break
         case "rotateClockwise": view.rotateView(1); break
         case "rotateCounterclockwise": view.rotateView(-1); break

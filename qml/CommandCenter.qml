@@ -86,6 +86,7 @@ Item {
         { id: "actualSize", key: "zoom.actualSize", keys: "Ctrl+1", icon: "ratio_one_to_one", doc: true },
         { id: "fitPage", key: "zoom.fitPage", keys: "Ctrl+0", icon: "page_fit", doc: true },
         { id: "fitWidth", key: "zoom.fitWidth", keys: "Ctrl+2", icon: "arrow_autofit_width", doc: true },
+        { id: "fitHeight", key: "zoom.fitHeight", keys: "", icon: "arrow_autofit_height", doc: true },
         { id: "fitVisible", key: "zoom.fitVisible", keys: "Ctrl+3", icon: "arrow_autofit_width", doc: true },
         { id: "rotateClockwise", key: "cmd.rotateClockwise", keys: "Ctrl+Shift++", icon: "arrow_rotate_clockwise", doc: true },
         { id: "rotateCounterclockwise", key: "cmd.rotateCounterclockwise", keys: "Ctrl+Shift+-", icon: "arrow_rotate_counterclockwise", doc: true },

@@ -104,11 +104,12 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     steadyPen_ = settings.value(QStringLiteral("steadyPen"), false).toBool();
     penButton_ = std::clamp(settings.value(QStringLiteral("penButton"), 0).toInt(), 0, 2);
     defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
-    defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 2);
+    defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 3);
     defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
+    keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
     searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
     identityName_ = settings.value(QStringLiteral("identityName")).toString();
@@ -337,7 +338,7 @@ void AppPreferences::setDefaultReadingDirection(int value) {
 }
 
 void AppPreferences::setDefaultZoom(int value) {
-    value = std::clamp(value, 0, 2);
+    value = std::clamp(value, 0, 3);
     if (value == defaultZoom_) return;
     defaultZoom_ = value;
     save();
@@ -363,6 +364,13 @@ void AppPreferences::setSearchWholeWords(bool value) {
     searchWholeWords_ = value;
     save();
     emit searchOptionsChanged();
+}
+
+void AppPreferences::setKeepZoom(bool value) {
+    if (value == keepZoom_) return;
+    keepZoom_ = value;
+    save();
+    emit readingDefaultsChanged();
 }
 
 void AppPreferences::setSearchBookmarks(bool value) {
@@ -574,6 +582,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);
     settings.setValue(QStringLiteral("searchWholeWords"), searchWholeWords_);
+    settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
     settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
     settings.setValue(QStringLiteral("searchComments"), searchComments_);
     settings.setValue(QStringLiteral("identityName"), identityName_);

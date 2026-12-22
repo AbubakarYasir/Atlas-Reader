@@ -1,5 +1,6 @@
 #include "app/bookmarks/BookmarkModel.h"
 
+#include "app/reader/PdfLinks.h"
 #include "app/reader/SearchSnippet.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
@@ -11,7 +12,6 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 
@@ -1090,40 +1090,26 @@ void BookmarkModel::setNotStored(bool failed) {
 
 QVariantMap BookmarkModel::actionOf(int row) const {
     const auto* node = nodeAt(row);
-    if (node == nullptr || !node->baseKey || !node->location.empty()) return {};
+    if (node == nullptr) return {};
+    QVariantMap place;
+    if (const auto decoded = bookmarks::decodeLocation(node->location); decoded.status == bookmarks::LocationDecodeStatus::ok) {
+        const auto& to = decoded.envelope->pdf;
+        place = {{QStringLiteral("kind"), QStringLiteral("place")}, {QStringLiteral("page"), static_cast<int>(to.pageIndex)},
+                 {QStringLiteral("fx"), to.left.value_or(0.0)}, {QStringLiteral("fy"), to.top.value_or(0.0)}, {QStringLiteral("zoom"), to.zoom.value_or(0.0)}};
+    }
+    if (!node->baseKey) return place;
     const QString key = fromUtf8(*node->baseKey);
     const auto entry = std::ranges::find_if(lastOutline_, [&key](const QVariant& item) { return item.toMap().value(QStringLiteral("key")).toString() == key; });
-    if (entry == lastOutline_.end()) return {};
-    const QVariantMap action = entry->toMap().value(QStringLiteral("action")).toMap();
-    const QString kind = action.value(QStringLiteral("kind")).toString();
-    const QString target = action.value(QStringLiteral("target")).toString();
-    const auto made = [](const char* what, const QString& where) {
-        return QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(what)}, {QStringLiteral("target"), where}};
+    if (entry == lastOutline_.end()) return place;
+    const QVariantMap read = entry->toMap();
+    const QVariantMap action = read.value(QStringLiteral("action")).toMap();
+    if (place.isEmpty()) return checkedAction(action, path_);
+    // The book's own target knows more (fit the width, one part of the page), until the reader gives another.
+    const auto same = [&](const char* side) {
+        return std::abs(read.value(QLatin1String(side)).toDouble() - place.value(QLatin1String(side)).toDouble()) < 1e-4;
     };
-    if (kind.isEmpty()) return {};
-    if (kind == QStringLiteral("uri")) {
-        const QString scheme = QUrl{target}.scheme().toLower();
-        const bool open = scheme == QStringLiteral("http") || scheme == QStringLiteral("https") || scheme == QStringLiteral("mailto");
-        return open ? action : made("blocked", target);
-    }
-    if (kind == QStringLiteral("named")) {
-        static const QStringList known{QStringLiteral("NextPage"), QStringLiteral("PrevPage"), QStringLiteral("FirstPage"), QStringLiteral("LastPage")};
-        return known.contains(target) ? action : made("blocked", target);
-    }
-    if (kind != QStringLiteral("file")) return made("blocked", {});
-    const int page = action.value(QStringLiteral("page"), -1).toInt();
-    // Only a PDF, opened by Atlas itself and never run. A server named by the PDF
-    // is not contacted: that alone would tell it who is reading. A drive letter is
-    // fine even for a network drive: the reader connected that one.
-    QString name = QDir::fromNativeSeparators(target);
-    if (name.startsWith(QStringLiteral("//")) || !name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return made("blocked", name);
-    static const QRegularExpression drive{QStringLiteral("^/([A-Za-z])/")}; // the PDF way to write C:/
-    name.replace(drive, QStringLiteral("\\1:/"));
-    const QString file = QDir::cleanPath(QFileInfo{path_}.absoluteDir().absoluteFilePath(name));
-    if (!QFileInfo{file}.isFile()) return made("missing", QFileInfo{name}.fileName());
-    QVariantMap open = made("pdf", file);
-    open.insert(QStringLiteral("page"), page);
-    return open;
+    const bool untouched = action.contains(QStringLiteral("fx")) && action.value(QStringLiteral("page")) == place.value(QStringLiteral("page")) && same("fx") && same("fy");
+    return untouched ? checkedAction(action, path_) : place;
 }
 
 void BookmarkModel::writeNext() {

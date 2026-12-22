@@ -161,7 +161,7 @@ All PDFs, paths, imported bundles, legacy databases, metadata and external file 
 | Paths and files | Traversal, cycles, command injection | Paths are data; cycle protection; no following links outside folders without a policy; controlled temporary/backup sibling names |
 | Imported JSON/backups | Resource abuse, malformed IDs | Validate schema, size, depth, node count, string sizes, page ranges and duplicate IDs; import never executes links |
 | Legacy migration | Corrupt or hostile data | Read-only source, parameterized SQL, version detection, unresolved instead of guessed |
-| Links and actions | Launch, script, remote fetch | No JavaScript; launch/file actions refused or confirmed; external URLs open only after an explicit click with the destination shown; unusual schemes blocked |
+| Links and actions | Launch, script, remote fetch | No JavaScript; launch/file actions refused or confirmed; external URLs open only after an explicit click with the destination shown; unusual schemes blocked; another PDF opens in Atlas itself, never one on a server the file names |
 | Signed/certified PDFs | Silent invalidation | Detect; local or working copy by default; never claim validity Atlas can't verify (cryptographic validation comes after 2.0) |
 
 **Native hardening:** high warnings, toolchain security defaults (ASLR, DEP, CFG), RAII and standard containers, checked integer conversions around coordinates and counts, `std::span`, fuzzing Atlas parsers, sanitizers and CodeQL. Don't disable mitigations without evidence.

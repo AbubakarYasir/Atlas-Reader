@@ -358,7 +358,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Page background (paste, add bookmark, read mode, full screen, zoom, fit, rotate, reverse view, print, rulers, navigation panels) | Implemented, rebuilt in N6 against live Foxit · print N7 · rulers Track A |
 | Document tab (close, others, left, right, copy path, open folder, print, tab groups) | Done (N4.4) · print N7 · tab groups Track A |
 | Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: across pages, a word by double-click, copy, find, select all, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
-| Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · open PDF links in a tab N7 |
+| Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · targets that give only a height or a fit, their zoom (can be switched off), links over several lines, commands, other PDFs at their page, a tip with the destination: Done (N6) |
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
 | Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |

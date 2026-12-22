@@ -371,10 +371,8 @@ Item {
         onIdChanged: about = id.length > 0 ? overlay.annotations.info(id) : ({})
         x: mark.x; y: mark.y; width: mark.width; height: mark.height
         readonly property string words: [about.author || "", CommentTools.isTyped(about.kind) ? "" : (about.contents || "")].filter(s => s.length > 0).join("\n")
-        ToolTip {
+        AtlasToolTip {
             visible: hover.words.length > 0 && hover.id.length > 0 && !overlay.view.drawing && !overlay.chosen && !overlay.isNoteOpen(hover.id)
-            delay: 600
-            contentWidth: Math.min(implicitContentWidth, 320)
             text: I18n.content(hover.words.length > 300 ? hover.words.slice(0, 300) + "…" : hover.words)
         }
     }

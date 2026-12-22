@@ -386,8 +386,32 @@ int main(int argc, char** argv) {
         require(viewport->goToLabel(QStringLiteral("\u0661\u0663")) && viewport->currentPage() == 13, "Arabic digits.");
         require(!viewport->goToLabel(QStringLiteral("99999")) && viewport->currentPage() == 13, "There is no such page.");
         // Garbage destinations (NaN, off-page) fall back to the top of the target page.
-        viewport->goToDestination(4, QPointF{std::nan(""), 1e30});
+        const auto target = [](int page, double fy, QVariantMap more = {}) {
+            more.insert(QStringLiteral("page"), page);
+            more.insert(QStringLiteral("fx"), 0.0);
+            more.insert(QStringLiteral("fy"), fy);
+            return more;
+        };
+        using View = atlas::app::ReaderViewport;
+        viewport->goToPlace(target(4, std::nan("")));
         require(viewport->currentPage() == 5, "An unusable destination must still reach its page.");
+        viewport->setZoom(1.0);
+        viewport->goToPlace(target(6, 0.2, {{QStringLiteral("zoom"), 1.5}}));
+        require(viewport->currentPage() == 7 && std::abs(viewport->zoom() - 1.5) < 1e-6, "A link can ask for a zoom.");
+        viewport->goToPlace(target(7, 0, {{QStringLiteral("fit"), QStringLiteral("width")}}));
+        require(viewport->fitMode() == View::FitMode::Width, "Or for the width.");
+        viewport->goToPlace(target(8, 0, {{QStringLiteral("fit"), QStringLiteral("height")}}));
+        require(viewport->fitMode() == View::FitMode::Height && viewport->currentPage() == 9, "Or for the height.");
+        viewport->goBack();
+        require(viewport->fitMode() == View::FitMode::Width && viewport->currentPage() == 8, "Previous View brings the zoom back too.");
+        viewport->goToPlace(target(9, 0.5, {{QStringLiteral("fit"), QStringLiteral("box")}, {QStringLiteral("box"), QRectF{0.25, 0.5, 0.25, 0.1}}}));
+        require(viewport->fitMode() == View::FitMode::None && viewport->zoom() > 1.5 && viewport->currentPage() == 10, "Or for one part of a page.");
+        viewport->setProperty("keepZoom", true);
+        viewport->setZoom(1.0);
+        viewport->goToPlace(target(11, 0.2, {{QStringLiteral("zoom"), 3.0}}));
+        require(viewport->currentPage() == 12 && std::abs(viewport->zoom() - 1.0) < 1e-6, "Unless the reader keeps the zoom.");
+        viewport->setProperty("keepZoom", false);
+        viewport->setFitMode(View::FitMode::Width);
 
         // SnapShot copies the page as drawn, without the blue selection box
         // (owner report 2026-11-08: every snapshot had the box's tint).

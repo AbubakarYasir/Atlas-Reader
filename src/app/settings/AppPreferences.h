@@ -39,6 +39,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
+    Q_PROPERTY(bool keepZoom READ keepZoom WRITE setKeepZoom NOTIFY readingDefaultsChanged) // links and bookmarks leave the zoom alone
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
     Q_PROPERTY(QStringList pinnedFiles READ pinnedFiles NOTIFY recentFilesChanged)
     // N5.3 Preferences → Identity: who you are, for notes, bookmarks and exports
@@ -132,6 +133,8 @@ public:
     void setSearchComments(bool value);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
+    [[nodiscard]] bool keepZoom() const { return keepZoom_; }
+    void setKeepZoom(bool value);
     [[nodiscard]] static QString systemUserName();
     [[nodiscard]] QString identityName() const { return identityName_; }
     void setIdentityName(const QString& value);
@@ -255,6 +258,7 @@ private:
     bool rememberPosition_{true};
     bool searchMatchCase_{};
     bool searchWholeWords_{};
+    bool keepZoom_{};
     bool searchBookmarks_{};
     bool searchComments_{};
     QString identityName_;

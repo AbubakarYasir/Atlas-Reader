@@ -53,6 +53,8 @@ public:
     Q_INVOKABLE void openLocalFile(const QUrl& file);
     Q_INVOKABLE void openLocalPath(const QString& path);
     // A bookmark or link into another PDF; its tab asks for the zero-based page.
+    // What following a link of the book at bookPath needs (PdfLinks.h).
+    [[nodiscard]] Q_INVOKABLE QVariantMap checkedLink(const QVariantMap& action, const QString& bookPath) const;
     Q_INVOKABLE void openLocalPathAt(const QString& path, int page);
     Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
     Q_INVOKABLE int takeStartPage(quint64 sessionId); // -1 for none

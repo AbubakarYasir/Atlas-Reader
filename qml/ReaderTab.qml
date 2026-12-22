@@ -582,6 +582,45 @@ Rectangle {
         else if (forward) view.findNext()
         else view.findPrevious()
     }
+    // Where a link leads, in words: for the tip, the menu and screen readers.
+    function linkName(link) {
+        if (link.fx !== undefined) return I18n.t("link.goTo", I18n.isolate(tab.pageLabel(link.page + 1)))
+        if (link.kind === "uri") return I18n.ltr(link.target.replace(/^mailto:/i, ""))
+        if (link.kind === "file") {
+            const name = I18n.isolate(link.target.split(/[\\/]/).pop())
+            return link.page >= 0 ? I18n.t("link.openFileAt", name, link.page + 1) : I18n.t("link.openFile", name)
+        }
+        return I18n.t(link.kind === "named" ? namedLinks[link.target] || "link.notOpened" : "link.notOpened")
+    }
+    readonly property var namedLinks: ({
+        NextPage: "nav.nextPage", PrevPage: "nav.previousPage", FirstPage: "nav.firstPage", LastPage: "nav.lastPage",
+        GoBack: "nav.previousView", GoForward: "nav.nextView", GoToPage: "nav.goToPage", Find: "find.title",
+        FullScreen: "cmd.fullScreen", FitPage: "zoom.fitPage", FitWidth: "zoom.fitWidth", ActualSize: "zoom.actualSize"
+    })
+    // A link or bookmark, looked at first by checkedLink() or BookmarkModel.actionOf().
+    function follow(action) {
+        switch (action.kind) {
+        case "place": view.goToPlace(action); return
+        case "uri": tab.linkConfirmRequested(action.target); return
+        case "pdf": readerController.openLocalPathAt(action.target, action.page); return
+        case "missing": tab.problemReported(I18n.t("link.missing", I18n.isolate(action.target))); return
+        case "blocked": tab.problemReported(I18n.t("link.blockedKind")); return
+        }
+        switch (action.target) {
+        case "NextPage": view.nextPage(); break
+        case "PrevPage": view.previousPage(); break
+        case "FirstPage": view.firstPage(); break
+        case "LastPage": view.lastPage(); break
+        case "GoBack": view.goBack(); break
+        case "GoForward": view.goForward(); break
+        case "GoToPage": tab.focusPageBox(); break
+        case "Find": tab.openFind(); break
+        case "FullScreen": AppState.fullScreen = true; break
+        case "FitPage": view.fitMode = ReaderViewport.Page; break
+        case "FitWidth": view.fitMode = ReaderViewport.Width; break
+        case "ActualSize": view.actualSize(); break
+        }
+    }
     function openFind() {
         if (searchPanel.visible) { searchPanel.focusField(view.selectedText); return }
         findBar.open(view.selectedText.length < 80 ? view.selectedText : "")
@@ -631,6 +670,7 @@ Rectangle {
                                                                : preferences.defaultReadingDirection === 1
             if (saved.fit === 1) view.fitMode = ReaderViewport.Width
             else if (saved.fit === 2) view.fitMode = ReaderViewport.Page
+            else if (saved.fit === 3) view.fitMode = ReaderViewport.Height
             else view.zoom = saved.zoom
             pendingPage = Math.max(1, Math.min(view.pageCount, saved.page))   // one-based, like currentPage
             pendingPlace = { down: saved.down || 0, across: saved.across || 0 }
@@ -641,6 +681,7 @@ Rectangle {
             view.rightToLeft = preferences.defaultReadingDirection === 1
             if (preferences.defaultZoom === 1) view.fitMode = ReaderViewport.Page
             else if (preferences.defaultZoom === 2) view.actualSize()
+            else if (preferences.defaultZoom === 3) view.fitMode = ReaderViewport.Height
             else view.fitMode = ReaderViewport.Width
         }
         goToStartPage()
@@ -663,7 +704,7 @@ Rectangle {
     }
     function savePosition() {
         if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
-        const fit = view.fitMode === ReaderViewport.Width ? 1 : view.fitMode === ReaderViewport.Page ? 2 : 0
+        const fit = [ReaderViewport.None, ReaderViewport.Width, ReaderViewport.Page, ReaderViewport.Height].indexOf(view.fitMode)
         const at = view.placeInPage()
         preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage, at.down, at.across)
     }
@@ -674,14 +715,11 @@ Rectangle {
         function onScrollChanged() { if (tab.restored) saveTimer.restart() }
         function onZoomChanged() { if (tab.restored) saveTimer.restart() }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
-        function onExternalLinkRequested(url) { tab.linkConfirmRequested(url) }
+        function onLinkRequested(action) { tab.follow(readerController.checkedLink(action, tab.sourcePath)) }
         function onCopyRefused() { tab.problemReported(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
-            // "#12" is a link inside the book; anything else is an address.
-            const inside = view.hoveredLink.startsWith("#")
-            pageMenu.link = inside ? "" : view.hoveredLink
-            pageMenu.linkPage = inside ? parseInt(view.hoveredLink.slice(1)) : 0
+            pageMenu.link = view.hoveredLink
             pageMenu.at = Qt.point(x, y)
             pageMenu.popup(view, x, y)
         }
@@ -764,7 +802,7 @@ Rectangle {
                 bookmarks: bookmarkModel
                 onToastRequested: (text) => tab.toastRequested(text)
                 onProblemReported: (text) => tab.problemReported(text)
-                onLinkRequested: (url) => tab.linkConfirmRequested(url)
+                onFollowRequested: (action) => tab.follow(action)
                 onAutoCreateRequested: tab.openAutoBookmarks()
                 onExportRequested: tab.exportBookmarks()
                 onImportRequested: tab.importBookmarks()
@@ -813,7 +851,8 @@ Rectangle {
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
-                    onFocusedLinkChanged: if (focusedLink.length > 0) Accessible.announce(focusedLink.startsWith("#") ? I18n.t("link.goTo", focusedLink.slice(1)) : focusedLink)
+                    keepZoom: preferences.keepZoom
+                    onFocusedLinkChanged: if (focusedLink.rects !== undefined) Accessible.announce(tab.linkName(focusedLink))
                     focus: tab.visible
                     Keys.onTabPressed: event => {
                         if (AppState.chromeHidden && !miniBar.shown) {
@@ -837,6 +876,20 @@ Rectangle {
                     onTyped: (tool, page, box, tip, text, points) => hub.addTyped(tool, page, box, tip, text, points)
                     onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
                     onFormatRequested: preferences.rightPanel = "format"
+                }
+
+                // ---- where the link under the pointer, or reached with Tab, leads
+                Item {
+                    id: linkTip
+                    readonly property bool byKey: view.focusedLink.rects !== undefined && view.activeFocus
+                    readonly property var link: byKey ? view.focusedLink : view.hoveredLink
+                    readonly property rect place: { view.contentX; view.contentY; view.zoom; return byKey ? view.focusedLinkPlace : view.hoveredLinkPlace }
+                    x: place.x; y: place.y; width: place.width; height: place.height
+                    AtlasToolTip {
+                        visible: linkTip.link.rects !== undefined && !pageMenu.visible
+                        text: visible ? tab.linkName(linkTip.link) : ""
+                        contentItem.LayoutMirroring.enabled: false
+                    }
                 }
 
                 AtlasScrollBar {
@@ -1336,6 +1389,7 @@ Rectangle {
                         AtlasMenuItem { text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
                         AtlasMenuItem { text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
                         AtlasMenuItem { text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
+                        AtlasMenuItem { text: I18n.t("zoom.fitHeight"); choice: true; on: view.fitMode === ReaderViewport.Height; onTriggered: view.fitMode = ReaderViewport.Height }
                         AtlasMenuItem { text: I18n.t("zoom.fitVisible") + "\tCtrl+3"; onTriggered: view.fitVisible() }
                         AtlasMenuSeparator {}
                         AtlasMenuItem { text: I18n.t("zoom.zoomTo") + "\tCtrl+M"; onTriggered: tab.commandRequested("zoomTo") }
@@ -1464,28 +1518,28 @@ Rectangle {
     // ---- page context menu (Foxit: right-click on the page)
     AtlasMenu {
         id: pageMenu
-        property string link: ""
-        property int linkPage: 0
+        property var link: ({})
+        readonly property string address: link.kind === "uri" ? link.target : ""
         property point at
         property bool canPaste: false
         onAboutToShow: canPaste = hub.annotations.canPaste()
         readonly property bool marked: view.selectedText.length > 0
         AtlasMenuItem {
-            applies: pageMenu.linkPage > 0
-            iconName: "document_one_page"
-            text: I18n.t("link.goTo", tab.pageLabel(pageMenu.linkPage))
+            applies: pageMenu.link.fx !== undefined || pageMenu.link.kind === "file" || pageMenu.link.kind === "named"
+            iconName: pageMenu.link.kind === "file" ? "open" : "document_one_page"
+            text: tab.linkName(pageMenu.link)
             onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
         }
         AtlasMenuItem {
-            applies: pageMenu.link.length > 0
+            applies: pageMenu.address.length > 0
             iconName: "open"
-            text: I18n.t(/^mailto:/i.test(pageMenu.link) ? "link.emailOpen" : "link.open")
-            onTriggered: tab.linkConfirmRequested(pageMenu.link)
+            text: I18n.t(/^mailto:/i.test(pageMenu.address) ? "link.emailOpen" : "link.open")
+            onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
         }
         AtlasMenuItem {
-            applies: pageMenu.link.length > 0
+            applies: pageMenu.address.length > 0
             text: I18n.t("link.copy")
-            onTriggered: readerController.copyText(pageMenu.link)
+            onTriggered: readerController.copyText(pageMenu.address)
         }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: pageMenu.marked; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }

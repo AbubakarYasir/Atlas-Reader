@@ -23,10 +23,14 @@ class QPdfDocument;
 
 namespace atlas::app {
 
+class PdfPlaces;
+
 // The outline as the reader and the bookmark overlay see it: one entry per
-// item, depth first, with key, parentKey, position, title, page, fx/fy/hasPoint
-// and zoom. Used on open and by safe save to re-read a written file.
-[[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {}, QList<int>* pageRotations = nullptr);
+// item, depth first, with key, parentKey, position, title, page, fx/fy/hasPoint,
+// zoom and action (what following it does, see PdfPlaces::actionOf). Used on open
+// and by safe save to re-read a written file.
+[[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {},
+                                       std::unique_ptr<PdfPlaces>* places = nullptr);
 
 class DocumentTextWorker final : public QObject {
     Q_OBJECT
@@ -69,6 +73,7 @@ signals:
     // pages: [{page, rects}], in the order of the book.
     void selected(quint64 requestId, const QString& text, const QVariantList& pages);
     void markedText(const QVariantMap& texts);
+    // links: what PdfPlaces::actionOf gives, with `rects`, one for each line of the link.
     void pageLinks(quint64 revision, int page, const QVariantList& links);
     void wordCountReady(quint64 requestId, int words, int characters, int pages);
     void contentBoxReady(quint64 requestId, int page, const QRectF& fraction);
@@ -86,7 +91,7 @@ private:
     std::unique_ptr<HeadingScan> scan_;
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
     QByteArray bytes_;
-    QList<int> pageRotations_;
+    std::unique_ptr<PdfPlaces> places_;
     QBuffer buffer_;
     QPdfDocument* document_{};
     quint64 revision_{};

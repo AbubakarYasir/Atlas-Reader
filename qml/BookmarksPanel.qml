@@ -20,7 +20,7 @@ Rectangle {
     required property var bookmarks     // BookmarkModel
     signal toastRequested(string text)
     signal problemReported(string text)
-    signal linkRequested(string url)
+    signal followRequested(var action) // what BookmarkModel.actionOf() gives
     signal autoCreateRequested()
     signal exportRequested()
     signal importRequested()
@@ -76,19 +76,8 @@ Rectangle {
     function go(row) {
         const data = rowData(row)
         if (data.page === undefined) return
-        if (data.page < 0) { act(bookmarks.actionOf(row)); return }
-        view.goToNormalized(data.page, data.fx, data.fy)
-    }
-    // A bookmark that opens something else than a page of this book.
-    function act(action) {
-        if (action.kind === "uri") linkRequested(action.target)
-        else if (action.kind === "pdf") readerController.openLocalPathAt(action.target, action.page)
-        else if (action.kind === "missing") problemReported(I18n.t("bookmarks.action.missing", action.target))
-        else if (action.kind === "blocked") problemReported(I18n.t("bookmarks.action.blocked"))
-        else if (action.target === "NextPage") view.nextPage()
-        else if (action.target === "PrevPage") view.previousPage()
-        else if (action.target === "FirstPage") view.firstPage()
-        else if (action.target === "LastPage") view.lastPage()
+        const action = bookmarks.actionOf(row)
+        if (action.kind !== undefined) followRequested(action)
     }
     function startRename(row) {
         if (!canEdit || row < 0) return

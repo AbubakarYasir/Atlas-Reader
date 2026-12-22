@@ -251,7 +251,7 @@ void ReaderViewport::setFitMode(FitMode mode) {
     fitMode_ = mode;
     emit fitModeChanged();
     applyFit();
-    if (mode == FitMode::Page && page > 0) showPage(page); // show the whole current page
+    if ((mode == FitMode::Page || mode == FitMode::Height) && page > 0) showPage(page); // from the top of the current page
 }
 
 void ReaderViewport::setPageColor(const QColor& color) {
@@ -302,8 +302,9 @@ void ReaderViewport::jumpToIndex(std::size_t index) {
 }
 
 void ReaderViewport::fitPageFor(std::size_t page) {
-    if (fitMode_ != FitMode::Page || width() <= 0.0 || height() <= 0.0) return;
-    zoomAround(layout_.fitPageZoom({width(), height()}, page), QPointF{width() / 2.0, 0.0});
+    if ((fitMode_ != FitMode::Page && fitMode_ != FitMode::Height) || width() <= 0.0 || height() <= 0.0) return;
+    const double fit = fitMode_ == FitMode::Page ? layout_.fitPageZoom({width(), height()}, page) : layout_.fitHeightZoom(height(), page);
+    zoomAround(fit, QPointF{width() / 2.0, 0.0});
 }
 
 QSizeF ReaderViewport::uprightPageSize(std::size_t page) const {
@@ -486,7 +487,7 @@ void ReaderViewport::rotateView(int quarterTurns) {
     if (fitMode_ != FitMode::None) applyFit();
     relayout();
     if (page > 0) jumpToIndex(static_cast<std::size_t>(page - 1));
-    if (held && fitMode_ != FitMode::Page) {
+    if (held && fitMode_ != FitMode::Page && fitMode_ != FitMode::Height) {
         const QPointF now = pointsToContent(*held, QRectF{points, QSizeF{0, 0}}).topLeft();
         scrollToPage(*held, now.y() - height() / 2.0);
         setContentX(now.x() - width() / 2.0);
@@ -776,6 +777,8 @@ void ReaderViewport::applyFit() {
     } else if (fitMode_ == FitMode::Page) {
         const auto reference = static_cast<std::size_t>(std::max(0, currentPage_ - 1));
         zoom = layout_.fitPageZoom({width(), height()}, reference);
+    } else if (fitMode_ == FitMode::Height) {
+        zoom = layout_.fitHeightZoom(height(), static_cast<std::size_t>(std::max(0, currentPage_ - 1)));
     } else {
         return;
     }
@@ -956,14 +959,9 @@ void ReaderViewport::openMenuByKey() {
         emit annotationMenuRequested(id, at.x(), at.y());
         return;
     }
-    if (!hoveredLink_.isEmpty()) { // the pointer may lie over a link; this menu is not about it
-        hoveredLink_.clear();
-        emit hoveredLinkChanged();
-    }
     QPointF at = boundingRect().center();
+    setHoveredLink(linkFocus_); // the menu is about this link, not one under the pointer
     if (linkFocus_) {
-        hoveredLink_ = focusedLink(); // the menu is about this link
-        emit hoveredLinkChanged();
         at = linkPlace(*linkFocus_).bottomLeft();
     } else if (!selection_.empty() && !selection_.back().rects.isEmpty()) {
         const int page = selection_.back().page;
@@ -1354,9 +1352,11 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             addRect({r.left(), r.top() + thick, thick, r.height() - 2 * thick}, color);
             addRect({r.right() - thick, r.top() + thick, thick, r.height() - 2 * thick}, color);
         };
-        const QRectF place = linkPlace(*linkFocus_).adjusted(-3, -3, 3, 3);
-        ring(place.adjusted(-1, -1, 1, 1), 1, Qt::white);
-        ring(place, 2, Qt::black);
+        for (const QRectF& piece : linkPieces(*linkFocus_)) {
+            const QRectF place = piece.adjusted(-3, -3, 3, 3);
+            ring(place.adjusted(-1, -1, 1, 1), 1, Qt::white);
+            ring(place, 2, Qt::black);
+        }
     }
     return root;
 }

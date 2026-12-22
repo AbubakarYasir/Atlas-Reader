@@ -1,6 +1,7 @@
 #include "app/reader/ReaderController.h"
 
 #include "app/index/LibraryMetadataPolicy.h"
+#include "app/reader/PdfLinks.h"
 #include "app/storage/ReplaceFile.h"
 
 #include <QClipboard>
@@ -160,6 +161,8 @@ void ReaderController::setRestoreEnabled(bool enabled) {
 void ReaderController::openLocalPath(const QString& path) {
     openLocalFile(QUrl::fromLocalFile(path));
 }
+
+QVariantMap ReaderController::checkedLink(const QVariantMap& action, const QString& bookPath) const { return checkedAction(action, bookPath); }
 
 void ReaderController::openLocalPathAt(const QString& path, int page) {
     openLocalPath(path);

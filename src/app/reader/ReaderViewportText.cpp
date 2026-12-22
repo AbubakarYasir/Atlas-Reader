@@ -292,7 +292,7 @@ void ReaderViewport::onPageLinks(quint64 revision, int page, const QVariantList&
     links_[page] = links;
 }
 
-std::optional<QVariantMap> ReaderViewport::linkAt(QPointF itemPos) const {
+std::optional<ReaderViewport::PageLink> ReaderViewport::linkAt(QPointF itemPos) const {
     const QPointF content = toContent(itemPos);
     const auto page = pageAtContent(content);
     if (!page) return std::nullopt;
@@ -301,30 +301,40 @@ std::optional<QVariantMap> ReaderViewport::linkAt(QPointF itemPos) const {
     const QPointF points = contentToPoints(*page, content);
     for (const QVariant& value : it->second) {
         const QVariantMap link = value.toMap();
-        if (link.value(QStringLiteral("rect")).toRectF().contains(points)) return link;
+        for (const QVariant& piece : link.value(QStringLiteral("rects")).toList()) {
+            if (piece.toRectF().contains(points)) return PageLink{static_cast<int>(*page), link};
+        }
     }
     return std::nullopt;
 }
 
 void ReaderViewport::followLinkAt(qreal x, qreal y) {
-    if (const auto link = linkAt({x, y})) followLink(*link);
+    if (const auto link = linkAt({x, y})) followLink(link->link);
 }
 
 void ReaderViewport::followLink(const QVariantMap& link) {
-    const QString url = link.value(QStringLiteral("url")).toString();
-    const int page = link.value(QStringLiteral("page")).toInt();
-    if (!url.isEmpty()) emit externalLinkRequested(url);
-    else if (page >= 0) goToDestination(page, link.value(QStringLiteral("location")).toPointF());
+    if (link.contains(QStringLiteral("fx"))) goToPlace(link);
+    else emit linkRequested(link);
 }
 
-QString ReaderViewport::linkTarget(const QVariantMap& link) {
-    const QString url = link.value(QStringLiteral("url")).toString();
-    return url.isEmpty() ? QStringLiteral("#%1").arg(link.value(QStringLiteral("page")).toInt() + 1) : url;
+std::vector<QRectF> ReaderViewport::linkPieces(const PageLink& link) const {
+    std::vector<QRectF> pieces;
+    if (static_cast<std::size_t>(link.page) >= layout_.pageCount()) return pieces;
+    for (const QVariant& piece : link.link.value(QStringLiteral("rects")).toList())
+        pieces.push_back(pointsToContent(static_cast<std::size_t>(link.page), piece.toRectF()).translated(horizontalInset() - contentX_, -contentY_));
+    return pieces;
 }
 
 QRectF ReaderViewport::linkPlace(const PageLink& link) const {
-    return pointsToContent(static_cast<std::size_t>(link.page), link.link.value(QStringLiteral("rect")).toRectF())
-        .translated(horizontalInset() - contentX_, -contentY_);
+    QRectF whole;
+    for (const QRectF& piece : linkPieces(link)) whole = whole.united(piece);
+    return whole;
+}
+
+void ReaderViewport::setHoveredLink(std::optional<PageLink> link) {
+    if (link == hoveredLink_) return;
+    hoveredLink_ = std::move(link);
+    emit hoveredLinkChanged();
 }
 
 void ReaderViewport::dropLinkFocus() {
@@ -354,11 +364,6 @@ bool ReaderViewport::focusNextLink(int step) {
         if (std::abs(one.top() - two.top()) > std::min(one.height(), two.height()) / 2) return one.top() < two.top();
         return one.left() < two.left();
     });
-    // The engine reports a web address twice when it is written out under its link.
-    const auto last = std::unique(seen.begin(), seen.end(), [this](const PageLink& a, const PageLink& b) {
-        return a.page == b.page && linkTarget(a.link) == linkTarget(b.link) && linkPlace(a).intersects(linkPlace(b));
-    });
-    seen.erase(last, seen.end());
     auto next = linkFocus_ ? std::find(seen.begin(), seen.end(), *linkFocus_) : seen.end();
     if (next == seen.end()) {
         if (seen.empty()) {
@@ -378,15 +383,29 @@ bool ReaderViewport::focusNextLink(int step) {
     return true;
 }
 
-void ReaderViewport::goToDestination(int zeroBasedPage, QPointF location) {
+void ReaderViewport::goToPlace(const QVariantMap& place) {
     if (layout_.pageCount() == 0) return;
-    const auto page = static_cast<std::size_t>(std::clamp(zeroBasedPage, 0, static_cast<int>(layout_.pageCount()) - 1));
-    recordJump();
-    // Some files carry garbage or /Fit destinations: trust only a point on the page.
+    const auto page = static_cast<std::size_t>(std::clamp(place.value(QStringLiteral("page")).toInt(), 0, static_cast<int>(layout_.pageCount()) - 1));
+    const double fx = place.value(QStringLiteral("fx")).toDouble();
+    const double fy = place.value(QStringLiteral("fy")).toDouble();
     const QSizeF size = uprightPageSize(page);
-    const bool usable = std::isfinite(location.x()) && std::isfinite(location.y()) && location.y() > 0.0 &&
-                        location.y() <= size.height() && location.x() >= 0.0 && location.x() <= size.width();
-    if (usable) revealPoint(page, location);
+    recordJump();
+    if (!keepZoom_) {
+        const QString fit = place.value(QStringLiteral("fit")).toString();
+        const double zoom = place.value(QStringLiteral("zoom")).toDouble();
+        const QRectF box = place.value(QStringLiteral("box")).toRectF();
+        if (fit == QStringLiteral("box") && !box.isEmpty()) {
+            showArea(page, {box.x() * size.width(), box.y() * size.height(), box.width() * size.width(), box.height() * size.height()});
+            return;
+        }
+        if (fit == QStringLiteral("page")) setFitMode(FitMode::Page);
+        else if (fit == QStringLiteral("width")) setFitMode(FitMode::Width);
+        else if (fit == QStringLiteral("height")) setFitMode(FitMode::Height);
+        else if (zoom > 0.0 && std::isfinite(zoom)) setZoom(zoom);
+    }
+    // Some files carry garbage: trust only a point on the page.
+    const bool usable = place.value(QStringLiteral("hasTop"), true).toBool() && std::isfinite(fx) && std::isfinite(fy) && fy > 0.0 && fy <= 1.0;
+    if (usable) revealPoint(page, {std::clamp(fx, 0.0, 1.0) * size.width(), fy * size.height()});
     else jumpToIndex(page);
 }
 
@@ -396,18 +415,6 @@ void ReaderViewport::revealPoint(std::size_t page, QPointF points) {
     scrollToPage(page, target.top() - layout_.settings().pageGap);
     // Sideways only when the point is out of view, so a zoomed page does not jump about.
     if (target.left() < contentX_ || target.right() > contentX_ + width()) setContentX(target.left() - width() / 8.0);
-}
-
-void ReaderViewport::goToNormalized(int zeroBasedPage, qreal fx, qreal fy) {
-    if (layout_.pageCount() == 0) return;
-    const auto page = static_cast<std::size_t>(std::clamp(zeroBasedPage, 0, static_cast<int>(layout_.pageCount()) - 1));
-    recordJump();
-    if (!std::isfinite(fx) || !std::isfinite(fy) || fy <= 0.0 || fy > 1.0) {
-        jumpToIndex(page);
-        return;
-    }
-    const QSizeF size = uprightPageSize(page);
-    revealPoint(page, {std::clamp(fx, 0.0, 1.0) * size.width(), fy * size.height()});
 }
 
 QVariantMap ReaderViewport::viewLocation() const {
@@ -653,10 +660,7 @@ void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
         hoveredAnnotation_.clear();
         emit hoveredAnnotationChanged();
     }
-    if (!hoveredLink_.isEmpty()) {
-        hoveredLink_.clear();
-        emit hoveredLinkChanged();
-    }
+    setHoveredLink(std::nullopt);
     QQuickItem::hoverLeaveEvent(event);
 }
 
@@ -665,12 +669,9 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         updateCorners(event->position(), event->modifiers());
         return;
     }
-    const auto link = linkAt(event->position());
-    const QString target = link ? linkTarget(*link) : QString{};
-    if (target != hoveredLink_) {
-        hoveredLink_ = target;
-        emit hoveredLinkChanged();
-        if (!target.isEmpty()) setCursor(Qt::PointingHandCursor);
+    if (auto link = linkAt(event->position()); link != hoveredLink_) {
+        setHoveredLink(std::move(link));
+        if (hoveredLink_) setCursor(Qt::PointingHandCursor);
         else updateToolCursor();
     }
     const QString over = drawing() ? QString{} : annotationAt(event->position().x(), event->position().y());
@@ -722,8 +723,16 @@ void ReaderViewport::finishMarquee(const QRectF& itemRect) {
     const QPointF centre = toContent(itemRect.center());
     const auto page = pageAtContent(centre).value_or(layout_.pageAt(centre.y()).value_or(0));
     const QPointF points = contentToPoints(page, centre);
-    setZoom(zoom() * std::min(width() / itemRect.width(), height() / itemRect.height()));
-    const QPointF target = pointsToContent(page, QRectF{points, QSizeF{0, 0}}).topLeft();
+    const QSizeF size = itemRect.size() / (zoom() * atlas::reader::kPointsToLogicalPixels);
+    const QSizeF half = (static_cast<int>(layout_.settings().viewRotation) % 2 == 0 ? size : size.transposed()) / 2;
+    showArea(page, {points - QPointF{half.width(), half.height()}, points + QPointF{half.width(), half.height()}});
+}
+
+void ReaderViewport::showArea(std::size_t page, const QRectF& points) {
+    const QRectF now = pointsToContent(page, points); // turned with the view
+    if (now.isEmpty()) return;
+    setZoom(zoom() * std::min(width() / now.width(), height() / now.height()));
+    const QPointF target = pointsToContent(page, points).center();
     setContentX(target.x() - width() / 2.0);
     scrollToPage(page, target.y() - height() / 2.0);
 }

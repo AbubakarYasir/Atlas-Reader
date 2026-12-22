@@ -688,11 +688,15 @@ void checkRotatedNavigation() {
     worker.open(source.readAll(), {}, 1);
     worker.links(0);
     require(links.size() == 2, "Both A012 links available");
+    // Pages of 200 by 300 points; the third is the turned one.
+    const auto pointOf = [](const QVariantMap& link, int angle) {
+        const bool turned = link.value("page").toInt() == 2 && angle % 180 != 0;
+        return QPointF{link.value("fx").toDouble() * (turned ? 300 : 200), link.value("fy").toDouble() * (turned ? 200 : 300)};
+    };
     for (const auto& value : links) {
         const auto link = value.toMap();
-        const auto point = link.value("location").toPointF();
         const auto expected = link.value("page").toInt() == 1 ? QPointF{40, 50} : QPointF{250, 40};
-        require((point - expected).manhattanLength() < 1.0, "Link destination includes inherent page rotation");
+        require((pointOf(link, 90) - expected).manhattanLength() < 1.0, "Link destination includes inherent page rotation");
     }
     QTemporaryDir variants;
     for (const int angle : {0, 180, 270}) {
@@ -711,7 +715,7 @@ void checkRotatedNavigation() {
             const auto link = value.toMap();
             if (link.value("page").toInt() != 2) continue;
             const auto expected = angle == 0 ? QPointF{40, 50} : angle == 180 ? QPointF{160, 250} : QPointF{50, 160};
-            require((link.value("location").toPointF() - expected).manhattanLength() < 1.0,
+            require((pointOf(link, angle) - expected).manhattanLength() < 1.0,
                     "Destination normalized for every quarter-turn");
             found = true;
         }

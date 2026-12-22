@@ -90,6 +90,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
     // The PDF allows copying text and pictures out of it (its own permission).
     Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
+    Q_PROPERTY(bool keepZoom MEMBER keepZoom_ NOTIFY keepZoomChanged) // following links and bookmarks leaves the zoom alone
     Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
     Q_PROPERTY(int tool READ tool WRITE setTool NOTIFY toolChanged)
     // N6: this book's annotations, and how the drawing tools draw.
@@ -117,9 +118,12 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
-    Q_PROPERTY(QString hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
+    // What the link does (PdfPlaces::actionOf); empty when there is none.
+    Q_PROPERTY(QVariantMap hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
+    Q_PROPERTY(QRectF hoveredLinkPlace READ hoveredLinkPlace NOTIFY hoveredLinkChanged)
     // The link Tab has reached: an address, or "#12" for a page of this book.
-    Q_PROPERTY(QString focusedLink READ focusedLink NOTIFY focusedLinkChanged)
+    Q_PROPERTY(QVariantMap focusedLink READ focusedLink NOTIFY focusedLinkChanged)
+    Q_PROPERTY(QRectF focusedLinkPlace READ focusedLinkPlace NOTIFY focusedLinkChanged)
     // Text of the current page for screen readers (C04); empty for image-only pages.
     Q_PROPERTY(QString pageText READ pageText NOTIFY pageTextChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY historyChanged)
@@ -129,7 +133,7 @@ class ReaderViewport : public QQuickItem {
                    pageColorChanged)
 
 public:
-    enum class FitMode { None, Width, Page };
+    enum class FitMode { None, Width, Page, Height };
     Q_ENUM(FitMode)
 
     explicit ReaderViewport(QQuickItem* parent = nullptr);
@@ -278,8 +282,10 @@ public:
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
     [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
-    [[nodiscard]] QString hoveredLink() const { return hoveredLink_; }
-    [[nodiscard]] QString focusedLink() const { return linkFocus_ ? linkTarget(linkFocus_->link) : QString{}; }
+    [[nodiscard]] QVariantMap hoveredLink() const { return hoveredLink_ ? hoveredLink_->link : QVariantMap{}; }
+    [[nodiscard]] QRectF hoveredLinkPlace() const { return hoveredLink_ ? linkPlace(*hoveredLink_) : QRectF{}; }
+    [[nodiscard]] QRectF focusedLinkPlace() const { return linkFocus_ ? linkPlace(*linkFocus_) : QRectF{}; }
+    [[nodiscard]] QVariantMap focusedLink() const { return linkFocus_ ? linkFocus_->link : QVariantMap{}; }
     [[nodiscard]] QString pageText() const { return pageText_; }
 
     Q_INVOKABLE void find(const QString& query, bool matchCase, bool wholeWords);
@@ -300,10 +306,8 @@ public:
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     Q_INVOKABLE bool goToLabel(const QString& label);
-    Q_INVOKABLE void goToDestination(int zeroBasedPage, QPointF location);
-    // N5.3 bookmark destinations: a point given as fractions (0–1) of the
-    // unrotated page, origin top-left; fy = 0 means the top of the page.
-    Q_INVOKABLE void goToNormalized(int zeroBasedPage, qreal fx, qreal fy);
+    // A link's or bookmark's place: {page, fx, fy, hasTop, fit, zoom, box}. It sets the zoom too, unless keepZoom.
+    Q_INVOKABLE void goToPlace(const QVariantMap& place);
     // Where the reader is now, for "add a bookmark here": {page (zero-based),
     // fx, fy, zoom}. Empty when no document is shown.
     Q_INVOKABLE QVariantMap viewLocation() const;
@@ -352,7 +356,7 @@ signals:
     void hoveredAnnotationChanged();
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
-    void externalLinkRequested(const QString& url);
+    void linkRequested(const QVariantMap& action); // a link that leads elsewhere than to a page
     void wordCountReady(int words, int characters, int pages);
     void headingsProgress(int pagesDone, int pageCount);
     void headingsReady(const QVariantList& headings, double bodySize, bool truncated);
@@ -360,6 +364,7 @@ signals:
     void copyRefused();
     void rowChanged();
     void copyAllowedChanged();
+    void keepZoomChanged();
     void contextMenuRequested(qreal x, qreal y);
     void annotationsChanged();
     void inkStyleChanged();
@@ -453,7 +458,6 @@ private:
         QVariantMap link;
         bool operator==(const PageLink&) const = default;
     };
-    [[nodiscard]] static QString linkTarget(const QVariantMap& link);
     void followLink(const QVariantMap& link);
     bool focusNextLink(int step);
     void dropLinkFocus();
@@ -509,9 +513,12 @@ private:
     [[nodiscard]] QPointF contentToPoints(std::size_t page, QPointF content) const;
     [[nodiscard]] std::optional<std::size_t> pageAtContent(QPointF content) const;
     [[nodiscard]] QPointF toContent(QPointF itemPos) const;
-    [[nodiscard]] std::optional<QVariantMap> linkAt(QPointF itemPos) const;
+    [[nodiscard]] std::optional<PageLink> linkAt(QPointF itemPos) const;
+    void setHoveredLink(std::optional<PageLink> link);
+    [[nodiscard]] std::vector<QRectF> linkPieces(const PageLink& link) const;
     void finishSnapshot(const QRectF& itemRect);
     void finishMarquee(const QRectF& itemRect);
+    void showArea(std::size_t page, const QRectF& points); // as large as the view takes
     void changeLayout(const std::function<void(atlas::reader::LayoutSettings&)>& edit);
     void scrollBy(qreal delta);  // user scrolling; turns the page in single-page modes
     [[nodiscard]] bool singlePageMode() const;
@@ -570,9 +577,10 @@ private:
     QElapsedTimer lastFineWheel_;
     QString selectedText_;
     bool copyAllowed_{true};
+    bool keepZoom_{};
     std::unordered_map<int, QVariantList> links_;
     std::unordered_map<int, bool> linksRequested_;
-    QString hoveredLink_;
+    std::optional<PageLink> hoveredLink_;
     std::optional<PageLink> linkFocus_; // reached with Tab
     int tool_{HandTool};
     bool pressed_{};

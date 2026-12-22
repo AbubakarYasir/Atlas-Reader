@@ -116,9 +116,7 @@ public:
     // Something is still on its way to storage: the book stays open until then.
     [[nodiscard]] bool storing() const { return !writes_.empty() || recovering_; }
     Q_INVOKABLE void retryStore() { writeNext(); }
-    // What a bookmark that goes to no page does: {} for nothing, or {kind, target}:
-    // "uri" (a web or email address), "named" (NextPage, PrevPage, FirstPage, LastPage),
-    // "pdf" (a file that is there, with a zero-based page or -1), "missing" (its name), "blocked".
+    // What a bookmark does: {} for nothing, else as checkedAction() in PdfLinks.h says.
     Q_INVOKABLE QVariantMap actionOf(int row) const;
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] QString documentId() const { return QString::fromStdString(libraryId_); }

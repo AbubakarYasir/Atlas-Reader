@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace atlas::reader {
@@ -195,6 +196,10 @@ double ViewportLayout::fitWidthZoom(double viewportWidth) const {
         any = true;
     }
     return any ? clampZoom(best) : settings_.zoom;
+}
+
+double ViewportLayout::fitHeightZoom(double viewportHeight, std::size_t referencePage) const {
+    return fitPageZoom({std::numeric_limits<double>::max(), viewportHeight}, referencePage);
 }
 
 double ViewportLayout::fitPageZoom(SizeF viewport, std::size_t referencePage) const {

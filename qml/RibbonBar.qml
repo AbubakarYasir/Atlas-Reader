@@ -786,6 +786,12 @@ Rectangle {
             onTriggered: ribbon.viewport.fitMode = ReaderViewport.Width
         }
         AtlasMenuItem {
+            text: I18n.t("zoom.fitHeight")
+            choice: true
+            on: ribbon.viewport !== null && ribbon.viewport.fitMode === ReaderViewport.Height
+            onTriggered: ribbon.viewport.fitMode = ReaderViewport.Height
+        }
+        AtlasMenuItem {
             text: I18n.t("zoom.fitVisible") + "\tCtrl+3"
             onTriggered: ribbon.viewport.fitVisible()
         }

@@ -26,7 +26,7 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | N3 | Library and index | `2.0.0-beta.1` | **Accepted; Released** 2026-09-28 |
 | N4 | Reader | `2.0.0-beta.2` | **Accepted; Released** 2026-11-02 |
 | N5 | Bookmarks + document safety | `2.0.0-beta.3` | **Accepted; Released** 2026-12-05 |
-| N6 | Ink + annotations | `2.0.0-beta.4` | **In progress** (N6.1) |
+| N6 | Ink + annotations | `2.0.0-beta.4` | **In progress** (N6.1 to N6.5 implemented, full check under way) |
 | N7 | Everyday tools | `2.0.0-beta.5` | Not started |
 | N8 | Backup, restore + migration | `2.0.0-beta.6` | Not started |
 | N9 | English/Arabic/Urdu + accessibility qualification | `2.0.0-beta.7` | Not started |

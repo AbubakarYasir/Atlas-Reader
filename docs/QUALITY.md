@@ -74,7 +74,7 @@ Never compare Debug with Release, or different machines, without saying so. A fa
 - Complete keyboard route, logical focus order, visible focus.
 - UI Automation role, name and state for custom controls; Narrator by hand.
 - 100% and 200% (spot-check 125% and 150%), Windows high contrast, reduced motion, never color alone.
-- **Interface languages:** every key present and reviewed in English, Arabic and Urdu (`tools/i18n/check-strings.py` in CI fails on any gap); rendered screenshots in all three; Arabic and Urdu mirrored with correct announcements; Urdu Nastaliq legible at every size used; no clipped translations (Urdu and Arabic run longer and taller); error and recovery dialogs usable without a pointer.
+- **Interface languages:** every key present and reviewed in English, Arabic and Urdu (`tools/i18n/check-strings.py` in CI fails on any gap); rendered screenshots in all three; Arabic and Urdu mirrored with correct announcements; Arabic and Urdu legible at every size used; no clipped translations (Urdu and Arabic run longer and taller); error and recovery dialogs usable without a pointer.
 - **Any-script content:** text fields, bookmarks, notes, tags and search accept input through Windows keyboards/IMEs and round-trip exactly: Arabic (with tashkeel), Urdu, Persian, English, Hebrew, Devanagari, Chinese/Japanese/Korean, emoji and mixed-direction strings.
 - Mixed fixtures: Arabic, English, Urdu, mixed titles, both digit systems, punctuation and brackets, diacritics, long Unicode/RTL+LTR paths. Round trips preserve Unicode exactly unless a documented normalization is intended.
 

@@ -109,7 +109,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Quick Access Toolbar: Open, Save, Print, Create, Undo, Redo, Hand/Select, Mouse/Touch | Title bar | Done: Open, Save (N5.4, bookmarks into the PDF), Undo, Redo (N5.3), Mouse/Touch · N7: Print · Hand/Select on the Home tab Done (N4.5) |
 | Customize Quick Access Toolbar (add, remove, order, above/below ribbon) | ▾ on QAT, right-click ribbon | N7 |
 | Customize ribbon (new tabs/groups, rename, reorder, import/export, reset) and keyboard shortcuts | Right-click ribbon → Customize | Track H |
-| Title-bar search (commands, text, help; Alt+Q), collapsed search option | Title bar | Done N5.3 (Command Center: commands, library books, bookmarks; collapsed magnifier) · help search with N12 |
+| Title-bar search (commands, text, help; Alt+Q), collapsed search option | Title bar | Done N5.3 (Command Center: commands, library books, bookmarks; collapsed magnifier) · settings, recent commands and why a command is grey Implemented (N6) · help search with N12 |
 | Notifications bell | Title bar | Track J (local notices only before that) |
 | Ribbon collapse / pin (Ctrl+F11), double-click a tab | Ribbon | Done (N4.3) |
 | Classic menu bar (File, Edit, View, Tools, Help) as an option | View → Menu Bar | N7 (keyboard Alt menus) |
@@ -161,7 +161,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · the Hand picks words after resting on them, Select Text is an arrow that turns into a text cursor only over words, as in Foxit (N6) · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste N6 · Select annotation N6 · Bookmark Done (N5.3) |
+| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · the Hand picks words after resting on them, Select Text is an arrow that turns into a text cursor only over words, as in Foxit (N6) · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste and Select Comments Implemented (N6) · Bookmark Done (N5.3) |
 | View | Zoom ▾ (in, out, marquee, loupe, magnifier, Zoom To Ctrl+M), Page Fit Option ▾ (Actual Size Ctrl+1, Fit Page Ctrl+0, Fit Width Ctrl+2, Fit Visible Ctrl+3), Reflow (Ctrl+4), Rotate View ▾ | Zoom, Page Fit, Rotate View Done · Fit Visible, Zoom To, marquee zoom, full zoom list Done (N4.4) · loupe, magnifier, Reflow Track A |
 | Edit | Edit Text, Edit Object ▾ | Track D |
 | Comment | Typewriter, Highlight | N6 |
@@ -211,8 +211,8 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown, CSV), Summarize Comments (PDF or CSV; which comments, type, pages, paper and font size; one layout: chapter, page, marked words, note), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · other summary layouts Track D · FDF via e-mail Track I |
 | Selected words | A small bar beside them: copy, highlight, underline, strikeout, squiggly | Implemented (N6), with five highlight colours in one click and Highlight and Add Note |
 | Paste (Ctrl+V) | A copied comment | Implemented (N6): the newest of a copied comment and copied words; words become typewriter text |
-| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties (author, subject, dates, locked; also for several), set as default, Set Status and Mark with Checkmark (several at once, saved as other programs read them) N6 · labels Track I |
-| Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
+| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Group and ungroup, reply, properties (author, subject, dates, locked; also for several), set as default, Set Status and Mark with Checkmark (several at once, saved as other programs read them) N6 · labels Track I |
+| Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | Implemented (N6), also a filter by date and a tick box on every card |
 
 #### 3.8.1 How the Comment tools behave
 

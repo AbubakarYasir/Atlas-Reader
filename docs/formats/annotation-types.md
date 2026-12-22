@@ -10,8 +10,9 @@ Status: **Implemented** (N6). How each one is kept in a PDF, and which ones from
 | Insert Text | `/Caret` with `/IT /Insert Text` | Colour, opacity |
 | Replace Text | `/Caret` with `/IT /Replace`, and a `/StrikeOut` that hangs on it (`/IRT`, `/RT /Group`) | Colour, opacity |
 | Area Highlight | `/Highlight` | Colour, opacity |
-| Note | `/Text` | Colour, opacity |
+| Note | `/Text`, its picture in `/Name` | Colour, opacity, picture |
 | Pencil, Highlighter | `/Ink`; pen pressure in `/AtlasPressure` | Colour, opacity, width |
+| Arc | `/Ink` with the subject "Arc" | Colour, opacity, width |
 | Line, Arrow | `/Line`, ends in `/LE` | Colour, opacity, width, dashes, ends, colour inside the ends |
 | Polyline | `/PolyLine`, ends in `/LE` | The same |
 | Rectangle, Oval | `/Square`, `/Circle` | Colour, opacity, width, dashes, fill, cloud |
@@ -28,18 +29,22 @@ Each one is written with its own drawing (`/AP`), so other programs show it as A
 | | Marks on text | Note | Pencil, Highlighter | Lines and shapes | Typed text | Reply | Shown only |
 |---|---|---|---|---|---|---|---|
 | Write or change its note or words | Yes | Yes | Yes | Yes | Yes | Yes | No |
-| Reply | Yes | Yes | Yes | Yes | Yes | No | Yes |
+| Reply | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Set a status, tick with a checkmark | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Change its look | Yes | Yes | Yes | Yes | Yes | No | No |
 | Move | No, its ends are dragged | Yes | Yes | Yes | Yes | No | No |
 | Resize | No | No | Yes | Yes | Yes | No | No |
+| Turn | No | No | Yes | Yes | Yes, but not a callout | No | No |
 | Drag single points | Its two ends | No | No | Ends and corners | The callout's tip | No | No |
 | Copy, cut, paste, duplicate | Yes | Yes | Yes | Yes | Yes | No | No |
 | Rub out a part | No | No | Yes | No | No | No | No |
+| Group with others on the page | Yes | Yes | Yes | Yes | Yes | No | No |
+| Combine into one | No | No | Yes | No | No | No | No |
 | Lock, delete | Yes | Yes | Yes | Yes | Yes | Delete | Yes |
 | Export to FDF and XFDF | Yes | Yes | Yes | Yes | Yes | Yes | Only when it is one of the types above |
 | Export to JSON and Markdown | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 
-A locked comment refuses every change except unlocking, hiding and replies.
+A locked comment refuses every change except unlocking, hiding, replies, a status and a checkmark. A status and a checkmark are kept as other programs keep them: a hidden reply with `/State` and `/StateModel`. A group is kept as `/IRT` with `/RT /Group`.
 
 Replace Text goes with the marks on text: its two ends are dragged, and the caret follows. Insert Text stays where it was put.
 

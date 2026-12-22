@@ -23,3 +23,66 @@ Evidence for N6 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n6--ink--annotations-200-
 - Tests: `atlas_app_preferences` (positions reload as numbers), `atlas_reader_controller` (restore last session on by default; the front tab comes back in front). Windows Debug/Release CI pending.
 - Fonts (D-08, ADR-0013): Atlas Sans Arabic replaces Atlas Naskh and Atlas Nastaliq. Rebuilt twice from the pinned sources with byte-identical output (SHA-256 in `assets/fonts/README.md`). `atlas_interface_fonts` checks both weights and a line of 1.40–1.50 em; `check-ui-coverage.py` passes for every Arabic and Urdu string. Rendered: the ribbon in EN/AR/UR fits two-line labels; the bookmark tree shows "فہرست", "اللہ" and "کربلاء کا دن" correctly shaped in one font.
 - Bookmark text size and DerekSol skin (D-15, D-16): `atlas_app_preferences` covers the default size, the cap, persistence, DerekSol as default and the move of a beta.3 colour. Rendered at 14 and 19 px, light and dark. Touchpad pinch and Ctrl+wheel are not testable offscreen: Windows check pending.
+
+## N6.2 to N6.5 and the wider scope (2026-12-22 and 2026-12-23)
+
+Statuses: every sub-stage is **Implemented**. Nothing here is Accepted; that needs the owner's `N6 PASS`. Machine: Windows 11 Home, Core i7-14650HX, 16 GB of memory, 144 Hz screen at 100%, Release build unless a line says otherwise.
+
+**What was compared**
+
+- Foxit PDF Editor 2026.1.1 was used by hand on copied test files, beside its manual and its command lists. 332 dated pictures of it are kept, with 21 of Xournal++ and 202 of Atlas from the same sessions. The study lists 1,333 commands, settings and behaviours for comments, reading and the shell, each marked better, equal, behind or later stage. Rows that stay open have a reason or a named stage.
+- Xournal++ was used by hand for pen, eraser, selection and shapes. Behaviour only: its code is GPL and none of it is used.
+
+**Tests**
+
+- 94 test programs and runs of the real app pass in Release. The real app is opened on 21 screens and any interface error fails the run.
+- The accessibility sweep reads 21 screens in English, Arabic and Urdu from the accessibility tree and passes. A wider sweep of 176 states in each language found one window without a name, now fixed.
+
+**Saving, tried hard**
+
+| Check | Result |
+|---|---|
+| Copies of real books, each given every kind of comment and saved | 212 saved with every other object unchanged, 0 failed, 30 refused because the PDF forbids changes, 13 too large for the check |
+| The same kind of save read by programs that share no code with Atlas | 119 of 119 open in MuPDF and PDF4QT with the same pages and look; all 80 comments on page 1 are read; nothing had to be repaired |
+| Foxit | Opens Atlas's comments, replies, statuses, groups, FDF, XFDF and bookmark XML as its own; Atlas imports Foxit's whole |
+| Random editing with undo, save and reopen | 400 sessions with 71,338 edits; 400 saves of real books. Every fault found has a test |
+| Atlas ended without warning while it worked | 300 times, 1,500 stored things, none lost |
+| Damaged PDFs | 1,000 different ones: 422 opened, 578 refused with a message. No crash, no hang |
+| Damaged library files | 1,000 opened: no crash, no hang |
+| Address checker over all test programs | No memory fault |
+
+**What was promised and what proves it** (the Automated QA list in CHECKPOINTS)
+
+| Promised | Proof |
+|---|---|
+| Places on rotated, cropped and zoomed pages | `atlas_annotation_core` checkPageGeometry (every `/Rotate`, a crop box away from the corner); `atlas_annotation_tools` checkTurnedAndZoomed; `atlas_annotation_paint` checkTurnedPages; `atlas_annotation_save` with turned and cropped pages |
+| Each page keeps to itself | `atlas_annotation_tools` checkAcrossPages, checkOverTwoPages |
+| Moving the page never draws | `atlas_annotation_tools` checkStylus (a finger and a resting hand), checkSpace |
+| Undo chains | `atlas_annotation_core` checkUndoKeepsDrawingOrder, checkJoinedSteps, checkRevert; 400 random sessions |
+| Nothing lost in a crash beyond the stroke under the pen or words still being typed ([rule](../DATA_AND_SAFETY.md)) | `atlas_killed_app`: ended 300 times; `atlas_annotation_store` checkCrash; `atlas_annotation_save` checkKilledSaves |
+| Written and read back, everything else kept | `atlas_annotation_save` checkEveryKind, checkOnlyWhatChanged, checkRandomSaves; 212 real books |
+| Independent readers | MuPDF, PDF4QT and Foxit, in the table above |
+| JSON round trip | `atlas_comments_model` checkImport |
+| The book unchanged when a flattened copy is made | `atlas_annotation_save` checkCopies compares the book's SHA-256 before and after |
+
+**Speed and size**
+
+| What | Measured |
+|---|---|
+| Book of 5,000 pages with 10,000 comments and a drawing of 100,000 points | First page 2.3 s, one more line under 1 ms, stored in 1.9 s, saved to the PDF in 28 s while the window never waits longer than 26 ms, at most 863 MB |
+| A common word in that book | Found everywhere in 13.5 s |
+| A common word in a book of 457 pages | 1.1 s |
+| 1,000 books opened and closed in one run | Handles 265 to 267, threads 16 to 17, memory 17 to 54 MB |
+
+**Faults these checks found, now fixed and tested**
+
+- The Comments panel could freeze the window for good while its width was changing.
+- A deleted answer could come back after a save, and a status set by two people could block one.
+- A half-written file could stay beside the book after a crash.
+- Some damaged PDFs kept the spinner turning and Atlas could not be closed.
+- A library file damaged in one part went unnoticed.
+
+**Not checked yet**
+
+- A real pen, a touch screen and Narrator: these need the owner.
+- Windows contrast themes on the real desktop, and the installer built from this branch (CI compiles it).

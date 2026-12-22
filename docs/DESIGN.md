@@ -206,6 +206,7 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Close tab / all tabs / exit | `Ctrl+W` or `Ctrl+F4` / `Ctrl+Shift+W` / `Ctrl+Q` |
 | Preferences | `Ctrl+K` |
 | Collapse or pin the ribbon | `Ctrl+F11` |
+| Keyboard to the ribbon / to the page | `F10` / `F5` (in the Library `F5` scans the folders again) |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` in the order of last use, `Ctrl+Shift+Page Down` / `Page Up` in the order shown (the Library is one of them) |
 | Next / previous part of the window | `F6` / `Shift+F6`: title bar, ribbon, tabs, side panel, page |
 | Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it |
@@ -220,7 +221,11 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Zoom in / out | `Ctrl++` (`Ctrl+=`) / `Ctrl+-`, `Ctrl+wheel` at the pointer |
 | Actual size / Fit width / Fit page | `Ctrl+1` / `Ctrl+2` / `Ctrl+0` |
 | Rotate view clockwise / counter-clockwise | `Ctrl+Shift++` / `Ctrl+Shift+-` |
-| Show/hide navigation panel | `F4` |
+| Show/hide navigation panel / Search or Format | `F4` / `Shift+F4` |
+| Next / previous comment | `F8` / `Shift+F8` |
+| Text cursor on the page | `F7` |
+| Open the last closed tab again | `Ctrl+Shift+T` |
+| All shortcuts | `F1` |
 | Read mode / Full screen | `Ctrl+H` / `F11` (`Esc` exits either) |
 | Back / Forward (history) | `Alt+←` / `Alt+→` (temporal, not mirrored in RTL) |
 | Links on the page | `Tab` / `Shift+Tab` through the links in view, `Enter` follows, Menu key for more |

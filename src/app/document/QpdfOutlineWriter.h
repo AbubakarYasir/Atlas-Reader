@@ -11,10 +11,12 @@
 // The safe-save pipeline (temporary file, backup, replace, reopen) is
 // OutlineSafeSave.
 
+#include "app/document/QpdfJson.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
 #include <QByteArray>
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -34,6 +36,17 @@ struct PdfOutlineItem final {
     bool open{false};
 };
 
+// The comments of the pages a save changes, so that everything else on those pages
+// can still be compared (N6.5). Entries are listed in their order after the save.
+struct AnnotsMask final {
+    struct Entry final {
+        int index{-1};     // in this file's /Annots; -1 when it is not there
+        bool compare{};    // left alone by the save: must be the same
+    };
+    QHash<int, QVector<Entry>> pages;
+    QHash<int, bool> drawnInto; // pages comments were drawn into; true: this file has the drawing
+};
+
 struct PdfSourceOutline final {
     bool ok{false};
     QString error;                         // stable reason when !ok
@@ -44,6 +57,9 @@ struct PdfSourceOutline final {
     QString rootRef;
     QJsonObject rootDict;
     QJsonObject outlinesDict;              // the old /Outlines dictionary (other keys are kept)
+    QJsonObject json;                      // qpdf's whole output
+    qpdfjson::Objects objects;
+    QJsonObject trailer;
     QJsonObject preservation;              // everything a save must not change (refs normalized)
 };
 
@@ -60,6 +76,18 @@ public:
     [[nodiscard]] static std::optional<QByteArray> buildUpdate(const PdfSourceOutline& source,
                                                               const bookmarks::BaseSnapshot& base,
                                                               const bookmarks::SavePlan& plan, QString* reason);
+
+    // The same as a list of objects, to put more into one update. `next` is the
+    // first free object number, and moves on.
+    [[nodiscard]] static std::optional<QJsonObject> buildObjects(const PdfSourceOutline& source,
+                                                                const bookmarks::BaseSnapshot& base,
+                                                                const bookmarks::SavePlan& plan, int& next, QString* reason);
+    // The page's content streams, and what drawings added to a page are called.
+    [[nodiscard]] static QJsonArray pageContents(const PdfSourceOutline& source, const QJsonObject& page);
+    [[nodiscard]] static QString flattenedName();
+    [[nodiscard]] static QByteArray updateDocument(const PdfSourceOutline& source, const QJsonObject& objects);
+    // What a save must leave alone, apart from what `mask` lets it change.
+    [[nodiscard]] static QJsonObject preservationOf(const PdfSourceOutline& source, const AnnotsMask& mask = {});
 
     // Runs `qpdf --update-from-json`; then `qpdf --check` on the output.
     // Returns an empty string on success, else a stable reason; `detail` gets

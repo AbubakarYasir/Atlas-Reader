@@ -1,8 +1,8 @@
 #pragma once
 
-// N5.4 safe save of a book's bookmarks into its PDF (ADR-0009,
-// docs/DATA_AND_SAFETY.md "Safe save"). One blocking call, run on the
-// bookmark worker thread:
+// N5.4 safe save of a book's bookmarks, and since N6.5 its comments, into its PDF
+// (ADR-0009, ADR-0012, docs/DATA_AND_SAFETY.md "Safe save"). One blocking call,
+// run on the bookmark worker thread:
 //
 //   plan → preflight (same revision the overlay was read from, outline
 //   embedding permitted, writable, space) → qpdf write to a temporary file in
@@ -15,6 +15,7 @@
 // attempt verified atomic restoration; recoveryRequired means restoration was
 // not proved and the current file and backup must both be retained.
 
+#include "app/annotations/SqliteAnnotationStore.h"
 #include "app/document/FileRevision.h"
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 #include "core/bookmarks/OutlineSavePlan.h"
@@ -51,6 +52,13 @@ enum class RecoveryChoice { keepCurrent, restoreOriginal };
 [[nodiscard]] QString resolveSaveRecovery(bookmarks::SqliteBookmarkOverlay& store, const QString& path,
     const std::string& documentId, const std::filesystem::path& backupRoot, RecoveryChoice choice, const QString& password = {});
 
+// The comments that go with a save. Always given when Atlas knows them, changed or
+// not: a rewritten PDF numbers its objects anew, and their record must follow.
+struct SaveComments final {
+    annotations::SaveSnapshot work;                       // from the open document
+    annotations::SqliteAnnotationStore* store{nullptr};   // null for a copy
+};
+
 struct SafeSaveInput final {
     QString path;                                   // the PDF to save into
     QString password;                               // session only; never stored
@@ -60,6 +68,8 @@ struct SafeSaveInput final {
     std::optional<bookmarks::BaseSnapshot> base;
     bookmarks::SaveOptions options;
     std::filesystem::path backupRoot;               // <profile>/backups
+    std::optional<SaveComments> comments;
+    bool flatten{false};                            // a copy only: comments become part of the pages
     QString qpdf;                                   // empty: QpdfInspector::locate()
 };
 
@@ -71,11 +81,15 @@ struct SafeSaveOutcome final {
     // Stable reason when !ok: nothingToSave, resolveFirst, missingBaseItems,
     // unreadableLocation, changedOutside, notPermitted, diskFull, qpdfUnavailable,
     // folderReadOnly, outlineMismatch, writeFailed, validation, preservation,
-    // outlineDiffers, reopenDiffers, backupFailed, changedDuringSave,
+    // outlineDiffers, annotationMismatch, annotationsDiffer, reopenDiffers, backupFailed, changedDuringSave,
     // replaceFailed, replaceUnverified, recoveryRequired, reindexFailed, overlayChanged.
     QString reason;
     bool pdfChanged{false};       // the PDF was replaced (ok, or recoveryRequired)
     bookmarks::SavePlan plan;
+    int commentsAdded{};
+    int commentsChanged{};
+    int commentsRemoved{};
+    int commentsFlattened{};
     QString backupPath;
     std::int64_t overlayRevision{};
     std::string sourceRevision;   // the PDF's revision after the save

@@ -65,7 +65,8 @@ QJsonObject withoutLinks(QJsonObject dict) {
 // business; what its dictionary says otherwise is not.
 class GraphFingerprint final {
 public:
-    GraphFingerprint(const Objects& objects, const QHash<QString, int>& pages) : objects_{objects}, pages_{pages} {}
+    GraphFingerprint(const Objects& objects, const QHash<QString, int>& pages, const QHash<QString, QByteArray>& named)
+        : objects_{objects}, pages_{pages}, named_{named} {}
 
     void addRoot(const QJsonValue& value) {
         write(value, 0);
@@ -103,6 +104,10 @@ private:
                 hash_.addData("page" + QByteArray::number(page.value()) + ';');
                 return;
             }
+            if (const auto name = named_.find(ref); name != named_.end()) {
+                hash_.addData(name.value()); // a comment the save may have changed
+                return;
+            }
             auto known = numbers_.find(ref);
             if (known == numbers_.end()) {
                 known = numbers_.insert(ref, static_cast<int>(numbers_.size()));
@@ -138,6 +143,7 @@ private:
 
     const Objects& objects_;
     const QHash<QString, int>& pages_;
+    const QHash<QString, QByteArray>& named_;
     QHash<QString, int> numbers_;
     QStringList queue_;
     qsizetype next_{0};
@@ -160,6 +166,14 @@ std::optional<bookmarks::PageGeometry> geometryOf(const QJsonValue& box, const Q
     page.rotate = rotate.isDouble() ? static_cast<int>(rotate.toDouble()) : 0;
     if (!(page.right > page.left) || !(page.top > page.bottom)) return std::nullopt;
     return page;
+}
+
+// A page's content streams, however the page names them.
+QJsonArray contentsOf(const Objects& objects, const QJsonObject& page) {
+    const QJsonValue value = page.value(QStringLiteral("/Contents"));
+    const QJsonValue resolved = objects.resolve(value);
+    if (resolved.isArray()) return resolved.toArray();
+    return isRef(value) ? QJsonArray{value} : QJsonArray{};
 }
 
 void collectItems(const QJsonArray& list, const QString& parentKey, const Objects& objects,
@@ -248,59 +262,109 @@ PdfSourceOutline QpdfOutlineWriter::parse(const QByteArray& json) {
     }
     out.outlinesDict = objects.resolve(out.rootDict.value(QStringLiteral("/Outlines"))).toObject();
 
-    QHash<QString, int> pageIndex;
-    QJsonArray pages;
     for (const auto& value : root.value(QStringLiteral("pages")).toArray()) {
         const QString ref = value.toObject().value(QStringLiteral("object")).toString();
         const QJsonObject dict = objects.dict(ref);
         QJsonValue box = inherited(objects, dict, QStringLiteral("/CropBox"));
-        const QJsonValue media = inherited(objects, dict, QStringLiteral("/MediaBox"));
-        if (!box.isArray()) box = media;
-        const QJsonValue rotate = inherited(objects, dict, QStringLiteral("/Rotate"));
-        const auto geometry = geometryOf(box, rotate);
+        if (!box.isArray()) box = inherited(objects, dict, QStringLiteral("/MediaBox"));
+        const auto geometry = geometryOf(box, inherited(objects, dict, QStringLiteral("/Rotate")));
         if (!geometry) {
             out.error = QStringLiteral("pageGeometry");
             return out;
         }
-        pageIndex.insert(ref, static_cast<int>(out.pageRefs.size()));
         out.pageRefs.push_back(ref);
         out.pages.push_back(*geometry);
-        QJsonObject summary = dict;
-        summary.remove(QStringLiteral("/Parent"));
-        summary.insert(QStringLiteral("=MediaBox"), media);
-        summary.insert(QStringLiteral("=CropBox"), box);
-        summary.insert(QStringLiteral("=Rotate"), rotate);
-        summary.insert(QStringLiteral("=Resources"), inherited(objects, dict, QStringLiteral("/Resources")));
-        pages.append(summary);
     }
     collectItems(root.value(QStringLiteral("outlines")).toArray(), {}, objects, out.items, 0);
+    out.json = root;
+    out.objects = objects;
+    out.trailer = trailer;
+    out.preservation = preservationOf(out);
+    out.ok = true;
+    return out;
+}
+
+QJsonObject QpdfOutlineWriter::preservationOf(const PdfSourceOutline& source, const AnnotsMask& mask) {
+    const Objects& objects = source.objects;
+    QHash<QString, int> pageIndex;
+    QHash<QString, QByteArray> named;
+    QJsonArray pages;
+    for (qsizetype i = 0; i < source.pageRefs.size(); ++i) pageIndex.insert(source.pageRefs[i], static_cast<int>(i));
+    for (qsizetype i = 0; i < source.pageRefs.size(); ++i) {
+        const int page = static_cast<int>(i);
+        const QJsonObject dict = objects.dict(source.pageRefs[i]);
+        const QJsonValue media = inherited(objects, dict, QStringLiteral("/MediaBox"));
+        QJsonValue box = inherited(objects, dict, QStringLiteral("/CropBox"));
+        if (!box.isArray()) box = media;
+        QJsonValue resources = inherited(objects, dict, QStringLiteral("/Resources"));
+        QJsonObject summary = dict;
+        summary.remove(QStringLiteral("/Parent"));
+        if (const auto entries = mask.pages.find(page); entries != mask.pages.end()) {
+            const QJsonArray annots = objects.resolve(dict.value(QStringLiteral("/Annots"))).toArray();
+            QJsonArray compared;
+            int place = 0;
+            for (const AnnotsMask::Entry& entry : entries.value()) {
+                const QByteArray name = "comment" + QByteArray::number(page) + '.' + QByteArray::number(place++) + ';';
+                if (entry.index < 0) continue;
+                const QJsonValue value = annots.at(entry.index);
+                if (isRef(value)) named.insert(value.toString(), name);
+                if (entry.compare) compared.append(objects.resolve(value));
+            }
+            summary.remove(QStringLiteral("/Annots"));
+            if (!compared.isEmpty()) summary.insert(QStringLiteral("=Annots"), compared);
+        }
+        if (const auto drawn = mask.drawnInto.find(page); drawn != mask.drawnInto.end()) {
+            // The page's own content stays, between two pieces Atlas adds, and its
+            // resources gain only the drawings.
+            QJsonArray contents = contentsOf(objects, dict);
+            QJsonObject own = resources.toObject();
+            QJsonObject pictures = objects.resolve(own.value(QStringLiteral("/XObject"))).toObject();
+            if (drawn.value()) {
+                if (!contents.isEmpty()) contents.removeFirst();
+                if (!contents.isEmpty()) contents.removeLast();
+                for (const QString& key : pictures.keys()) {
+                    if (key.startsWith(QpdfOutlineWriter::flattenedName())) pictures.remove(key);
+                }
+            }
+            own.remove(QStringLiteral("/XObject"));
+            resources = own;
+            summary.remove(QStringLiteral("/Resources"));
+            summary.insert(QStringLiteral("/Contents"), contents);
+            summary.insert(QStringLiteral("=XObject"), pictures);
+        }
+        summary.insert(QStringLiteral("=MediaBox"), media);
+        summary.insert(QStringLiteral("=CropBox"), box);
+        summary.insert(QStringLiteral("=Rotate"), inherited(objects, dict, QStringLiteral("/Rotate")));
+        summary.insert(QStringLiteral("=Resources"), resources);
+        pages.append(summary);
+    }
 
     // What a save must leave alone (references normalized).
-    QJsonObject rootRest = out.rootDict;
+    const auto entry = [&](const char* key) { return objects.resolve(source.rootDict.value(QLatin1String(key))); };
+    const QJsonValue info = source.trailer.value(QStringLiteral("/Info"));
+    QJsonObject rootRest = source.rootDict;
     rootRest.remove(QStringLiteral("/Outlines"));
     QJsonObject preservation;
     preservation.insert(QStringLiteral("pages"), normalized(pages, pageIndex));
     preservation.insert(QStringLiteral("root"), normalized(rootRest, pageIndex));
-    preservation.insert(QStringLiteral("info"), normalized(objects.resolve(trailer.value(QStringLiteral("/Info"))), pageIndex));
+    preservation.insert(QStringLiteral("info"), normalized(objects.resolve(info), pageIndex));
     // Encryption compared by what it means: qpdf writes the implicit /Length 40
     // of V1 explicitly, which changes nothing.
-    QJsonObject encrypt = objects.resolve(trailer.value(QStringLiteral("/Encrypt"))).toObject();
+    QJsonObject encrypt = objects.resolve(source.trailer.value(QStringLiteral("/Encrypt"))).toObject();
     if (encrypt.value(QStringLiteral("/V")).toInt(0) <= 1 && encrypt.value(QStringLiteral("/Length")).toInt(40) == 40)
         encrypt.remove(QStringLiteral("/Length"));
     preservation.insert(QStringLiteral("encrypt"), normalized(encrypt, pageIndex));
-    preservation.insert(QStringLiteral("acroform"), normalized(objects.resolve(out.rootDict.value(QStringLiteral("/AcroForm"))), pageIndex));
-    preservation.insert(QStringLiteral("names"), normalized(objects.resolve(out.rootDict.value(QStringLiteral("/Names"))), pageIndex));
+    preservation.insert(QStringLiteral("acroform"), normalized(entry("/AcroForm"), pageIndex));
+    preservation.insert(QStringLiteral("names"), normalized(entry("/Names"), pageIndex));
     // The lines above compare one level; this follows every reference, so a
     // changed annotation, form field or layer behind one is noticed too.
     rootRest.remove(QStringLiteral("/Pages")); // the pages are compared one by one
-    GraphFingerprint graph{objects, pageIndex};
+    GraphFingerprint graph{objects, pageIndex, named};
     graph.addRoot(pages);
     graph.addRoot(rootRest);
-    graph.addRoot(trailer.value(QStringLiteral("/Info")));
+    graph.addRoot(info);
     preservation.insert(QStringLiteral("graph"), graph.result());
-    out.preservation = preservation;
-    out.ok = true;
-    return out;
+    return preservation;
 }
 
 PdfSourceOutline QpdfOutlineWriter::read(const QString& qpdf, const QString& path, const QString& password) {
@@ -316,10 +380,30 @@ PdfSourceOutline QpdfOutlineWriter::read(const QString& qpdf, const QString& pat
     return parse(run.output);
 }
 
+QString QpdfOutlineWriter::flattenedName() { return QStringLiteral("/AtlasComment"); }
+
+QJsonArray QpdfOutlineWriter::pageContents(const PdfSourceOutline& source, const QJsonObject& page) {
+    return contentsOf(source.objects, page);
+}
+
+QByteArray QpdfOutlineWriter::updateDocument(const PdfSourceOutline& source, const QJsonObject& objects) {
+    const QJsonObject header{{QStringLiteral("jsonversion"), 2}, {QStringLiteral("maxobjectid"), source.maxObjectId}};
+    return QJsonDocument{QJsonObject{{QStringLiteral("qpdf"), QJsonArray{header, objects}}}}.toJson(QJsonDocument::Compact);
+}
+
 std::optional<QByteArray> QpdfOutlineWriter::buildUpdate(const PdfSourceOutline& source,
                                                          const bookmarks::BaseSnapshot& base,
                                                          const bookmarks::SavePlan& plan, QString* reason) {
-    const auto fail = [reason](const char* why) -> std::optional<QByteArray> {
+    int next = source.maxObjectId + 1;
+    const auto objects = buildObjects(source, base, plan, next, reason);
+    if (!objects) return std::nullopt;
+    return updateDocument(source, *objects);
+}
+
+std::optional<QJsonObject> QpdfOutlineWriter::buildObjects(const PdfSourceOutline& source,
+                                                           const bookmarks::BaseSnapshot& base,
+                                                           const bookmarks::SavePlan& plan, int& next, QString* reason) {
+    const auto fail = [reason](const char* why) -> std::optional<QJsonObject> {
         if (reason) *reason = QString::fromLatin1(why);
         return std::nullopt;
     };
@@ -334,7 +418,6 @@ std::optional<QByteArray> QpdfOutlineWriter::buildUpdate(const PdfSourceOutline&
             return fail("outlineMismatch");
     }
 
-    int next = source.maxObjectId + 1;
     const QString outlinesRef = QStringLiteral("%1 0 R").arg(next++);
     QVector<QString> refs;
     QVector<QJsonObject> dicts;
@@ -409,9 +492,7 @@ std::optional<QByteArray> QpdfOutlineWriter::buildUpdate(const PdfSourceOutline&
     for (qsizetype i = 0; i < refs.size(); ++i)
         objects.insert(QStringLiteral("obj:") + refs[i], QJsonObject{{QStringLiteral("value"), dicts[i]}});
     objects.insert(QStringLiteral("obj:") + source.rootRef, QJsonObject{{QStringLiteral("value"), rootDict}});
-
-    const QJsonObject header{{QStringLiteral("jsonversion"), 2}, {QStringLiteral("maxobjectid"), source.maxObjectId}};
-    return QJsonDocument{QJsonObject{{QStringLiteral("qpdf"), QJsonArray{header, objects}}}}.toJson(QJsonDocument::Compact);
+    return objects;
 }
 
 QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, const QString& password,

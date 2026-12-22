@@ -102,6 +102,7 @@ struct SaveSnapshot final {
     std::vector<Annotation> creations; // LocalOnly and PendingEmbed
     std::vector<Annotation> overrides;
     std::vector<Annotation> deletions;
+    std::vector<Annotation> answered; // unchanged ones of the PDF that a new reply answers
     std::string refusal; // empty when a save may go ahead
 };
 

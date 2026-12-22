@@ -1,0 +1,73 @@
+#pragma once
+
+// N6.5: annotations into a PDF, as qpdf objects for `--update-from-json`
+// (ADR-0012 §6). A new annotation becomes a new object, a changed one keeps every
+// key Atlas does not set, a deleted one leaves the page's /Annots with its pop-up.
+// Each one drawn by Atlas gets an appearance stream.
+//
+// Nothing here writes a file: OutlineSafeSave does, together with the bookmarks,
+// and proves the result with annotationsDiffer() before it replaces anything.
+
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/document/QpdfOutlineWriter.h"
+#include "core/annotations/AnnotationEditor.h"
+
+#include <QJsonObject>
+#include <QString>
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace atlas::app {
+
+// One entry of a page's /Annots after the save.
+struct PlannedAnnotation final {
+    std::optional<std::uint32_t> before;              // its place in /Annots now; empty: new
+    const annotations::Annotation* atlas{nullptr};    // what to write; null: stays as it is
+};
+
+struct AnnotationSavePlan final {
+    QString refusal;          // "annotationMismatch": the PDF is not the one Atlas read
+    int added{};
+    int changed{};
+    int removed{};
+    std::map<std::uint32_t, std::vector<PlannedAnnotation>> pages; // only pages that change
+    // Where each written annotation, and each one a new reply answers, will be.
+    std::map<std::string, std::pair<std::uint32_t, std::size_t>> places; // ID -> page, place
+    [[nodiscard]] bool hasChanges() const noexcept { return added + changed + removed > 0; }
+};
+
+class QpdfAnnotationWriter final {
+public:
+    // The plan points into `work`, which must outlive it.
+    [[nodiscard]] static AnnotationSavePlan plan(const PdfSourceOutline& source, const PdfAnnotations& reading,
+                                                 const annotations::SaveSnapshot& work);
+    // The objects to write. `next` is the first free object number, and moves on.
+    [[nodiscard]] static QJsonObject objects(const PdfSourceOutline& source, const PdfAnnotations& reading,
+                                             const AnnotationSavePlan& plan, int& next);
+
+    // The parts of /Annots a save may change, for QpdfOutlineWriter::preservationOf.
+    [[nodiscard]] static AnnotsMask maskBefore(const AnnotationSavePlan& plan);
+    [[nodiscard]] static AnnotsMask maskAfter(const AnnotationSavePlan& plan);
+
+    // The written file has every annotation it should, looking as it should, in its
+    // place, and none that was deleted. Empty when it does, else what is wrong.
+    [[nodiscard]] static QString annotationsDiffer(const AnnotationSavePlan& plan, const PdfAnnotations& before,
+                                                   const PdfAnnotations& after);
+
+    // Draws every comment that has a look into its page and takes the comments out.
+    // Links, form fields, attached files and media stay.
+    struct Flattened final {
+        QJsonObject objects;
+        AnnotsMask before;
+        AnnotsMask after;
+        int count{}; // comments taken out
+    };
+    [[nodiscard]] static Flattened flatten(const PdfSourceOutline& source, const PdfAnnotations& reading, int& next);
+};
+
+} // namespace atlas::app

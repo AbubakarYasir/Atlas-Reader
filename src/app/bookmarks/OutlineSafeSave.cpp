@@ -2,8 +2,11 @@
 
 #include "app/bookmarks/BookmarkService.h"
 #include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/document/QpdfAnnotationWriter.h"
 #include "app/document/QpdfOutlineWriter.h"
 #include "app/reader/DocumentTextWorker.h"
+#include "core/annotations/AnnotationReconcile.h"
 #include "core/document/CapabilityPolicy.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
@@ -129,6 +132,75 @@ struct TempFile final {
         if (!path.isEmpty()) QFile::remove(path);
     }
 };
+
+// Writes the bookmarks and comments into `target` and proves the result by reading
+// it back. Empty, or the reason; `written` is every comment the new file has.
+QString writeChecked(const SafeSaveInput& input, const BaseSnapshot& base, const QString& qpdf, const QString& target,
+                     const std::function<bool(std::string_view)>& step, SafeSaveOutcome& out, PdfAnnotations& written) {
+    PdfSourceOutline before = QpdfOutlineWriter::read(qpdf, input.path, input.password);
+    if (!before.ok) return QStringLiteral("outlineMismatch");
+    int next = before.maxObjectId + 1;
+    QString reason;
+    QJsonObject objects;
+    if (out.plan.hasChanges()) {
+        const auto outline = QpdfOutlineWriter::buildObjects(before, base, out.plan, next, &reason);
+        if (!outline) return reason == QStringLiteral("unreadableLocation") ? reason : QStringLiteral("outlineMismatch");
+        objects = *outline;
+    }
+    const PdfAnnotations reading = QpdfAnnotationReader::parse(before.json);
+    AnnotationSavePlan comments;
+    if (input.comments) {
+        if (!reading.ok) return QStringLiteral("annotationMismatch");
+        comments = QpdfAnnotationWriter::plan(before, reading, input.comments->work);
+        if (!comments.refusal.isEmpty()) return comments.refusal;
+        const QJsonObject more = QpdfAnnotationWriter::objects(before, reading, comments, next);
+        for (auto it = more.begin(); it != more.end(); ++it) objects.insert(it.key(), it.value());
+        before.preservation = QpdfOutlineWriter::preservationOf(before, QpdfAnnotationWriter::maskBefore(comments));
+        out.commentsAdded = comments.added;
+        out.commentsChanged = comments.changed;
+        out.commentsRemoved = comments.removed;
+    }
+    const QString failed = QpdfOutlineWriter::write(qpdf, input.path, input.password,
+                                                    QpdfOutlineWriter::updateDocument(before, objects), target);
+    if (!failed.isEmpty() || !step("write"))
+        return failed == QStringLiteral("validation") ? failed : QStringLiteral("writeFailed");
+    PdfSourceOutline after = QpdfOutlineWriter::read(qpdf, target, input.password);
+    if (after.ok && input.comments)
+        after.preservation = QpdfOutlineWriter::preservationOf(after, QpdfAnnotationWriter::maskAfter(comments));
+    const QString verdict = QpdfOutlineWriter::verify(before, after, out.plan);
+    if (!verdict.isEmpty() || !step("verify")) return verdict.isEmpty() ? QStringLiteral("validation") : verdict;
+    written = QpdfAnnotationReader::parse(after.json);
+    if (input.comments) {
+        if (const QString wrong = QpdfAnnotationWriter::annotationsDiffer(comments, reading, written); !wrong.isEmpty()) {
+            qWarning("Atlas: the saved comments differ (%s)", qPrintable(wrong));
+            return QStringLiteral("annotationsDiffer");
+        }
+    }
+    return {};
+}
+
+// Turns the comments of `target` into part of its pages, through a second file.
+QString flattenChecked(const SafeSaveInput& input, const QString& qpdf, const QString& target, SafeSaveOutcome& out) {
+    PdfSourceOutline before = QpdfOutlineWriter::read(qpdf, target, input.password);
+    const PdfAnnotations reading = QpdfAnnotationReader::parse(before.json);
+    if (!before.ok || !reading.ok) return QStringLiteral("annotationMismatch");
+    int next = before.maxObjectId + 1;
+    const auto flat = QpdfAnnotationWriter::flatten(before, reading, next);
+    out.commentsFlattened = flat.count;
+    if (flat.count == 0) return QStringLiteral("nothingToFlatten");
+    TempFile second{target + QStringLiteral(".flat.pdf")};
+    const QString failed = QpdfOutlineWriter::write(qpdf, target, input.password,
+                                                    QpdfOutlineWriter::updateDocument(before, flat.objects), second.path);
+    if (!failed.isEmpty()) return failed == QStringLiteral("validation") ? failed : QStringLiteral("writeFailed");
+    PdfSourceOutline after = QpdfOutlineWriter::read(qpdf, second.path, input.password);
+    if (!after.ok) return QStringLiteral("validation");
+    before.preservation = QpdfOutlineWriter::preservationOf(before, flat.before);
+    after.preservation = QpdfOutlineWriter::preservationOf(after, flat.after);
+    if (const QString verdict = QpdfOutlineWriter::verify(before, after, out.plan); !verdict.isEmpty()) return verdict;
+    if (!replaceFile(target, second.path)) return QStringLiteral("writeFailed");
+    second.path.clear();
+    return {};
+}
 
 } // namespace
 
@@ -273,10 +345,9 @@ bool keepCurrentAfterRecovery(const QString& path, const QString& password,
 
 SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& target, const SafeSaveFault& fault) {
     SafeSaveOutcome out;
-    const auto fail = [&out](const char* reason) {
+    const auto fail = [&out](const QString& reason) {
         out.ok = false;
-        out.reason = QString::fromLatin1(reason);
-        if (out.reason == QStringLiteral("recoveryRequired")) out.disposition = SaveDisposition::recoveryRequired;
+        out.reason = reason;
         return out;
     };
     const auto step = [&fault](std::string_view name) { return !fault || fault(name); };
@@ -284,19 +355,23 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
     for (const auto& node : input.nodes) inOrder.push_back(&node);
     const BaseSnapshot base = input.base.value_or(BaseSnapshot{fileRevision(input.path), {}});
     out.plan = planOutlineSave(inOrder, base, input.options);
-    if (!out.plan.refusal.empty()) return fail(out.plan.refusal.c_str());
+    if (!out.plan.refusal.empty()) return fail(utf8(out.plan.refusal));
     const QFileInfo targetInfo{target};
     std::error_code identityError;
     const bool sameObject = std::filesystem::equivalent(
         std::filesystem::path{target.toStdU16String()}, std::filesystem::path{input.path.toStdU16String()}, identityError);
     if (target.isEmpty() || sameObject || targetInfo.absoluteFilePath() == QFileInfo{input.path}.absoluteFilePath())
-        return fail("sameFile");
+        return fail(QStringLiteral("sameFile"));
     const bool targetExisted = targetInfo.exists();
     const QByteArray targetHash = targetExisted ? sha256(target) : QByteArray{};
-    if (targetExisted && targetHash.isEmpty()) return fail("replaceFailed");
+    if (targetExisted && targetHash.isEmpty()) return fail(QStringLiteral("replaceFailed"));
     const QByteArray sourceHash = sha256(input.path);
-    if (sourceHash.isEmpty()) return fail("changedOutside");
-    if (input.base && input.base->sourceRevision != fileRevision(input.path)) return fail("changedOutside");
+    if (sourceHash.isEmpty()) return fail(QStringLiteral("changedOutside"));
+    if (input.base && input.base->sourceRevision != fileRevision(input.path)) return fail(QStringLiteral("changedOutside"));
+    if (input.comments && !input.comments->work.refusal.empty()) return fail(utf8(input.comments->work.refusal));
+    if (input.comments && input.comments->work.sourceRevision != fileRevision(input.path)) return fail(QStringLiteral("changedOutside"));
+    const bool commentWork = input.flatten || (input.comments && (!input.comments->work.creations.empty()
+                             || !input.comments->work.overrides.empty() || !input.comments->work.deletions.empty()));
 
     // The PDF's own security decides; the file being read-only, in use, signed
     // or certified does not (the copy is a new file).
@@ -309,18 +384,23 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
         case R::sharingLocked:
         case R::signatures:
         case R::certified:
+            break;
         case R::annotationsNotPermitted:
+            if (commentWork) return fail(QStringLiteral("notPermitted"));
+            break;
+        case R::outlineNotPermitted:
+            if (out.plan.hasChanges()) return fail(QStringLiteral("notPermitted"));
             break;
         default:
-            return fail("notPermitted");
+            return fail(QStringLiteral("notPermitted"));
         }
     }
     const QString qpdf = input.qpdf.isEmpty() ? QpdfInspector::locate() : input.qpdf;
-    if (qpdf.isEmpty()) return fail("qpdfUnavailable");
+    if (qpdf.isEmpty()) return fail(QStringLiteral("qpdfUnavailable"));
     const QStorageInfo volume{targetInfo.absolutePath()};
     if (!step("space") ||
         (volume.bytesAvailable() >= 0 && volume.bytesAvailable() < 2 * QFileInfo{input.path}.size() + (4 << 20)))
-        return fail("diskFull");
+        return fail(QStringLiteral("diskFull"));
 
     TempFile temp;
     temp.path = QDir{targetInfo.absolutePath()}.filePath(
@@ -330,31 +410,25 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
             temp.path.clear();
-            return fail("folderReadOnly");
+            return fail(QStringLiteral("folderReadOnly"));
         }
     }
-    const PdfSourceOutline before = QpdfOutlineWriter::read(qpdf, input.path, input.password);
-    if (!before.ok) return fail("outlineMismatch");
-    QString reason;
-    const auto update = QpdfOutlineWriter::buildUpdate(before, base, out.plan, &reason);
-    if (!update) return fail(reason == QStringLiteral("unreadableLocation") ? "unreadableLocation" : "outlineMismatch");
-    if (const QString written = QpdfOutlineWriter::write(qpdf, input.path, input.password, *update, temp.path);
-        !written.isEmpty() || !step("write"))
-        return fail(written == QStringLiteral("validation") ? "validation" : "writeFailed");
-    const PdfSourceOutline after = QpdfOutlineWriter::read(qpdf, temp.path, input.password);
-    const QString verdict = QpdfOutlineWriter::verify(before, after, out.plan);
-    if (!verdict.isEmpty() || !step("verify")) return fail(verdict == QStringLiteral("preservation") ? "preservation" : "outlineDiffers");
+    PdfAnnotations savedComments;
+    if (const QString wrong = writeChecked(input, base, qpdf, temp.path, step, out, savedComments); !wrong.isEmpty()) return fail(wrong);
+    if (input.flatten) {
+        if (const QString wrong = flattenChecked(input, qpdf, temp.path, out); !wrong.isEmpty()) return fail(wrong);
+    }
     const auto reread = reopen(temp.path, input.password);
-    if (!reread || !sameAsPlan(*reread, out.plan, plannedKeys(out.plan)) || !step("reopen")) return fail("reopenDiffers");
+    if (!reread || !sameAsPlan(*reread, out.plan, plannedKeys(out.plan)) || !step("reopen")) return fail(QStringLiteral("reopenDiffers"));
     // Confirmation does not authorize overwriting a destination changed while
     // qpdf was running. Preserve both files if either revision has changed.
     if (!step("beforeCopyReplace") || sha256(input.path) != sourceHash ||
         QFileInfo::exists(target) != targetExisted || (targetExisted && sha256(target) != targetHash))
-        return fail("changedDuringSave");
+        return fail(QStringLiteral("changedDuringSave"));
     // Into place under the chosen name (the file dialog already confirmed any overwrite).
     if (QFileInfo::exists(target) ? !replaceFile(target, temp.path)
                                   : !QFile::rename(temp.path, target))
-        return fail("replaceFailed");
+        return fail(QStringLiteral("replaceFailed"));
     temp.path.clear();
     out.disposition = SaveDisposition::saved;
     out.ok = true;
@@ -364,22 +438,22 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
 
 SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveInput& input, const SafeSaveFault& fault) {
     SafeSaveOutcome out;
-    const auto fail = [&out](const char* reason) {
+    const auto fail = [&out](const QString& reason) {
         out.ok = false;
-        out.reason = QString::fromLatin1(reason);
-        if (out.reason == QStringLiteral("recoveryRequired")) out.disposition = SaveDisposition::recoveryRequired;
+        out.reason = reason;
+        if (reason == QStringLiteral("recoveryRequired")) out.disposition = SaveDisposition::recoveryRequired;
         return out;
     };
     const auto step = [&fault](std::string_view name) { return !fault || fault(name); };
 
     const auto recovery = recoverOutlineSave(store, input.path, input.documentId, input.backupRoot);
-    if (recovery == SaveRecovery::required) return fail("recoveryRequired");
+    if (recovery == SaveRecovery::required) return fail(QStringLiteral("recoveryRequired"));
     if (recovery == SaveRecovery::restored) {
         out.disposition = SaveDisposition::restored;
-        return fail("replaceUnverified");
+        return fail(QStringLiteral("replaceUnverified"));
     }
     const QString recoveryFolder = qpath(input.backupRoot / input.documentId);
-    if (!QDir{}.mkpath(recoveryFolder)) return fail("backupFailed");
+    if (!QDir{}.mkpath(recoveryFolder)) return fail(QStringLiteral("backupFailed"));
     QLockFile saveLock{QDir{recoveryFolder}.filePath(QStringLiteral("save.lock"))};
     // Held by another save of this book: settle that first. Could not be created
     // at all (full, read-only or missing backup drive): nothing happened yet, so
@@ -387,7 +461,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     if (!saveLock.tryLock(0))
         return fail(saveLock.error() == QLockFile::LockFailedError ? "recoveryRequired" : "backupFailed");
     const QString journal = QDir{recoveryFolder}.filePath(QStringLiteral("pending-save.json"));
-    if (QFileInfo::exists(journal)) return fail("recoveryRequired");
+    if (QFileInfo::exists(journal)) return fail(QStringLiteral("recoveryRequired"));
 
     // 1. Plan.
     std::vector<const BookmarkNode*> inOrder;
@@ -395,22 +469,28 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     for (const auto& node : input.nodes) inOrder.push_back(&node);
     const BaseSnapshot base = input.base.value_or(BaseSnapshot{fileRevision(input.path), {}});
     out.plan = planOutlineSave(inOrder, base, input.options);
-    if (!out.plan.refusal.empty()) return fail(out.plan.refusal.c_str());
-    if (!out.plan.hasChanges()) return fail("nothingToSave");
+    if (!out.plan.refusal.empty()) return fail(utf8(out.plan.refusal));
+    const bool commentWork = input.comments && (!input.comments->work.creations.empty() || !input.comments->work.overrides.empty()
+                                                || !input.comments->work.deletions.empty());
+    if (!out.plan.hasChanges() && !commentWork) return fail(QStringLiteral("nothingToSave"));
+    if (input.comments && !input.comments->work.refusal.empty()) return fail(utf8(input.comments->work.refusal));
 
     // 2. Preflight.
     const QFileInfo info{input.path};
-    if (!info.exists()) return fail("changedOutside");
-    if (input.base && input.base->sourceRevision != fileRevision(input.path)) return fail("changedOutside");
-    const auto capabilities = checkDocumentCapabilities(input.path, input.password, {});
-    if (!capabilities.assessment.capabilities.canEmbedOutline) return fail("notPermitted");
+    if (!info.exists()) return fail(QStringLiteral("changedOutside"));
+    if (input.base && input.base->sourceRevision != fileRevision(input.path)) return fail(QStringLiteral("changedOutside"));
+    if (input.comments && input.comments->work.sourceRevision != fileRevision(input.path)) return fail(QStringLiteral("changedOutside"));
+    // A PDF's own permissions can allow comments and not bookmarks, or the other way.
+    const auto permitted = checkDocumentCapabilities(input.path, input.password, {}).assessment.capabilities;
+    if ((out.plan.hasChanges() && !permitted.canEmbedOutline) || (commentWork && !permitted.canEmbedAnnotations))
+        return fail(QStringLiteral("notPermitted"));
     const QStorageInfo volume{info.absolutePath()};
     if (!step("space") || (volume.bytesAvailable() >= 0 && volume.bytesAvailable() < 2 * info.size() + (4 << 20)))
-        return fail("diskFull");
+        return fail(QStringLiteral("diskFull"));
     const QString qpdf = input.qpdf.isEmpty() ? QpdfInspector::locate() : input.qpdf;
-    if (qpdf.isEmpty()) return fail("qpdfUnavailable");
+    if (qpdf.isEmpty()) return fail(QStringLiteral("qpdfUnavailable"));
     const QByteArray originalHash = sha256(input.path);
-    if (originalHash.isEmpty()) return fail("changedOutside");
+    if (originalHash.isEmpty()) return fail(QStringLiteral("changedOutside"));
     const std::string originalRevision = fileRevision(input.path);
 
     // 3. Write a temporary file beside the original (same volume, so the
@@ -424,43 +504,34 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
             temp.path.clear();
-            return fail("folderReadOnly");
+            return fail(QStringLiteral("folderReadOnly"));
         }
     }
-    const PdfSourceOutline before = QpdfOutlineWriter::read(qpdf, input.path, input.password);
-    if (!before.ok) return fail("outlineMismatch");
-    QString reason;
-    const auto update = QpdfOutlineWriter::buildUpdate(before, base, out.plan, &reason);
-    if (!update) return fail(reason == QStringLiteral("unreadableLocation") ? "unreadableLocation" : "outlineMismatch");
-    if (const QString written = QpdfOutlineWriter::write(qpdf, input.path, input.password, *update, temp.path);
-        !written.isEmpty() || !step("write"))
-        return fail(written == QStringLiteral("validation") ? "validation" : "writeFailed");
+    PdfAnnotations savedComments;
+    if (const QString wrong = writeChecked(input, base, qpdf, temp.path, step, out, savedComments); !wrong.isEmpty()) return fail(wrong);
 
-    // 4. Verify by qpdf's reading, then reopen with Qt PDF (independent of the writer).
-    const PdfSourceOutline after = QpdfOutlineWriter::read(qpdf, temp.path, input.password);
-    const QString verdict = QpdfOutlineWriter::verify(before, after, out.plan);
-    if (!verdict.isEmpty() || !step("verify"))
-        return fail(verdict == QStringLiteral("preservation") ? "preservation"
-                    : verdict.isEmpty()                         ? "validation"
-                                                                : "outlineDiffers");
+    // 4. It was checked by qpdf's reading; now reopen it with Qt PDF (independent of the writer).
     const auto keys = plannedKeys(out.plan);
     const auto reread = reopen(temp.path, input.password);
-    if (!reread || !sameAsPlan(*reread, out.plan, keys) || !step("reopen")) return fail("reopenDiffers");
+    if (!reread || !sameAsPlan(*reread, out.plan, keys) || !step("reopen")) return fail(QStringLiteral("reopenDiffers"));
 
     // 5. Recovery backup, then make sure nobody changed the original meanwhile.
     out.backupPath = backup(input.path, input.backupRoot, input.documentId, originalHash);
-    if (out.backupPath.isEmpty() || !step("backup")) return fail("backupFailed");
+    if (out.backupPath.isEmpty() || !step("backup")) return fail(QStringLiteral("backupFailed"));
     if (sha256(input.path) != originalHash || fileRevision(input.path) != originalRevision || !step("beforeReplace"))
-        return fail("changedDuringSave");
+        return fail(QStringLiteral("changedDuringSave"));
 
     // 6. Replace in one step and prove the result is the verified file.
     const QByteArray verifiedHash = sha256(temp.path);
-    if (verifiedHash.size() != 32 || !step("replacementHash")) return fail("validation");
+    if (verifiedHash.size() != 32 || !step("replacementHash")) return fail(QStringLiteral("validation"));
     // Bookmarks edited since this save was prepared: stop while the PDF is untouched.
     try {
-        if (store.load(input.documentId).revision != input.overlayRevision) return fail("overlayChanged");
+        if (store.load(input.documentId).revision != input.overlayRevision) return fail(QStringLiteral("overlayChanged"));
+        if (input.comments && input.comments->store != nullptr
+            && input.comments->store->load(input.documentId).stored.revision != input.comments->work.revision)
+            return fail(QStringLiteral("overlayChanged"));
     } catch (const std::exception&) {
-        return fail("validation");
+        return fail(QStringLiteral("validation"));
     }
     QJsonObject record{{"schema", 1}, {"operation", QUuid::createUuid().toString(QUuid::Id128)},
         {"document", utf8(input.documentId)}, {"path", QFileInfo{input.path}.absoluteFilePath()},
@@ -475,23 +546,23 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
         return journalFile.open(QIODevice::WriteOnly) && journalFile.write(journalBytes) == journalBytes.size() &&
                journalFile.commit();
     };
-    if (!recordPhase(QStringLiteral("prepared"))) return fail("backupFailed");
-    if (!step("journalPrepared")) return fail("recoveryRequired");
+    if (!recordPhase(QStringLiteral("prepared"))) return fail(QStringLiteral("backupFailed"));
+    if (!step("journalPrepared")) return fail(QStringLiteral("recoveryRequired"));
     if (sha256(input.path) != originalHash || fileRevision(input.path) != originalRevision)
-        return fail("recoveryRequired");
+        return fail(QStringLiteral("recoveryRequired"));
     if (!step("replace") || !replaceFile(input.path, temp.path)) {
         if (sha256(input.path) != originalHash) {
             out.pdfChanged = true;
-            return fail("recoveryRequired");
+            return fail(QStringLiteral("recoveryRequired"));
         }
         QFile::remove(journal);
-        return fail("replaceFailed");
+        return fail(QStringLiteral("replaceFailed"));
     }
     temp.path.clear(); // it is the PDF now
     out.pdfChanged = true;
     // Never remove the current PDF before a verified recovery copy is ready.
     // If another writer changed it, preserve that version for explicit recovery.
-    const auto restore = [&](const char* reason) {
+    const auto restore = [&](const QString& reason) {
         TempFile recovery;
         recovery.path = input.path + QStringLiteral(".atlas-restore-%1.pdf")
                                         .arg(QRandomGenerator::global()->generate());
@@ -499,17 +570,17 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
             !QFile::copy(out.backupPath, recovery.path) || sha256(recovery.path) != originalHash ||
             sha256(input.path) != verifiedHash ||
             !replaceFile(input.path, recovery.path) || sha256(input.path) != originalHash) {
-            return fail("recoveryRequired");
+            return fail(QStringLiteral("recoveryRequired"));
         }
         recovery.path.clear();
-        if (!step("afterRestore")) return fail("recoveryRequired");
+        if (!step("afterRestore")) return fail(QStringLiteral("recoveryRequired"));
         out.pdfChanged = false;
         out.disposition = SaveDisposition::restored;
-        if (!QFile::remove(journal)) return fail("recoveryRequired");
+        if (!QFile::remove(journal)) return fail(QStringLiteral("recoveryRequired"));
         return fail(reason);
     };
     if (!recordPhase(QStringLiteral("replaced")) || sha256(input.path) != verifiedHash || !step("afterReplace")) {
-        return restore("replaceUnverified");
+        return restore(QStringLiteral("replaceUnverified"));
     }
 
     // 7. Re-read the saved PDF the way Atlas opens books, then commit the overlay.
@@ -517,7 +588,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     const auto finalOutline = reopen(input.path, input.password);
     const auto newBase = finalOutline ? baseFromOutline(*finalOutline, out.sourceRevision) : std::nullopt;
     if (!finalOutline || !newBase || !sameAsPlan(*finalOutline, out.plan, keys) || !step("reindex"))
-        return restore("replaceUnverified");
+        return restore(QStringLiteral("replaceUnverified"));
     std::unordered_map<std::string, const BaseNode*> newByKey;
     for (const auto& node : newBase->nodes) newByKey.emplace(node.key, &node);
 
@@ -551,15 +622,32 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
         commit.nodes.push_back(std::move(next));
     }
     try {
-        if (!step("commitOverlay")) return restore("replaceUnverified");
+        if (!step("commitOverlay")) return restore(QStringLiteral("replaceUnverified"));
         out.overlayRevision = store.commitSave(input.documentId, input.overlayRevision, commit);
     } catch (const OverlayRevisionConflict&) {
-        return restore("replaceUnverified");
+        return restore(QStringLiteral("replaceUnverified"));
     } catch (const std::exception&) {
-        return restore("replaceUnverified");
+        return restore(QStringLiteral("replaceUnverified"));
     }
-    if (!recordPhase(QStringLiteral("committed")) || !step("afterOverlayCommit")) return fail("recoveryRequired");
-    if (!QFile::remove(journal)) return fail("recoveryRequired");
+    if (input.comments && input.comments->store != nullptr) {
+        // The PDF has them now. Should this fail, opening the book does the same from
+        // the file: each comment is found there by the name Atlas gave it.
+        try {
+            auto& comments = *input.comments->store;
+            const auto stored = comments.load(input.documentId);
+            auto merged = annotations::reconcile(stored.stored, savedComments.annotations, [] {
+                return QUuid::createUuid().toString(QUuid::Id128).toStdString();
+            });
+            if (step("commitComments"))
+                comments.replace(input.documentId, stored.stored.revision,
+                                 {std::move(merged.annotations), std::move(merged.pdfVersions),
+                                  {out.sourceRevision, savedComments.fileId, savedComments.pageCount}, {}});
+        } catch (const std::exception& error) {
+            qWarning("Atlas: the comments are saved, but noting it failed: %s", error.what());
+        }
+    }
+    if (!recordPhase(QStringLiteral("committed")) || !step("afterOverlayCommit")) return fail(QStringLiteral("recoveryRequired"));
+    if (!QFile::remove(journal)) return fail(QStringLiteral("recoveryRequired"));
     QDir backups{recoveryFolder};
     const auto copies = backups.entryList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name | QDir::Reversed);
     for (qsizetype i = 3; i < copies.size(); ++i) backups.remove(copies.at(i));

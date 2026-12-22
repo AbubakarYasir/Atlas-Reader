@@ -254,7 +254,9 @@ private:
             if (!style) return false;
             a.color = style->color;
             a.fontSize = style->size;
-            return true;
+            // A coloured background or a frame round the text is not something Atlas draws.
+            const QJsonObject border = value(dict, "/BS").toObject();
+            return value(dict, "/C").toArray().isEmpty() && !(border.contains(QStringLiteral("/W")) && borderWidth(dict) > 0);
         }
         a.kind = Kind::other;
         return false;
@@ -262,12 +264,18 @@ private:
 
     bool ink(const QJsonObject& dict, Annotation& a) const {
         a.kind = Kind::ink;
+        const QJsonArray touch = value(dict, "/AtlasPressure").toArray(); // written by Atlas, one list per stroke
         for (const auto& path : value(dict, "/InkList").toArray()) {
             const auto xy = numbers(objects_.resolve(path));
             if (!xy || xy->size() < 2 || xy->size() % 2 != 0) return false;
             Stroke stroke;
             stroke.points.reserve(xy->size() / 2);
             for (std::size_t i = 0; i + 1 < xy->size(); i += 2) stroke.points.push_back(point((*xy)[i], (*xy)[i + 1]));
+            const auto pressure = numbers(touch.at(static_cast<qsizetype>(a.strokes.size())));
+            // Another program may have changed the line since: then it no longer fits.
+            if (pressure && pressure->size() == stroke.points.size()) {
+                for (const double p : *pressure) stroke.pressure.push_back(static_cast<float>(std::clamp(p, 0.0, 1.0)));
+            }
             a.strokes.push_back(std::move(stroke));
         }
         return !a.strokes.empty();
@@ -340,11 +348,13 @@ std::string QpdfAnnotationReader::isoDate(const QString& pdfDate) {
 }
 
 PdfAnnotations QpdfAnnotationReader::parse(const QByteArray& json) {
+    return parse(QJsonDocument::fromJson(json).object()); // an unreadable one is empty
+}
+
+PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
     PdfAnnotations out;
-    QJsonParseError error;
-    const QJsonObject root = QJsonDocument::fromJson(json, &error).object();
     const QJsonArray qpdf = root.value(QStringLiteral("qpdf")).toArray();
-    if (error.error != QJsonParseError::NoError || qpdf.size() < 2) {
+    if (qpdf.size() < 2) {
         out.error = QStringLiteral("unreadable");
         return out;
     }

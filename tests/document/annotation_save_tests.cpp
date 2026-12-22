@@ -1,0 +1,575 @@
+// N6.5: comments saved into a PDF and back (ADR-0012). Copies of the fixtures in
+// a real profile: every kind on every page, whatever its rotation or crop box,
+// must come back the same, look in the PDF as it looked in Atlas, and leave
+// everything else in the file alone. A failure at any step changes nothing.
+
+#include "app/annotations/AnnotationPainter.h"
+#include "app/annotations/SqliteAnnotationStore.h"
+#include "app/bookmarks/BookmarkService.h"
+#include "app/bookmarks/OutlineSafeSave.h"
+#include "app/bookmarks/SqliteBookmarkOverlay.h"
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/index/SqliteLibraryIndex.h"
+#include "app/reader/DocumentTextWorker.h"
+#include "core/annotations/AnnotationReconcile.h"
+#include "core/bookmarks/BookmarkEditor.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QPdfDocument>
+#include <QPdfDocumentRenderOptions>
+#include <QTemporaryDir>
+#include <QUuid>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+using namespace atlas::annotations;
+using atlas::app::PdfAnnotations;
+using atlas::app::QpdfAnnotationReader;
+using atlas::app::SafeSaveInput;
+using atlas::app::SafeSaveOutcome;
+
+void require(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+std::filesystem::path fsPath(const QString& path) { return std::filesystem::path{path.toStdU16String()}; }
+std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
+
+QByteArray sha(const QString& path) {
+    QFile file{path};
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256);
+}
+
+struct Book final {
+    QTemporaryDir dir;
+    QString pdf;
+    QString password;
+    std::unique_ptr<atlas::bookmarks::SqliteBookmarkOverlay> outline;
+    std::unique_ptr<SqliteAnnotationStore> store;
+    AnnotationEditor editor{"doc"};
+    ReconcileResult lastReading;
+    bool readAgain{false};
+
+    explicit Book(const QString& source, QString pass = {}) : password{std::move(pass)} {
+        require(dir.isValid(), "temporary folder");
+        QDir{}.mkpath(dir.filePath(QStringLiteral("books")));
+        pdf = dir.filePath(QStringLiteral("books/كتاب البحث.pdf"));
+        require(QFile::copy(source, pdf), "copy " + source.toStdString());
+        QFile::setPermissions(pdf, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+        const auto database = fsPath(dir.filePath(QStringLiteral("library.sqlite3")));
+        {
+            atlas::index::SqliteLibraryIndex index{database};
+            index.registerOpenedFile("doc", fsPath(pdf));
+        }
+        outline = std::make_unique<atlas::bookmarks::SqliteBookmarkOverlay>(database);
+        store = std::make_unique<SqliteAnnotationStore>(database);
+        open();
+    }
+    [[nodiscard]] PdfAnnotations read(const QString& path) const {
+        const auto reading = QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), path, password);
+        require(reading.ok, "qpdf reads the comments: " + reading.error.toStdString());
+        return reading;
+    }
+    // As the app does it: the PDF is read only when it is not the one known.
+    void open() {
+        auto snapshot = store->load("doc");
+        const auto revision = atlas::app::fileRevision(pdf);
+        readAgain = snapshot.source.revision != revision;
+        if (readAgain) {
+            const auto reading = read(pdf);
+            lastReading = reconcile(snapshot.stored, reading.annotations, newId);
+            store->replace("doc", snapshot.stored.revision,
+                           {lastReading.annotations, lastReading.pdfVersions, {revision, reading.fileId, reading.pageCount}, {}});
+        }
+        editor = AnnotationEditor{"doc"};
+        auto stored = store->load("doc").stored;
+        require(editor.load(std::move(stored)).ok, "the stored comments load");
+        editor.setClock([] { return std::string{"2026-12-22T08:15:30Z"}; });
+    }
+    void run(const EditResult& result) {
+        require(result.ok, "edit refused: " + result.reason);
+        const auto change = editor.unstored();
+        require(editor.confirm(change.sequence, store->apply("doc", editor.revision(), change)), "stored");
+    }
+    std::string add(Annotation a) {
+        a.id = newId();
+        a.author = "أبو بكر";
+        const std::string id = a.id;
+        run(editor.add(std::move(a)));
+        return id;
+    }
+    [[nodiscard]] SafeSaveInput input() const {
+        SafeSaveInput in;
+        in.path = pdf;
+        in.password = password;
+        in.documentId = "doc";
+        QPdfDocument document;
+        if (!password.isEmpty()) document.setPassword(password);
+        document.load(pdf);
+        QFile file{pdf};
+        require(file.open(QIODevice::ReadOnly), "read");
+        const auto base = atlas::app::baseFromOutline(atlas::app::readOutline(document, file.readAll(), password),
+                                                      atlas::app::fileRevision(pdf));
+        require(base.has_value(), "base from outline");
+        static_cast<void>(outline->adoptBase("doc", *base));
+        const auto overlay = outline->load("doc");
+        const atlas::bookmarks::BookmarkEditor bookmarks{"doc", overlay.nodes, overlay.base, overlay.revision};
+        for (const auto* node : bookmarks.inOrder()) in.nodes.push_back(*node);
+        in.base = overlay.base;
+        in.overlayRevision = overlay.revision;
+        in.backupRoot = fsPath(dir.filePath(QStringLiteral("backups")));
+        in.comments = atlas::app::SaveComments{editor.saveSnapshot(), store.get()};
+        return in;
+    }
+    SafeSaveOutcome save(const atlas::app::SafeSaveFault& fault = {}) {
+        return atlas::app::saveOutlineSafely(*outline, input(), fault);
+    }
+};
+
+QString fixture(const char* name) { return QStringLiteral(ATLAS_FIXTURE_DIR "/") + QString::fromLatin1(name); }
+
+Annotation basic(Kind kind, std::uint32_t page, std::uint32_t color) {
+    Annotation a;
+    a.kind = kind;
+    a.page = page;
+    a.color = color;
+    return a;
+}
+
+// One of each, spread over the page so none hides another.
+std::vector<Annotation> everyKind(std::uint32_t page) {
+    std::vector<Annotation> list;
+    Annotation pen = basic(Kind::ink, page, 0xE5484DFF);
+    pen.width = 3;
+    pen.strokes = {Stroke{{{0.1, 0.1}, {0.15, 0.05}, {0.2, 0.12}, {0.28, 0.08}}, {}}, Stroke{{{0.12, 0.15}}, {}}};
+    list.push_back(pen);
+    Annotation pressed = basic(Kind::ink, page, 0x0B4FAEFF);
+    pressed.width = 6;
+    pressed.strokes = {Stroke{{{0.4, 0.1}, {0.5, 0.06}, {0.6, 0.13}}, {0.25F, 1.0F, 0.5F}}};
+    list.push_back(pressed);
+    Annotation marker = basic(Kind::highlight, page, 0xFFE500FF);
+    marker.opacity = 0.6F;
+    marker.quads = {quadFromRect({0.1, 0.2, 0.6, 0.23}), quadFromRect({0.1, 0.24, 0.4, 0.27})};
+    marker.contents = "ملاحظة على السطر, and in English";
+    list.push_back(marker);
+    for (const auto& [kind, top] : {std::pair{Kind::underline, 0.32}, std::pair{Kind::strikeout, 0.37}, std::pair{Kind::squiggly, 0.42}}) {
+        Annotation line = basic(kind, page, 0x28633AFF);
+        line.quads = {quadFromRect({0.1, top, 0.6, top + 0.03})};
+        list.push_back(line);
+    }
+    Annotation note = basic(Kind::note, page, 0xFFB300FF);
+    note.rect = {0.75, 0.1, 0.79, 0.13};
+    note.contents = "نوٹ: line one\nline two";
+    list.push_back(note);
+    Annotation typed = basic(Kind::freeText, page, 0x131313FF);
+    typed.rect = {0.1, 0.5, 0.5, 0.56};
+    typed.fontSize = 14;
+    typed.contents = "Typed words (a) \\ 100%";
+    list.push_back(typed);
+    Annotation arabic = typed;
+    arabic.rect = {0.55, 0.5, 0.95, 0.56};
+    arabic.contents = "كُتب بالعربية ٣٤";
+    list.push_back(arabic);
+    Annotation line = basic(Kind::line, page, 0x8E24AAFF);
+    line.width = 2;
+    line.from = {0.1, 0.65};
+    line.to = {0.45, 0.72};
+    list.push_back(line);
+    Annotation arrow = line;
+    arrow.kind = Kind::arrow;
+    arrow.from = {0.55, 0.72};
+    arrow.to = {0.9, 0.65};
+    list.push_back(arrow);
+    Annotation box = basic(Kind::rectangle, page, 0x00897BFF);
+    box.width = 4;
+    box.opacity = 0.5F;
+    box.rect = {0.1, 0.78, 0.4, 0.9};
+    list.push_back(box);
+    Annotation oval = box;
+    oval.kind = Kind::ellipse;
+    oval.rect = {0.55, 0.78, 0.9, 0.9};
+    list.push_back(oval);
+    return list;
+}
+
+QImage render(const QString& path, const QString& password, int page, bool withComments, QSizeF* points = nullptr) {
+    QPdfDocument document;
+    if (!password.isEmpty()) document.setPassword(password);
+    document.load(path);
+    require(document.status() == QPdfDocument::Status::Ready, "Qt PDF opens it");
+    const QSizeF size = document.pagePointSize(page);
+    if (points != nullptr) *points = size;
+    const double scale = std::min(2.0, 1600.0 / std::max(size.width(), size.height()));
+    QPdfDocumentRenderOptions options;
+    if (withComments) options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
+    QImage image{(size * scale).toSize(), QImage::Format_ARGB32_Premultiplied};
+    image.fill(Qt::white);
+    const QImage drawn = document.render(page, image.size(), options).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter{&image}.drawImage(0, 0, drawn);
+    return image;
+}
+
+// How much of what is drawn on `plain` looks different in the two pictures. Edges
+// are smoothed differently, so a pixel counts only when its colour is well outside
+// the range of the ones around it in the other picture.
+double unlike(const QImage& plain, const QImage& a, const QImage& b) {
+    const auto parts = [](QRgb p) { return std::array{qRed(p), qGreen(p), qBlue(p)}; };
+    const auto far = [&](QRgb p, QRgb q) {
+        const auto x = parts(p);
+        const auto y = parts(q);
+        return std::max({std::abs(x[0] - y[0]), std::abs(x[1] - y[1]), std::abs(x[2] - y[2])}) > 60;
+    };
+    const auto lonely = [&](const QImage& one, const QImage& other, int x, int y) {
+        std::array low{255, 255, 255};
+        std::array high{0, 0, 0};
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (!other.valid(x + dx, y + dy)) continue;
+                const auto around = parts(other.pixel(x + dx, y + dy));
+                for (std::size_t i = 0; i < 3; ++i) {
+                    low[i] = std::min(low[i], around[i]);
+                    high[i] = std::max(high[i], around[i]);
+                }
+            }
+        }
+        const auto here = parts(one.pixel(x, y));
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (here[i] < low[i] - 40 || here[i] > high[i] + 40) return true;
+        }
+        return false;
+    };
+    int drawn = 0;
+    int wrong = 0;
+    for (int y = 0; y < plain.height(); ++y) {
+        for (int x = 0; x < plain.width(); ++x) {
+            if (!far(plain.pixel(x, y), a.pixel(x, y)) && !far(plain.pixel(x, y), b.pixel(x, y))) continue;
+            ++drawn;
+            if (lonely(a, b, x, y) || lonely(b, a, x, y)) ++wrong;
+        }
+    }
+    require(drawn > 200, "Something was drawn.");
+    return static_cast<double>(wrong) / drawn;
+}
+
+void keepForLooking(const QImage& atlas, const QImage& saved, const QString& name) {
+    const QString folder = qEnvironmentVariable("ATLAS_SAVE_PICTURES");
+    if (folder.isEmpty()) return;
+    QImage both{atlas.width() * 2 + 20, atlas.height(), QImage::Format_RGB32};
+    both.fill(Qt::darkGray);
+    QPainter painter{&both};
+    painter.drawImage(0, 0, atlas);
+    painter.drawImage(atlas.width() + 20, 0, saved);
+    painter.end();
+    both.save(QDir{folder}.filePath(name + QStringLiteral(".png")));
+}
+
+void requireAllSaved(Book& book, std::size_t count, const std::string& where) {
+    book.open();
+    require(!book.readAgain, where + ": Atlas already knows the PDF it saved.");
+    const auto all = book.editor.all(true);
+    require(all.size() == count, where + ": " + std::to_string(all.size()) + " comments instead of " + std::to_string(count));
+    for (const Annotation* a : all) require(a->state == StorageState::embedded, where + ": every comment is in the PDF.");
+}
+
+void checkEveryKind(const QString& source, const QString& password = {}) {
+    const std::string name = QFileInfo{source}.baseName().toStdString();
+    Book book{source, password};
+    const QString original = book.dir.filePath(QStringLiteral("original.pdf"));
+    QFile::copy(book.pdf, original);
+    const auto before = book.editor.all().size();
+    const auto pages = book.read(book.pdf).pageCount;
+    std::vector<std::vector<Annotation>> drawn(pages);
+    std::map<std::string, Annotation> mine;
+    for (std::uint32_t page = 0; page < pages; ++page) {
+        for (auto& a : everyKind(page)) {
+            const auto id = book.add(std::move(a));
+            mine.emplace(id, *book.editor.find(id));
+        }
+        for (const Annotation* a : book.editor.onPage(page)) {
+            if (mine.contains(a->id)) drawn[page].push_back(*a);
+        }
+    }
+    const auto saved = book.save();
+    require(saved.ok, name + ": the save succeeds: " + saved.reason.toStdString());
+    require(saved.commentsAdded == static_cast<int>(mine.size()), name + ": every comment was written.");
+    requireAllSaved(book, before + mine.size(), name);
+    for (const auto& [id, was] : mine) {
+        const Annotation* now = book.editor.find(id);
+        require(now != nullptr, name + ": a comment keeps its ID.");
+        require(sameLook(was, *now), name + ": " + kindName(was.kind) + " comes back as it was.");
+        require(now->author == was.author && now->created == was.created, name + ": author and date come back.");
+        for (std::size_t i = 0; i < was.strokes.size(); ++i)
+            require(now->strokes[i].pressure.size() == was.strokes[i].pressure.size(), name + ": the pen's pressure comes back.");
+    }
+    for (std::uint32_t page = 0; page < pages; ++page) {
+        QSizeF points;
+        const QImage plain = render(original, password, static_cast<int>(page), true, &points);
+        QImage atlas = plain;
+        atlas::app::paintAnnotations(atlas, {}, drawn[page], {atlas.size(), 0, {points.width(), points.height()}});
+        const QImage inPdf = render(book.pdf, password, static_cast<int>(page), true);
+        keepForLooking(atlas, inPdf, QString::fromStdString(name) + QStringLiteral("-%1").arg(page + 1));
+        const double wrong = unlike(plain, atlas, inPdf);
+        require(wrong < 0.01, name + " page " + std::to_string(page + 1) + ": the PDF looks different from Atlas in "
+                                  + std::to_string(wrong * 100) + "% of what is drawn.");
+    }
+    require(book.save().reason == QStringLiteral("nothingToSave"), name + ": a second save has nothing to do.");
+}
+
+// Changes to what is in the PDF already, by Atlas or by another program.
+void checkChanges() {
+    Book book{fixture("A020_annotations.pdf")};
+    std::vector<std::string> editable;
+    std::string deleted;
+    std::size_t gone = 0;
+    for (const Annotation* a : book.editor.all()) {
+        if (a->editable && a->replyTo.empty() && !a->hiddenInPdf) editable.push_back(a->id);
+    }
+    require(editable.size() > 3, "The fixture has comments to change.");
+    const auto count = book.editor.all().size();
+    // Every one in turn: moved, recoloured, given new words.
+    for (std::size_t i = 0; i + 1 < editable.size(); ++i) {
+        const std::string ids[] = {editable[i]};
+        book.run(i % 3 == 0 ? book.editor.translate(ids, 0.01, 0.02)
+                 : i % 3 == 1 ? book.editor.setStyle(ids, {0x0B4FAEFFu, 0.5F, {}})
+                              : book.editor.setContents(ids[0], "تعديل من أطلس"));
+    }
+    deleted = editable.back();
+    gone = 1 + book.editor.repliesTo(deleted).size();
+    const std::string ids[] = {deleted};
+    book.run(book.editor.remove(ids));
+    Annotation answer = basic(Kind::note, book.editor.find(editable[0])->page, 0xFFB300FF);
+    answer.rect = {0.1, 0.1, 0.13, 0.13};
+    answer.contents = "A reply to a comment of the PDF";
+    answer.replyTo = editable[0];
+    const auto answerId = book.add(answer);
+    Annotation second = answer;
+    second.contents = "A reply to the reply";
+    second.replyTo = answerId;
+    const auto secondId = book.add(second);
+    std::map<std::string, Annotation> wanted;
+    for (const Annotation* a : book.editor.all()) wanted.emplace(a->id, *a);
+
+    const auto saved = book.save();
+    require(saved.ok, "Changed comments are saved: " + saved.reason.toStdString());
+    require(saved.commentsAdded == 2 && saved.commentsRemoved == static_cast<int>(gone), "Added and removed are counted.");
+    requireAllSaved(book, count - gone + 2, "Changes");
+    for (const auto& [id, was] : wanted) {
+        const Annotation* now = book.editor.find(id);
+        require(now != nullptr && sameLook(was, *now), std::string{"A changed "} + kindName(was.kind) + " is in the PDF.");
+        require(now->replyTo == was.replyTo, "A reply still answers the same comment.");
+    }
+    // A program that knows nothing of Atlas's records finds them all by name.
+    const auto reading = book.read(book.pdf);
+    require(std::any_of(reading.annotations.begin(), reading.annotations.end(), [&](const Annotation& a) { return a.pdfName == secondId; }),
+            "A new comment carries Atlas's ID as its name.");
+    // A reply alone, to a comment that itself does not change.
+    answer.replyTo = editable[1];
+    book.add(answer);
+    const auto again = book.save();
+    require(again.ok && again.commentsAdded == 1 && again.commentsChanged == 0, "A reply alone is saved: " + again.reason.toStdString());
+    requireAllSaved(book, count - gone + 3, "Reply");
+    // Everything deleted: nothing of it stays.
+    std::vector<std::string> all;
+    for (const Annotation* a : book.editor.all()) {
+        if (a->replyTo.empty()) all.push_back(a->id);
+    }
+    book.run(book.editor.remove(all));
+    const auto emptied = book.save();
+    require(emptied.ok, "Deleting everything is saved: " + emptied.reason.toStdString());
+    require(book.read(book.pdf).annotations.empty(), "No comment is left in the PDF.");
+    requireAllSaved(book, 0, "Deleted");
+}
+
+void checkFailures() {
+    const std::vector<std::string> before{"space", "write", "verify", "reopen", "backup", "beforeReplace", "replacementHash",
+                                          "replace", "afterReplace", "reindex", "commitOverlay"};
+    Book book{fixture("A020_annotations.pdf")};
+    const auto id = book.add(everyKind(0).front());
+    const std::string known[] = {book.editor.all().front()->id};
+    book.run(book.editor.remove(known));
+    const auto original = sha(book.pdf);
+    const auto stored = book.store->load("doc").stored;
+    for (const auto& name : before) {
+        const auto outcome = book.save([&](std::string_view step) { return step != name; });
+        require(!outcome.ok, "A failure at " + name + " is reported.");
+        require(sha(book.pdf) == original, "A failure at " + name + " leaves the PDF as it was.");
+        const auto now = book.store->load("doc").stored;
+        require(now.revision == stored.revision && now.annotations == stored.annotations,
+                "A failure at " + name + " leaves the comments as they were.");
+        book.open(); // putting the original back gives it a new time
+        require(book.editor.find(id) != nullptr && book.editor.find(id)->state == StorageState::localOnly, "The work is still there.");
+        static_cast<void>(book.editor.saveSnapshot());
+        if (book.readAgain) break;
+    }
+    // Stopped between the PDF and the record of its comments: the next opening
+    // finds them in the file, once.
+    Book late{fixture("A020_annotations.pdf")};
+    const auto count = late.editor.all().size();
+    const auto mine = late.add(everyKind(0).front());
+    std::string unnamed;
+    for (const Annotation* a : late.editor.all()) {
+        if (a->pdfName.empty() && a->editable && a->state == StorageState::embedded) unnamed = a->id;
+    }
+    if (!unnamed.empty()) {
+        const std::string ids[] = {unnamed};
+        late.run(late.editor.translate(ids, 0.02, 0.02));
+    }
+    const auto outcome = late.save([](std::string_view step) { return step != "commitComments"; });
+    require(outcome.ok, "The PDF is saved.");
+    late.open();
+    require(late.readAgain && late.editor.all(true).size() == count + 1, "Nothing is doubled after an interrupted save.");
+    require(late.editor.find(mine) != nullptr && late.editor.find(mine)->state == StorageState::embedded, "It is known as saved.");
+    require(unnamed.empty() || late.editor.find(unnamed)->state == StorageState::embedded, "So is a changed one without a name.");
+    require(late.lastReading.conflicts == 0, "No false conflict.");
+}
+
+void checkCopies() {
+    Book book{fixture("A003_outlines_links.pdf")};
+    for (auto& a : everyKind(0)) book.add(std::move(a));
+    const auto original = sha(book.pdf);
+    const auto stored = book.store->load("doc").stored;
+    auto input = book.input();
+    input.comments->store = nullptr;
+    const QString copy = book.dir.filePath(QStringLiteral("copy.pdf"));
+    const auto copied = atlas::app::saveOutlineCopy(input, copy);
+    require(copied.ok, "A copy with comments: " + copied.reason.toStdString());
+    require(book.read(copy).annotations.size() == everyKind(0).size(), "The copy has them all.");
+
+    input.flatten = true;
+    const QString flat = book.dir.filePath(QStringLiteral("flat.pdf"));
+    const auto flattened = atlas::app::saveOutlineCopy(input, flat);
+    require(flattened.ok, "A flattened copy: " + flattened.reason.toStdString());
+    require(flattened.commentsFlattened == static_cast<int>(everyKind(0).size()), "Every comment became part of the page.");
+    require(book.read(flat).annotations.empty(), "None is left as a comment.");
+    const QImage plain = render(book.pdf, {}, 0, true);
+    const QImage asComments = render(copy, {}, 0, true);
+    const QImage asPage = render(flat, {}, 0, false); // drawn by the page itself
+    keepForLooking(asComments, asPage, QStringLiteral("flattened"));
+    require(unlike(plain, asComments, asPage) < 0.01, "The flattened page looks the same.");
+    require(sha(book.pdf) == original && book.store->load("doc").stored.annotations == stored.annotations,
+            "Copies leave the book and its comments alone.");
+
+    // Comments without a drawing of their own, which the PDF engine leaves out or
+    // draws its own way: Atlas draws those it can edit and keeps the others.
+    Book bare{fixture("A020_annotations.pdf")};
+    auto other = bare.input();
+    other.comments->store = nullptr;
+    other.flatten = true;
+    const QString bareFlat = bare.dir.filePath(QStringLiteral("flat.pdf"));
+    const auto result = atlas::app::saveOutlineCopy(other, bareFlat);
+    require(result.ok, "Another program's comments are flattened: " + result.reason.toStdString());
+    for (const Annotation& a : bare.read(bareFlat).annotations) require(!a.editable, "What Atlas can draw became part of the page.");
+}
+
+// A page with one comment drawn by a stream that is turned, stretched and moved
+// into place, as other programs write them.
+QByteArray turnedDrawing(int rotate) {
+    const QByteArray look = "1 0 0 rg 0 0 10 20 re f 0 0 1 rg 0 0 5 5 re f";
+    const QByteArray words = "0 0.5 0 rg 20 20 40 40 re f 0.5 0 0 0.5 9 9 cm"; // leaves the page scaled
+    const QByteArray objects[] = {
+        "<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1/Rotate " + QByteArray::number(rotate) + ">>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/CropBox[10 10 290 380]/Resources<<>>/Contents 4 0 R/Annots[5 0 R]>>",
+        "<</Length " + QByteArray::number(words.size()) + ">>stream\n" + words + "\nendstream",
+        "<</Type/Annot/Subtype/Stamp/Rect[100 100 220 180]/F 4/AP<</N 6 0 R>>>>",
+        "<</Type/XObject/Subtype/Form/BBox[0 0 10 20]/Matrix[0 1 -1 0 7 3]/Length " + QByteArray::number(look.size()) + ">>stream\n"
+            + look + "\nendstream"};
+    QByteArray pdf = "%PDF-1.5\n";
+    QByteArray table = "0000000000 65535 f \n";
+    int number = 0;
+    for (const QByteArray& object : objects) {
+        table += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
+        pdf += QByteArray::number(++number) + " 0 obj\n" + object + "\nendobj\n";
+    }
+    const auto start = pdf.size();
+    return pdf + "xref\n0 7\n" + table + "trailer<</Size 7/Root 1 0 R>>\nstartxref\n" + QByteArray::number(start) + "\n%%EOF\n";
+}
+
+void checkFlattenedDrawings() {
+    for (const int rotate : {0, 90, 270}) {
+        QTemporaryDir made;
+        const QString path = made.filePath(QStringLiteral("stamp.pdf"));
+        QFile file{path};
+        require(file.open(QIODevice::WriteOnly), "write");
+        file.write(turnedDrawing(rotate));
+        file.close();
+        Book book{path};
+        for (auto& a : everyKind(0)) book.add(std::move(a));
+        auto input = book.input();
+        input.comments->store = nullptr;
+        const QString copy = book.dir.filePath(QStringLiteral("copy.pdf"));
+        const auto copied = atlas::app::saveOutlineCopy(input, copy);
+        require(copied.ok, "A copy of a page with a stamp: " + copied.reason.toStdString());
+        input.flatten = true;
+        const QString flat = book.dir.filePath(QStringLiteral("flat.pdf"));
+        const auto outcome = atlas::app::saveOutlineCopy(input, flat);
+        require(outcome.ok, "A stamp is flattened: " + outcome.reason.toStdString());
+        const QImage asComments = render(copy, {}, 0, true);
+        const QImage asPage = render(flat, {}, 0, false);
+        keepForLooking(asComments, asPage, QStringLiteral("flattened-stamp-%1").arg(rotate));
+        require(unlike(render(path, {}, 0, false), asComments, asPage) < 0.01,
+                "A turned drawing keeps its place and shape at " + std::to_string(rotate) + " degrees.");
+    }
+}
+
+void checkProtected() {
+    for (const char* name : {"A017_signed_approval.pdf", "A010_certification_structure.pdf"}) {
+        Book book{fixture(name)};
+        book.add(everyKind(0).front());
+        const auto original = sha(book.pdf);
+        require(book.save().reason == QStringLiteral("notPermitted"), std::string{name} + " is never changed in place.");
+        require(sha(book.pdf) == original, std::string{name} + " stays as it was.");
+        require(book.editor.all().back()->state == StorageState::localOnly, "The comment stays in Atlas.");
+    }
+}
+
+void checkOnlyWhatChanged() {
+    // Edited while the save was being prepared.
+    Book book{fixture("A001_simple_text.pdf")};
+    book.add(everyKind(0).front());
+    const auto input = book.input();
+    book.add(everyKind(0).back());
+    const auto original = sha(book.pdf);
+    require(atlas::app::saveOutlineSafely(*book.outline, input).reason == QStringLiteral("overlayChanged"), "A stale save is refused.");
+    require(sha(book.pdf) == original, "And changes nothing.");
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+#ifdef Q_OS_WIN
+    qputenv("QT_QPA_PLATFORM", "windows"); // no window opens; "offscreen" has no fonts for the typed text
+#endif
+    QGuiApplication app{argc, argv};
+    try {
+        for (const char* name : {"A001_simple_text.pdf", "A002_geometry_labels.pdf", "A003_outlines_links.pdf", "A011_visual_geometry.pdf",
+                                 "A013_image_only.pdf", "A020_annotations.pdf"}) {
+            checkEveryKind(fixture(name));
+        }
+        checkChanges();
+        checkFailures();
+        checkCopies();
+        checkFlattenedDrawings();
+        checkProtected();
+        checkOnlyWhatChanged();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    std::cout << "Annotation save tests passed.\n";
+    return EXIT_SUCCESS;
+}

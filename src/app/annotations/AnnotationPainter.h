@@ -1,10 +1,12 @@
 #pragma once
 
 // N6.3: draws annotations with QPainter, for the page, its thumbnails and copies.
-// A stroke looks the same while it is drawn and afterwards, because both are this.
+// A stroke looks the same while it is drawn, afterwards and in the saved PDF,
+// because all three are the shapes made here.
 
 #include "core/annotations/PagePaint.h"
 
+#include <QColor>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -30,6 +32,19 @@ struct PageRaster final {
 [[nodiscard]] QPainterPath strokePath(const annotations::Stroke& stroke, annotations::PageSize page);
 // The filled outline of a stroke whose width follows the pen's pressure.
 [[nodiscard]] QPainterPath pressureOutline(const annotations::Stroke& stroke, double width, annotations::PageSize page);
+
+// One thing an annotation puts on the page, in page points.
+struct PaintedShape final {
+    QPainterPath path;
+    QColor color;      // its alpha is the annotation's opacity
+    double width{-1};  // of the line; negative: the inside is filled; 0: nothing shows
+    Qt::PenCapStyle cap{Qt::FlatCap};
+    Qt::PenJoinStyle join{Qt::RoundJoin};
+};
+// In drawing order. Letters come as shapes, so a PDF needs no font to show them.
+[[nodiscard]] std::vector<PaintedShape> shapesOf(const annotations::Annotation& annotation, annotations::PageSize page);
+// A marker darkens the paper and leaves the letters under it black.
+[[nodiscard]] bool darkensPaper(const annotations::Annotation& annotation);
 
 // `painter` works in page points (PageRaster::fromPoints).
 void paintAnnotation(QPainter& painter, const annotations::Annotation& annotation, annotations::PageSize page);

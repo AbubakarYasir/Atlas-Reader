@@ -56,6 +56,8 @@ public:
         // The name other programs keep, then the same thing in the same place,
         // then the same object, moved or edited.
         pass([](const Annotation& a, const Annotation& b) { return !a.pdfName.empty() && a.pdfName == b.pdfName && a.kind == b.kind; });
+        // Atlas gives its own ID as the name when it changes one that had none.
+        pass([](const Annotation& a, const Annotation& b) { return a.pdfName.empty() && a.id == b.pdfName && a.kind == b.kind; });
         pass([](const Annotation& a, const Annotation& b) { return sameLook(a, b) && a.pdfRef == b.pdfRef && a.pdfIndex == b.pdfIndex; });
         pass([](const Annotation& a, const Annotation& b) { return sameLook(a, b); });
         pass([](const Annotation& a, const Annotation& b) { return sameShape(a, b); });
@@ -101,7 +103,10 @@ private:
 } // namespace
 
 bool sameLook(const Annotation& a, const Annotation& b) {
-    return sameShape(a, b) && nearColor(a.color, b.color) && near(a.opacity, b.opacity, 0.01) && near(a.width, b.width, 0.01)
+    const bool drawnWithLine = a.kind == Kind::ink || a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::rectangle
+                               || a.kind == Kind::ellipse;
+    return sameShape(a, b) && nearColor(a.color, b.color) && near(a.opacity, b.opacity, 0.01)
+           && (!drawnWithLine || near(a.width, b.width, 0.01))
            && (a.kind != Kind::freeText || near(a.fontSize, b.fontSize, 0.01)) && a.contents == b.contents
            && a.author == b.author;
 }

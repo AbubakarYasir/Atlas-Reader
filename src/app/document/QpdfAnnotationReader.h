@@ -12,6 +12,7 @@
 #include "core/annotations/Annotation.h"
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QString>
 
 #include <cstdint>
@@ -34,6 +35,7 @@ public:
     [[nodiscard]] static PdfAnnotations read(const QString& qpdf, const QString& path, const QString& password);
     // Pure: parses qpdf's output. Tested without qpdf.
     [[nodiscard]] static PdfAnnotations parse(const QByteArray& json);
+    [[nodiscard]] static PdfAnnotations parse(const QJsonObject& root); // qpdf's output, read once for several uses
     // "D:20261222093000+05'00'" as "2026-12-22T04:30:00Z"; empty when it is not a date.
     [[nodiscard]] static std::string isoDate(const QString& pdfDate);
 };

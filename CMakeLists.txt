@@ -247,6 +247,8 @@ atlas_enable_warnings(atlas_library_ui)
 
 add_library(atlas_reader_ui STATIC
     src/app/document/DocumentCapabilityCheck.cpp
+    src/app/annotations/AnnotationAppearance.cpp
+    src/app/annotations/AnnotationAppearance.h
     src/app/annotations/AnnotationDocument.cpp
     src/app/annotations/AnnotationDocument.h
     src/app/annotations/AnnotationPainter.cpp
@@ -263,6 +265,8 @@ add_library(atlas_reader_ui STATIC
     src/app/document/FileRevision.h
     src/app/document/QpdfAnnotationReader.cpp
     src/app/document/QpdfAnnotationReader.h
+    src/app/document/QpdfAnnotationWriter.cpp
+    src/app/document/QpdfAnnotationWriter.h
     src/app/document/QpdfJson.cpp
     src/app/document/QpdfJson.h
     src/app/document/QpdfOutlineWriter.cpp
@@ -583,6 +587,13 @@ target_compile_definitions(atlas_qpdf_annotation_reader_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_qpdf_annotation_reader_tests)
 add_test(NAME atlas_qpdf_annotation_reader COMMAND atlas_qpdf_annotation_reader_tests)
+
+add_executable(atlas_annotation_save_tests tests/document/annotation_save_tests.cpp)
+target_link_libraries(atlas_annotation_save_tests PRIVATE atlas_bookmark_ui)
+target_compile_definitions(atlas_annotation_save_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_annotation_save_tests)
+add_test(NAME atlas_annotation_save COMMAND atlas_annotation_save_tests)
 
 add_executable(atlas_annotation_document_tests tests/annotations/annotation_document_tests.cpp)
 target_link_libraries(atlas_annotation_document_tests PRIVATE atlas_reader_ui)

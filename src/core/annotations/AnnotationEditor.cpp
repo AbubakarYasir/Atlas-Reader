@@ -377,6 +377,10 @@ SaveSnapshot AnnotationEditor::saveSnapshot() const {
         case StorageState::conflict: break;
         }
     }
+    for (const Annotation& reply : snapshot.creations) {
+        const Annotation* parent = reply.replyTo.empty() ? nullptr : find(reply.replyTo);
+        if (parent != nullptr && parent->state == StorageState::embedded) snapshot.answered.push_back(*parent);
+    }
     return snapshot;
 }
 

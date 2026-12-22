@@ -36,7 +36,6 @@ Rectangle {
     signal toastRequested(string text)
     signal commandRequested(string command)   // one of the window's commands (Main.runCommand)
     signal problemReported(string text)
-    signal preferencesPageRequested(string page)
 
     // Ctrl+G also works while the status bar is hidden: it shows until the page box is left.
     function focusPageBox() { statusArea.asked = true; pageBox.forceActiveFocus() }
@@ -783,7 +782,6 @@ Rectangle {
                 pageLabel: (page) => tab.pageLabel(page)
                 onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                 onExportRequested: hub.exportComments("all", false)
-                onIdentityRequested: tab.preferencesPageRequested("identity")
                 held: hub.held
                 onDifferentBookRequested: differentBook.open()
                 onRecoveryRequested: recoveryDialog.open()

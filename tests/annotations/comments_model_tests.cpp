@@ -2,6 +2,7 @@
 
 #include "app/annotations/AnnotationDocument.h"
 #include "app/annotations/CommentExport.h"
+#include "app/annotations/CommentImport.h"
 #include "app/annotations/CommentsModel.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/history/DocumentHistory.h"
@@ -16,10 +17,13 @@
 #include <QXmlStreamReader>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -77,6 +81,140 @@ QByteArray exported(CommentsModel& model, const QString& file, const QString& fo
     return result.open(QIODevice::ReadOnly) ? result.readAll() : QByteArray{};
 }
 
+struct ImportResult final {
+    QString error;
+    int added{};
+    int already{};
+    int leftOut{};
+};
+
+std::string looks(const Annotation& a) {
+    std::string out = a.author + " color " + std::to_string(a.color) + " fill " + std::to_string(a.fill) + " width " + std::to_string(a.width)
+                      + " opacity " + std::to_string(a.opacity) + " cloud " + std::to_string(a.cloud) + (a.locked ? " locked" : "") + " dash";
+    for (const float length : a.dash) out += " " + std::to_string(length);
+    return out + " strokes " + std::to_string(a.strokes.size()) + " quads " + std::to_string(a.quads.size());
+}
+
+ImportResult imported(AnnotationDocument& document, const QString& file) {
+    std::optional<ImportResult> result;
+    const auto link = QObject::connect(&document, &AnnotationDocument::imported, [&](const QString& error, int added, int already, int leftOut, int) {
+        result = ImportResult{error, added, already, leftOut};
+    });
+    document.importFrom(QUrl::fromLocalFile(file));
+    waitFor([&] { return result.has_value(); }, "the import");
+    QObject::disconnect(link);
+    return *result;
+}
+
+QString written(const QString& path, const QByteArray& bytes) {
+    QFile file{path};
+    require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "Writing a test file.");
+    return path;
+}
+
+// Every kind of file brings the comments back as they left, into another copy of the book.
+void checkImport(AnnotationDocument& source, const QString& sourceId, const QString& pdf, const QString& folder, const std::filesystem::path& profile) {
+    const auto wanted = source.editor().all();
+    std::vector<const Annotation*> own;
+    std::ranges::copy_if(wanted, std::back_inserter(own), [](const Annotation* a) { return a->kind != Kind::other && !a->hiddenInPdf; });
+    for (const char* name : {"/all.fdf", "/all.xfdf", "/all.atlas-comments.json"}) {
+        const ImportResult again = imported(source, folder + QLatin1String(name));
+        require(again.error.isEmpty() && again.added == 0 && again.already == std::ssize(own),
+                std::string{"Nothing twice: "} + name + " " + std::to_string(again.added) + " " + std::to_string(again.already));
+    }
+    const QString clean = folder + QStringLiteral("/clean.pdf"); // three pages, no comments
+    require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A003_outlines_links.pdf"), clean), "A book without comments.");
+    AnnotationService service{profile};
+    int copy = 0;
+    for (const QString& name : {folder + QStringLiteral("/all.fdf"), folder + QStringLiteral("/all.xfdf"),
+                                folder + QStringLiteral("/all.atlas-comments.json"), pdf}) {
+        const std::string label = name.toStdString();
+        atlas::index::SqliteLibraryIndex index{profile};
+        const std::string id = "clean-" + std::to_string(++copy);
+        const QString path = folder + QStringLiteral("/clean%1.pdf").arg(copy);
+        require(QFile::copy(pdf, path), "A fresh copy.");
+        index.registerOpenedFile(id, fsPath(path));
+        AnnotationDocument target;
+        target.setService(&service);
+        target.attach(path, QString::fromStdString(id));
+        waitFor([&] { return target.status() == QStringLiteral("ready"); }, "the copy");
+        QStringList there;
+        for (const Annotation* a : target.editor().all()) there << QString::fromStdString(a->id);
+        target.choose(there);
+        static_cast<void>(target.lockSelected(false));
+        require(target.removeSelected(), "The copy is emptied.");
+        const int before = target.count();
+        const ImportResult result = imported(target, name);
+        require(result.error.isEmpty() && result.added == std::ssize(own),
+                label + ": " + result.error.toStdString() + " " + std::to_string(result.added) + " of " + std::to_string(own.size()));
+        const auto got = target.editor().all();
+        for (const Annotation* a : own) {
+            const auto twin = std::ranges::find_if(got, [&](const Annotation* b) {
+                const auto p = atlas::annotations::bounds(*a);
+                const auto q = atlas::annotations::bounds(*b);
+                return a->kind == b->kind && a->page == b->page && a->contents == b->contents && std::abs(p.left - q.left) < 0.001 && std::abs(p.bottom - q.bottom) < 0.001;
+            });
+            const std::string what = label + ": " + atlas::annotations::kindName(a->kind) + " " + a->contents;
+            require(twin != got.end(), what + " came over.");
+            const Annotation& b = **twin;
+            require(a->author == b.author && a->color == b.color && a->fill == b.fill && a->dash == b.dash && std::abs(a->opacity - b.opacity) < 0.01f
+                        && std::abs(a->width - b.width) < 0.01f && a->cloud == b.cloud && a->toEnd == b.toEnd && a->strokes.size() == b.strokes.size()
+                        && a->quads.size() == b.quads.size() && a->replyTo.empty() == b.replyTo.empty() && a->locked == b.locked,
+                    what + " looks the same: " + looks(*a) + " | " + looks(b));
+            require(a->modified.empty() || a->modified == b.modified, what + " keeps its date.");
+        }
+        require(target.undo() && target.count() == before, "One step to undo.");
+        waitFor([&] { return !target.editor().hasUnstored(); }, "storing");
+    }
+    // Written by hand the way other programs do.
+    AnnotationDocument target;
+    target.setService(&service);
+    target.attach(folder + QStringLiteral("/clean1.pdf"), QStringLiteral("clean-1"));
+    waitFor([&] { return target.status() == QStringLiteral("ready"); }, "the copy again");
+    const QByteArray fdf = "%FDF-1.2\r%\xe2\xe3\xcf\xd3\r\n1 0 obj\r<</FDF<</Annots[2 0 R 3 0 R 4 0 R 5 0 R]/F(other.pdf)>>/Type/Catalog>>\rendobj\r"
+                           "2 0 obj <</Type/Annot/Subtype/Text/Page 1/Rect[100 700 120 720]/C[1 0 0]/NM(a\\(1\\))/T<FEFF0627062D06450062>/Contents(two\\\nlines \\251 \x8d \\050ok\\051)/Popup 9 0 R>> endobj\n"
+                           "3 0 obj<</Type/Annot/Subtype/Text/Page 1/Rect[100 700 120 720]/IRT(a\\(1\\))/Contents(yes)>>endobj\n"
+                           "4 0 obj<</Type/Annot/Subtype/Stamp/Page 0/Rect[0 0 50 50]/AP<</N 6 0 R>>>>endobj\n"
+                           "5 0 obj<</Type/Annot/Subtype/Text/Page 70/Rect[0 0 9 9]>>endobj\n"
+                           "6 0 obj<</Length 9>>stream\nq 1 0 obj\nendstream endobj\ntrailer\n<</Root 1 0 R>>\n%%EOF";
+    ImportResult result = imported(target, written(folder + QStringLiteral("/other.fdf"), fdf));
+    require(result.error.isEmpty() && result.added == 2 && result.leftOut == 2, "Two of four: " + std::to_string(result.added) + " " + std::to_string(result.leftOut));
+    const auto isNew = [&target](const char* words) {
+        const auto all = target.editor().all();
+        const auto at = std::ranges::find(all, std::string{words}, &Annotation::contents);
+        require(at != all.end(), std::string{"Read: "} + words);
+        return **at;
+    };
+    const Annotation note = isNew("twolines \u00a9 \u201c (ok)");
+    require(note.page == 1 && note.author == "\u0627\u062d\u0645b" && note.color == 0xFF0000FFu && isNew("yes").replyTo == note.id, "Words, name and reply.");
+    const QByteArray xfdf = "\xEF\xBB\xBF<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xml:space=\"preserve\"><f href=\"x.pdf\"/><annots>"
+                            "<square page=\"0\" rect=\"100,100,200,150\" color=\"#00FF00\" width=\"2\" style=\"dash\" dashes=\"4,4\" flags=\"print\" title=\"X\">"
+                            "<contents-richtext><body xmlns=\"http://www.w3.org/1999/xhtml\"><p>rich <b>words</b></p><p>second</p></body></contents-richtext><popup page=\"0\" rect=\"0,0,1,1\"/></square>"
+                            "<text page=\"0\" rect=\"1,1,20,20\" flags=\"hidden\"/></annots></xfdf>";
+    result = imported(target, written(folder + QStringLiteral("/other.xfdf"), xfdf));
+    require(result.added == 1 && result.leftOut == 1 && isNew("rich words\nsecond").dash == std::vector<float>{4.0f}, "Rich words and dashes.");
+    require(imported(target, written(folder + QStringLiteral("/page.xfdf"), QByteArray{xfdf}.replace("page=\"0\"", "page=\"9\""))).error == QStringLiteral("pages"),
+            "For pages that are not there.");
+    require(imported(target, written(folder + QStringLiteral("/no.json"), "{\"format\":\"other\"}")).error == QStringLiteral("unreadable")
+                && imported(target, written(folder + QStringLiteral("/no.txt"), "words")).error == QStringLiteral("unreadable")
+                && imported(target, folder + QStringLiteral("/none.fdf")).error == QStringLiteral("unreadable")
+                && imported(target, clean).error == QStringLiteral("nothing"),
+            "What is no list of comments is told.");
+    // Damaged at any place: read or refused, never a crash or a hang.
+    const std::vector<atlas::annotations::PageFrame> pages(3);
+    for (const QByteArray& whole : {fdf, xfdf}) {
+        for (qsizetype i = 0; i < whole.size(); ++i) {
+            static_cast<void>(atlas::app::readCommentFile(whole.first(i), {}, {}, pages));
+            QByteArray broken = whole;
+            broken[i] = static_cast<char>(broken[i] ^ 0x15);
+            static_cast<void>(atlas::app::readCommentFile(broken, {}, {}, pages));
+        }
+    }
+    static_cast<void>(atlas::app::readCommentFile("%FDF-1.2\n1 0 obj " + QByteArray(100'000, '['), {}, {}, pages));
+    target.detach();
+    source.attach(pdf, sourceId);
+}
+
 void check(const QString& folder) {
     const QString pdf = folder + QStringLiteral("/book.pdf");
     require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A020_annotations.pdf"), pdf), "Copying the fixture.");
@@ -112,6 +250,27 @@ void check(const QString& folder) {
     require(document.info(reply).value(QStringLiteral("editable")).toBool()
                 && document.info(reply).value(QStringLiteral("replyTo")).toString() == note,
             "A reply from the PDF can be edited.");
+
+    // Step by step through the list, also in a closed group; several chosen at once.
+    const QStringList shown = model.shownIds();
+    require(shown.size() == 17 && model.neighbour({}, 1) == shown.front() && model.neighbour({}, -1) == shown.back()
+                && model.neighbour(shown.front(), 1) == shown[1] && model.neighbour(shown.back(), 1).isEmpty(),
+            "Previous and next.");
+    model.collapseAll(true);
+    require(model.rowCount() == 3 && model.neighbour(shown[3], -1) == shown[2], "Closed groups are walked too.");
+    model.collapseAll(false);
+    require(rowsOf(model, CommentsModel::CommentRow) == 17, "All open.");
+    const int from = model.rowOf(shown[2]);
+    require(model.idsBetween(model.rowOf(shown[5]), from) == shown.mid(2, 4), "A range, replies left out.");
+    document.choose(shown);
+    require(document.selection().size() == 17, "On every page at once.");
+    document.toggleChosen(shown[4]);
+    require(document.selection().size() == 16 && !document.selection().contains(shown[4]), "One less.");
+    document.choose({});
+    const QString color = model.data(model.index(model.rowOf(note)), CommentsModel::ColorRole).value<QColor>().name();
+    model.setColors({color});
+    require(model.shown() >= 1 && model.shown() < 17 && model.shownIds().contains(note) && model.allColors().size() > 1, "Only one colour.");
+    model.setColors({});
 
     // The words under a highlight can be searched once they are read.
     require(!wanted.isEmpty(), "Highlights ask for their words.");
@@ -172,6 +331,7 @@ void check(const QString& folder) {
         exported(model, folder + QStringLiteral("/no such folder/x.json"), QStringLiteral("json"), QStringLiteral("all"), error);
         require(error == QStringLiteral("writeFailed"), "A bad folder is told.");
     }
+    checkImport(document, bookmarks.documentId(), pdf, folder, profile);
     const auto found = model.searchComments(QStringLiteral("A reply"), false, false);
     require(found.size() == 1 && found[0].toMap().value(QStringLiteral("id")).toString() == note, "Search finds a reply by its comment.");
     require(model.searchComments(QStringLiteral("a REPLY"), true, false).isEmpty() && model.searchComments(QStringLiteral(" "), false, false).isEmpty(),

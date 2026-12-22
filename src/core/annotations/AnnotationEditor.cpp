@@ -451,7 +451,8 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         if (isUsedId(a.id) || !fresh.insert(a.id).second) return refuse("duplicateId");
         together = unite(together, bounds(a));
     }
-    const Point move = limitMove(together, dx, dy);
+    const bool imported = kind == EditKind::importFile;
+    const Point move = imported ? Point{} : limitMove(together, dx, dy);
     const std::string stamp = now();
     Entry entry{kind, {}};
     for (Annotation& a : annotations) {
@@ -459,14 +460,14 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         a.pdfRef.clear();
         a.pdfIndex.reset();
         a.pdfName.clear(); // a name belongs to one annotation in the PDF
-        a.replyTo.clear();
+        if (!imported) a.replyTo.clear();
         a.hiddenInPdf = false;
         a.notDrawn = false;
         a.editable = true;
         a.hidden = false;
         a.order = nextOrder_++;
-        a.created = stamp;
-        a.modified = stamp;
+        if (!imported || a.created.empty()) a.created = stamp;
+        if (!imported || a.modified.empty()) a.modified = a.created;
         static_cast<void>(annotations::translate(a, move.x, move.y));
         entry.items.emplace_back(a.id, Snapshot{});
         put(std::move(a));
@@ -478,6 +479,12 @@ EditResult AnnotationEditor::paste(std::vector<Annotation> annotations, double d
     if (gesture_) return refuse("busy");
     if (annotations.empty()) return refuse("nothingSelected");
     return insertNew(EditKind::paste, std::move(annotations), dx, dy);
+}
+
+EditResult AnnotationEditor::importAll(std::vector<Annotation> annotations) {
+    if (gesture_) return refuse("busy");
+    if (annotations.empty()) return refuse("nothingSelected");
+    return insertNew(EditKind::importFile, std::move(annotations), 0, 0);
 }
 
 EditResult AnnotationEditor::duplicate(std::span<const std::string> ids, std::span<const std::string> newIds, double dx,

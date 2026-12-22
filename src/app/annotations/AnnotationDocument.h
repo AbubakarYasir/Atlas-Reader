@@ -6,6 +6,7 @@
 // everything not yet stored, so a failed write is simply part of the next one.
 
 #include "app/annotations/AnnotationService.h"
+#include "app/annotations/CommentImport.h"
 #include "core/annotations/AnnotationEditor.h"
 
 #include <QColor>
@@ -15,6 +16,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantMap>
 
 #include <functional>
@@ -94,6 +96,11 @@ public:
     Q_INVOKABLE bool paste(int page);
     Q_INVOKABLE bool pasteInPlace(int page); // exactly where it was, on this page
     bool pasteAt(int page, annotations::Point centre);
+    // Comments out of a file: read in the background, then added as one step.
+    // `imported` tells how it went; those already in the book are not added again.
+    Q_INVOKABLE void importFrom(const QUrl& file);
+    Q_INVOKABLE void choose(const QStringList& ids);      // these and no others, on any page
+    Q_INVOKABLE void toggleChosen(const QString& id);
     Q_INVOKABLE bool selectPage(int page); // every comment on it; false when there is none
     // how: left, center, right, top, middle, bottom.
     Q_INVOKABLE bool alignSelected(const QString& how, bool onPage = false);
@@ -167,6 +174,8 @@ signals:
     void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
     void unplacedChanged();
+    // error: "", or as in ImportedComments, or why nothing can be added.
+    void imported(const QString& error, int added, int already, int leftOut, int simplified);
     void refused(const QString& reason);
     void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.
@@ -174,6 +183,7 @@ signals:
 
 private:
     void opened(AnnotationOpenResult result);
+    void addImported(ImportedComments found);
     void setStatus(const QString& status, const QString& reason = {});
     bool step(const annotations::EditResult& result);
     bool finish(const annotations::EditResult& result); // announces, then stores

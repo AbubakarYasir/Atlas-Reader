@@ -95,6 +95,8 @@ add_library(atlas_annotation_core STATIC
     src/core/annotations/InkGeometry.h
     src/core/annotations/PageGeometry.cpp
     src/core/annotations/PageGeometry.h
+    src/core/annotations/ReadingOrder.cpp
+    src/core/annotations/ReadingOrder.h
 )
 target_include_directories(atlas_annotation_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_annotation_core PUBLIC atlas_core)
@@ -263,6 +265,8 @@ add_library(atlas_reader_ui STATIC
     src/app/annotations/AnnotationService.h
     src/app/annotations/CommentExport.cpp
     src/app/annotations/CommentExport.h
+    src/app/annotations/CommentImport.cpp
+    src/app/annotations/CommentImport.h
     src/app/annotations/CommentInterchange.cpp
     src/app/annotations/CommentInterchange.h
     src/app/annotations/CommentsModel.cpp

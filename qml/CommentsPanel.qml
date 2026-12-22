@@ -16,7 +16,6 @@ Rectangle {
     required property var pageLabel     // function(one-based page) → printed label
     signal menuRequested(string id, Item from, real x, real y)
     signal exportRequested()
-    signal identityRequested()
     // Why comments wait ("differentBook", "recoveryRequired", "recoveredReopen"), or "".
     property string held: ""
     signal differentBookRequested()
@@ -25,7 +24,7 @@ Rectangle {
     readonly property bool mirrored: LayoutMirroring.enabled
     property string editingId: ""
     property string replyingTo: ""
-    readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0
+    readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0 || comments.colors.length > 0
 
     color: Theme.panel
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
@@ -49,7 +48,16 @@ Rectangle {
         list.positionViewAtIndex(row, ListView.Contain)
     }
     function openFilter() { filterPopup.open() }
-    function clearFilters() { findField.text = ""; comments.query = ""; comments.kinds = []; comments.authors = [] }
+    function clearFilters() { findField.text = ""; comments.query = ""; comments.kinds = []; comments.authors = []; comments.colors = [] }
+    // The next or the one before, in the order of the list and in closed groups too.
+    function step(by) {
+        const chosen = annotations.selection
+        const next = comments.neighbour(chosen.length > 0 ? chosen[by > 0 ? chosen.length - 1 : 0] : "", by)
+        if (next.length === 0) return
+        view.selectAnnotation(next, true)
+        const row = comments.rowOf(next)
+        if (row >= 0) { list.currentIndex = row; list.anchor = row; list.positionViewAtIndex(row, ListView.Contain) }
+    }
     function groupTitle(group) {
         switch (comments.sortBy) {
         case CommentsModel.ByPage: return I18n.t("comments.page", I18n.isolate(pageLabel(parseInt(group))))
@@ -130,6 +138,18 @@ Rectangle {
                 onClicked: panel.exportRequested()
             }
             Item { Layout.fillWidth: true }
+            Tool {
+                iconName: "chevron_up"
+                text: I18n.t("comments.previous")
+                enabled: panel.comments.shown > 0
+                onClicked: panel.step(-1)
+            }
+            Tool {
+                iconName: "chevron_down"
+                text: I18n.t("comments.next")
+                enabled: panel.comments.shown > 0
+                onClicked: panel.step(1)
+            }
             Label {
                 visible: panel.comments.total > 0
                 text: panel.comments.shown === panel.comments.total ? I18n.isolate(panel.comments.total)
@@ -245,14 +265,31 @@ Rectangle {
             ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.comments")
+            property int anchor: 0   // where Shift+click and Shift+arrows start
             onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
+            function extendTo(row) {
+                if (row < 0 || row >= count) return
+                currentIndex = row
+                positionViewAtIndex(row, ListView.Contain)
+                panel.annotations.choose(panel.comments.idsBetween(anchor, row))
+            }
             Keys.onPressed: (event) => {
                 const card = currentItem
                 if (!card) return
                 let used = true
-                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
+                const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+                const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+                if (event.key === Qt.Key_A && ctrl) panel.annotations.choose(panel.comments.shownIds())
+                else if (shift && event.key === Qt.Key_Down) extendTo(currentIndex + 1)
+                else if (shift && event.key === Qt.Key_Up) extendTo(currentIndex - 1)
+                else if (ctrl && event.key === Qt.Key_Space && !card.isHeader) card.toggle()
+                else if (card.isHeader && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+                    const open = event.key === (panel.mirrored ? Qt.Key_Left : Qt.Key_Right)
+                    if (card.collapsed === open) panel.comments.toggleGroup(currentIndex)
+                }
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
                 else if (event.key === Qt.Key_F2 && card.rowType !== CommentsModel.HeaderRow) card.beginEdit()
-                else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) panel.annotations.remove(card.annotationId)
+                else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) card.remove()
                 else if (AppState.isMenuKey(event) && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
                 else used = false
                 event.accepted = used
@@ -284,8 +321,15 @@ Rectangle {
                 readonly property string words: contents.length > 0 ? contents : markedText
                 readonly property string kindName: I18n.t(CommentTools.kind(kind).key)
 
+                function toggle() {
+                    list.currentIndex = index
+                    list.anchor = index
+                    panel.annotations.toggleChosen(isReply ? panel.annotations.info(annotationId).replyTo : annotationId)
+                }
+                function remove() { if (isSelected) panel.annotations.removeSelected(); else panel.annotations.remove(annotationId) }
                 function activate() {
                     list.currentIndex = index
+                    list.anchor = index
                     if (isHeader) { panel.comments.toggleGroup(index); return }
                     const target = isReply ? panel.annotations.info(annotationId).replyTo : annotationId
                     panel.view.selectAnnotation(target, true)
@@ -312,6 +356,18 @@ Rectangle {
                 HoverHandler { id: hoverCard }
                 TapHandler {
                     acceptedButtons: Qt.LeftButton
+                    acceptedModifiers: Qt.ControlModifier
+                    enabled: !card.isHeader
+                    onTapped: { list.forceActiveFocus(); card.toggle() }
+                }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    acceptedModifiers: Qt.ShiftModifier
+                    onTapped: { list.forceActiveFocus(); list.extendTo(card.index) }
+                }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    acceptedModifiers: Qt.NoModifier
                     onTapped: { list.forceActiveFocus(); card.activate() }
                     onDoubleTapped: if (!card.isHeader) card.beginEdit()
                 }
@@ -427,7 +483,7 @@ Rectangle {
                                 hint: I18n.t("comment.writeHere")
                                 onDone: (text) => {
                                     if (text !== card.contents) {
-                                        if (CommentTools.isTyped(card.kind)) { if (text.trim().length > 0) panel.view.retype(card.annotationId, text, 0) }
+                                        if (CommentTools.isTyped(card.kind)) { if (text.trim().length > 0) panel.view.retype(card.annotationId, text) }
                                         else panel.annotations.setContents(card.annotationId, text)
                                     }
                                     if (panel.editingId === card.annotationId) panel.editingId = ""
@@ -466,27 +522,6 @@ Rectangle {
                     }
                 }
             }
-        }
-
-        // Comments without a name cannot be told apart later: say so once, quietly.
-        Label {
-            Layout.fillWidth: true
-            Layout.margins: Theme.md
-            visible: panel.annotations.author.length === 0 && panel.comments.total > 0
-            text: I18n.t("comments.setName")
-            color: Theme.accent
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignLeft
-            font.pixelSize: Theme.fontCaption
-            font.underline: nameHover.hovered || activeFocus
-            activeFocusOnTab: visible
-            Accessible.role: Accessible.Link
-            Accessible.name: text
-            Accessible.onPressAction: panel.identityRequested()
-            Keys.onReturnPressed: panel.identityRequested()
-            Keys.onSpacePressed: panel.identityRequested()
-            HoverHandler { id: nameHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: panel.identityRequested() }
         }
     }
 
@@ -546,13 +581,16 @@ Rectangle {
                 onTriggered: panel.comments.sortBy = modelData.by
             }
         }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { iconName: "arrow_expand_all"; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.comments.collapseAll(false) }
+        AtlasMenuItem { iconName: "arrow_collapse_all"; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.comments.collapseAll(true) }
     }
 
     // Kinds and authors to show. Nothing ticked means everything.
     Popup {
         id: filterPopup
         x: panel.mirrored ? panel.width - width - Theme.sm : Theme.sm
-        y: filterButton.mapToItem(panel, 0, filterButton.height).y + 2
+        onAboutToShow: y = filterButton.mapToItem(panel, 0, filterButton.height).y + 2 // where the button is by now
         width: Math.max(220, panel.width - Theme.sm * 2)
         padding: Theme.md
         focus: true
@@ -585,11 +623,31 @@ Rectangle {
                         onToggled: panel.comments.authors = filterPopup.toggled(panel.comments.authors, modelData, checked)
                     }
                 }
+                Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.byColor"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    model: panel.comments.allColors
+                    delegate: RowLayout {
+                        id: colorRow
+                        required property string modelData
+                        spacing: Theme.sm
+                        AtlasCheckBox {
+                            text: CommentTools.colorName(colorRow.modelData)
+                            checked: panel.comments.colors.indexOf(colorRow.modelData) >= 0
+                            onToggled: panel.comments.colors = filterPopup.toggled(panel.comments.colors, colorRow.modelData, checked)
+                        }
+                        Rectangle {
+                            implicitWidth: 14; implicitHeight: 14; radius: Theme.radiusSmall
+                            color: colorRow.modelData
+                            border.width: 1
+                            border.color: Theme.controlBorder
+                        }
+                    }
+                }
                 AtlasButton {
                     Layout.topMargin: Theme.sm
                     text: I18n.t("comments.clearFilter")
                     enabled: panel.filtered
-                    onClicked: { panel.comments.kinds = []; panel.comments.authors = [] }
+                    onClicked: { panel.comments.kinds = []; panel.comments.authors = []; panel.comments.colors = [] }
                 }
             }
         }

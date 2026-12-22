@@ -31,8 +31,6 @@ struct CommentExportInfo final {
     QString pageHeading;              // "Page %1" in the reader's language
 };
 
-// In reading order: by page, from the top down, each reply after its comment.
-[[nodiscard]] std::vector<annotations::Annotation> inReadingOrder(std::vector<annotations::Annotation> comments);
 // `marked`: the words under highlights, by annotation ID.
 [[nodiscard]] QByteArray commentsToJson(const std::vector<annotations::Annotation>& comments, const QHash<QString, QString>& marked,
                                         const CommentExportInfo& info, const QString& appVersion, const QString& exportedUtc);

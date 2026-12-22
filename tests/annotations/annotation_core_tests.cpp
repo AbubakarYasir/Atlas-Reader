@@ -3,6 +3,7 @@
 
 #include "core/annotations/Annotation.h"
 #include "core/annotations/AnnotationEditor.h"
+#include "core/annotations/ReadingOrder.h"
 #include "core/annotations/InkGeometry.h"
 #include "core/annotations/PageGeometry.h"
 #include "core/annotations/PagePaint.h"
@@ -892,6 +893,34 @@ void checkShapesAndLooks() {
     }
 }
 
+void checkReadingOrder() {
+    const auto mark = [](const char* id, std::uint32_t page, double left, double top) {
+        Annotation a;
+        a.id = id;
+        a.kind = Kind::highlight;
+        a.page = page;
+        a.quads = {quadFromRect({left, top, left + 0.2, top + 0.02}), quadFromRect({0.1, top + 0.03, 0.9, top + 0.05})};
+        return a;
+    };
+    std::vector<Annotation> all{mark("low", 0, 0.1, 0.5), mark("left", 0, 0.1, 0.201), mark("right", 0, 0.6, 0.2),
+                                box("shape", Kind::rectangle, {0.35, 0.2, 0.55, 0.9}), mark("next page", 1, 0.1, 0.1)};
+    Annotation reply;
+    reply.id = "reply";
+    reply.kind = Kind::note;
+    reply.rect = {0.1, 0.9, 0.12, 0.92};
+    reply.replyTo = "left";
+    all.push_back(reply);
+    const auto order = [&all](bool rtl) {
+        std::vector<const Annotation*> list;
+        for (const Annotation& a : all) list.push_back(&a);
+        std::string names;
+        for (const Annotation* a : inReadingOrder(list, [rtl](std::uint32_t) { return rtl; })) names += a->id + ",";
+        return names;
+    };
+    require(order(false) == "left,reply,shape,right,low,next page,", "Left to right along a line: " + order(false));
+    require(order(true) == "right,shape,left,reply,low,next page,", "Right to left on a page of Arabic: " + order(true));
+}
+
 void checkTypedText() {
     Annotation boxed = box("tb", Kind::freeText, {0.5, 0.1, 0.8, 0.2});
     boxed.contents = "in a box";
@@ -915,6 +944,7 @@ int main() {
         checkPageGeometry();
         checkModel();
         checkShapesAndLooks();
+        checkReadingOrder();
         checkInkGeometry();
         checkEditor();
         checkUndoKeepsDrawingOrder();

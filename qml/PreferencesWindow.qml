@@ -555,6 +555,7 @@ ApplicationWindow {
                                         maximumLength: 256
                                         text: draft.identityName
                                         onTextEdited: draft.identityName = text
+                                        placeholderText: I18n.isolate(preferences.systemUserName)
                                         Accessible.name: I18n.t("prefs.identity.name")
                                         font.family: I18n.contentFamily(text) || I18n.uiFamily
                                     }

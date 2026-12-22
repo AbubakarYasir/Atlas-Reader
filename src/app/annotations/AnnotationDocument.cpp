@@ -1,13 +1,20 @@
 #include "app/annotations/AnnotationDocument.h"
 
 #include "app/annotations/AnnotationStyle.h"
+#include "app/document/DocumentCapabilityCheck.h"
 #include "app/document/FileRevision.h"
+#include "app/document/QpdfAnnotationReader.h"
 
+#include <QFile>
 #include <QRectF>
+#include <QUrl>
+#include <QtConcurrentRun>
 #include <QDateTime>
 #include <QUuid>
 
 #include <algorithm>
+#include <cmath>
+#include <unordered_map>
 #include <utility>
 
 namespace atlas::app {
@@ -480,6 +487,81 @@ bool AnnotationDocument::cutSelected() {
     if (!copySelected()) return false;
     copied().pasted = -1; // the first paste goes back to the same place
     return removeSelected();
+}
+
+void AnnotationDocument::choose(const QStringList& ids) {
+    std::vector<std::string> found;
+    for (const QString& id : ids) {
+        const Annotation* a = editor_.find(utf8(id));
+        if (a != nullptr && a->replyTo.empty() && !a->hidden) found.push_back(a->id);
+    }
+    select(std::move(found));
+}
+
+void AnnotationDocument::toggleChosen(const QString& id) {
+    std::vector<std::string> now = selection_;
+    if (std::erase(now, utf8(id)) == 0) {
+        const Annotation* a = editor_.find(utf8(id));
+        if (a == nullptr || !a->replyTo.empty() || a->hidden) return;
+        now.push_back(a->id);
+    }
+    select(std::move(now));
+}
+
+void AnnotationDocument::importFrom(const QUrl& file) {
+    if (!allowed()) return;
+    const QString from = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    QtConcurrent::run([from, book = path_, bookPassword = service_->passwordFor(path_), password = service_->passwordFor(from)] {
+        constexpr qint64 largest = 256LL * 1024 * 1024; // of a list of comments; a PDF is read by qpdf
+        ImportedComments out;
+        const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), book, bookPassword);
+        QFile source{from};
+        if (pdf.frames.empty()) out.error = QStringLiteral("pdfUnread");
+        else if (!source.open(QIODevice::ReadOnly)) out.error = QStringLiteral("unreadable");
+        else {
+            QByteArray bytes = source.read(1024);
+            if (!bytes.contains("%PDF-")) {
+                if (source.size() > largest) out.error = QStringLiteral("unreadable");
+                else bytes += source.readAll();
+            }
+            if (out.error.isEmpty()) out = readCommentFile(bytes, from, password, pdf.frames);
+        }
+        return out;
+    }).then(this, [this, asked = generation_](ImportedComments found) {
+        if (asked == generation_) addImported(std::move(found));
+    });
+}
+
+void AnnotationDocument::addImported(ImportedComments found) {
+    if (!found.error.isEmpty()) return emit imported(found.error, 0, 0, 0, 0);
+    if (!allowed()) return;
+    // The same comment again: of one kind, in one place, with the same words.
+    const auto same = [](const Annotation& a, const Annotation& b) {
+        const Rect x = bounds(a);
+        const Rect y = bounds(b);
+        const auto close = [](double p, double q) { return std::abs(p - q) < 0.002; };
+        return a.kind == b.kind && a.page == b.page && a.contents == b.contents && close(x.left, y.left) && close(x.top, y.top)
+               && close(x.right, y.right) && close(x.bottom, y.bottom);
+    };
+    std::unordered_map<std::uint32_t, std::vector<const Annotation*>> here;
+    for (const Annotation* a : editor_.all()) here[a->page].push_back(a);
+    std::unordered_map<std::string, std::string> ids; // in the file -> in the book
+    std::vector<Annotation> fresh;
+    int already = 0;
+    for (Annotation& a : found.comments) {
+        const auto& list = here[a.page];
+        const auto twin = std::ranges::find_if(list, [&](const Annotation* b) { return same(a, *b); });
+        const std::string id = twin == list.end() ? newId() : (*twin)->id;
+        ids.emplace(std::exchange(a.id, id), id);
+        if (twin == list.end()) fresh.push_back(std::move(a));
+        else ++already;
+    }
+    if (fresh.empty()) return emit imported({}, 0, already, found.leftOut, 0);
+    for (Annotation& a : fresh) {
+        if (!a.replyTo.empty()) a.replyTo = ids.at(a.replyTo);
+    }
+    const int added = static_cast<int>(fresh.size());
+    if (finish(editor_.importAll(std::move(fresh)))) emit imported({}, added, already, found.leftOut, found.simplified);
 }
 
 bool AnnotationDocument::selectPage(int page) {

@@ -6,6 +6,7 @@
 // the page view, a few marks at a time.
 
 #include "app/annotations/AnnotationDocument.h"
+#include "core/annotations/ReadingOrder.h"
 
 #include <QAbstractListModel>
 #include <QHash>
@@ -31,8 +32,10 @@ class CommentsModel : public QAbstractListModel {
     // Empty: all of them.
     Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY viewChanged)
     Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged)
+    Q_PROPERTY(QStringList colors READ colors WRITE setColors NOTIFY viewChanged) // "#rrggbb"
     Q_PROPERTY(QStringList allKinds READ allKinds NOTIFY countsChanged) // that the book has
     Q_PROPERTY(QStringList allAuthors READ allAuthors NOTIFY countsChanged)
+    Q_PROPERTY(QStringList allColors READ allColors NOTIFY countsChanged)
     Q_PROPERTY(int total READ total NOTIFY countsChanged) // replies are not counted
     Q_PROPERTY(int shown READ shown NOTIFY countsChanged)
 
@@ -79,10 +82,19 @@ public:
     void setAuthors(const QStringList& authors);
     [[nodiscard]] QStringList allKinds() const { return allKinds_; }
     [[nodiscard]] QStringList allAuthors() const { return allAuthors_; }
+    [[nodiscard]] QStringList allColors() const { return allColors_; }
+    [[nodiscard]] QStringList colors() const { return colors_; }
+    void setColors(const QStringList& colors);
     [[nodiscard]] int total() const { return total_; }
     [[nodiscard]] int shown() const { return shown_; }
 
     Q_INVOKABLE void toggleGroup(int row);
+    Q_INVOKABLE void collapseAll(bool collapsed);
+    // The comment `by` places after this one in the list, in closed groups too; "" at its end.
+    // From none, the first or the last.
+    Q_INVOKABLE [[nodiscard]] QString neighbour(const QString& id, int by) const;
+    Q_INVOKABLE [[nodiscard]] QStringList shownIds() const;                // comments, no replies
+    Q_INVOKABLE [[nodiscard]] QStringList idsBetween(int row, int other) const; // both ends too
     Q_INVOKABLE [[nodiscard]] int rowOf(const QString& id) const; // -1 when it is not listed
     Q_INVOKABLE [[nodiscard]] QString markedText(const QString& id) const;
     Q_INVOKABLE void addMarkedText(const QVariantMap& texts); // the answer to markedTextNeeded
@@ -119,6 +131,8 @@ private:
     void replaceRows(std::vector<Row> rows);
     void askForText();
     void runExport();
+    void learnDirections();
+    [[nodiscard]] annotations::PageDirection direction() const;
     [[nodiscard]] QString groupOf(const annotations::Annotation& annotation) const;
     [[nodiscard]] bool matches(const annotations::Annotation& annotation, const std::u16string& needle) const;
 
@@ -128,6 +142,12 @@ private:
     QString query_;
     QStringList kinds_;
     QStringList authors_;
+    QStringList colors_;
+    QStringList allColors_;
+    std::vector<std::string> order_; // the comments shown, in closed groups too
+    QSet<std::uint32_t> rtlPages_;   // as the marked words on them run
+    QSet<std::uint32_t> ltrPages_;
+    bool rtlBook_{false};            // for pages without marked words
     QStringList allKinds_;
     QStringList allAuthors_;
     int total_{};

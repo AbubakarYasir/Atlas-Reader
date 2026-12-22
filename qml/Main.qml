@@ -163,7 +163,10 @@ ApplicationWindow {
         case "pagesPanel": preferences.navPanel = "pages"; break
         case "commentsPanel": preferences.navPanel = "comments"; break
         case "formatPanel": preferences.rightPanel = "format"; break
+        case "importComments": root.currentHub.importComments(); return
         case "exportComments": root.currentHub.exportComments("all", false); return
+        case "previousComment": root.currentHub.panel.step(-1); return
+        case "nextComment": root.currentHub.panel.step(1); return
         case "exportHighlights": root.currentHub.exportComments("all", true); return
         case "showComments": root.currentHub.annotations.showAll = true; break
         case "hideComments": root.currentHub.annotations.showAll = false; break
@@ -509,6 +512,7 @@ ApplicationWindow {
                 onBookmarkRequested: if (reader.currentTab) reader.currentTab.addBookmarkHere()
                 onAutoBookmarksRequested: if (reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
                 onSearchRequested: if (reader.currentTab) reader.currentTab.openSearch()
+                onFlattenRequested: if (reader.currentTab) reader.currentTab.saveCopy(true)
                 onZoomToRequested: if (root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
                 onWordCountRequested: if (root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
                 onCurrentTabChanged: backstage.visible = false
@@ -555,7 +559,6 @@ ApplicationWindow {
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onCommandRequested: (command) => root.runCommand(command)
                         onProblemReported: (text) => readerDialogs.showProblem(text)
-                        onPreferencesPageRequested: (page) => preferencesDialog.openPage(page)
                     }
                 }
             }

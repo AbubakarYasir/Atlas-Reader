@@ -381,6 +381,8 @@ void AppPreferences::setSearchComments(bool value) {
 
 // Identity text is kept exactly as typed (any script; nothing trimmed), but
 // capped so a pasted document cannot bloat the settings file.
+QString AppPreferences::systemUserName() { return qEnvironmentVariable("USERNAME").trimmed(); }
+
 void AppPreferences::setIdentityName(const QString& value) {
     const QString capped = value.left(256);
     if (capped == identityName_) return;

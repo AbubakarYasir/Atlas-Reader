@@ -56,6 +56,7 @@ enum class EditKind : std::uint8_t {
     erase,
     duplicate,
     paste,
+    importFile,
 };
 
 struct EditResult final {
@@ -181,6 +182,9 @@ public:
     // Adds a clipboard's annotations as Atlas's own, in the given drawing order,
     // moved together by (dx, dy). The caller sets their new IDs and page. All or none.
     EditResult paste(std::vector<Annotation> annotations, double dx, double dy);
+    // Comments out of a file, as Atlas's own: they keep their place, author and dates,
+    // and a reply its comment. All or none, one undo step.
+    EditResult importAll(std::vector<Annotation> annotations);
     // Copies with new IDs (given by the caller), moved together by (dx, dy).
     EditResult duplicate(std::span<const std::string> ids, std::span<const std::string> newIds, double dx, double dy);
     // Eraser on one page's ink. partial: cut strokes where the eraser passed;

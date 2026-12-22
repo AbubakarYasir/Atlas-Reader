@@ -43,6 +43,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QStringList pinnedFiles READ pinnedFiles NOTIFY recentFilesChanged)
     // N5.3 Preferences → Identity: who you are, for notes, bookmarks and exports
     // you create. Kept in this file only; never sent anywhere.
+    Q_PROPERTY(QString systemUserName READ systemUserName CONSTANT) // signs comments until a name is given
     Q_PROPERTY(QString identityName READ identityName WRITE setIdentityName NOTIFY identityChanged)
     Q_PROPERTY(QString identityOrganization READ identityOrganization WRITE setIdentityOrganization NOTIFY identityChanged)
     Q_PROPERTY(QString identityEmail READ identityEmail WRITE setIdentityEmail NOTIFY identityChanged)
@@ -131,6 +132,7 @@ public:
     void setSearchComments(bool value);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
+    [[nodiscard]] static QString systemUserName();
     [[nodiscard]] QString identityName() const { return identityName_; }
     void setIdentityName(const QString& value);
     [[nodiscard]] QString identityOrganization() const { return identityOrganization_; }

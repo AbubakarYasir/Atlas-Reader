@@ -51,6 +51,16 @@ A point is `[x, y]`. All places are fractions of the crop box of the page as a r
 
 Never in the file: passwords, file paths, database IDs.
 
+## Import
+
+Atlas reads this file, FDF, XFDF and another copy of the PDF (Comment → Manage Comments → Import Comments).
+
+- The comments become Atlas's own in the open book, in the same places, with their author and dates. They get new IDs; `replyTo` still ties a reply to its comment.
+- A comment of the same kind, in the same place and with the same note as one in the book is not added again.
+- Left out and counted for the reader: comments of kind `other`, hidden ones, ones with missing or impossible members, and ones for a page the book does not have.
+- A file with another `format`, or a major version other than 1, is refused.
+- `document` is for people. It never decides which book the comments go to.
+
 ## Versions
 
 A minor version adds optional members only. Anything that changes the meaning of an existing member is a new major.

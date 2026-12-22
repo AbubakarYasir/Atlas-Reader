@@ -12,7 +12,6 @@ Item {
     signal toastRequested(string text)
     signal commandRequested(string command)
     signal problemReported(string text)
-    signal preferencesPageRequested(string page)
 
     // Ctrl+Tab goes round every tab, the Library (index -1) among them.
     function cycleTab(step) {
@@ -46,7 +45,6 @@ Item {
                 onUnstoredCloseRequested: (tab) => reader.unstoredCloseRequested(tab)
                 onToastRequested: (text) => reader.toastRequested(text)
                 onProblemReported: (text) => reader.problemReported(text)
-                onPreferencesPageRequested: (page) => reader.preferencesPageRequested(page)
             }
         }
     }

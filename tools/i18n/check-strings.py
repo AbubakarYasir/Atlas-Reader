@@ -39,6 +39,7 @@ DYNAMIC = {
                      "square", "diamond", "slash"],
     "comment.refused.": ["locked", "readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading",
                          "storageError", "other"],
+    "comments.importError.": ["unreadable", "password", "nothing", "pages", "pdfUnread"],
     "comments.exportError.": ["nothing", "noHighlights", "isPdf", "writeFailed"],
     "prefs.commenting.join.": ["0", "1", "2", "5"],
     "prefs.tablet.response.": ["0", "1", "2"],

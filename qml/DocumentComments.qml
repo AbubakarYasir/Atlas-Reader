@@ -26,8 +26,14 @@ Item {
     AnnotationDocument {
         id: annotations
         service: annotationService
-        author: preferences.identityName.trim()
+        author: preferences.identityName.trim() || preferences.systemUserName
         onRefused: (reason) => hub.warn(CommentTools.refusal(reason))
+        onImported: (error, added, already, leftOut, simplified) => {
+            if (error.length > 0) return hub.warn(I18n.t("comments.importError." + error))
+            if (added === 0) return hub.say(I18n.t("comments.importedBefore"))
+            const words = leftOut > 0 ? I18n.t("comments.importedSome", added, leftOut) : I18n.t("comments.imported", added)
+            hub.say(simplified > 0 ? words + "\n" + I18n.t("comments.importedPlain") : words)
+        }
         onAboutToSave: hub.overlay.finishWriting()
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
@@ -172,6 +178,14 @@ Item {
             hub.exportTo(selectedFile, scope)
         }
     }
+    function importComments() { importFile.open() }
+    FileDialog {
+        id: importFile
+        title: I18n.t("comments.import")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [I18n.t("comments.filterImport") + " (*.fdf *.xfdf *.atlas-comments.json *.json *.pdf)"]
+        onAccepted: annotations.importFrom(selectedFile)
+    }
     function exportTo(file, scope) {
         const name = String(file).toLowerCase()
         const names = {}
@@ -275,7 +289,7 @@ Item {
         }
         AtlasMenu {
             title: I18n.t("comment.align")
-            applies: menu.info.movable > 1 && menu.changeable && !menu.reply
+            applies: menu.info.movable > 1 && menu.info.page >= 0 && menu.changeable && !menu.reply
             Repeater {
                 model: [["left", "align_left"], ["center", "align_center_horizontal"], ["right", "align_right"],
                         ["top", "align_top"], ["middle", "align_center_vertical"], ["bottom", "align_bottom"]]

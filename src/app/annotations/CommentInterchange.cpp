@@ -97,18 +97,18 @@ void writeBorder(const QJsonObject& dict, const auto& attribute) {
     const QJsonArray old = dict.value(QStringLiteral("/Border")).toArray(); // [horizontal vertical width [dashes]]
     if (border.isEmpty() && old.size() < 3) return;
     attribute("width", QString::fromLatin1(number(border.isEmpty() ? old.at(2).toDouble(1) : border.value(QStringLiteral("/W")).toDouble(1))));
+    const QString style = border.value(QStringLiteral("/S")).toString();
+    const QJsonArray dashes = border.isEmpty() ? old.at(3).toArray() : border.value(QStringLiteral("/D")).toArray({3});
+    const bool dashed = style == QStringLiteral("/D") || (border.isEmpty() && !dashes.isEmpty());
+    if (dashed) attribute("dashes", list(dashes.size() == 1 ? QJsonArray{dashes.at(0), dashes.at(0)} : dashes));
     const QJsonObject effect = dict.value(QStringLiteral("/BE")).toObject();
-    if (effect.value(QStringLiteral("/S")).toString() == QStringLiteral("/C")) {
+    if (effect.value(QStringLiteral("/S")).toString() == QStringLiteral("/C")) { // there is one style only; the dashes tell the rest
         attribute("style", QStringLiteral("cloudy"));
         attribute("intensity", QString::fromLatin1(number(effect.value(QStringLiteral("/I")).toDouble(1))));
         return;
     }
-    const QString style = border.value(QStringLiteral("/S")).toString();
-    const QJsonArray dashes = border.isEmpty() ? old.at(3).toArray() : border.value(QStringLiteral("/D")).toArray({3});
-    if (style == QStringLiteral("/D") || (border.isEmpty() && !dashes.isEmpty())) {
-        attribute("style", QStringLiteral("dash"));
-        attribute("dashes", list(dashes.size() == 1 ? QJsonArray{dashes.at(0), dashes.at(0)} : dashes));
-    } else if (style == QStringLiteral("/B")) attribute("style", QStringLiteral("bevelled"));
+    if (dashed) attribute("style", QStringLiteral("dash"));
+    else if (style == QStringLiteral("/B")) attribute("style", QStringLiteral("bevelled"));
     else if (style == QStringLiteral("/I")) attribute("style", QStringLiteral("inset"));
     else if (style == QStringLiteral("/U")) attribute("style", QStringLiteral("underline"));
 }

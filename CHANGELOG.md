@@ -91,6 +91,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The Format panel shows a comment exactly as it will be on the page.
 - These comments from other programs can now be changed too. Before, many were shown only. The [full list](docs/formats/annotation-types.md) says what Atlas can do with each kind.
 - Export comments as FDF or XFDF, the files Foxit and Adobe Acrobat import.
+- Import comments from FDF, XFDF, an Atlas comments file or another copy of the PDF (Comment → Manage Comments). Comments that are already in the book are not added twice, replies stay under their comment, and one Undo takes the import back.
+- In the Comments panel, choose several comments at once with Ctrl+click, Shift+click or Ctrl+A, then delete, recolor or export them together. Previous and Next step through them, and the list can be filtered by color.
+- The panel lists comments in reading order, right to left on Arabic and Urdu pages.
+- Your Windows user name is written on your comments until you give another one in Preferences → Identity.
 
 **New icon**
 

@@ -31,6 +31,7 @@ Rectangle {
     signal autoBookmarksRequested()
     signal searchRequested()
     signal zoomToRequested()
+    signal flattenRequested()
     signal wordCountRequested()
 
     function setTool(tool) { if (viewport) viewport.tool = tool }
@@ -708,6 +709,19 @@ Rectangle {
             text: I18n.t("comments.closeNotes")
             enabled: ribbon.hub !== null && ribbon.hub.overlay.openCount > 0
             onTriggered: ribbon.hub.overlay.closeAllNotes()
+        }
+        AtlasMenuSeparator {}
+        AtlasMenuItem {
+            iconName: "arrow_import"
+            text: I18n.t("comments.import")
+            enabled: ribbon.hub !== null && ribbon.hub.annotations.canEdit
+            onTriggered: ribbon.hub.importComments()
+        }
+        AtlasMenuItem {
+            iconName: "document_copy"
+            text: I18n.t("save.flat")
+            enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
+            onTriggered: ribbon.flattenRequested()
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {

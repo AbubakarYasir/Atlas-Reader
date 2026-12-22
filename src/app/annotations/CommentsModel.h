@@ -125,12 +125,14 @@ public:
     Q_INVOKABLE [[nodiscard]] int rowOf(const QString& id) const; // -1 when it is not listed
     Q_INVOKABLE [[nodiscard]] QString markedText(const QString& id) const;
     Q_INVOKABLE void addMarkedText(const QVariantMap& texts); // the answer to markedTextNeeded
-    // Writes all comments ("all") or the selected ones with their replies ("selected") as
-    // "json", "markdown" or "text" (highlighted words only), once every marked word is
-    // read. `info`: title, pageCount, pageLabels, names, pageHeading, withText.
     // Comments and replies with `text` in what was written, down the book: for the Search panel's
     // list (findInText), with source "comment", its id, and the page of the comment.
     Q_INVOKABLE QVariantList searchComments(const QString& text, int flags) const;
+    // Writes comments with their replies, once every marked word is read: `scope` "all",
+    // "selected" or "shown" (in the list, closed groups too); `format` "json", "markdown",
+    // "text" (highlighted words only), "fdf", "xfdf", "csv" or "summary". `info`: title,
+    // pageCount, pageLabels, names, pageHeading, withText, chapters; to write less, kinds
+    // and pages (first and last by turns, from 1); for a summary, paper and size.
     Q_INVOKABLE void exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info);
 
 signals:

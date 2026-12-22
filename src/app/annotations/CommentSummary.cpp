@@ -5,7 +5,6 @@
 #include <QAbstractTextDocumentLayout>
 #include <QBuffer>
 #include <QFileInfo>
-#include <QLocale>
 #include <QPainter>
 #include <QPdfDocument>
 #include <QPdfWriter>
@@ -27,7 +26,7 @@ constexpr const char* madeBy = "Atlas Reader comment summary"; // how a summary 
 // One line or paragraph each; its direction follows its own words.
 class SummaryText final {
 public:
-    explicit SummaryText(QTextDocument& document) : cursor_{&document} {}
+    SummaryText(QTextDocument& document, qreal scale) : cursor_{&document}, scale_{scale} {}
 
     void add(const QString& text, qreal points, const QColor& color, int indent, qreal above, bool bold = false, bool keepsNext = false) {
         begin(indent, above, keepsNext);
@@ -44,7 +43,7 @@ public:
     }
     void write(QString text, qreal points, const QColor& color, bool bold = false, const QColor& behind = {}) {
         QTextCharFormat look;
-        look.setFontPointSize(points);
+        look.setFontPointSize(points * scale_);
         look.setForeground(color);
         if (bold) look.setFontWeight(QFont::DemiBold);
         if (behind.isValid()) look.setBackground(behind);
@@ -53,12 +52,19 @@ public:
 
 private:
     QTextCursor cursor_;
+    qreal scale_;
     bool first_{true};
 };
 
 QColor paler(const QColor& color) {
     const auto mix = [](int part) { return 255 - (255 - part) * 35 / 100; };
     return {mix(color.red()), mix(color.green()), mix(color.blue())};
+}
+
+QPageSize::PageSizeId paperOf(const QString& name) {
+    static const QHash<QString, QPageSize::PageSizeId> papers{{QStringLiteral("A3"), QPageSize::A3}, {QStringLiteral("A4"), QPageSize::A4}, {QStringLiteral("A5"), QPageSize::A5},
+                                                              {QStringLiteral("Letter"), QPageSize::Letter}, {QStringLiteral("Legal"), QPageSize::Legal}};
+    return papers.value(name, QPageSize::A4);
 }
 
 // A heading or the line above a note does not stay behind at the foot of a page.
@@ -91,7 +97,7 @@ QByteArray commentsToSummary(const std::vector<Annotation>& comments, const QHas
     buffer.open(QIODevice::WriteOnly);
     QPdfWriter writer{&buffer};
     writer.setResolution(300);
-    writer.setPageSize(QPageSize{QLocale::system().measurementSystem() == QLocale::ImperialUSSystem ? QPageSize::Letter : QPageSize::A4});
+    writer.setPageSize(QPageSize{paperOf(info.paper)});
     writer.setPageMargins(QMarginsF{20, 18, 20, 14}, QPageLayout::Millimeter);
     writer.setCreator(QString::fromLatin1(madeBy));
     writer.setTitle(info.word("summary").arg(title));
@@ -111,7 +117,7 @@ QByteArray commentsToSummary(const std::vector<Annotation>& comments, const QHas
     const QSizeF page{static_cast<qreal>(writer.width()), writer.height() - foot};
     document.setPageSize(page);
 
-    SummaryText text{document};
+    SummaryText text{document, info.textScale};
     text.add(writer.title(), 16, ink, 0, 0, true);
     text.add(info.word("count").arg(std::ranges::count_if(comments, [](const Annotation& a) { return a.replyTo.empty(); })), 9, quiet, 0, 3);
     std::int64_t atPage = -1;

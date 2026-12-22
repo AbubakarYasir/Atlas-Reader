@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QMetaProperty>
 #include <QRegularExpression>
 #include <QSettings>
@@ -94,6 +95,27 @@ QVariantMap cleanColorNames(const QVariantMap& names) {
         if (const QString key = name.key().toLower(); !text.isEmpty() && color.match(key).hasMatch()) out.insert(key, text);
     }
     return out;
+}
+
+QVariantMap cleanSummary(const QVariantMap& choices) {
+    const auto oneOf = [&choices](const char* key, const QStringList& known, const QString& usual) {
+        const QString given = choices.value(QLatin1String(key)).toString();
+        return known.contains(given) ? given : usual;
+    };
+    const bool inches = QLocale::system().measurementSystem() == QLocale::ImperialUSSystem;
+    return {{QStringLiteral("type"), oneOf("type", {QStringLiteral("pdf"), QStringLiteral("csv")}, QStringLiteral("pdf"))},
+            {QStringLiteral("paper"), oneOf("paper", {QStringLiteral("A3"), QStringLiteral("A4"), QStringLiteral("A5"), QStringLiteral("Letter"), QStringLiteral("Legal")},
+                                            inches ? QStringLiteral("Letter") : QStringLiteral("A4"))},
+            {QStringLiteral("size"), oneOf("size", {QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")}, QStringLiteral("medium"))},
+            {QStringLiteral("open"), choices.value(QStringLiteral("open"), true).toBool()}};
+}
+
+QVariantMap storedChoices(const QSettings& settings, const QString& group, const QStringList& keys) {
+    QVariantMap choices;
+    for (const QString& key : keys) {
+        if (const QString stored = group + u'/' + key; settings.contains(stored)) choices.insert(key, settings.value(stored));
+    }
+    return choices;
 }
 
 QVariantMap cleanAutoBookmarks(const QVariantMap& choices) {
@@ -182,11 +204,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     noteWidth_ = numberIn(settings, QStringLiteral("noteWidth"), noteWidth_, 180, 800);
     noteTextSize_ = numberIn(settings, QStringLiteral("noteTextSize"), noteTextSize_, 10, 32);
     tidyShapes_ = settings.value(QStringLiteral("tidyShapes"), true).toBool();
-    QVariantMap choices;
-    for (const QString& key : cleanAutoBookmarks({}).keys()) {
-        if (const QString stored = QStringLiteral("autoBookmarks/") + key; settings.contains(stored)) choices.insert(key, settings.value(stored));
-    }
-    autoBookmarks_ = cleanAutoBookmarks(choices);
+    autoBookmarks_ = cleanAutoBookmarks(storedChoices(settings, QStringLiteral("autoBookmarks"), cleanAutoBookmarks({}).keys()));
+    commentSummary_ = cleanSummary(storedChoices(settings, QStringLiteral("commentSummary"), cleanSummary({}).keys()));
     openNewNotes_ = settings.value(QStringLiteral("openNewNotes"), false).toBool();
     commentBar_ = settings.value(QStringLiteral("commentBar"), true).toBool();
     noteSigns_ = settings.value(QStringLiteral("noteSigns"), true).toBool();
@@ -471,6 +490,7 @@ void AppPreferences::setToolStyle(const QString& tool, const QVariantMap& change
     emit toolStylesChanged();
 }
 
+void AppPreferences::setCommentSummary(const QVariantMap& choices) { setCommenting(commentSummary_, cleanSummary(choices)); }
 void AppPreferences::setAutoBookmarks(const QVariantMap& choices) { setCommenting(autoBookmarks_, cleanAutoBookmarks(choices)); }
 
 void AppPreferences::setColorNames(const QVariantMap& names) { setCommenting(colorNames_, cleanColorNames(names)); }
@@ -1155,6 +1175,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("inkChooses"), inkChooses_);
     for (auto choice = autoBookmarks_.cbegin(); choice != autoBookmarks_.cend(); ++choice)
         settings.setValue(QStringLiteral("autoBookmarks/") + choice.key(), *choice);
+    for (auto choice = commentSummary_.cbegin(); choice != commentSummary_.cend(); ++choice)
+        settings.setValue(QStringLiteral("commentSummary/") + choice.key(), *choice);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);
     settings.setValue(QStringLiteral("eraserSize"), eraserSize_);
     settings.setValue(QStringLiteral("eraserPartial"), eraserPartial_);

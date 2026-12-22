@@ -806,6 +806,11 @@ Rectangle {
         id: exportMenu
         AtlasMenuItem { text: I18n.t("comments.exportAll") + "\tCtrl+L"; onTriggered: ribbon.hub.exportComments("all", false) }
         AtlasMenuItem {
+            text: I18n.t("comments.exportShown")
+            enabled: ribbon.hub !== null && ribbon.hub.comments.shown > 0 && ribbon.hub.comments.shown < ribbon.hub.comments.total
+            onTriggered: ribbon.hub.exportComments("shown", false)
+        }
+        AtlasMenuItem {
             text: I18n.t("comments.exportSelected")
             enabled: ribbon.hub !== null && ribbon.hub.annotations.selection.length > 0
             onTriggered: ribbon.hub.exportComments("selected", false)

@@ -394,6 +394,7 @@ public:
     [[nodiscard]] Q_INVOKABLE double selectedTypeSize() const; // of the first selected line, in points; 0 without one
     // "1, 5-9, 12" as [first, last, first, last ...], pages counted from 1; empty when it cannot be read.
     [[nodiscard]] Q_INVOKABLE QList<int> pagesIn(const QString& range) const;
+    [[nodiscard]] Q_INVOKABLE QList<int> visiblePages() const; // the first and the last, from 1
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     void fitVisibleOf(int page, std::optional<QPointF> place = std::nullopt);
@@ -666,6 +667,7 @@ private:
     void autoScroll();
     void steerAutoScroll(QPointF from);
     [[nodiscard]] bool singlePageMode() const;
+    [[nodiscard]] std::optional<reader::PageRange> pagesShown() const;
     void startGlide();
     void glide();
     [[nodiscard]] std::pair<qreal, qreal> rowScrollRange(std::size_t row) const;

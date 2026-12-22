@@ -160,6 +160,16 @@ void checkLongSummary() {
     QPdfDocument made;
     made.load(&buffer);
     require(made.pageCount() > 20, "Many pages.");
+    // On smaller paper with larger letters it takes more pages.
+    info.paper = QStringLiteral("A5");
+    info.textScale = 1.3;
+    many.resize(200);
+    QByteArray small = atlas::app::commentsToSummary(many, words, info);
+    QBuffer smallBuffer{&small};
+    smallBuffer.open(QIODevice::ReadOnly);
+    QPdfDocument onA5;
+    onA5.load(&smallBuffer);
+    require(std::abs(onA5.pagePointSize(0).width() - 420) < 2 && onA5.pageCount() * 3000 > made.pageCount() * 200 * 2, "The paper and the size of the letters are as chosen.");
     // No page ends with a heading: a comment stands under the last one.
     for (int page = 0; page < made.pageCount(); page += 7) {
         const QString text = made.getAllText(page).text();
@@ -507,7 +517,8 @@ void check(const QString& folder) {
         const QByteArray table = exported(model, folder + QStringLiteral("/all.csv"), QStringLiteral("csv"), QStringLiteral("all"), error, more);
         const QString csv = QString::fromUtf8(table);
         require(table.startsWith("\xEF\xBB\xBF") && csv.startsWith(QStringLiteral("\"Page\",\"csv.chapter\",")) && csv.count(QStringLiteral("\r\n")) == list.size() + 1
-                    && csv.contains(QStringLiteral("\"1\",\"\",\"highlight\",\"proof\",\"Reader\",")) && csv.contains(QStringLiteral("\"rejected")),
+                    && csv.contains(QStringLiteral("\"1\",\"\",\"highlight\",\"proof\",\"Reader\",")) && csv.contains(QStringLiteral("\"rejected"))
+                    && csv.left(csv.indexOf(u'\r')).endsWith(QStringLiteral("\"csv.comment\",\"csv.subject\",\"csv.created\",\"csv.locked\"")),
                 "A table with a row for each comment:\n" + csv.left(500).toStdString());
         const QString summary = folder + QStringLiteral("/summary.pdf");
         for (int time = 0; time < 2; ++time) { // the second replaces the first
@@ -534,6 +545,23 @@ void check(const QString& folder) {
                                                            QStringLiteral("selected"), error)).object();
         require(some.value(QStringLiteral("comments")).toArray().size() == 2, "The selected note with its reply.");
         document.clearSelection();
+        // Less than everything: what the list shows, a type, some pages.
+        const auto kindsOf = [&](const QString& scope, const QVariantMap& choices) {
+            QStringList kinds;
+            for (const auto& c : QJsonDocument::fromJson(exported(model, folder + QStringLiteral("/part.json"), QStringLiteral("json"), scope, error, choices)).object().value(QStringLiteral("comments")).toArray())
+                if (c.toObject().value(QStringLiteral("replyTo")).toString().isEmpty()) kinds << c.toObject().value(QStringLiteral("kind")).toString();
+            return kinds;
+        };
+        model.setKinds({QStringLiteral("highlight")});
+        const QStringList listed = kindsOf(QStringLiteral("shown"), {});
+        require(listed.size() == model.shown() && !listed.isEmpty() && listed.count(QStringLiteral("highlight")) == listed.size(), "Only what the list shows.");
+        model.setKinds({});
+        require(kindsOf(QStringLiteral("all"), {{QStringLiteral("kinds"), QStringList{QStringLiteral("highlight")}}}) == listed, "The same by choosing the type.");
+        const auto first = kindsOf(QStringLiteral("all"), {{QStringLiteral("pages"), QVariantList{1, 1}}});
+        const auto later = kindsOf(QStringLiteral("all"), {{QStringLiteral("pages"), QVariantList{2, 3}}});
+        require(!first.isEmpty() && !later.isEmpty() && first.size() + later.size() == kindsOf(QStringLiteral("all"), {}).size(), "By pages.");
+        kindsOf(QStringLiteral("all"), {{QStringLiteral("pages"), QVariantList{99, 99}}});
+        require(error == QStringLiteral("nothing"), "Pages without comments give no file.");
         // Other programs' files hold the same comments, in the PDF's own places.
         const auto own = std::ranges::count_if(list, [](const auto& c) { return c.toObject().value(QStringLiteral("kind")) != QStringLiteral("other"); });
         const QByteArray fdf = exported(model, folder + QStringLiteral("/all.fdf"), QStringLiteral("fdf"), QStringLiteral("all"), error);

@@ -60,6 +60,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - F8 and Shift+F8 go to the next and the previous comment. Copy Text and Copy Conversation are in the menu of a comment.
 - Import Comments takes several files as one step. FDF, XFDF and Atlas comments files can be opened like a PDF; Atlas finds the book they belong to.
 - Undo names grouping, combining, statuses and locks.
+- Summarize Comments opens a window: a PDF or a table, paper, letter size, which comments, which type and which pages. The file can open afterwards, and Atlas remembers the choices.
+- Export can write only the comments that the list shows.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

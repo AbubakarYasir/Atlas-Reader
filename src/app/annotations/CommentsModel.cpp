@@ -225,17 +225,29 @@ void CommentsModel::runExport() {
     const bool standard = job.format == QStringLiteral("fdf") || job.format == QStringLiteral("xfdf");
     const auto finish = [this, target = job.target](const std::pair<QString, int>& result) { emit exportFinished(result.first, target, result.second); };
     if (!document_) return;
-    std::unordered_set<std::string_view> chosen;
-    if (job.scope == QStringLiteral("selected")) { // with all that was answered to them
-        chosen.insert(document_->selected().begin(), document_->selected().end());
-        for (const Annotation* reply : document_->editor().repliesTo(chosen)) chosen.insert(reply->id);
+    const QStringList kinds = job.info.value(QStringLiteral("kinds")).toStringList();
+    const QVariantList pages = job.info.value(QStringLiteral("pages")).toList(); // first and last by turns, from 1
+    const auto onThem = [&pages](int page) {
+        for (qsizetype i = 0; i + 1 < pages.size(); i += 2) {
+            if (page >= pages[i].toInt() && page <= pages[i + 1].toInt()) return true;
+        }
+        return pages.isEmpty();
+    };
+    const auto& among = job.scope == QStringLiteral("selected") ? document_->selected() : order_;
+    const std::unordered_set<std::string_view> named{among.begin(), among.end()};
+    std::unordered_set<std::string_view> chosen; // with all that was answered to them
+    for (const Annotation* a : document_->editor().all()) {
+        if (!a->replyTo.empty() && document_->editor().find(a->replyTo) != nullptr) continue;
+        if (job.scope != QStringLiteral("all") && !named.contains(a->id)) continue;
+        if (onThem(static_cast<int>(a->page) + 1) && (kinds.isEmpty() || kinds.contains(QString::fromLatin1(shownKindName(*a))))) chosen.insert(a->id);
     }
+    for (const Annotation* reply : document_->editor().repliesTo(chosen)) chosen.insert(reply->id);
     std::vector<const Annotation*> wanted;
     QHash<QString, QString> words;
     const bool withText = job.info.value(QStringLiteral("withText"), true).toBool();
     for (const Annotation* a : document_->editor().all()) {
         if (a->hiddenInPdf || (a->kind == Kind::other && a->contents.empty())) continue;
-        if (job.scope == QStringLiteral("selected") && !chosen.contains(a->id)) continue;
+        if (!chosen.contains(a->id)) continue;
         wanted.push_back(a);
         if (const QString text = markedText(qs(a->id)); withText && !text.isEmpty()) words.insert(qs(a->id), text);
     }
@@ -247,6 +259,9 @@ void CommentsModel::runExport() {
                            job.info.value(QStringLiteral("pageCount")).toInt(),
                            job.info.value(QStringLiteral("pageLabels")).toStringList(), {},
                            job.info.value(QStringLiteral("pageHeading")).toString()};
+    info.paper = job.info.value(QStringLiteral("paper")).toString();
+    const QString size = job.info.value(QStringLiteral("size")).toString();
+    info.textScale = size == QStringLiteral("small") ? 0.85 : size == QStringLiteral("large") ? 1.3 : 1;
     const QVariantMap names = job.info.value(QStringLiteral("names")).toMap();
     for (auto name = names.cbegin(); name != names.cend(); ++name) info.names.insert(name.key(), name->toString());
     for (const auto& chapter : job.info.value(QStringLiteral("chapters")).toList()) {

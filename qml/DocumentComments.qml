@@ -55,6 +55,12 @@ Item {
         onMarkedTextNeeded: (ids) => hub.view.requestMarkedText(ids)
         onExportFinished: (error, target, leftOut) => {
             const file = decodeURIComponent(String(target).split(/[\\/]/).pop())
+            const opens = hub.opensAfter
+            hub.opensAfter = false
+            if (opens && error.length === 0) {
+                if (/\.pdf$/i.test(file)) return readerController.openLocalFile(target)
+                if (/\.csv$/i.test(file)) Qt.openUrlExternally(target)
+            }
             if (error.length === 0) hub.say(leftOut > 0 ? I18n.t("comments.exportedSome", file, leftOut) : I18n.t("comments.exported", file))
             else hub.warn(I18n.t("comments.exportError." + error))
         }
@@ -178,19 +184,36 @@ Item {
     // ---- export (Ctrl+L, Ctrl+I)
     function summarize() {
         if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
-        const folder = sourcePath.replace(/[\\/][^\\/]*$/, "")
-        summaryFile.currentFolder = readerController.fileUrl(folder)
-        summaryFile.selectedFile = readerController.fileUrl(folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-                                                            + " - " + I18n.t("comments.summaryName") + ".pdf")
-        summaryFile.open()
+        summary.ask()
+    }
+    property bool opensAfter: false     // what is being written, once it is there
+    SummaryDialog {
+        id: summary
+        annotations: annotations
+        comments: comments
+        view: hub.view
+        transientParent: hub.Window.window
+        onAccepted: (type, scope, choices) => {
+            const folder = hub.sourcePath.replace(/[\\/][^\\/]*$/, "")
+            summaryFile.scope = scope
+            summaryFile.choices = choices
+            summaryFile.table = type === "csv"
+            summaryFile.currentFolder = readerController.fileUrl(folder)
+            summaryFile.selectedFile = readerController.fileUrl(folder + "/" + hub.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
+                                                                + " - " + I18n.t("comments.summaryName") + "." + type)
+            summaryFile.open()
+        }
     }
     FileDialog {
         id: summaryFile
+        property string scope: "all"
+        property var choices: ({})
+        property bool table: false
         title: I18n.t("comments.summarize").replace("…", "")
         fileMode: FileDialog.SaveFile
-        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
-        defaultSuffix: "pdf"
-        onAccepted: hub.exportTo(selectedFile, "all")
+        nameFilters: [table ? I18n.t("comments.filterCsv") + " (*.csv)" : I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        defaultSuffix: table ? "csv" : "pdf"
+        onAccepted: { hub.opensAfter = choices.open; hub.exportTo(selectedFile, scope, choices) }
     }
     function exportComments(scope, highlightsOnly) {
         if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
@@ -241,7 +264,7 @@ Item {
         nameFilters: [I18n.t("comments.filterImport") + " (*.fdf *.xfdf *.atlas-comments.json *.json *.pdf)"]
         onAccepted: annotations.importFrom(selectedFiles)
     }
-    function exportTo(file, scope) {
+    function exportTo(file, scope, choices) {
         const name = String(file).toLowerCase()
         const names = {}
         for (const kind in CommentTools.kinds) names[kind] = I18n.t(CommentTools.kinds[kind].key)
@@ -253,12 +276,13 @@ Item {
         for (const color of comments.allColors) names["color." + color] = CommentTools.colorName(color)
         for (const color in preferences.colorNames) names["named." + color] = preferences.colorNames[color]
         const headings = { page: "comment.page", chapter: "comments.chapter", type: "comments.byType", color: "comments.byColor", author: "comments.byAuthor",
-                           date: "comments.byDate", status: "comments.byStatus", check: "comments.byCheck", words: "comments.markedText", comment: "comments.text" }
+                           date: "comment.modified", status: "comments.byStatus", check: "comments.byCheck", words: "comments.markedText", comment: "comments.text",
+                           subject: "comment.subject", created: "comment.created", locked: "comment.locked" }
         for (const column in headings) names["csv." + column] = I18n.t(headings[column])
-        comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf", csv: "csv", pdf: "summary" })[name.split(".").pop()] || "json", scope, {
+        comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf", csv: "csv", pdf: "summary" })[name.split(".").pop()] || "json", scope, Object.assign({
             title: documentTitle, pageCount: view.pageCount, pageLabels: pageLabels, names: names,
             pageHeading: I18n.t("comments.page", "%1"), chapters: bookmarks.chapters(), withText: copyAllowed
-        })
+        }, choices))
     }
 
     // ---- the menu of one comment (Foxit's order)

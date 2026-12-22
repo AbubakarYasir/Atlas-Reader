@@ -1327,6 +1327,20 @@ void ReaderViewport::itemChange(ItemChange change, const ItemChangeData& value) 
     }
 }
 
+std::optional<reader::PageRange> ReaderViewport::pagesShown() const {
+    // Single-page modes show only the current page or spread.
+    if (singlePageMode() && singleRow_ < layout_.rows().size()) {
+        const auto& row = layout_.rows()[singleRow_];
+        return reader::PageRange{row.first, row.last};
+    }
+    return layout_.pagesInBand(contentY_, height());
+}
+
+QList<int> ReaderViewport::visiblePages() const {
+    const auto shown = pagesShown();
+    return shown ? QList<int>{static_cast<int>(shown->first) + 1, static_cast<int>(shown->last) + 1} : QList<int>{};
+}
+
 QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
     // A transform node root keeps every scene-graph backend (including the
     // software renderer) placing and clipping our children in item space.
@@ -1382,12 +1396,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     }
 
     if (!documentReady_ || !active_ || layout_.pageCount() == 0) return root;
-    auto band = layout_.pagesInBand(contentY_, height());
-    if (singlePageMode() && singleRow_ < layout_.rows().size()) {
-        // Single-page modes show only the current page or spread.
-        const auto& row = layout_.rows()[singleRow_];
-        band = atlas::reader::PageRange{row.first, row.last};
-    }
+    const auto band = pagesShown();
     if (!band) return root;
 
     const double dpr = devicePixelRatio();

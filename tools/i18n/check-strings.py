@@ -49,6 +49,7 @@ DYNAMIC = {
     "comment.text.": ["bold", "italic", "underline", "strikeout"],
     "comment.align.": ["left", "center", "right", "justify", "top", "middle", "bottom"],
     "comments.words.": ["yes", "no"],
+    "comments.size.": ["small", "medium", "large"],
     "comment.direction.": ["ltr", "rtl"],
     "comment.icon.": ["Note", "Comment", "Help", "Key", "Insert", "Paragraph"],
     "comment.end.": ["none", "openArrow", "closedArrow", "reverseOpenArrow", "reverseClosedArrow", "butt", "circle",

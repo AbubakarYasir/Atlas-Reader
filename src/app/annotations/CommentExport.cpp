@@ -35,10 +35,12 @@ QString quoted(const QString& text, const QString& indent) {
 
 QString hexColor(const Annotation& a) { return QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0')); }
 
-QString dateText(const Annotation& a) {
-    const QDateTime when = QDateTime::fromString(qs(a.modified.empty() ? a.created : a.modified), Qt::ISODate);
+QString localTime(const std::string& utc) {
+    const QDateTime when = QDateTime::fromString(qs(utc), Qt::ISODate);
     return when.isValid() ? when.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")) : QString{};
 }
+
+QString dateText(const Annotation& a) { return localTime(a.modified.empty() ? a.created : a.modified); }
 
 QString statusText(const Annotation& a, const CommentExportInfo& info) {
     if (a.review.status.empty()) return {};
@@ -223,14 +225,14 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
 
 QByteArray commentsToCsv(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked, const CommentExportInfo& info) {
     QStringList head;
-    for (const char* key : {"csv.page", "csv.chapter", "csv.type", "csv.color", "csv.author", "csv.date", "csv.status", "csv.check", "csv.words", "csv.comment"})
+    for (const char* key : {"csv.page", "csv.chapter", "csv.type", "csv.color", "csv.author", "csv.date", "csv.status", "csv.check", "csv.words", "csv.comment", "csv.subject", "csv.created", "csv.locked"})
         head << csvCell(info.word(key));
     QString out = head.join(u',') + QStringLiteral("\r\n");
     for (const Annotation& a : comments) {
         const QString color = hexColor(a);
         const QStringList row{info.pageName(a.page), info.chapterOf(a.page), kindText(a, info), info.names.value(QStringLiteral("color.") + color, color),
                               qs(a.author), dateText(a), statusText(a, info), a.review.checked ? info.word("checked") : QString{},
-                              marked.value(qs(a.id)).trimmed(), qs(a.contents).trimmed()};
+                              marked.value(qs(a.id)).trimmed(), qs(a.contents).trimmed(), qs(a.subject), localTime(a.created), a.locked ? info.word("csv.locked") : QString{}};
         QStringList cells;
         for (const QString& text : row) cells << csvCell(text);
         out += cells.join(u',') + QStringLiteral("\r\n");

@@ -168,6 +168,7 @@ Rectangle {
             if (action === "review-filter") commentsPanel.openFilter()
         }
         else if (action === "reply") commentsPanel.reply(first)
+        else if (action === "summary") hub.summarize()
         else if (action === "talk" || action === "history") {
             const id = hub.annotations.idsWithText()[0]
             const one = hub.annotations.reply(id, "متن میں اختلاف ہے")
@@ -1116,7 +1117,7 @@ Rectangle {
                 comments: hub.comments
                 pageLabel: (page) => tab.pageLabel(page)
                 onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
-                onExportRequested: hub.exportComments("all", false)
+                onExportRequested: (scope) => hub.exportComments(scope, false)
                 held: hub.held
                 onDifferentBookRequested: differentBook.open()
                 onRecoveryRequested: recoveryDialog.open()

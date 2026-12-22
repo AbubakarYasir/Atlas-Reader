@@ -100,6 +100,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QString noteFont READ noteFont WRITE setNoteFont NOTIFY commentingChanged) // "": the one of the program
     Q_PROPERTY(bool notesFollow READ notesFollow WRITE setNotesFollow NOTIFY commentingChanged) // a note stays in view while its page is
     Q_PROPERTY(bool tidyShapes READ tidyShapes WRITE setTidyShapes NOTIFY commentingChanged) // the pencil held still makes a rough shape tidy
+    Q_PROPERTY(QVariantMap commentSummary READ commentSummary WRITE setCommentSummary NOTIFY commentingChanged) // the last choices of Summarize Comments: type, paper, size, open
     Q_PROPERTY(QVariantMap autoBookmarks READ autoBookmarks WRITE setAutoBookmarks NOTIFY commentingChanged) // the last choices of Auto Create Bookmarks
     Q_PROPERTY(bool openNewNotes READ openNewNotes WRITE setOpenNewNotes NOTIFY commentingChanged)
     Q_PROPERTY(bool commentBar READ commentBar WRITE setCommentBar NOTIFY commentingChanged) // the small bar at a chosen comment
@@ -333,6 +334,8 @@ public:
     void setNoteTextSize(int size) { setCommenting(noteTextSize_, std::clamp(size, 10, 32)); }
     [[nodiscard]] bool tidyShapes() const { return tidyShapes_; }
     void setTidyShapes(bool tidy) { setCommenting(tidyShapes_, tidy); }
+    [[nodiscard]] QVariantMap commentSummary() const { return commentSummary_; }
+    void setCommentSummary(const QVariantMap& choices);
     [[nodiscard]] QVariantMap autoBookmarks() const { return autoBookmarks_; }
     void setAutoBookmarks(const QVariantMap& choices);
     [[nodiscard]] bool openNewNotes() const { return openNewNotes_; }
@@ -531,6 +534,7 @@ private:
     QStringList ownColors_;
     bool inkChooses_{false};
     QVariantMap autoBookmarks_;
+    QVariantMap commentSummary_;
     bool singleKeys_{false};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};

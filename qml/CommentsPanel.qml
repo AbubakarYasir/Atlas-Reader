@@ -15,7 +15,7 @@ Rectangle {
     required property var comments      // CommentsModel
     required property var pageLabel     // function(one-based page) → printed label
     signal menuRequested(string id, Item from, real x, real y)
-    signal exportRequested()
+    signal exportRequested(string scope)
     // Why comments wait ("differentBook", "recoveryRequired", "recoveredReopen"), or "".
     property string held: ""
     signal differentBookRequested()
@@ -154,11 +154,12 @@ Rectangle {
                 onClicked: panel.annotations.showAll = !panel.annotations.showAll
             }
             Tool {
+                id: exportButton
                 iconName: "arrow_export"
                 text: I18n.t("comments.export")
                 shortcutHint: "Ctrl+L"
                 enabled: panel.comments.total > 0
-                onClicked: panel.exportRequested()
+                onClicked: exportMenu.popup(exportButton, 0, height)
             }
             Tool {
                 iconName: panel.comments.anyClosed ? "arrow_expand_all" : "arrow_collapse_all"
@@ -655,6 +656,12 @@ Rectangle {
         id: colorMenu
         property string color: "#000000"
         AtlasMenuItem { text: I18n.t("comment.nameColor") + "\tF2"; onTriggered: colorName.ask(colorMenu.color) }
+    }
+    AtlasMenu {
+        id: exportMenu
+        AtlasMenuItem { text: I18n.t("comments.exportAll") + "\tCtrl+L"; onTriggered: panel.exportRequested("all") }
+        AtlasMenuItem { text: I18n.t("comments.exportShown"); enabled: panel.comments.shown > 0 && panel.comments.shown < panel.comments.total; onTriggered: panel.exportRequested("shown") }
+        AtlasMenuItem { text: I18n.t("comments.exportSelected"); enabled: panel.annotations.selection.length > 0; onTriggered: panel.exportRequested("selected") }
     }
     AtlasMenu {
         id: sortMenu

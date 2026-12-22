@@ -312,6 +312,7 @@ int main(int argc, char** argv) {
                 prefs.setWordsInNote(true);
                 prefs.setSingleKeys(true);
                 prefs.setNoteWidth(5000);
+                prefs.setCommentSummary({{"type", QStringLiteral("csv")}, {"paper", QStringLiteral("napkin")}, {"size", QStringLiteral("large")}, {"open", false}});
                 prefs.setAutoBookmarks({{"beginWith", QStringLiteral("مسئلہ, Lesson")}, {"plain", true}, {"noRepeats", false}, {"replace", true}});
                 prefs.setNoteTextSize(17);
                 prefs.setColorNames({{QStringLiteral("#FF0000"), QStringLiteral("  دلیل ")}, {QStringLiteral("#33cc00"), QStringLiteral(" ")},
@@ -372,6 +373,10 @@ int main(int argc, char** argv) {
             require(choices.value("beginWith").toString() == QStringLiteral("مسئلہ, Lesson") && choices.value("plain").toBool()
                         && !choices.value("noRepeats").toBool() && !choices.contains("replace"),
                     "The choices of Auto Create Bookmarks are kept, and nothing else.");
+            const QVariantMap summary = prefs.commentSummary();
+            require(summary.value("type").toString() == QStringLiteral("csv") && summary.value("size").toString() == QStringLiteral("large") && !summary.value("open").toBool()
+                        && (summary.value("paper").toString() == QStringLiteral("A4") || summary.value("paper").toString() == QStringLiteral("Letter")),
+                    "The choices for a summary are kept; paper nobody sells is the usual one.");
             const QVariantList kept = prefs.savedStyles().value(QStringLiteral("rectangle")).toList();
             require(kept.size() == 1 && prefs.savedStyles().size() == 2 && kept.front().toMap().value(QStringLiteral("name")) == QStringLiteral("دلیل"),
                     "A look is kept once, and only for tools that exist.");

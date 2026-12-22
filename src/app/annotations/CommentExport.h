@@ -35,6 +35,8 @@ struct CommentExportInfo final {
     QHash<QString, QString> names;
     QString pageHeading;              // "Page %1" in the reader's language
     std::vector<std::pair<int, QString>> chapters{}; // first page and title, down the book
+    QString paper{};                  // of a summary: "A4", "Letter" …
+    double textScale{1};              // of a summary
 
     [[nodiscard]] QString word(const char* key) const { return names.value(QLatin1String(key), QLatin1String(key)); }
     [[nodiscard]] QString pageName(std::uint32_t page) const;

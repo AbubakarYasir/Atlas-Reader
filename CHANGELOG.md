@@ -69,6 +69,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - An exported bookmark keeps the view its PDF asks for, such as Fit Width or one part of a page. The XML for Foxit writes web addresses and headings as Foxit does, and reads them back.
 - Exporting comments says how many stamps and other comments the file cannot hold, also those without words.
 - A tip goes away when its button is pressed, and no longer lies over an open menu.
+- A saved style on typed words, and OK in Bookmark Properties and Comment Properties, are one step to undo.
+- A comment that two pages share keeps its status on the page where it stays, and the save no longer refuses it.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

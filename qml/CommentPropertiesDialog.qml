@@ -38,9 +38,11 @@ DialogWindow {
         if (author.text.trim() !== (info.author || "")) change.author = author.text
         if (subject.text.trim() !== (info.subject || "")) change.subject = subject.text
         const lock = locked.checked !== (info.locked === true)
+        const mark = annotations.stepMark()
         if (lock && !locked.checked) annotations.lockSelected(false)   // a locked one takes no change
         if (Object.keys(change).length > 0) annotations.setDetails(change, reply)
         if (lock && locked.checked) annotations.lockSelected(true)
+        annotations.joinSteps(mark)
         close()
     }
 

@@ -317,6 +317,11 @@ bool AnnotationDocument::allowed() {
     return editable();
 }
 
+void AnnotationDocument::joinSteps(double mark) {
+    editor_.joinSteps(static_cast<std::uint64_t>(mark));
+    emit historyChanged();
+}
+
 bool AnnotationDocument::undo() { return allowed() && step(editor_.undo()); }
 bool AnnotationDocument::redo() { return allowed() && step(editor_.redo()); }
 

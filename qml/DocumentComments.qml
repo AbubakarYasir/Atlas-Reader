@@ -314,8 +314,10 @@ Item {
         const look = (preferences.savedStyles[tool] || [])[index]
         if (!look) return
         if (!chosen) { preferences.setToolStyle(tool, look); return }
+        const mark = annotations.stepMark()
         annotations.styleSelected(look)
         if (CommentTools.isTyped(info.kind)) view.styleText(look)
+        annotations.joinSteps(mark)
     }
     function askProperties() { properties.ask() }
     function setAsDefault(about) {

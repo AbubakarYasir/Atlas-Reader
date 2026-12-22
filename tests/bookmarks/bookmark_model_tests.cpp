@@ -203,6 +203,24 @@ void checkEditing() {
     waitIdle(model, service);
     require(model.rowCount() == whole, "Back again.");
 
+    // What one window changes is one step.
+    const double mark = model.stepMark();
+    const QString named = titleAt(model, 1);
+    model.rename(1, QStringLiteral("Other"));
+    model.setDestination(1, at(9, 0.5));
+    model.setNotes(1, QStringLiteral("a note"), {});
+    model.joinSteps(mark);
+    waitIdle(model, service);
+    require(model.undoKind() == QStringLiteral("properties"), "Named after the window.");
+    model.undo();
+    waitIdle(model, service);
+    require(titleAt(model, 1) == named && model.data(model.index(1), BookmarkModel::PageRole).toInt() == 1 && model.stepMark() == mark, "One undo takes all of it back.");
+    model.redo();
+    waitIdle(model, service);
+    require(titleAt(model, 1) == QStringLiteral("Other") && model.data(model.index(1), BookmarkModel::PageRole).toInt() == 9, "One redo brings it again.");
+    model.undo();
+    waitIdle(model, service);
+
     // Delete a PDF bookmark: hidden, can be shown and restored.
     Refusals refusals{model};
     const int before = model.rowCount();

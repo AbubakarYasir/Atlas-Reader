@@ -396,6 +396,25 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
     plan.removed = static_cast<int>(work.deletions.size());
 
     auto uses = usesOf(reading);
+    // Whether every page that lists this object gives it up in this save.
+    std::unordered_map<std::string, int> given;
+    for (const Annotation& a : work.deletions) {
+        if (!a.pdfRef.empty()) ++given[a.pdfRef];
+    }
+    const auto lastOf = [&](const std::string& ref) { return given[ref] >= uses[ref]; };
+    // What was said of one that goes from its last page can stand on a page it left earlier.
+    const auto leftElsewhere = [&](const PdfReviewMark& mark) { return !mark.comment.empty() && given.contains(mark.comment) && lastOf(mark.comment); };
+    if (std::ranges::any_of(reading.reviewMarks, leftElsewhere)) {
+        for (std::uint32_t page = 0; page < source.pageRefs.size(); ++page) {
+            const QJsonArray annots = annotsOf(source, page);
+            for (int i = 0; i < annots.size(); ++i) {
+                const std::string answers = source.objects.resolve(annots.at(i)).toObject().value(QStringLiteral("/IRT")).toString().toStdString();
+                if (answers.empty() || listed.contains({page, static_cast<std::uint32_t>(i)}) || !given.contains(answers) || !lastOf(answers)) continue;
+                removed[page].insert(i);
+                touch(page);
+            }
+        }
+    }
     for (auto& [page, entries] : plan.pages) {
         const QJsonArray annots = annotsOf(source, page);
         QSet<int>& gone = removed[page];
@@ -404,14 +423,19 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
         for (bool more = !gone.isEmpty(); more;) {
             more = false;
             QSet<QString> refs;
+            QSet<QString> kept; // another page still shows it, with what was said of it here
             for (const int i : std::as_const(gone)) {
                 const QJsonValue entry = annots.at(i);
-                if (isRef(entry)) refs.insert(entry.toString());
+                if (!isRef(entry)) continue;
+                const QString ref = entry.toString();
+                refs.insert(ref);
+                if (!lastOf(ref.toStdString())) kept.insert(ref);
             }
             for (int i = 0; i < annots.size(); ++i) {
                 if (gone.contains(i) || listed.contains({page, static_cast<std::uint32_t>(i)})) continue;
                 const QJsonObject dict = source.objects.resolve(annots.at(i)).toObject();
-                if (refs.contains(dict.value(QStringLiteral("/IRT")).toString())
+                const QString answers = dict.value(QStringLiteral("/IRT")).toString();
+                if ((refs.contains(answers) && !kept.contains(answers))
                     || (dict.value(QStringLiteral("/Subtype")).toString() == QStringLiteral("/Popup")
                         && refs.contains(dict.value(QStringLiteral("/Parent")).toString()))) {
                     gone.insert(i);

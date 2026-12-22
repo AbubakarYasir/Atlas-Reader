@@ -998,6 +998,36 @@ void checkSharedComment() {
     require(outcome.ok, "Changing it on the second page is saved: " + outcome.reason.toStdString());
     requireAllSaved(book, 2, "Shared, changed");
     require(book.editor.find(first.id)->color == first.color && book.editor.find(second[0])->color == 0x0B4FAEFFu, "Only the second page changes.");
+
+    // The status notes stand on the page that lets it go: the other page keeps the status.
+    const QString judged = dir.filePath(QStringLiteral("judged.pdf"));
+    QFile rawToo{raw};
+    require(rawToo.open(QIODevice::ReadOnly), "read");
+    QByteArray text = rawToo.readAll();
+    rawToo.close();
+    text.replace("/Annots[5 0 R]>>endobj\n4 0 obj", "/Annots[5 0 R 6 0 R 7 0 R]>>endobj\n4 0 obj");
+    text.replace("trailer<</Root 1 0 R/Size 6>>",
+                 "6 0 obj<</Type/Annot/Subtype/Text/Rect[50 50 70 70]/IRT 5 0 R/StateModel(Review)/State(Accepted)/T(Omar)/Contents(Accepted)/F 30/M(D:20260101000000Z)>>endobj\n"
+                 "7 0 obj<</Type/Annot/Subtype/Popup/Rect[50 50 90 90]/Parent 5 0 R>>endobj\ntrailer<</Root 1 0 R/Size 8>>");
+    require(rawToo.open(QIODevice::WriteOnly) && rawToo.write(text) == text.size(), "write");
+    rawToo.close();
+    static_cast<void>(QProcess::execute(atlas::app::QpdfInspector::locate(), {raw, judged}));
+    Book kept{judged};
+    require(kept.editor.find(onPage(kept, 1))->review.status == "accepted", "Both pages show the status.");
+    kept.unlockAll();
+    const std::string here[] = {onPage(kept, 0)};
+    kept.run(kept.editor.remove(here));
+    const auto once = kept.save();
+    require(once.ok, "Deleting it where its status stands is saved: " + once.reason.toStdString());
+    kept.open();
+    require(kept.editor.onPage(0).empty() && kept.editor.find(onPage(kept, 1))->review.status == "accepted", "The other page keeps it.");
+    kept.unlockAll();
+    const std::string last[] = {onPage(kept, 1)};
+    kept.run(kept.editor.remove(last));
+    const auto twice = kept.save();
+    kept.open();
+    require(twice.ok && kept.editor.all().empty(), "Then the last page lets it go: " + twice.reason.toStdString());
+    require(atlas::app::QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), kept.pdf, {}).reviewMarks.empty(), "And no page keeps a note about it.");
 }
 
 // A highlight that becomes an underline, a line that becomes an arrow: the same

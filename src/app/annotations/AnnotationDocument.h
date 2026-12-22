@@ -87,6 +87,9 @@ public:
     // `documentId` is the library's ID for the open file.
     Q_INVOKABLE void attach(const QString& path, const QString& documentId);
     Q_INVOKABLE void detach();
+    // Everything done since `mark` becomes one step to undo.
+    Q_INVOKABLE double stepMark() const { return static_cast<double>(editor_.undoStamp()); }
+    Q_INVOKABLE void joinSteps(double mark);
     Q_INVOKABLE bool undo();
     Q_INVOKABLE bool redo();
     bool backToPdf(); // everything as the PDF has it, one step to undo

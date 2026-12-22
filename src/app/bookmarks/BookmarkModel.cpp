@@ -1730,6 +1730,14 @@ int BookmarkModel::setHidden(int row, bool hidden) {
     return run(editor_->setHidden(id, hidden), id);
 }
 
+double BookmarkModel::stepMark() const { return editor_ ? static_cast<double>(editor_->undoStamp()) : 0; }
+
+void BookmarkModel::joinSteps(double mark) {
+    if (!editor_) return;
+    editor_->joinSteps(static_cast<std::uint64_t>(mark));
+    emit historyChanged();
+}
+
 void BookmarkModel::undo() {
     if (!editable() || !editor_) return;
     auto result = editor_->undo();

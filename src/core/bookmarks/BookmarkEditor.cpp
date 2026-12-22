@@ -5,6 +5,7 @@
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <algorithm>
+#include <iterator>
 #include <unordered_set>
 
 namespace atlas::bookmarks {
@@ -53,6 +54,7 @@ std::string_view editKindName(EditKind kind) {
     case EditKind::autoCreate: return "autoCreate";
     case EditKind::resolve: return "resolve";
     case EditKind::setLook: return "setLook";
+    case EditKind::properties: return "properties";
     case EditKind::revert: return "revert";
     }
     return "unknown";
@@ -903,6 +905,21 @@ EditResult BookmarkEditor::replay(const Entry& entry, bool forward, PendingSourc
     pending_ = entry;
     pendingSource_ = source;
     return result;
+}
+
+void BookmarkEditor::joinSteps(std::uint64_t after) {
+    const auto first = std::ranges::find_if(undo_, [after](const Entry& entry) { return entry.stamp > after; });
+    if (first == undo_.end()) return;
+    for (auto next = std::next(first); next != undo_.end(); ++next) {
+        for (auto& [id, snapshot] : next->nodes) {
+            const auto known = std::ranges::find(first->nodes, id, [](const auto& node) -> const std::string& { return node.first; });
+            if (known == first->nodes.end()) first->nodes.emplace_back(id, std::move(snapshot));
+            else known->second.after = std::move(snapshot.after);
+        }
+        if (next->kind != first->kind) first->kind = EditKind::properties;
+        first->stamp = next->stamp;
+    }
+    undo_.erase(std::next(first), undo_.end());
 }
 
 EditResult BookmarkEditor::undo() {

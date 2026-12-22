@@ -260,6 +260,9 @@ public:
     // `flatten` the comments become part of its pages. copySaved reports.
     Q_INVOKABLE void saveCopy(const QUrl& target, bool removeHidden, atlas::app::AnnotationDocument* comments = nullptr,
                               bool flatten = false);
+    // Everything done since `mark` becomes one step to undo.
+    Q_INVOKABLE double stepMark() const;
+    Q_INVOKABLE void joinSteps(double mark);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 

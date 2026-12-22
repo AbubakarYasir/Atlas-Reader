@@ -1188,6 +1188,20 @@ EditResult AnnotationEditor::undo() {
     return result;
 }
 
+void AnnotationEditor::joinSteps(std::uint64_t after) {
+    const auto first = std::ranges::find_if(undo_, [after](const Entry& entry) { return entry.stamp > after; });
+    if (first == undo_.end()) return;
+    for (auto next = std::next(first); next != undo_.end(); ++next) {
+        for (auto& [id, snapshot] : next->items) {
+            const auto known = std::ranges::find(first->items, id, [](const auto& item) -> const std::string& { return item.first; });
+            if (known == first->items.end()) first->items.emplace_back(id, std::move(snapshot));
+            else known->second.after = std::move(snapshot.after);
+        }
+        first->stamp = next->stamp;
+    }
+    undo_.erase(std::next(first), undo_.end());
+}
+
 EditResult AnnotationEditor::takeBack() {
     EditResult result = undo();
     if (result.ok) redo_ = std::exchange(givenUp_, {});

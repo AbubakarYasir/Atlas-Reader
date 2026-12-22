@@ -92,11 +92,13 @@ DialogWindow {
             return
         }
         const list = tags.text.split(/[,،]/).map(tag => tag.trim()).filter((tag, i, all) => tag.length > 0 && all.indexOf(tag) === i)
+        const mark = bookmarks.stepMark()
         const before = bookmarks.get(bookmarks.rowOf(nodeId))
         if (name.text.trim().length > 0 && name.text !== before.title) bookmarks.rename(bookmarks.rowOf(nodeId), name.text)
         applyLook()
         if (place) bookmarks.setDestination(bookmarks.rowOf(nodeId), place)
         if (notes.text !== before.notes || list.join("\n") !== before.tags.join("\n")) bookmarks.setNotes(bookmarks.rowOf(nodeId), notes.text, list)
+        bookmarks.joinSteps(mark)
         close()
     }
 

@@ -53,6 +53,7 @@ enum class EditKind : std::uint8_t {
     autoCreate,
     resolve,
     setLook,
+    properties, // several of these at once, from the window of that name
     revert,
 };
 
@@ -148,6 +149,8 @@ public:
     // When the next step to undo or redo was made (core/EditStamp.h); 0 without one.
     [[nodiscard]] std::uint64_t undoStamp() const noexcept { return undo_.empty() ? 0 : undo_.back().stamp; }
     [[nodiscard]] std::uint64_t redoStamp() const noexcept { return redo_.empty() ? 0 : redo_.back().stamp; }
+    // Makes the steps done after the one with this stamp a single step, called `properties` when they differ.
+    void joinSteps(std::uint64_t after);
     EditResult undo();
     EditResult redo();
 

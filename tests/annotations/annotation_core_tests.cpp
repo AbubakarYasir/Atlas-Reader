@@ -838,6 +838,24 @@ void checkReplies() {
     require(!editor.add(reply).ok, "Only a note can be a reply.");
 }
 
+void checkJoinedSteps() {
+    AnnotationEditor editor = editorWith({box("a", Kind::rectangle, {0.1, 0.1, 0.2, 0.2}), box("b", Kind::rectangle, {0.3, 0.1, 0.4, 0.2})});
+    require(editor.translate(Ids{"b"}, 0, 0.1).ok, "A step before.");
+    const auto mark = editor.undoStamp();
+    editor.joinSteps(mark);
+    require(editor.undoStamp() == mark, "Nothing done since: nothing to join.");
+    Style style;
+    style.color = 0x0B4FAEFFu;
+    require(editor.setStyle(Ids{"a"}, style).ok && editor.translate(Ids{"a", "b"}, 0.05, 0).ok && editor.setLocked(Ids{"a"}, true).ok, "Three steps.");
+    const auto last = editor.undoStamp();
+    editor.joinSteps(mark);
+    require(editor.undoStamp() == last && editor.undo().ok && editor.undoStamp() == mark, "They are one.");
+    require(near(editor.find("a")->rect.left, 0.1) && !editor.find("a")->locked && editor.find("a")->color != 0x0B4FAEFFu
+                && near(editor.find("b")->rect.left, 0.3) && near(editor.find("b")->rect.top, 0.2), "All three are taken back, the one before stays.");
+    require(editor.redo().ok && editor.find("a")->locked && near(editor.find("a")->rect.left, 0.15) && near(editor.find("b")->rect.left, 0.35), "One redo brings them again.");
+    require(editor.undo().ok && editor.undo().ok && near(editor.find("b")->rect.top, 0.1) && !editor.canUndo(), "Two steps in all.");
+}
+
 void checkTakeBackAndCopies() {
     Annotation mark = fromPdf(box("pdf", Kind::rectangle, {0.1, 0.1, 0.2, 0.2}), "1 0 R");
     mark.pdfName = "name-in-pdf";
@@ -1114,6 +1132,7 @@ int main() {
         checkPaste();
         checkSaveSnapshot();
         checkReplies();
+        checkJoinedSteps();
         checkTakeBackAndCopies();
         checkTypedText();
     } catch (const std::exception& error) {

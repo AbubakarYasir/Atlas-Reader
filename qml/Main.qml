@@ -482,102 +482,100 @@ ApplicationWindow {
     ReaderDialogs { id: readerDialogs; z: 50 }
     Binding { target: readerDialogs.notices; property: "busyText"; value: AppState.savesRunning === 0 ? "" : I18n.t(root.closeAfterSave ? "save.thenCloses" : "save.saving") }
 
-    // Visual QA (--show): open one surface after startup.
+    // Visual QA (--show): opens one surface after startup.
+    function showSurface(what) {
+        if (what === "library") readerController.showLibrary()
+        else if (what.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.foldersQa(what === "library-folder-remove") }
+        else if (what.indexOf("library-book-") === 0) { readerController.showLibrary(); libraryView.booksQa(what === "library-book-remove") }
+        else if (what === "library-review") { readerController.showLibrary(); libraryView.reviewQa() }
+        else if (what === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
+        else if (what === "backstage") { backstage.page = "open"; backstage.visible = true }
+        else if (what === "skins") { backstage.page = "skins"; backstage.visible = true }
+        else if (what.indexOf("preferences") === 0) {
+            preferencesDialog.openPage(what.split(":")[1] || "general")
+            if (what.split(":")[2]) preferencesDialog.item.setQuery(what.split(":")[2])
+        }
+        else if (what === "about") aboutDialog.open()
+        else if (what === "shortcuts") shortcutsDialog.open()
+        else if (what === "changed" && reader.currentTab) reader.currentTab.changedQa = true
+        else if (what === "welcome") welcomeDialog.open()
+        else if (what === "highcontrast") { Theme.qaHighContrast = true; preferences.navPanel = "bookmarks" }
+        else if (what.indexOf("display:") === 0 && root.activeViewport) {
+            const parts = what.split(":")
+            root.activeViewport.pageDisplay = parseInt(parts[1])
+            root.activeViewport.rightToLeft = parts[2] === "rtl"
+            ribbon.currentTab = 4
+        }
+        else if (what.indexOf("paper:") === 0 && reader.currentTab) { // paper:<reading colors>:<comments action>
+            const parts = what.split(":")
+            preferences.readingColors = parseInt(parts[1])
+            ribbon.currentTab = 3
+            reader.currentTab.commentsQa(parts[2])
+        }
+        else if (what.indexOf("find:") === 0 && reader.currentTab) { reader.currentTab.openFind(); reader.currentTab.findBarRun(what.slice(5)) }
+        else if (what.indexOf("search-open:") === 0 && reader.currentTab) { AppState.searchScope = "open"; reader.currentTab.openSearch(); reader.currentTab.searchRun(what.slice(12)) }
+        else if (what.indexOf("search:") === 0 && reader.currentTab) { reader.currentTab.openSearch(); reader.currentTab.searchRun(what.slice(7)) }
+        else if (what === "capability" && reader.currentTab) reader.currentTab.showCapability()
+        else if (what === "bookmarks") preferences.navPanel = "bookmarks"
+        else if (what.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(what.slice(10))
+        else if (what.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(what.slice(9)) }
+        else if (what === "toast-button") readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => {})
+        else if (what.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(what.slice(8)) }
+        else if (what === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
+        else if (what === "signatures" || what === "pages") preferences.navPanel = what
+        else if (what === "pages-zoom" && root.activeViewport) { preferences.navPanel = "pages"; root.activeViewport.zoom = 2 }
+        else if (what === "read-mode" && reader.currentTab) { AppState.readMode = true; reader.currentTab.focusPageBox() }
+        else if (what.indexOf("menu:") === 0) {
+            const name = what.slice(5)
+            if (name === "page" || name === "percent") { if (reader.currentTab) reader.currentTab.menuQa(name) }
+            else ribbon.menuQa(name)
+        }
+        else if (what.indexOf("help:") === 0) ribbon.helpQa(...what.slice(5).split(",").map(Number))
+        else if (what === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
+        else if (what === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
+        else if (what === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
+        else if (what === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
+        else if (what === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
+        else if (what === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
+        else if (what === "close-all") readerDialogs.askCloseAll(false)
+        else if (what.indexOf("library-search:") === 0) { root.searchLibrary(); libraryPanel.item.focusField(what.slice(15)); libraryPanel.item.run() }
+        else if (what === "gone" && reader.currentTab) reader.currentTab.goneQa = true
+        else if (what === "thumb" && reader.currentTab) reader.currentTab.thumbQa = true
+        else if (what === "autoscroll" && root.activeViewport) root.activeViewport.toggleAutoScroll()
+        else if (what === "email") readerDialogs.confirmLink("mailto:reader@example.org")
+        else if (what === "link") readerDialogs.confirmLink("https://example.org/atlas")
+        else if (what === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
+        else if (what.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, comment: 3, view: 4, accessibility: 5, help: 6 })[what.slice(7)] || 1
+    }
     Timer {
         interval: 1500
         running: qaShow.length > 0
         onTriggered: {
-            if (qaShow.indexOf("a11y:") === 0) {
-                // a11y:<surface>@<file>: open a surface (library, bookmarks, preferences,
-                // backstage, about), then dump the accessibility tree to <file>.
-                const spec = qaShow.slice(5)
-                const at = spec.indexOf("@")
-                const surface = spec.slice(0, at)
-                const file = spec.slice(at + 1)
-                if (surface === "bookmarks" && reader.currentTab) reader.currentTab.bookmarksQa("select:2")
-                else if (surface.indexOf("tab-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(surface.slice(4))
-                else if (surface.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(surface.slice(9)) }
-                else if (surface === "command") titleBar.openSearch()
-                else if (surface === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
-                else if (surface === "preferences") preferencesDialog.openPage("general")
-                else if (surface === "backstage") { backstage.page = "open"; backstage.visible = true }
-                else if (surface === "about") aboutDialog.open()
-                a11yTimer.file = file
-                // Flows that run work first (auto-create, then the Save dialog) need longer.
-                a11yTimer.interval = surface.indexOf("autocreate") >= 0 ? 3000 : 800
-                a11yTimer.start()
-            }
-            else if (qaShow === "library") readerController.showLibrary()
-            else if (qaShow.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.foldersQa(qaShow === "library-folder-remove") }
-            else if (qaShow.indexOf("library-book-") === 0) { readerController.showLibrary(); libraryView.booksQa(qaShow === "library-book-remove") }
-            else if (qaShow === "library-review") { readerController.showLibrary(); libraryView.reviewQa() }
-            else if (qaShow === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
-            else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
-            else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }
-            else if (qaShow.indexOf("preferences") === 0) {
-                preferencesDialog.openPage(qaShow.split(":")[1] || "general")
-                if (qaShow.split(":")[2]) preferencesDialog.item.setQuery(qaShow.split(":")[2])
-            }
-            else if (qaShow === "about") aboutDialog.open()
-            else if (qaShow === "shortcuts") shortcutsDialog.open()
-            else if (qaShow === "changed" && reader.currentTab) reader.currentTab.changedQa = true
-            else if (qaShow === "welcome") welcomeDialog.open()
-            else if (qaShow === "highcontrast") { Theme.qaHighContrast = true; preferences.navPanel = "bookmarks" }
-            else if (qaShow.indexOf("display:") === 0 && root.activeViewport) {
-                const parts = qaShow.split(":")
-                root.activeViewport.pageDisplay = parseInt(parts[1])
-                root.activeViewport.rightToLeft = parts[2] === "rtl"
-                ribbon.currentTab = 4
-            }
-            else if (qaShow.indexOf("paper:") === 0 && reader.currentTab) { // paper:<reading colors>:<comments action>
-                const parts = qaShow.split(":")
-                preferences.readingColors = parseInt(parts[1])
-                ribbon.currentTab = 3
-                reader.currentTab.commentsQa(parts[2])
-            }
-            else if (qaShow.indexOf("find:") === 0 && reader.currentTab) { reader.currentTab.openFind(); reader.currentTab.findBarRun(qaShow.slice(5)) }
-            else if (qaShow.indexOf("search-open:") === 0 && reader.currentTab) { AppState.searchScope = "open"; reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(12)) }
-            else if (qaShow.indexOf("search:") === 0 && reader.currentTab) { reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(7)) }
-            else if (qaShow === "capability" && reader.currentTab) reader.currentTab.showCapability()
-            else if (qaShow === "bookmarks") preferences.navPanel = "bookmarks"
-            else if (qaShow.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(qaShow.slice(10))
-            else if (qaShow.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(qaShow.slice(9)) }
-            else if (qaShow === "toast-button") readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => {})
-            else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
-            else if (qaShow === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
-            else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
-            else if (qaShow === "pages-zoom" && root.activeViewport) { preferences.navPanel = "pages"; root.activeViewport.zoom = 2 }
-            else if (qaShow === "read-mode" && reader.currentTab) { AppState.readMode = true; reader.currentTab.focusPageBox() }
-            else if (qaShow.indexOf("menu:") === 0) {
-                const name = qaShow.slice(5)
-                if (name === "page" || name === "percent") { if (reader.currentTab) reader.currentTab.menuQa(name) }
-                else ribbon.menuQa(name)
-            }
-            else if (qaShow.indexOf("help:") === 0) ribbon.helpQa(...qaShow.slice(5).split(",").map(Number))
-            else if (qaShow === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
-            else if (qaShow === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
-            else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
-            else if (qaShow === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
-            else if (qaShow === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
-            else if (qaShow === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
-            else if (qaShow === "close-all") readerDialogs.askCloseAll(false)
-            else if (qaShow.indexOf("library-search:") === 0) { root.searchLibrary(); libraryPanel.item.focusField(qaShow.slice(15)); libraryPanel.item.run() }
-            else if (qaShow === "gone" && reader.currentTab) reader.currentTab.goneQa = true
-            else if (qaShow === "thumb" && reader.currentTab) reader.currentTab.thumbQa = true
-            else if (qaShow === "autoscroll" && root.activeViewport) root.activeViewport.toggleAutoScroll()
-            else if (qaShow === "email") readerDialogs.confirmLink("mailto:reader@example.org")
-            else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
-            else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
-            else if (qaShow.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, comment: 3, view: 4, accessibility: 5, help: 6 })[qaShow.slice(7)] || 1
+            if (qaShow.indexOf("a11y:") !== 0) return root.showSurface(qaShow)
+            // a11y:<surface>@<file>: what a screen reader reaches there goes into <file>.
+            const at = qaShow.lastIndexOf("@")
+            const surface = qaShow.slice(5, at)
+            root.showSurface(surface)
+            a11yTimer.file = qaShow.slice(at + 1)
+            // Flows that run work first (auto-create, then the Save dialog) need longer.
+            a11yTimer.interval = surface.indexOf("autocreate") >= 0 ? 3000 : 1200
+            a11yTimer.start()
         }
     }
     Timer { // lets the opened surface finish drawing before the dump
         id: a11yTimer
         property string file: ""
+        property bool waited: false
         interval: 800
         // Preferences is its own window: dump that window when it is open.
-        onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(
-            preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
+        onTriggered: {
+            // A slow computer: the surface opens once the book's comments or bookmarks are read.
+            if (reader.currentTab?.qaWaits) { waited = true; return start() }
+            if (waited) { waited = false; return start() }
+            console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(
+                preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
+            Qt.exit(0)
+        }
     }
     AboutDialog { id: aboutDialog; onCheckUpdatesRequested: updateDialog.checkNow() }
     ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }

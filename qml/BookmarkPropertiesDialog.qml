@@ -41,6 +41,7 @@ DialogWindow {
 
     function ask(row) {
         const about = bookmarks.get(row)
+        if (!about.nodeId) return // gone since the menu was opened
         nodeId = about.nodeId
         count = about.chosen ? bookmarks.chosenCount : 1
         several = count > 1

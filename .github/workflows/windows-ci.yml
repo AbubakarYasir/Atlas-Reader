@@ -342,10 +342,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File tools/perf/measure-startup.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -FontCheckFile (Join-Path $env:RUNNER_TEMP 'atlas-font-check.txt')
 
-      - name: Accessibility sweep on Windows (EN/AR/UR, ten surfaces)
+      - name: Accessibility sweep on Windows (EN/AR/UR, 21 surfaces)
         if: matrix.configuration == 'Release'
         shell: pwsh
-        run: pwsh -NoProfile -File tools/a11y/run-a11y-check.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -Pdf tests/fixtures/pdf/generated/A003_outlines_links.pdf -HeadingPdf tests/fixtures/pdf/generated/A001_simple_text.pdf
+        run: pwsh -NoProfile -File tools/a11y/run-a11y-check.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -Pdf tests/fixtures/pdf/generated/A003_outlines_links.pdf -HeadingPdf tests/fixtures/pdf/generated/A001_simple_text.pdf -NotesPdf tests/fixtures/pdf/generated/A020_annotations.pdf
 
       - name: Keyboard and Narrator review through UI Automation (EN/AR/UR)
         if: matrix.configuration == 'Release'

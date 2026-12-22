@@ -9,6 +9,8 @@
 #include <QThread>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 
 namespace atlas::app {
 
@@ -33,18 +35,39 @@ QImage onWhite(const QImage& page) {
     return paper;
 }
 
+struct PaperAndInk final {
+    std::array<int, 3> paper; // luminance 255
+    std::array<int, 3> ink;   // luminance 0
+};
+std::atomic<quint64> ownColors{0xFFFFFFull << 24}; // paper, then ink, 24 bits each
+
+PaperAndInk paperAndInk(int readingColors) {
+    static constexpr std::array<PaperAndInk, 5> known{{{{255, 255, 255}, {0, 0, 0}},
+                                                       {{244, 236, 216}, {67, 52, 34}},
+                                                       {{27, 27, 29}, {222, 220, 214}},
+                                                       {{0, 0, 0}, {255, 255, 255}},
+                                                       {{204, 232, 207}, {30, 50, 36}}}};
+    if (readingColors != kOwnColors) return known[static_cast<std::size_t>(std::clamp(readingColors, 0, 4))];
+    const quint64 own = ownColors.load();
+    const auto part = [own](int shift) { return static_cast<int>(own >> shift & 0xFF); };
+    return {{part(40), part(32), part(24)}, {part(16), part(8), part(0)}};
+}
+
 } // namespace
+
+void setOwnReadingColors(QRgb paper, QRgb ink) { ownColors.store(static_cast<quint64>(paper & 0xFFFFFF) << 24 | (ink & 0xFFFFFF)); }
+
+bool isDarkPaper(int readingColors) {
+    const auto paper = paperAndInk(readingColors).paper;
+    return paper[0] * 299 + paper[1] * 587 + paper[2] * 114 < 128 * 1000;
+}
 
 // Reading colours remap luminance between a background and a text colour so
 // text, line art and images stay legible (Foxit's "replace document colours"
 // concept). Rendering only.
 void applyReadingColors(QImage& image, int readingColors) {
-    if (readingColors <= 0 || readingColors > 3) return;
-    // background (luminance 255) and ink (luminance 0) per mode
-    static constexpr int paper[4][3] = {{255, 255, 255}, {244, 236, 216}, {27, 27, 29}, {0, 0, 0}};
-    static constexpr int ink[4][3] = {{0, 0, 0}, {67, 52, 34}, {222, 220, 214}, {255, 255, 255}};
-    const int* bg = paper[readingColors];
-    const int* fg = ink[readingColors];
+    if (readingColors <= 0 || readingColors > kOwnColors) return;
+    const auto [bg, fg] = paperAndInk(readingColors);
     const bool contrast = readingColors == 3;
     for (int y = 0; y < image.height(); ++y) {
         auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));

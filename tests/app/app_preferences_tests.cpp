@@ -159,6 +159,8 @@ int main(int argc, char** argv) {
             migrated.saveWindowPlace({room.x() + 40, room.y() + 30, 620, 510}, false);
             migrated.saveWindowPlace({}, true);
             migrated.setSearchDiacritics(true);
+            migrated.setSearchMatch(3);
+            require(migrated.searchFlags() & 32, "Words near each other.");
             migrated.setSearchMatch(2);
             require(migrated.searchFlags() == (4 | 16), "One number for the search options.");
             for (int i = 0; i < 12; ++i) migrated.addRecentSearch(QStringLiteral("word %1 ").arg(i));

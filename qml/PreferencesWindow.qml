@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // Preferences (Foxit: File → Preferences, Ctrl+K). A separate, modal window
@@ -55,7 +56,7 @@ ApplicationWindow {
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
           settings: ["prefs.languageGroup"] },
         { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
-          settings: ["prefs.bookView", "prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
+          settings: ["prefs.bookView", "cmd.pageGaps", "prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
@@ -65,7 +66,7 @@ ApplicationWindow {
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
           settings: ["skins.mode", "skins.lightTheme", "skins.themeColor"] },
         { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night",
-          settings: ["prefs.readingColorsGroup"] },
+          settings: ["prefs.readingColorsGroup", "prefs.ownPaper", "prefs.ownInk"] },
         { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author",
           settings: ["prefs.identity.name", "prefs.identity.organization", "prefs.identity.email"] },
         { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check",
@@ -110,6 +111,9 @@ ApplicationWindow {
         property string skin
         property int themeColor
         property int readingColors
+        property color ownPaper
+        property color ownInk
+        property bool pageGaps
         property bool recheckOnReturn
         property bool showDocumentStatus
         property int updateCheckDays
@@ -150,6 +154,9 @@ ApplicationWindow {
         draft.skin = preferences.skin
         draft.themeColor = preferences.themeColor
         draft.readingColors = preferences.readingColors
+        draft.ownPaper = preferences.ownPaper
+        draft.ownInk = preferences.ownInk
+        draft.pageGaps = preferences.pageGaps
         draft.recheckOnReturn = preferences.recheckOnReturn
         draft.showDocumentStatus = preferences.showDocumentStatus
         draft.updateCheckDays = preferences.updateCheckDays
@@ -192,6 +199,8 @@ ApplicationWindow {
         || draft.skin !== preferences.skin
         || draft.themeColor !== preferences.themeColor
         || draft.readingColors !== preferences.readingColors
+        || !Qt.colorEqual(draft.ownPaper, preferences.ownPaper) || !Qt.colorEqual(draft.ownInk, preferences.ownInk)
+        || draft.pageGaps !== preferences.pageGaps
         || draft.recheckOnReturn !== preferences.recheckOnReturn
         || draft.showDocumentStatus !== preferences.showDocumentStatus
         || draft.updateCheckDays !== preferences.updateCheckDays
@@ -227,7 +236,9 @@ ApplicationWindow {
         preferences.themeMode = draft.themeMode
         preferences.skin = draft.skin
         preferences.themeColor = draft.themeColor
+        preferences.setOwnColors(draft.ownPaper, draft.ownInk)
         preferences.readingColors = draft.readingColors
+        preferences.pageGaps = draft.pageGaps
         preferences.recheckOnReturn = draft.recheckOnReturn
         preferences.showDocumentStatus = draft.showDocumentStatus
         preferences.updateCheckDays = draft.updateCheckDays
@@ -581,6 +592,12 @@ ApplicationWindow {
                                     checked: draft.bookView
                                     onToggled: draft.bookView = checked
                                 }
+                                AtlasCheckBox {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("cmd.pageGaps")
+                                    checked: draft.pageGaps
+                                    onToggled: draft.pageGaps = checked
+                                }
                                 SettingsHint { text: I18n.t("prefs.defaultsHint") }
                             }
                         }
@@ -618,13 +635,51 @@ ApplicationWindow {
                             SettingsGroup {
                                 title: I18n.t("prefs.readingColorsGroup")
                                 Repeater {
-                                    model: 4
+                                    model: Theme.readingPaper.length
                                     delegate: AtlasRadioButton {
                                         required property int index
                                         text: I18n.t("view.colors." + index)
                                         checked: draft.readingColors === index
                                         onClicked: draft.readingColors = index
                                     }
+                                }
+                                RowLayout {
+                                    Layout.leftMargin: Theme.xl
+                                    spacing: Theme.sm
+                                    enabled: draft.readingColors === 5
+                                    Repeater {
+                                        model: ["ownPaper", "ownInk"]
+                                        delegate: AtlasButton {
+                                            required property string modelData
+                                            text: I18n.t("prefs." + modelData)
+                                            Accessible.description: draft[modelData].toString()
+                                            onClicked: {
+                                                ownColorDialog.part = modelData
+                                                ownColorDialog.selectedColor = draft[modelData]
+                                                ownColorDialog.open()
+                                            }
+                                        }
+                                    }
+                                    Rectangle { // how the two look together
+                                        visible: draft.readingColors === 5
+                                        implicitWidth: sample.implicitWidth + Theme.lg * 2
+                                        implicitHeight: Theme.controlHeight
+                                        color: draft.ownPaper
+                                        Text {
+                                            id: sample
+                                            anchors.centerIn: parent
+                                            text: I18n.t("prefs.sampleText")
+                                            color: draft.ownInk
+                                            font.family: I18n.uiFamily
+                                            font.pixelSize: Theme.fontBody
+                                        }
+                                    }
+                                }
+                                ColorDialog {
+                                    id: ownColorDialog
+                                    property string part
+                                    title: part.length > 0 ? I18n.t("prefs." + part) : ""
+                                    onAccepted: draft[part] = selectedColor
                                 }
                                 SettingsHint { text: I18n.t("prefs.readingColorsHint") }
                             }

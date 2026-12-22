@@ -86,6 +86,7 @@ ApplicationWindow {
     Binding { target: Theme; property: "reducedMotion"; value: !atlasSystem.animations }
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
+    Binding { target: Theme; property: "ownPaper"; value: preferences.ownPaper }
 
     // Qt shares one tip among all buttons. It takes the look of the help card.
     Item {
@@ -170,6 +171,7 @@ ApplicationWindow {
         case "exit": root.close(); return
         case "closeAll": readerController.closeAll(); return
         case "reopenTab": readerController.reopenClosed(); return
+        case "pageGaps": preferences.pageGaps = !preferences.pageGaps; return
         case "rescan": readerController.showLibrary(); libraryController.rescan(); return
         case "shortcuts": shortcutsDialog.open(); return
         }
@@ -224,8 +226,9 @@ ApplicationWindow {
         case "selectAllPage": view.selectAllOnPage(); break
         case "textCursor": AppState.textCursor = !AppState.textCursor; break
         case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
-        case "colors0": case "colors1": case "colors2": case "colors3":
+        case "colors0": case "colors1": case "colors2": case "colors3": case "colors4": case "colors5":
             preferences.readingColors = parseInt(command.slice(6)); break
+        case "copyJoined": view.copySelection(true); break
         case "zoomIn": view.zoomStep(1); break
         case "zoomOut": view.zoomStep(-1); break
         case "zoomTo": readerDialogs.openZoomTo(view); return

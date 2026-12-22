@@ -19,7 +19,8 @@ LANGUAGES = ("en", "ar", "ur")
 DYNAMIC = {
     "availability.": ["available", "locked", "offline", "missing", "unreadable",
                       "unsupported", "readOnly", "unavailable"],
-    "view.colors.": ["0", "1", "2", "3"],
+    "prefs.": ["ownPaper", "ownInk"],
+    "view.colors.": ["0", "1", "2", "3", "4", "5"],
     "bookmarks.state.": ["embedded", "local_only", "pending_embed", "local_override", "locally_hidden", "conflict"],
     "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "storageError", "recoveryRequired", "recoveredReopen", "differentBook"],
     "recovery.failed.": ["busy", "backupMissing", "notSafe", "copyFailed", "replaceFailed", "noJournal", "other"],

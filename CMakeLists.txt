@@ -72,6 +72,8 @@ add_library(atlas_reader_viewport STATIC
     src/core/reader/TextSearch.cpp
     src/core/reader/TextSearch.h
     src/core/reader/LatinForms.h
+    src/core/reader/JoinLines.cpp
+    src/core/reader/JoinLines.h
     src/core/reader/TextCaret.cpp
     src/core/reader/TextCaret.h
     src/core/reader/ViewportLayout.h

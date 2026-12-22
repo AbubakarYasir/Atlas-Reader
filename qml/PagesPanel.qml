@@ -104,6 +104,7 @@ Rectangle {
                             sourceSize.width: grid.thumbWidth * 2
                             source: panel.sessionId > 0 && cell.GridView.isCurrentItem !== undefined
                                 ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + preferences.readingColors + "/" + cell.picture
+                                  + (preferences.readingColors === 5 ? "/" + (preferences.ownPaper + preferences.ownInk).replace(/#/g, "") : "") // drawn anew for other colours
                                 : ""
                         }
                     }

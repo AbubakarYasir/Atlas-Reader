@@ -1,6 +1,7 @@
 // N4.2 viewport geometry, render planning, scheduling and cache-budget tests.
 // Pure C++: no Qt, no PDF engine, no GUI.
 
+#include "core/reader/JoinLines.h"
 #include "core/reader/RenderPlanner.h"
 #include "core/reader/TextCaret.h"
 #include "core/reader/TextSearch.h"
@@ -401,6 +402,20 @@ void testTextSearch() {
     require(findMatches(u"a fox and a dog, a fox", u"dog fox", all).size() == 3 && findMatches(u"a fox and a cat", u"dog fox", all).empty(), "All of the words.");
     all.match = SearchMatch::anyWord;
     require(findMatches(u"a fox and a cat", u"dog fox", all).size() == 1 && findMatches(u"foxes", u"fox foxes", all).size() == 1, "Any of the words, one place once.");
+    // All of them within ten words.
+    all.match = SearchMatch::nearWords;
+    require(findMatches(u"the fox saw a dog", u"dog fox", all).size() == 2, "Near, in any order.");
+    require(findMatches(u"fox 1 2 3 4 5 6 7 8 dog", u"dog fox", all).size() == 2 && findMatches(u"fox 1 2 3 4 5 6 7 8 9 dog", u"dog fox", all).empty(), "Ten words, no more.");
+    require(findMatches(u"fox 1 2 3 4 5 6 7 8 9 10 fox and dog 1 2 3 4 5 6 7 8 9 10 dog", u"fox dog", all).size() == 2, "Only the pair that is near.");
+    require(findMatches(u"fox  \r\n dog fox", u"fox fox dog", all).size() == 3, "A word typed twice is one word.");
+    require(searchOptions(32).match == SearchMatch::nearWords, "Its number.");
+    // Copied without the breaks of the page.
+    require(joinLines(u"The first line of it\r\ngoes on and ends.\r\nThe second is new and long\r\nalso.") ==
+                u"The first line of it goes on and ends.\nThe second is new and long also.", "Paragraphs.");
+    require(joinLines(u"a divi\uFFFE\r\nded word, well-\nknown, 5 -\n6") == u"a divided word, well-known, 5 - 6", "Divided words.");
+    require(joinLines(u"\n one\n\n\ntwo \n") == u"one\ntwo" && joinLines(u"").empty() && joinLines(u"x") == u"x", "Empty lines.");
+    require(joinLines(u"\u0642\u0627\u0644 \u0627\u0644\u0631\u062C\u0644 \u0644\u0647\n\u0646\u0639\u0645\u06D4\n\u062B\u0645") ==
+                u"\u0642\u0627\u0644 \u0627\u0644\u0631\u062C\u0644 \u0644\u0647 \u0646\u0639\u0645\u06D4\n\u062B\u0645", "Urdu full stop.");
     require(searchOptions(1 | 4 | 8) == SearchOptions{true, false, true, SearchMatch::allWords} && searchOptions(0) == SearchOptions{}, "One number for all.");
     // A phrase goes on over the end of a printed line, and over a word divided there.
     const std::u16string lines = u"the end\r\nof the  line and a divi\uFFFE\r\nded word";

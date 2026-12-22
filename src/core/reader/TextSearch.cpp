@@ -146,9 +146,39 @@ NormalizedText normalizeForSearch(std::u16string_view text, const SearchOptions&
     return out;
 }
 
+namespace {
+
+// Of the matches of `terms` words, those that lie in a run of kNearWords words that has every one of them.
+std::vector<TextMatch> nearEachOther(std::u16string_view text, const std::vector<TextMatch>& matches,
+                                     const std::vector<std::pair<std::size_t, std::size_t>>& places, std::size_t terms) {
+    struct Found final { std::size_t at, term, match, word; };
+    std::vector<Found> found;
+    for (std::size_t i = 0; i < places.size(); ++i) found.push_back({places[i].first, places[i].second, i, 0});
+    std::ranges::sort(found, {}, &Found::at);
+    std::size_t word = 0;
+    std::size_t read = 0;
+    for (Found& one : found) {
+        for (; read < one.at; ++read) if (text[read] == u' ' && text[read + 1] != u' ') ++word;
+        one.word = word;
+    }
+    std::vector<std::size_t> inside(terms, 0);
+    std::size_t missing = terms;
+    std::vector<TextMatch> kept;
+    std::size_t from = 0;
+    std::size_t taken = 0;
+    for (std::size_t to = 0; to < found.size(); ++to) {
+        if (inside[found[to].term]++ == 0) --missing;
+        for (; found[to].word - found[from].word >= kNearWords; ++from) if (--inside[found[from].term] == 0) ++missing;
+        if (missing == 0) for (taken = std::max(taken, from); taken <= to; ++taken) kept.push_back(matches[found[taken].match]);
+    }
+    return kept;
+}
+
+} // namespace
+
 SearchOptions searchOptions(int flags) noexcept {
     return {(flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
-            (flags & 16) != 0 ? SearchMatch::anyWord : (flags & 8) != 0 ? SearchMatch::allWords : SearchMatch::phrase};
+            (flags & 32) != 0 ? SearchMatch::nearWords : (flags & 16) != 0 ? SearchMatch::anyWord : (flags & 8) != 0 ? SearchMatch::allWords : SearchMatch::phrase};
 }
 
 std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_view query,
@@ -162,6 +192,8 @@ std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_
     }
     const NormalizedText hay = normalizeForSearch(haystack, options);
     std::vector<TextMatch> matches;
+    std::vector<std::pair<std::size_t, std::size_t>> places; // of each match: in hay.text, and which word
+    std::size_t term = 0;
     const auto look = [&](std::u16string_view words) {
         const std::size_t before = matches.size();
         for (std::size_t at = hay.text.find(words); at != std::u16string::npos; at = hay.text.find(words, at + 1)) {
@@ -172,6 +204,7 @@ std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_
             std::size_t stop = hay.source[end - 1] + 1;
             while (stop < haystack.size() && ignorable(haystack[stop])) ++stop;
             matches.push_back({start, stop - start});
+            places.emplace_back(at, term);
         }
         return matches.size() > before;
     };
@@ -180,11 +213,17 @@ std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_
         return matches;
     }
     const std::u16string_view all = needle.text;
+    std::vector<std::u16string_view> words;
     for (std::size_t from = all.find_first_not_of(u' '); from != std::u16string_view::npos;) {
         const std::size_t to = std::min(all.find(u' ', from), all.size());
-        if (!look(all.substr(from, to - from)) && options.match == SearchMatch::allWords) return {};
+        const auto word = all.substr(from, to - from);
+        if (std::ranges::find(words, word) == words.end()) words.push_back(word);
         from = all.find_first_not_of(u' ', to);
     }
+    for (; term < words.size(); ++term) {
+        if (!look(words[term]) && options.match != SearchMatch::anyWord) return {};
+    }
+    if (options.match == SearchMatch::nearWords) matches = nearEachOther(hay.text, matches, places, words.size());
     std::ranges::sort(matches, [](const TextMatch& a, const TextMatch& b) { return a.start != b.start ? a.start < b.start : a.length > b.length; });
     // A word inside a longer one that was found as well is one result.
     const auto extra = std::unique(matches.begin(), matches.end(), [](const TextMatch& a, const TextMatch& b) { return b.start < a.start + a.length; });

@@ -15,6 +15,10 @@ Rectangle {
     required property var comments     // CommentsModel
     property bool canMark: false       // the results can be highlighted
     signal markRequested()
+    property string documentTitle
+    property string sourcePath
+    signal toastRequested(string text)
+    signal problemReported(string text)
     signal bookmarkChosen(var found)
     signal commentChosen(string id)
     signal bookHitChosen(var hit)      // a result in one of several books
@@ -104,6 +108,34 @@ Rectangle {
         // Several books are searched again only when asked to.
         function onSearchOptionsChanged() { if (panel.visible && !panel.several && field.text.trim().length > 0) panel.run() }
     }
+    // The results as a table or a list of quotations.
+    property bool saving: false
+    function saveResults(file) {
+        saving = true
+        const hits = several ? [] : view.searchResults.map(hit => Object.assign({}, hit, { label: hit.page >= 0 ? AppState.pageLabel(view, hit.page + 1) : "" }))
+        booksSearch.save(file, several ? {} : { title: documentTitle, path: sourcePath, hits: hits }, {
+            title: I18n.t("find.resultsFor", several ? booksSearch.query : view.searchQuery), book: I18n.t("find.book"), page: I18n.t("comment.page"),
+            found: I18n.t("find.foundText"), text: I18n.t("find.context"), pageHeading: I18n.t("comments.page", "%1")
+        })
+    }
+    Connections {
+        target: booksSearch
+        enabled: panel.saving
+        function onResultsSaved(error, target, withoutText) {
+            panel.saving = false
+            if (error.length > 0) panel.problemReported(I18n.t("comments.exportError." + error))
+            else panel.toastRequested(I18n.t("exchange.exported", I18n.isolate(target.split(/[\\/]/).pop()))
+                                      + (withoutText > 0 ? "\n" + I18n.t("find.withoutText", withoutText) : ""))
+        }
+    }
+    FileDialog {
+        id: resultsDialog
+        title: I18n.t("find.saveResults").replace("…", "")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [I18n.t("comments.filterCsv") + " (*.csv)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
+        defaultSuffix: "csv"
+        onAccepted: panel.saveResults(selectedFile)
+    }
     FolderDialog {
         id: folderDialog
         title: I18n.t("dialog.chooseFolder")
@@ -174,7 +206,7 @@ Rectangle {
             AtlasComboBox {
                 Layout.fillWidth: true
                 name: I18n.t("find.match")
-                model: [{ value: 0, label: I18n.t("find.phrase") }, { value: 1, label: I18n.t("find.allWords") }, { value: 2, label: I18n.t("find.anyWord") }]
+                model: [{ value: 0, label: I18n.t("find.phrase") }, { value: 1, label: I18n.t("find.allWords") }, { value: 3, label: I18n.t("find.nearWords") }, { value: 2, label: I18n.t("find.anyWord") }]
                 value: preferences.searchMatch
                 onChosen: (match) => preferences.searchMatch = match
             }
@@ -278,14 +310,27 @@ Rectangle {
             value: panel.several ? booksSearch.booksDone / Math.max(1, booksSearch.booksTotal) : panel.view.searchProgress
             Accessible.name: I18n.t("find.searching")
         }
-        AtlasButton {
-            Layout.leftMargin: Theme.md
-            Layout.rightMargin: Theme.md
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sm
+            Layout.rightMargin: Theme.sm
             Layout.bottomMargin: Theme.sm
-            visible: panel.canMark && !panel.several && !panel.view.searching && panel.view.searchHits.length > 0
-            iconName: "highlight"
-            text: I18n.t("comments.highlightResults")
-            onClicked: panel.markRequested()
+            spacing: Theme.xs
+            readonly property bool done: panel.several ? !booksSearch.running && booksSearch.found > 0 : !panel.view.searching && panel.found > 0
+            visible: done
+            AtlasButton {
+                visible: panel.canMark && !panel.several && panel.view.searchHits.length > 0
+                iconName: "highlight"
+                text: I18n.t("comments.highlightResults")
+                onClicked: panel.markRequested()
+            }
+            Item { Layout.fillWidth: true }
+            AtlasToolButton {
+                iconName: "save"
+                text: I18n.t("find.saveResults")
+                enabled: !panel.saving
+                onClicked: resultsDialog.open()
+            }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 

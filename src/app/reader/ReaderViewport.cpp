@@ -524,8 +524,24 @@ void ReaderViewport::rotateView(int quarterTurns) {
     }
 }
 
+void ReaderViewport::setPageGap(qreal gap) {
+    if (gap == pageGap()) return;
+    changeLayout([gap](atlas::reader::LayoutSettings& settings) { settings.pageGap = gap; });
+}
+
+void ReaderViewport::setOwnColors(const QVariantList& colors) {
+    if (colors == ownColors_ || colors.size() != 2) return;
+    ownColors_ = colors;
+    setOwnReadingColors(colors[0].value<QColor>().rgb(), colors[1].value<QColor>().rgb());
+    emit ownColorsChanged();
+    if (readingColors_ != kOwnColors) return;
+    queueTextureRelease(cache_.clear());
+    scheduleRender();
+    update();
+}
+
 void ReaderViewport::setReadingColors(int colors) {
-    colors = std::clamp(colors, 0, 3);
+    colors = std::clamp(colors, 0, kOwnColors);
     if (colors == readingColors_) return;
     readingColors_ = colors;
     emit readingColorsChanged();
@@ -1411,7 +1427,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             if (!current) continue;
             // A line round the one in turn tells it from the others without the colour.
             const QRectF out = at.adjusted(-2, -2, 2, 2);
-            const QColor line = readingColors_ >= 2 ? Qt::white : QColor{0x33, 0x1f, 0x00};
+            const QColor line = isDarkPaper(readingColors_) ? Qt::white : QColor{0x33, 0x1f, 0x00};
             for (const QRectF& side : {QRectF{out.x(), out.y(), out.width(), 1.5}, QRectF{out.x(), out.bottom() - 1.5, out.width(), 1.5},
                                        QRectF{out.x(), out.y(), 1.5, out.height()}, QRectF{out.right() - 1.5, out.y(), 1.5, out.height()}}) addRect(side, line);
         }
@@ -1430,7 +1446,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             for (const QVariant& r : lines->second) addRect(pointsToContent(page, r.toRectF()).translated(shift), QColor{11, 79, 174, 80});
         }
     }
-    if (const QRectF caret = caretPlace(); !caret.isEmpty() && caretOn_ && hasActiveFocus()) addRect(caret, readingColors_ >= 2 ? Qt::white : Qt::black);
+    if (const QRectF caret = caretPlace(); !caret.isEmpty() && caretOn_ && hasActiveFocus()) addRect(caret, isDarkPaper(readingColors_) ? Qt::white : Qt::black);
     if (!rubberBand_.isEmpty()) {
         addRect(rubberBand_, QColor{11, 79, 174, 40});
         const QRectF b = rubberBand_;

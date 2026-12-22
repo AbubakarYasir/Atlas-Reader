@@ -9,6 +9,7 @@
 #include <QAbstractListModel>
 #include <QStringList>
 #include <QThread>
+#include <QUrl>
 #include <QVariantList>
 
 #include <atomic>
@@ -79,6 +80,12 @@ public:
     // The line of the next book (step 1) or the one before (-1); -1 when there is none.
     Q_INVOKABLE int bookFrom(int row, int step) const;
 
+    // Writes results to a .csv or .md file: these (`{title, path, hits}`), or without a path the
+    // ones of the last search of several books. `names` has the words of the headings.
+    // resultsSaved tells how it went, and in how many books copying is not allowed: their
+    // results are written without the text.
+    Q_INVOKABLE void save(const QUrl& file, const QVariantMap& one, const QVariantMap& names);
+
     [[nodiscard]] bool running() const { return running_; }
     [[nodiscard]] QString query() const { return query_; }
     [[nodiscard]] int flags() const { return flags_; }
@@ -91,6 +98,7 @@ public:
 
 signals:
     void changed();
+    void resultsSaved(const QString& error, const QString& target, int withoutText);
 
 private:
     struct Found final {

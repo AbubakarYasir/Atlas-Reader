@@ -105,6 +105,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Help → Keyboard Shortcuts lists every command that has keys. The search in the title bar also changes the language, searches the text of the open book, and works from Read mode and Full Screen.
 - The Signatures panel shows the name, date, reason and location each signature gives. Atlas does not check them.
 - Screen readers hear the page and the zoom you stop at, and how many books a library search found.
+- Page colors: green, and a pair of your own (Preferences → Accessibility).
+- The gaps between pages can be hidden (View → View Setting).
+- Copy Without Line Breaks joins the lines of a paragraph and mends words divided at the end of a line.
+- Search finds words that stand near each other, within ten words, and saves its results as a CSV table or as Markdown. Books that do not allow copying are saved without their text.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

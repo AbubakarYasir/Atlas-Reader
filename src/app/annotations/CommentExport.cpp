@@ -1,5 +1,7 @@
 #include "app/annotations/CommentExport.h"
 
+#include "app/storage/ExportFile.h"
+
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -25,15 +27,9 @@ QJsonArray numbers(std::initializer_list<double> values) {
 }
 QJsonArray pointOf(const Point& p) { return numbers({p.x, p.y}); }
 
-// Text the reader wrote stays text: Markdown's own signs are escaped.
-QString escaped(QString text) {
-    static const QRegularExpression special{QStringLiteral("([\\\\`*_\\[\\]<>#|])")};
-    return text.replace(special, QStringLiteral("\\\\1"));
-}
-
 QString quoted(const QString& text, const QString& indent) {
     QString out;
-    for (const QString& line : text.split(u'\n')) out += indent + QStringLiteral("> ") + escaped(line) + u'\n';
+    for (const QString& line : text.split(u'\n')) out += indent + QStringLiteral("> ") + markdownText(line) + u'\n';
     return out;
 }
 
@@ -192,22 +188,22 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
 
 QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked,
                               const CommentExportInfo& info) {
-    QString out = QStringLiteral("# ") + escaped((info.title.isEmpty() ? info.fileName : info.title).simplified()) + u'\n';
+    QString out = QStringLiteral("# ") + markdownText((info.title.isEmpty() ? info.fileName : info.title).simplified()) + u'\n';
     std::int64_t page = -1;
     QString chapter;
     for (const Annotation& a : comments) {
         if (const QString now = info.chapterOf(a.page); now != chapter) {
             chapter = now;
-            if (!chapter.isEmpty()) out += QStringLiteral("\n## ") + escaped(chapter.simplified()) + u'\n';
+            if (!chapter.isEmpty()) out += QStringLiteral("\n## ") + markdownText(chapter.simplified()) + u'\n';
             page = -1;
         }
         if (static_cast<std::int64_t>(a.page) != page) {
             page = a.page;
-            out += QString::fromLatin1(chapter.isEmpty() ? "\n## " : "\n### ") + escaped(info.pageHeading.arg(info.pageName(a.page))) + QStringLiteral("\n\n");
+            out += QString::fromLatin1(chapter.isEmpty() ? "\n## " : "\n### ") + markdownText(info.pageHeading.arg(info.pageName(a.page))) + QStringLiteral("\n\n");
         }
         const QString indent = a.replyTo.empty() ? QString{} : QStringLiteral("  ");
         QStringList head = info.about(a);
-        for (QString& part : head) part = escaped(part);
+        for (QString& part : head) part = markdownText(part);
         head.front() = QStringLiteral("**") + head.front() + QStringLiteral("**");
         out += indent + QStringLiteral("- ") + head.join(QStringLiteral(", ")) + u'\n';
         const QString words = marked.value(qs(a.id)).trimmed();
@@ -216,7 +212,7 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
         if (!contents.isEmpty()) {
             out += u'\n';
             for (const QString& line : contents.split(u'\n')) {
-                out += line.trimmed().isEmpty() ? QStringLiteral("\n") : indent + QStringLiteral("  ") + escaped(line) + u'\n';
+                out += line.trimmed().isEmpty() ? QStringLiteral("\n") : indent + QStringLiteral("  ") + markdownText(line) + u'\n';
             }
             out += u'\n';
         }
@@ -225,14 +221,9 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
 }
 
 QByteArray commentsToCsv(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked, const CommentExportInfo& info) {
-    const auto cell = [](QString text) {
-        // A comment from a stranger must not run as a formula.
-        if (!text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) text.prepend(u'\'');
-        return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
-    };
     QStringList head;
     for (const char* key : {"csv.page", "csv.chapter", "csv.type", "csv.color", "csv.author", "csv.date", "csv.status", "csv.check", "csv.words", "csv.comment"})
-        head << cell(info.word(key));
+        head << csvCell(info.word(key));
     QString out = head.join(u',') + QStringLiteral("\r\n");
     for (const Annotation& a : comments) {
         const QString color = hexColor(a);
@@ -240,7 +231,7 @@ QByteArray commentsToCsv(const std::vector<Annotation>& comments, const QHash<QS
                               qs(a.author), dateText(a), statusText(a, info), a.review.checked ? info.word("checked") : QString{},
                               marked.value(qs(a.id)).trimmed(), qs(a.contents).trimmed()};
         QStringList cells;
-        for (const QString& text : row) cells << cell(text);
+        for (const QString& text : row) cells << csvCell(text);
         out += cells.join(u',') + QStringLiteral("\r\n");
     }
     return QByteArray{"\xEF\xBB\xBF"} + out.toUtf8();

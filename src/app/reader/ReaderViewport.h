@@ -70,6 +70,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString errorKey READ errorKey NOTIFY loadingChanged)
+    Q_PROPERTY(qreal pageGap READ pageGap WRITE setPageGap NOTIFY pageDisplayChanged) // between pages, in logical pixels
+    Q_PROPERTY(QVariantList ownColors READ ownColors WRITE setOwnColors NOTIFY ownColorsChanged) // [paper, ink] of reading colours 5
     Q_PROPERTY(int readingColors READ readingColors WRITE setReadingColors NOTIFY readingColorsChanged)
     Q_PROPERTY(int rotation READ rotation NOTIFY rotationChanged)
     Q_PROPERTY(int pageDisplay READ pageDisplay WRITE setPageDisplay NOTIFY pageDisplayChanged)
@@ -334,7 +336,8 @@ public:
     Q_INVOKABLE void findPrevious();
     Q_INVOKABLE void showSearchHit(int index);
     Q_INVOKABLE void clearSearch();
-    Q_INVOKABLE void copySelection();
+    // joined: the lines of a paragraph as one, words divided at a line's end as one.
+    Q_INVOKABLE void copySelection(bool joined = false);
     Q_INVOKABLE void selectAll(); // the whole book; copying reads it in the background
     Q_INVOKABLE void selectAllOnPage();
     Q_INVOKABLE void clearSelection();
@@ -366,6 +369,10 @@ public:
     [[nodiscard]] bool canGoForward() const { return history_.canGoForward(); }
 
     // 0 Paper, 1 Sepia, 2 Night, 3 High contrast. Rendering only; never written to the PDF.
+    [[nodiscard]] qreal pageGap() const { return layout_.settings().pageGap; }
+    void setPageGap(qreal gap);
+    [[nodiscard]] QVariantList ownColors() const { return ownColors_; }
+    void setOwnColors(const QVariantList& colors);
     [[nodiscard]] int readingColors() const { return readingColors_; }
     void setReadingColors(int colors);
     // As the page shows it in these reading colours.
@@ -384,6 +391,7 @@ signals:
     void currentPageChanged();
     void loadingChanged();
     void pageColorChanged();
+    void ownColorsChanged();
     void readingColorsChanged();
     void rotationChanged();
     void currentPageFailedChanged();
@@ -600,6 +608,7 @@ private:
     bool loading_{};
     QString errorKey_;
     QColor pageColor_{Qt::white};
+    QVariantList ownColors_;
     int readingColors_{};
     QColor pageShadowColor_{0, 0, 0, 38};
 
@@ -664,6 +673,7 @@ private:
     std::unordered_set<int> allAsked_;
     quint64 collecting_{}; // the copy of the whole book being made, or 0
     quint64 copyRequest_{};
+    bool copyJoined_{}; // how the whole book is copied
     bool copyAllowed_{true};
     bool glides_{true};
     QTimer glideTimer_;

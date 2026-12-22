@@ -118,22 +118,19 @@ QByteArray exportJson(const std::vector<ExportItem>& selection, const DocumentHi
 
 QByteArray exportMarkdown(const std::vector<ExportItem>& selection, const DocumentHints& hints,
                           const QStringList& pageLabels) {
-    // Markdown punctuation in user text is escaped so titles stay text.
-    static const QRegularExpression special{QStringLiteral("([\\\\`*_\\[\\]<>#|])")};
-    const auto escape = [](QString text) { return text.replace(special, QStringLiteral("\\\\1")); };
-    QString out = QStringLiteral("# ") + escape(hints.title.isEmpty() ? hints.fileName : hints.title) + u'\n';
+    QString out = QStringLiteral("# ") + markdownText(hints.title.isEmpty() ? hints.fileName : hints.title) + u'\n';
     out += u'\n';
     for (std::size_t i = 0; i < selection.size(); ++i) {
         const auto* node = selection[i].node;
         const QString indent(selection[i].level * 2, u' ');
-        QString line = indent + QStringLiteral("- ") + escape(qs(node->title).simplified());
+        QString line = indent + QStringLiteral("- ") + markdownText(qs(node->title).simplified());
         const QString page = pageText(pageOf(node->location), pageLabels);
         if (!page.isEmpty()) line += QStringLiteral(" — p. ") + page;
-        else if (const auto uri = bookmarks::uriOf(node->location)) line += QStringLiteral(" — ") + escape(qs(*uri));
+        else if (const auto uri = bookmarks::uriOf(node->location)) line += QStringLiteral(" — ") + markdownText(qs(*uri));
         out += line + u'\n';
         if (!node->description.empty()) {
             for (const auto& noteLine : qs(node->description).split(u'\n'))
-                out += indent + QStringLiteral("  > ") + escape(noteLine) + u'\n';
+                out += indent + QStringLiteral("  > ") + markdownText(noteLine) + u'\n';
         }
         if (!node->tags.empty()) {
             QStringList tags;
@@ -145,11 +142,6 @@ QByteArray exportMarkdown(const std::vector<ExportItem>& selection, const Docume
 }
 
 QByteArray exportCsv(const std::vector<ExportItem>& selection, const QStringList& pageLabels) {
-    const auto cell = [](QString text) {
-        // A cell that a spreadsheet would run as a formula is kept as text.
-        if (!text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) text.prepend(u'\'');
-        return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
-    };
     QString out = QStringLiteral("level,path,title,page,state,notes,tags\r\n");
     std::vector<QString> path; // titles of the open ancestors
     for (std::size_t i = 0; i < selection.size(); ++i) {
@@ -160,11 +152,11 @@ QByteArray exportCsv(const std::vector<ExportItem>& selection, const QStringList
         const QString title = qs(node->title);
         QStringList tags;
         for (const auto& tag : node->tags) tags << qs(tag);
-        out += QString::number(selection[i].level) + u',' + cell(crumbs.join(QStringLiteral(" › "))) + u',' + cell(title) + u',' +
-               cell(pageText(pageOf(node->location), pageLabels)) + u',' +
-               cell(QString::fromLatin1(bookmarks::stateName(node->state).data(),
+        out += QString::number(selection[i].level) + u',' + csvCell(crumbs.join(QStringLiteral(" › "))) + u',' + csvCell(title) + u',' +
+               csvCell(pageText(pageOf(node->location), pageLabels)) + u',' +
+               csvCell(QString::fromLatin1(bookmarks::stateName(node->state).data(),
                                         static_cast<qsizetype>(bookmarks::stateName(node->state).size()))) +
-               u',' + cell(qs(node->description)) + u',' + cell(tags.join(u';')) + QStringLiteral("\r\n");
+               u',' + csvCell(qs(node->description)) + u',' + csvCell(tags.join(u';')) + QStringLiteral("\r\n");
         path.push_back(title);
     }
     return QByteArray{"\xEF\xBB\xBF"} + out.toUtf8(); // BOM: spreadsheets then read UTF-8

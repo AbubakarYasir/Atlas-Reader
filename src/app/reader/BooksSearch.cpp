@@ -1,8 +1,10 @@
 #include "app/reader/BooksSearch.h"
 
+#include "app/document/DocumentCapabilityCheck.h"
 #include "app/index/NativeFileIdentityProvider.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/SearchSnippet.h"
+#include "app/storage/ExportFile.h"
 
 #include <QBuffer>
 #include <QCollator>
@@ -11,6 +13,7 @@
 #include <QFileInfo>
 #include <QPdfDocument>
 #include <QPdfSelection>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <filesystem>
@@ -225,6 +228,63 @@ int BooksSearch::bookFrom(int row, int step) const {
     if (step > 0) return row < 0 ? 0 : at + 1 < books_.size() ? top + books_[at].rows() : -1;
     if (row > top) return top;
     return at > 0 ? top - books_[at - 1].rows() : -1;
+}
+
+namespace {
+
+struct SavedBook final {
+    QString title;
+    QString path;
+    QString password;
+    QVariantList hits;
+    bool mayCopy{};
+};
+
+QByteArray resultsFile(const std::vector<SavedBook>& books, const QVariantMap& names, bool markdown) {
+    const auto word = [&](const char* key) { return names.value(QString::fromLatin1(key)).toString(); };
+    QString out = markdown ? QStringLiteral("# ") + markdownText(word("title")) + u'\n'
+                           : QStringList{csvCell(word("book")), csvCell(word("page")), csvCell(word("found")), csvCell(word("text"))}.join(u',') + QStringLiteral("\r\n");
+    for (const SavedBook& book : books) {
+        if (markdown) out += QStringLiteral("\n## ") + markdownText(book.title) + QStringLiteral("\n\n");
+        for (const QVariant& value : book.hits) {
+            const QVariantMap hit = value.toMap();
+            const auto part = [&](const char* key) { return book.mayCopy ? hit.value(QString::fromLatin1(key)).toString().normalized(QString::NormalizationForm_KC) : QString{}; };
+            const QString before = part("before");
+            const QString match = part("match");
+            const QString after = part("after");
+            const QString label = hit.value(QStringLiteral("label")).toString();
+            const int number = hit.value(QStringLiteral("page")).toInt();
+            const QString page = !label.isEmpty() ? label : number < 0 ? QString{} : QString::number(number + 1);
+            if (!markdown) {
+                out += QStringList{csvCell(book.title), csvCell(page), csvCell(match), csvCell((before + match + after).simplified())}.join(u',') + QStringLiteral("\r\n");
+                continue;
+            }
+            out += QStringLiteral("- ") + (page.isEmpty() ? QString{} : markdownText(word("pageHeading").arg(page)));
+            if (!match.isEmpty()) out += (page.isEmpty() ? QString{} : QStringLiteral(": ")) + markdownText(before) + QStringLiteral("**") + markdownText(match) + QStringLiteral("**") + markdownText(after);
+            out += u'\n';
+        }
+    }
+    return (markdown ? QByteArray{} : QByteArray{"\xEF\xBB\xBF"}) + out.toUtf8();
+}
+
+} // namespace
+
+void BooksSearch::save(const QUrl& file, const QVariantMap& one, const QVariantMap& names) {
+    std::vector<SavedBook> books;
+    if (const QString path = one.value(QStringLiteral("path")).toString(); !path.isEmpty()) {
+        books.push_back({one.value(QStringLiteral("title")).toString(), path, controller_->passwordForPath(path), one.value(QStringLiteral("hits")).toList()});
+    } else {
+        for (const Found& book : books_) books.push_back({QFileInfo{book.path}.completeBaseName(), book.path, controller_->passwordForPath(book.path), book.hits});
+    }
+    const QString target = file.toLocalFile();
+    QtConcurrent::run([books = std::move(books), target, names]() mutable {
+        int withoutText = 0;
+        for (SavedBook& book : books) {
+            book.mayCopy = checkDocumentCapabilities(book.path, book.password, {}).assessment.capabilities.canCopyText;
+            if (!book.mayCopy) ++withoutText;
+        }
+        return std::pair{writeExportFile(target, {}, resultsFile(books, names, target.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive))), withoutText};
+    }).then(this, [this, target](const std::pair<QString, int>& done) { emit resultsSaved(done.first, target, done.second); });
 }
 
 } // namespace atlas::app

@@ -1003,6 +1003,8 @@ Rectangle {
                     // The PDF's own permission; unknown (not checked yet) does not block reading.
                     copyAllowed: !!tab.capability && tab.capability.checked === true && tab.capability.canCopyText === true
                     annotations: hub.annotations
+                    ownColors: [preferences.ownPaper, preferences.ownInk]
+                    pageGap: preferences.pageGaps ? 12 : 0
                     readingColors: preferences.readingColors
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
@@ -1295,6 +1297,10 @@ Rectangle {
                 bookmarks: bookmarkModel
                 comments: hub.comments
                 canMark: hub.annotations.canEdit
+                documentTitle: tab.documentTitle
+                sourcePath: tab.sourcePath
+                onToastRequested: (text) => tab.toastRequested(text)
+                onProblemReported: (text) => tab.problemReported(text)
                 onBookmarkChosen: (found) => tab.goToBookmark(found)
                 onCommentChosen: (id) => view.selectAnnotation(id, true)
                 onBookHitChosen: (hit) => {
@@ -1711,6 +1717,7 @@ Rectangle {
         }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: view.hasSelection; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
+        AtlasMenuItem { applies: view.hasSelection; text: I18n.t("action.copyJoined"); onTriggered: view.copySelection(true) }
         AtlasMenuItem {
             applies: pageMenu.canPaste
             iconName: "clipboard"

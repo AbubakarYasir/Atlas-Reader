@@ -7,6 +7,8 @@
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 
+#include "core/reader/JoinLines.h"
+
 #include <QClipboard>
 #include <QCursor>
 #include <QGuiApplication>
@@ -21,6 +23,19 @@
 #include <utility>
 
 namespace atlas::app {
+
+namespace {
+
+// What goes on the clipboard: shaped Arabic glyphs and joined letters of print as plain
+// letters (NFKC), and a hyphen where PDFium marks a word divided at a line's end.
+QString copied(const QString& text, bool joined) {
+    QString plain = joined ? QString::fromStdU16String(atlas::reader::joinLines(std::u16string{reinterpret_cast<const char16_t*>(text.utf16()), static_cast<std::size_t>(text.size())}))
+                           : text;
+    plain.replace(QChar{0x0002}, u'-').replace(QChar{0xFFFE}, u'-');
+    return plain.normalized(QString::NormalizationForm_KC);
+}
+
+} // namespace
 
 namespace {
 bool followsText(int tool) {
@@ -62,7 +77,7 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::textCollected, this, [this](quint64 id, const QString& text) {
         if (id != collecting_) return;
         collecting_ = 0;
-        if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(text.normalized(QString::NormalizationForm_KC));
+        if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(copied(text, copyJoined_));
         emit bookCopied(pageCount());
     });
     connect(textWorker_, &DocumentTextWorker::markedText, this, &ReaderViewport::markedTextReady);
@@ -338,7 +353,7 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
     if (selectionArrived_ && remarkPending_) remarkWhenSelected();
 }
 
-void ReaderViewport::copySelection() {
+void ReaderViewport::copySelection(bool joined) {
     if (!hasSelection()) return;
     if (!copyAllowed_) {
         emit copyRefused();
@@ -347,14 +362,12 @@ void ReaderViewport::copySelection() {
     if (selectedAll_) {
         if (collecting_ != 0 || !textWorker_) return;
         collecting_ = ++copyRequest_;
+        copyJoined_ = joined;
         emit bookCopying(pageCount());
         QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id = collecting_] { worker->collectText(id); }, Qt::QueuedConnection);
         return;
     }
-    // Shaped Arabic glyphs and typographic ligatures copy as plain letters (NFKC).
-    if (auto* clipboard = QGuiApplication::clipboard()) {
-        clipboard->setText(selectedText_.normalized(QString::NormalizationForm_KC));
-    }
+    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(copied(selectedText_, joined));
 }
 
 void ReaderViewport::selectAll() {

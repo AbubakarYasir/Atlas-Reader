@@ -160,6 +160,8 @@ void checkBox() {
     require(t.view->selectedText() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Two columns keep a tab between: " + t.view->selectedText().toStdString());
     t.view->copySelection();
     require(QGuiApplication::clipboard()->text() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Copied so.");
+    t.view->copySelection(true);
+    require(QGuiApplication::clipboard()->text() == QStringLiteral("Apples\tSeven Pears\tEight"), "Or without the line breaks: " + QGuiApplication::clipboard()->text().toStdString());
 }
 
 void checkWholeBook() {

@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QColor>
 #include <QObject>
 #include <QRect>
 #include <QString>
@@ -22,6 +23,9 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
     Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
+    Q_PROPERTY(QString ownPaper READ ownPaper NOTIFY ownColorsChanged) // the reader's own pair, "#rrggbb"
+    Q_PROPERTY(QString ownInk READ ownInk NOTIFY ownColorsChanged)
+    Q_PROPERTY(bool pageGaps READ pageGaps WRITE setPageGaps NOTIFY pageGapsChanged)
     Q_PROPERTY(int readingColors READ readingColors WRITE setReadingColors NOTIFY readingColorsChanged)
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
     Q_PROPERTY(int themeColor READ themeColor WRITE setThemeColor NOTIFY skinChanged)
@@ -104,6 +108,11 @@ public:
     [[nodiscard]] bool dark() const;
     [[nodiscard]] bool touchMode() const { return touchMode_; }
     void setTouchMode(bool enabled);
+    [[nodiscard]] QString ownPaper() const { return ownPaper_; }
+    [[nodiscard]] QString ownInk() const { return ownInk_; }
+    Q_INVOKABLE void setOwnColors(const QColor& paper, const QColor& ink);
+    [[nodiscard]] bool pageGaps() const { return pageGaps_; }
+    void setPageGaps(bool value);
     [[nodiscard]] int readingColors() const { return readingColors_; }
     void setReadingColors(int colors);
 
@@ -269,6 +278,8 @@ signals:
     void languageChanged();
     void themeChanged();
     void touchModeChanged();
+    void ownColorsChanged();
+    void pageGapsChanged();
     void readingColorsChanged();
     void skinChanged();
     void ribbonCollapsedChanged();
@@ -301,6 +312,9 @@ private:
     QString language_{QStringLiteral("en")};
     QString themeMode_{QStringLiteral("system")};
     bool touchMode_{};
+    QString ownPaper_{QStringLiteral("#e6e6e6")};
+    QString ownInk_{QStringLiteral("#1f1f1f")};
+    bool pageGaps_{true};
     int readingColors_{};
     QString skin_{QStringLiteral("colorful")};
     int themeColor_{};

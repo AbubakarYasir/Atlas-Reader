@@ -97,7 +97,11 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     language_ = normalizedLanguage(settings.value(QStringLiteral("language"), language_).toString());
     themeMode_ = normalizedThemeMode(settings.value(QStringLiteral("theme"), themeMode_).toString());
     touchMode_ = settings.value(QStringLiteral("touchMode"), false).toBool();
-    readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 3);
+    readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 5);
+    for (const auto& [key, color] : {std::pair{QStringLiteral("ownPaper"), &ownPaper_}, std::pair{QStringLiteral("ownInk"), &ownInk_}}) {
+        if (const QColor saved{settings.value(key).toString()}; saved.isValid()) *color = saved.name();
+    }
+    pageGaps_ = settings.value(QStringLiteral("pageGaps"), true).toBool();
     skin_ = settings.value(QStringLiteral("skin"), skin_).toString() == QStringLiteral("classic")
         ? QStringLiteral("classic") : QStringLiteral("colorful");
     // "skinColor" counts DerekSol as 0. Settings from beta.3 have only the old
@@ -158,7 +162,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
     searchDiacritics_ = settings.value(QStringLiteral("searchDiacritics"), false).toBool();
-    searchMatch_ = numberIn(settings, QStringLiteral("searchMatch"), 0, 0, 2);
+    searchMatch_ = numberIn(settings, QStringLiteral("searchMatch"), 0, 0, 3);
     searchHighlightAll_ = settings.value(QStringLiteral("searchHighlightAll"), true).toBool();
     recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
     snapshotDpi_ = numberIn(settings, QStringLiteral("snapshotDpi"), 300, 72, 600);
@@ -239,8 +243,23 @@ void AppPreferences::setTouchMode(bool enabled) {
     emit touchModeChanged();
 }
 
+void AppPreferences::setOwnColors(const QColor& paper, const QColor& ink) {
+    if (!paper.isValid() || !ink.isValid() || (paper.name() == ownPaper_ && ink.name() == ownInk_)) return;
+    ownPaper_ = paper.name();
+    ownInk_ = ink.name();
+    save();
+    emit ownColorsChanged();
+}
+
+void AppPreferences::setPageGaps(bool value) {
+    if (value == pageGaps_) return;
+    pageGaps_ = value;
+    save();
+    emit pageGapsChanged();
+}
+
 void AppPreferences::setReadingColors(int colors) {
-    colors = std::clamp(colors, 0, 3);
+    colors = std::clamp(colors, 0, 5);
     if (colors == readingColors_) return;
     readingColors_ = colors;
     save();
@@ -454,7 +473,7 @@ void AppPreferences::setSearchDiacritics(bool value) {
 }
 
 void AppPreferences::setSearchMatch(int value) {
-    value = std::clamp(value, 0, 2);
+    value = std::clamp(value, 0, 3);
     if (value == searchMatch_) return;
     searchMatch_ = value;
     save();
@@ -462,7 +481,7 @@ void AppPreferences::setSearchMatch(int value) {
 }
 
 int AppPreferences::searchFlags() const {
-    return (searchMatchCase_ ? 1 : 0) | (searchWholeWords_ ? 2 : 0) | (searchDiacritics_ ? 4 : 0) | (searchMatch_ == 1 ? 8 : searchMatch_ == 2 ? 16 : 0);
+    return (searchMatchCase_ ? 1 : 0) | (searchWholeWords_ ? 2 : 0) | (searchDiacritics_ ? 4 : 0) | (searchMatch_ == 1 ? 8 : searchMatch_ == 2 ? 16 : searchMatch_ == 3 ? 32 : 0);
 }
 
 void AppPreferences::setSearchHighlightAll(bool value) {
@@ -722,6 +741,9 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("theme"), savedThemeMode_.value_or(themeMode_));
     settings.setValue(QStringLiteral("touchMode"), touchMode_);
     settings.setValue(QStringLiteral("readingColors"), readingColors_);
+    settings.setValue(QStringLiteral("ownPaper"), ownPaper_);
+    settings.setValue(QStringLiteral("ownInk"), ownInk_);
+    settings.setValue(QStringLiteral("pageGaps"), pageGaps_);
     settings.setValue(QStringLiteral("skin"), skin_);
     settings.setValue(QStringLiteral("skinColor"), themeColor_);
     settings.remove(QStringLiteral("themeColor"));

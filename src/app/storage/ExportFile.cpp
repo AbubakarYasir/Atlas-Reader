@@ -1,6 +1,7 @@
 #include "app/storage/ExportFile.h"
 
 #include <QFile>
+#include <QRegularExpression>
 #include <QSaveFile>
 
 #include <filesystem>
@@ -23,6 +24,16 @@ bool isPdfTarget(const QString& target, const QString& sourcePdf) {
         if (at == 0 || head.at(at - 1) < ' ') return true;
     }
     return false;
+}
+
+QString csvCell(QString text) {
+    if (!text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) text.prepend(u'\'');
+    return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
+}
+
+QString markdownText(QString text) {
+    static const QRegularExpression special{QStringLiteral("([\\\\`*_\\[\\]<>#|])")};
+    return text.replace(special, QStringLiteral("\\\\1"));
 }
 
 QString writeExportFile(const QString& target, const QString& sourcePdf, const QByteArray& bytes,

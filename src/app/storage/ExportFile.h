@@ -10,6 +10,11 @@
 
 namespace atlas::app {
 
+// One cell of a CSV file. What a spreadsheet would run as a formula is kept as text.
+[[nodiscard]] QString csvCell(QString text);
+// Text that stays text in Markdown: its own signs are escaped.
+[[nodiscard]] QString markdownText(QString text);
+
 // True when `target` is, or is named like, a PDF, or is the open book itself.
 [[nodiscard]] bool isSameFile(const QString& one, const QString& other);
 [[nodiscard]] bool isPdfTarget(const QString& target, const QString& sourcePdf);

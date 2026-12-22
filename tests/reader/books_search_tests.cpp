@@ -83,6 +83,33 @@ void checkAll() {
     search.fold(0, false);
     require(search.rowCount() == 8 && line(search, 1).value(QStringLiteral("kind")) == QStringLiteral("hit"), "And open again.");
 
+    // Saved as a table and as quotations; a book that forbids copying gives no text.
+    const auto saved = [&](const QString& name, const QVariantMap& one, int withoutText) {
+        QString error = QStringLiteral("nothing yet");
+        int without = -1;
+        const auto told = QObject::connect(&search, &BooksSearch::resultsSaved, [&](const QString& e, const QString&, int n) { error = e; without = n; });
+        const QString target = root.filePath(name);
+        search.save(QUrl::fromLocalFile(target), one, {{QStringLiteral("title"), QStringLiteral("Results: lamp")}, {QStringLiteral("book"), QStringLiteral("Book")},
+                                                       {QStringLiteral("page"), QStringLiteral("Page")}, {QStringLiteral("found"), QStringLiteral("Found")},
+                                                       {QStringLiteral("text"), QStringLiteral("Text")}, {QStringLiteral("pageHeading"), QStringLiteral("Page %1")}});
+        waitFor([&] { return without >= 0; }, "the file");
+        QObject::disconnect(told);
+        require(error.isEmpty() && without == withoutText, "Saved: " + error.toStdString() + ", without text " + std::to_string(without));
+        QFile file{target};
+        require(file.open(QIODevice::ReadOnly), "It is there.");
+        return QString::fromUtf8(file.readAll());
+    };
+    const QString table = saved(QStringLiteral("r.csv"), {}, 0);
+    require(table.count(QStringLiteral("\r\n")) == 6 && table.contains(QStringLiteral("\"Book\",\"Page\",\"Found\",\"Text\"")) &&
+                table.contains(QStringLiteral("\"Volume 2\",\"3\",\"LAMP\",\"LAMP\"")) && table.contains(QStringLiteral("\"كتاب\",\"1\",\"lamp\",\"lamp of oil\"")), table.toStdString());
+    const QString list = saved(QStringLiteral("r.md"), {}, 0);
+    require(list.startsWith(QStringLiteral("# Results: lamp\n\n## Volume 2\n\n- Page 1: ")) && list.contains(QStringLiteral("- Page 3: **LAMP**\n")), list.toStdString());
+    const QVariantList own{QVariantMap{{QStringLiteral("page"), 4}, {QStringLiteral("label"), QStringLiteral("iv")}, {QStringLiteral("before"), QStringLiteral("a *")}, {QStringLiteral("match"), QStringLiteral("lamp")}}};
+    require(saved(QStringLiteral("one.md"), {{QStringLiteral("title"), QStringLiteral("Mine")}, {QStringLiteral("path"), path("Volume 2.pdf")}, {QStringLiteral("hits"), own}}, 0)
+                .endsWith(QStringLiteral("## Mine\n\n- Page iv: a \\***lamp**\n")), "One book, by its own page names.");
+    require(!saved(QStringLiteral("no.csv"), {{QStringLiteral("title"), QStringLiteral("Mine")}, {QStringLiteral("path"), path("Locked.pdf")}, {QStringLiteral("hits"), own}}, 1)
+                 .contains(QStringLiteral("lamp")), "Not allowed, not copied.");
+
     search.searchFolders(QStringLiteral("lamp oil"), 8, {shelf});
     waitFor([&] { return !search.running(); }, "all of the words");
     require(search.booksFound() == 1 && search.found() == 2, "All of the words, on one page.");

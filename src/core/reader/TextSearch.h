@@ -14,7 +14,9 @@
 
 namespace atlas::reader {
 
-enum class SearchMatch { phrase, allWords, anyWord }; // allWords: all of them on one page
+// allWords: all of them on one page. nearWords: all of them within kNearWords words.
+enum class SearchMatch { phrase, allWords, anyWord, nearWords };
+inline constexpr std::size_t kNearWords = 10;
 
 struct SearchOptions final {
     bool matchCase{};
@@ -24,7 +26,7 @@ struct SearchOptions final {
 
     friend bool operator==(const SearchOptions&, const SearchOptions&) = default;
 };
-// The same in one number, for the interface: 1 case, 2 whole words, 4 diacritics, 8 all words, 16 any word.
+// The same in one number, for the interface: 1 case, 2 whole words, 4 diacritics, 8 all words, 16 any word, 32 words near each other.
 [[nodiscard]] SearchOptions searchOptions(int flags) noexcept;
 
 struct TextMatch final {

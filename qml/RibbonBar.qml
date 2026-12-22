@@ -651,6 +651,11 @@ Rectangle {
             onTriggered: ribbon.viewport.copySelection()
         }
         AtlasMenuItem {
+            text: I18n.t("action.copyJoined")
+            enabled: ribbon.hasDocument && ribbon.viewport.hasSelection
+            onTriggered: ribbon.viewport.copySelection(true)
+        }
+        AtlasMenuItem {
             iconName: "clipboard"
             text: I18n.t("action.paste") + "\tCtrl+V"
             enabled: ribbon.canComment && clipboardMenu.canPaste
@@ -822,7 +827,7 @@ Rectangle {
     AtlasMenu {
         id: colorsMenu
         Repeater {
-            model: 4
+            model: Theme.readingPaper.length
             delegate: AtlasMenuItem {
                 required property int index
                 text: I18n.t("view.colors." + index)
@@ -831,6 +836,8 @@ Rectangle {
                 onTriggered: preferences.readingColors = index
             }
         }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { text: I18n.t("view.chooseColors"); onTriggered: ribbon.preferencesRequested("accessibility") }
     }
     AtlasMenu {
         id: viewSettingMenu
@@ -841,6 +848,7 @@ Rectangle {
             AtlasMenuItem { text: I18n.t("cmd.statusHide"); choice: true; on: preferences.statusBarMode === 2; onTriggered: preferences.statusBarMode = 2 }
         }
         PanelsMenu {}
+        AtlasMenuItem { text: I18n.t("cmd.pageGaps"); choice: true; on: preferences.pageGaps; onTriggered: preferences.pageGaps = !preferences.pageGaps }
         AtlasMenuItem { iconName: "library"; text: I18n.t("nav.library"); onTriggered: readerController.showLibrary() }
         AtlasMenuItem {
             text: I18n.t("cmd.fullScreen") + "\tF11"

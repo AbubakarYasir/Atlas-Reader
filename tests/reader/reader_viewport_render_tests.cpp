@@ -3,6 +3,7 @@
 // needs no fixture files. Verifies that pages actually appear, navigation and
 // zoom work, the source file is never locked and its bytes never change.
 
+#include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 
@@ -296,6 +297,17 @@ int main(int argc, char** argv) {
         require(viewport->currentPage() == 23, "Down: the page before, once.");
         viewport->setPageDisplay(1);
         viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Width);
+        // Without gaps the pages touch, and the place in the book stays.
+        viewport->goToPage(12);
+        const qreal apart = viewport->contentY();
+        viewport->setProperty("pageGap", 0.0);
+        require(viewport->currentPage() == 12 && viewport->contentY() < apart - 100, "Eleven gaps less.");
+        viewport->setProperty("pageGap", 12.0);
+        require(viewport->currentPage() == 12 && std::abs(viewport->contentY() - apart) < 1.0, "And back.");
+        // The reader's own colours: paper and ink as chosen, and whether the paper is dark.
+        atlas::app::setOwnReadingColors(qRgb(10, 20, 30), qRgb(200, 210, 220));
+        require(atlas::app::readingColor(Qt::white, atlas::app::kOwnColors) == QColor(10, 20, 30) && atlas::app::readingColor(Qt::black, atlas::app::kOwnColors) == QColor(200, 210, 220)
+                    && atlas::app::isDarkPaper(atlas::app::kOwnColors) && !atlas::app::isDarkPaper(4) && atlas::app::isDarkPaper(2), "Own colours.");
         // A quick pull goes on after the button is up; a click, or a page held still first, stops it.
         const auto pull = [&](int rest) {
             const auto send = [&](QEvent::Type type, qreal y, Qt::MouseButtons buttons) {

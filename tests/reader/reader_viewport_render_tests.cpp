@@ -429,11 +429,11 @@ int main(int argc, char** argv) {
         int words = -1;
         QVariantMap parts;
         QObject::connect(viewport, &atlas::app::ReaderViewport::wordCountReady, viewport,
-                         [&](int w, int, int, const QVariantMap& p) { words = w; parts = p; });
+                         [&](int, const QVariantMap& p) { parts = p; words = p.value(QStringLiteral("book")).toMap().value(QStringLiteral("words")).toInt(); });
         viewport->requestWordCount();
         require(waitFor([&] { return words >= 0; }) && words == kPages * 2, "Word Count must count every word.");
-        require(parts.value(QStringLiteral("pageWords")).toInt() == 2 && parts.value(QStringLiteral("selectionWords")).toInt() == 2
-                    && parts.value(QStringLiteral("pageCharacters")).toInt() == 5, "It counts the page and the marked words too.");
+        const QVariantMap onPage{{QStringLiteral("words"), 2}, {QStringLiteral("characters"), 5}, {QStringLiteral("withSpaces"), 6}, {QStringLiteral("lines"), 1}};
+        require(parts.value(QStringLiteral("page")).toMap() == onPage && parts.value(QStringLiteral("selection")).toMap() == onPage, "It counts the page and the marked words too.");
         require(viewport->goToLabel(QStringLiteral("33")) && viewport->currentPage() == 33,
                 "Going to a page by label or number must work.");
         require(waitFor([&] { return viewport->pageText().contains(QStringLiteral("Page 33")); }),

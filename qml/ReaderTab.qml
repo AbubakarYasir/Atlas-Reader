@@ -749,7 +749,7 @@ Rectangle {
         case "uri": tab.linkConfirmRequested(action.target); return
         case "pdf": readerController.openLocalPathAt(action.target, action.page); return
         case "missing": tab.problemReported(I18n.t("link.missing", I18n.isolate(action.target))); return
-        case "blocked": tab.problemReported(I18n.t("link.blockedKind")); return
+        case "blocked": tab.problemReported(action.target.length > 0 ? I18n.t("link.blockedTarget", I18n.ltr(action.target)) : I18n.t("link.blockedKind")); return
         }
         switch (action.target) {
         case "NextPage": view.nextPage(); break
@@ -1921,6 +1921,7 @@ Rectangle {
             onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
         }
         AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
+        AtlasMenuItem { applies: pageMenu.marked; iconName: "text_word_count"; text: I18n.t("wordCount.title"); onTriggered: tab.commandRequested("wordCount") }
         AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAll() }
         AtlasMenuItem { applies: view.hasText && !pageMenu.marked; text: I18n.t("action.selectAllPage"); onTriggered: view.selectAllOnPage() }
         AtlasMenuItem {

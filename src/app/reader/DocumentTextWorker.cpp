@@ -449,7 +449,7 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, const at
         emit searchBatch(searchId, {}, 0, document_ ? document_->pageCount() : 0, true);
         return;
     }
-    search_ = std::make_unique<Search>(Search{searchId, toU16(query.trimmed()), options, std::max(0, fromPage), 0, kMostHits, {}, std::chrono::steady_clock::now()});
+    search_ = std::make_unique<Search>(Search{searchId, toU16(query.trimmed()), options, std::max(0, fromPage), 0, kMostHits, -1, {}, {}, std::chrono::steady_clock::now()});
     searchSlice(searchId);
 }
 
@@ -464,8 +464,9 @@ void DocumentTextWorker::searchSlice(quint64 searchId) {
     const auto started = std::chrono::steady_clock::now();
     while (search_->step < count && search_->room > 0 && std::chrono::steady_clock::now() - started < std::chrono::milliseconds{40}) {
         const int page = (std::min(search_->from, count - 1) + search_->step) % count;
-        const QString text = document_->getAllText(page).text();
-        for (const auto& match : atlas::reader::findMatches(toU16(text), search_->needle, search_->options)) {
+        const QString text = search_->ahead == page ? std::exchange(search_->text, {}) : document_->getAllText(page).text();
+        const std::u16string words = toU16(text);
+        for (const auto& match : atlas::reader::findMatches(words, search_->needle, search_->options)) {
             if (latestSearch_->load() != searchId || closing()) { // superseded
                 search_.reset();
                 return;
@@ -477,6 +478,21 @@ void DocumentTextWorker::searchSlice(quint64 searchId) {
             entry.insert(QStringLiteral("rects"), rectsOf(hit));
             search_->batch.push_back(entry);
             if (--search_->room == 0) break;
+        }
+        if (page + 1 < count && search_->room > 0) {
+            search_->ahead = page + 1;
+            search_->text = document_->getAllText(page + 1).text();
+            for (const auto& over : atlas::reader::findOverPages(words, toU16(search_->text), search_->needle, search_->options)) {
+                const auto rects = [&](int on, const atlas::reader::TextMatch& part) {
+                    return rectsOf(document_->getSelectionAtIndex(on, static_cast<int>(part.start), static_cast<int>(part.length)));
+                };
+                QVariantMap entry = snippetOver(text, over.onFirst, search_->text, over.onNext);
+                entry.insert(QStringLiteral("page"), page);
+                entry.insert(QStringLiteral("rects"), rects(page, over.onFirst));
+                entry.insert(QStringLiteral("nextRects"), rects(page + 1, over.onNext));
+                search_->batch.push_back(entry);
+                if (--search_->room == 0) break;
+            }
         }
         ++search_->step;
     }
@@ -909,6 +925,27 @@ void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
     emit markedText(texts);
 }
 
+// Qt gives an address in the text the place of its first letters only.
+QVariantList DocumentTextWorker::addressRects(int page, const QUrl& url, const QRectF& start) const {
+    static const QRegularExpression scheme{QStringLiteral("^(https?://|mailto:)"), QRegularExpression::CaseInsensitiveOption};
+    const QString text = url.isEmpty() ? QString{} : document_->getAllText(page).text();
+    for (const QString& whole : {url.toString(), QString::fromUtf8(url.toEncoded())}) {
+        for (const QString& address : {whole, QString{whole}.remove(scheme)}) {
+            if (address.isEmpty()) continue;
+            for (qsizetype at = text.indexOf(address, 0, Qt::CaseInsensitive); at >= 0; at = text.indexOf(address, at + 1, Qt::CaseInsensitive)) {
+                QList<QRectF> lines; // the pieces of one line as one, without gaps between the letters
+                for (const QPolygonF& piece : document_->getSelectionAtIndex(page, static_cast<int>(at), static_cast<int>(address.size())).bounds()) {
+                    const QRectF box = piece.boundingRect();
+                    if (!lines.isEmpty() && box.center().y() > lines.back().top() && box.center().y() < lines.back().bottom()) lines.back() = lines.back().united(box);
+                    else lines.push_back(box);
+                }
+                if (std::ranges::any_of(lines, [&start](const QRectF& line) { return line.intersects(start); })) return {lines.cbegin(), lines.cend()};
+            }
+        }
+    }
+    return {start};
+}
+
 // The book's own links as written in it. Qt adds the web addresses printed as plain
 // words, and all it knows when the PDF's objects could not be read.
 void DocumentTextWorker::links(int page) {
@@ -938,7 +975,7 @@ void DocumentTextWorker::links(int page) {
         if (own && url.isEmpty()) continue;
         if (std::ranges::any_of(taken, [&rect](const QRectF& piece) { return piece.contains(rect.center()) || rect.contains(piece.center()); })) continue;
         taken << rect; // Qt can report the same link twice
-        QVariantMap link{{QStringLiteral("rects"), QVariantList{rect}}};
+        QVariantMap link{{QStringLiteral("rects"), addressRects(page, url, rect)}};
         if (own) link.insert(QStringLiteral("printed"), true); // an address in the text, not a link of the book
         if (!url.isEmpty()) {
             link.insert(QStringLiteral("kind"), QStringLiteral("uri"));
@@ -956,31 +993,25 @@ void DocumentTextWorker::links(int page) {
 
 void DocumentTextWorker::wordCount(quint64 requestId, int wanted, const QString& selection) {
     if (!document_) return;
-    int words = 0;
-    int characters = 0;
-    QVariantMap parts;
-    const auto wordsIn = [](const QString& text) { return static_cast<int>(atlas::reader::countWords(toU16(text))); };
-    const auto charactersIn = [](const QString& text) {
-        return static_cast<int>(std::ranges::count_if(text, [](QChar c) { return !c.isSpace(); }));
+    const auto told = [](const atlas::reader::TextCount& count) {
+        return QVariantMap{{QStringLiteral("words"), static_cast<int>(count.words)}, {QStringLiteral("characters"), static_cast<int>(count.characters)},
+                           {QStringLiteral("withSpaces"), static_cast<int>(count.withSpaces)}, {QStringLiteral("lines"), static_cast<int>(count.lines)}};
     };
-    if (!selection.isEmpty()) {
-        parts.insert(QStringLiteral("selectionWords"), wordsIn(selection));
-        parts.insert(QStringLiteral("selectionCharacters"), charactersIn(selection));
-    }
+    atlas::reader::TextCount book;
+    QVariantMap counts;
+    if (!selection.isEmpty()) counts.insert(QStringLiteral("selection"), told(atlas::reader::countText(toU16(selection))));
     const int count = document_->pageCount();
     for (int page = 0; page < count; ++page) {
         if (closing()) return;
-        const QString text = document_->getAllText(page).text();
-        const int pageWords = wordsIn(text);
-        const int pageCharacters = charactersIn(text);
-        words += pageWords;
-        characters += pageCharacters;
-        if (page == wanted) {
-            parts.insert(QStringLiteral("pageWords"), pageWords);
-            parts.insert(QStringLiteral("pageCharacters"), pageCharacters);
-        }
+        const auto here = atlas::reader::countText(toU16(document_->getAllText(page).text()));
+        book.words += here.words;
+        book.characters += here.characters;
+        book.withSpaces += here.withSpaces;
+        book.lines += here.lines;
+        if (page == wanted) counts.insert(QStringLiteral("page"), told(here));
     }
-    emit wordCountReady(requestId, words, characters, count, parts);
+    counts.insert(QStringLiteral("book"), told(book));
+    emit wordCountReady(requestId, count, counts);
 }
 
 void DocumentTextWorker::contentBox(quint64 requestId, int page) {

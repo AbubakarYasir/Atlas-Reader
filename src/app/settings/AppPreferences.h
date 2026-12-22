@@ -58,6 +58,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int openingPanel READ openingPanel WRITE setOpeningPanel NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool printedNumbers READ printedNumbers WRITE setPrintedNumbers NOTIFY readingDefaultsChanged) // pages by the numbers the book gives them
     Q_PROPERTY(bool handSelectsText READ handSelectsText WRITE setHandSelectsText NOTIFY readingDefaultsChanged)
+    Q_PROPERTY(bool textBar READ textBar WRITE setTextBar NOTIFY readingDefaultsChanged) // shown beside selected words
     Q_PROPERTY(bool scrollLock READ scrollLock WRITE setScrollLock NOTIFY readingDefaultsChanged) // its buttons are in the status bar
     Q_PROPERTY(bool webAddresses READ webAddresses WRITE setWebAddresses NOTIFY readingDefaultsChanged) // printed ones work as links
     Q_PROPERTY(bool bookView READ bookView WRITE setBookView NOTIFY readingDefaultsChanged) // the layout and direction set in the book
@@ -228,6 +229,8 @@ public:
     void setPrintedNumbers(bool printed) { setReading(printedNumbers_, printed); }
     [[nodiscard]] bool handSelectsText() const { return handSelectsText_; }
     void setHandSelectsText(bool on) { setReading(handSelectsText_, on); }
+    [[nodiscard]] bool textBar() const { return textBar_; }
+    void setTextBar(bool on) { setReading(textBar_, on); }
     [[nodiscard]] bool scrollLock() const { return scrollLock_; }
     void setScrollLock(bool on) { setReading(scrollLock_, on); }
     [[nodiscard]] bool webAddresses() const { return webAddresses_; }
@@ -449,6 +452,7 @@ private:
     int openingPanel_{};
     bool printedNumbers_{true};
     bool handSelectsText_{true};
+    bool textBar_{true};
     bool scrollLock_{};
     bool webAddresses_{true};
     int defaultReadingDirection_{};

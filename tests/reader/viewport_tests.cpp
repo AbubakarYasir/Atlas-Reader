@@ -424,6 +424,26 @@ void testTextSearch() {
             "A phrase over a line end is found, and all of it is marked.");
     require(findMatches(lines, u"divided word", any).size() == 1, "A word divided at a line end is found whole.");
     require(findMatches(u"\u0642\u0627\u0644\r\n\u0627\u0644\u0644\u0647", u"\u0642\u0627\u0644 \u0627\u0644\u0644\u0647", any).size() == 1, "In Arabic too.");
+    // Over the end of a page, with its number between; a running title stands in the way.
+    using atlas::reader::findOverPages;
+    const std::u16string first = u"It was the end\r\nof the \r\n- 12 -\r\n";
+    const auto on = findOverPages(first, u"\r\n13\r\nlong road home", u"of the long road", any);
+    require(on.size() == 1 && first.substr(on[0].onFirst.start, on[0].onFirst.length) == u"of the " && on[0].onNext == atlas::reader::TextMatch{6, 9}, "A phrase over two pages.");
+    require(findOverPages(first, u"long road home", u"long road", any).empty() && findOverPages(first, u"long road", u"of the", any).empty(), "One page has these alone.");
+    require(findOverPages(first, u"CHAPTER ONE\r\nlong road", u"of the long road", any).empty(), "Not over a title.");
+    require(findOverPages(u"a divi\uFFFE\r\n7", u"8\r\nded word", u"divided word", any).size() == 1, "A word divided between two pages.");
+    require(findOverPages(u"\u0642\u064E\u0627\u0644\u064E\r\n\u0661\u0662", u"\u06F1\u06F3\r\n\u0627\u0644\u0644\u0651\u0647\u064F", u"\u0642\u0627\u0644 \u0627\u0644\u0644\u0647", any).size() == 1, "In Arabic, with vowel marks.");
+    require(findOverPages(u"one", u"two", u"one two", all).empty() && findOverPages(u"12", u"two", u"one two", any).empty(), "Only a phrase, and only from words.");
+
+    // What Arabic and Urdu search takes for the same, and what it does not.
+    const std::pair<std::u16string_view, std::u16string_view> same[] = {
+        {u"مسؤول", u"مسوول"}, {u"قائم", u"قايم"}, {u"آیا", u"ایا"}, {u"ٱلرحمن", u"الرحمن"}, {u"الرَّحْمٰن", u"الرحمن"}, {u"على", u"علي"}, {u"صلاة", u"صلاه"},
+        {u"کتابِ خدا", u"کتاب خدا"}, {u"خانۂ خدا", u"خانہ خدا"}, {u"بھی", u"بهی"}, {u"محـــمد", u"محمد"}, {u"می\u200Cخواہم", u"میخواہم"}, {u"ﷲ", u"الله"}, {u"صفحہ ۲۵", u"صفحہ 25"}};
+    for (const auto& [page, typed] : same) require(findMatches(page, typed, any).size() == 1 && findMatches(typed, page, any).size() == 1, "The same in Arabic script.");
+    const std::pair<std::u16string_view, std::u16string_view> other[] = {
+        {u"میں", u"مین"}, {u"ہے", u"ہی"}, {u"سڑک", u"سرک"}, {u"ٹھیک", u"تھیک"}, {u"ضلال", u"ظلال"}, {u"شيء", u"شي ا"}, {u"بے شک", u"بیشک"}, {u"الكتاب", u"كتاب ا"}};
+    for (const auto& [page, typed] : other) require(findMatches(page, typed, any).empty(), "Another word in Arabic script.");
+    require(atlas::reader::countText(u" one  two \r\n\r\n\u0642\u0627\u0644.") .withSpaces == 12 && atlas::reader::countText(u" one  two \r\n\r\n\u0642\u0627\u0644.").lines == 2, "Lines, and spaces inside them.");
     // Letters of transliteration, Greek and Cyrillic have capitals as well.
     require(findMatches(u"\u1E24ad\u012Bth, \u1E62a\u1E25\u012B\u1E25, \u0100", u"\u1E25ad\u012Bth", any).size() == 1, "Hadith with a dotted capital.");
     require(findMatches(u"\u0100l \u015Aiva \u0391\u0392 \u0416", u"\u0101l", any).size() == 1

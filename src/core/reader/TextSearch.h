@@ -44,10 +44,26 @@ struct NormalizedText final {
 [[nodiscard]] NormalizedText normalizeForSearch(std::u16string_view text, const SearchOptions& options);
 [[nodiscard]] std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_view query,
                                                  const SearchOptions& options);
+// A phrase that begins on one page and ends on the next. Page numbers and rules at the end of
+// the first and the start of the second are passed over; a running title is not.
+struct OverPages final {
+    TextMatch onFirst;
+    TextMatch onNext;
+};
+[[nodiscard]] std::vector<OverPages> findOverPages(std::u16string_view first, std::u16string_view next, std::u16string_view query,
+                                                   const SearchOptions& options);
 [[nodiscard]] bool isWordCharacter(char16_t c) noexcept;
-// Words in extracted text (for Word Count): runs of word characters.
 // The word that holds the character at `index`, or that character alone when it is a sign.
 [[nodiscard]] TextMatch wordAt(std::u16string_view text, std::size_t index) noexcept;
+// Words in extracted text: runs of word characters.
 [[nodiscard]] std::size_t countWords(std::u16string_view text) noexcept;
+
+struct TextCount final {
+    std::size_t words{};
+    std::size_t characters{};
+    std::size_t withSpaces{}; // characters and the spaces inside the lines
+    std::size_t lines{};      // that have something on them
+};
+[[nodiscard]] TextCount countText(std::u16string_view text) noexcept;
 
 } // namespace atlas::reader

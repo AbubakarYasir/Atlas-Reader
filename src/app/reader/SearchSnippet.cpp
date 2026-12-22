@@ -98,6 +98,12 @@ QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length) {
             {QStringLiteral("joinsBefore"), snippet.joinsBefore}, {QStringLiteral("joinsAfter"), snippet.joinsAfter}};
 }
 
+QVariantMap snippetOver(const QString& first, const reader::TextMatch& onFirst, const QString& next, const reader::TextMatch& onNext) {
+    const auto length = static_cast<qsizetype>(onFirst.length);
+    const QString upTo = first.first(static_cast<qsizetype>(onFirst.start) + length) + u' ';
+    return snippetMap(upTo + next.sliced(static_cast<qsizetype>(onNext.start)), static_cast<qsizetype>(onFirst.start), length + 1 + static_cast<qsizetype>(onNext.length));
+}
+
 QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options) {
     const auto found = reader::findMatches(text.toStdU16String(), query.trimmed().toStdU16String(), options);
     if (found.empty()) return {};

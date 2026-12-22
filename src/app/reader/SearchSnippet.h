@@ -24,6 +24,8 @@ struct SearchSnippet {
 
 // The same as {before, match, after, joinsBefore, joinsAfter} for the results list.
 [[nodiscard]] QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length);
+// The same for a phrase that goes on from one page to the next.
+[[nodiscard]] QVariantMap snippetOver(const QString& first, const reader::TextMatch& onFirst, const QString& next, const reader::TextMatch& onNext);
 // Where `query` first is in `text`, as snippetMap; empty when it is not there.
 [[nodiscard]] QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options);
 

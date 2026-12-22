@@ -122,6 +122,7 @@ ApplicationWindow {
         property int openingPanel
         property bool printedNumbers
         property bool handSelectsText
+        property bool textBar
         property bool scrollLock
         property bool webAddresses
         property int defaultReadingDirection
@@ -186,7 +187,7 @@ ApplicationWindow {
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
         "doubleClickClosesTab", "askBeforeCloseAll", "textCursor", "defaultZoomPercent", "openingPanel",
-        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses"
+        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses", "textBar"
     ]
     readonly property var questions: ["askBeforeSave", "askBeforeClose", "askBeforeCloseAll"]
     function load() {
@@ -455,6 +456,12 @@ ApplicationWindow {
                                         text: I18n.t("prefs.handSelectsText")
                                         checked: draft.handSelectsText
                                         onToggled: draft.handSelectsText = checked
+                                    }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.textBar")
+                                        checked: draft.textBar
+                                        onToggled: draft.textBar = checked
                                     }
                                     AtlasCheckBox {
                                         Layout.fillWidth: true

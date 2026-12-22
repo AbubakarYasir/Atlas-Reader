@@ -113,6 +113,10 @@ void checkAll() {
     search.searchFolders(QStringLiteral("lamp oil"), 8, {shelf});
     waitFor([&] { return !search.running(); }, "all of the words");
     require(search.booksFound() == 1 && search.found() == 2, "All of the words, on one page.");
+    search.searchFolders(QStringLiteral("lamp page two"), 0, {shelf});
+    waitFor([&] { return !search.running(); }, "a phrase over two pages");
+    require(search.found() == 1 && line(search, 1).value(QStringLiteral("page")).toInt() == 0 && line(search, 1).value(QStringLiteral("match")) == QStringLiteral("lamp page two"),
+            "A phrase over the end of a page: " + line(search, 1).value(QStringLiteral("match")).toString().toStdString());
 
     controller.openLocalFile(QUrl::fromLocalFile(path("Volume 10.pdf")));
     waitFor([&] { return controller.data(controller.index(0), ReaderController::StatusRole).toString() == QStringLiteral("ready"); }, "opening");

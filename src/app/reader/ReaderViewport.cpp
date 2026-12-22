@@ -1445,16 +1445,14 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     const auto addRect = [root](const QRectF& r, const QColor& color) {
         root->appendChildNode(new QSGSimpleRectNode(r, color));
     };
-    std::vector<int> hitsHere;
+    std::vector<std::pair<int, int>> hitsHere; // page, hit
     for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
-        if (const auto on = hitsOn_.find(page); on != hitsOn_.end()) hitsHere.insert(hitsHere.end(), on->second.begin(), on->second.end());
+        if (const auto on = hitsOn_.find(page); on != hitsOn_.end()) for (const int hit : on->second) hitsHere.emplace_back(page, hit);
     }
-    for (const int h : hitsHere) {
+    for (const auto& [page, h] : hitsHere) {
         const bool current = h == searchIndex_;
         if (!current && !highlightAllHits_) continue;
-        const QVariantMap hit = searchHits_.at(h).toMap();
-        const int page = hit.value(QStringLiteral("page")).toInt();
-        for (const QVariant& r : hit.value(QStringLiteral("rects")).toList()) {
+        for (const QVariant& r : hitRects(searchHits_.at(h).toMap(), page)) {
             const QRectF at = pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift);
             addRect(at, current ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90});
             if (!current) continue;

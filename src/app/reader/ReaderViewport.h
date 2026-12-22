@@ -454,7 +454,7 @@ signals:
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
     void linkRequested(const QVariantMap& action); // a link that leads elsewhere than to a page
-    void wordCountReady(int words, int characters, int pages, const QVariantMap& parts);
+    void wordCountReady(int pages, const QVariantMap& counts);
     void headingsProgress(int pagesDone, int pageCount);
     void headingsReady(const QVariantList& headings, double bodySize, bool truncated);
     void snapshotCopied();
@@ -696,6 +696,10 @@ private:
     bool highlightAllHits_{true};
     QVariantList searchHits_;
     std::unordered_map<int, std::vector<int>> hitsOn_; // page to places in searchHits_
+    // Its part of a hit: a phrase can go on over the end of a page.
+    [[nodiscard]] static QVariantList hitRects(const QVariantMap& hit, int page) {
+        return hit.value(hit.value(QStringLiteral("page")).toInt() == page ? QStringLiteral("rects") : QStringLiteral("nextRects")).toList();
+    }
     QVariantList searchExtras_;
     int searchIndex_{-1};
     bool searching_{};

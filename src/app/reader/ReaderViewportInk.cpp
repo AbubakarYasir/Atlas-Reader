@@ -1547,17 +1547,19 @@ int ReaderViewport::markSearchHits() {
     std::vector<Annotation> marks;
     for (const QVariant& value : std::as_const(searchHits_)) {
         const QVariantMap hit = value.toMap();
-        const int page = hit.value(QStringLiteral("page")).toInt();
-        if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) continue;
-        Annotation mark = styled(Kind::highlight, static_cast<std::size_t>(page));
-        const PageSize size = pageSize(mark.page);
-        for (const QVariant& rect : hit.value(QStringLiteral("rects")).toList()) {
-            const QRectF r = rect.toRectF();
-            if (r.isEmpty()) continue;
-            mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
-                                                          onPage({r.right() / size.width, r.bottom() / size.height}))));
+        const int first = hit.value(QStringLiteral("page")).toInt();
+        for (int page = first; page <= first + (hit.contains(QStringLiteral("nextRects")) ? 1 : 0); ++page) {
+            if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) continue;
+            Annotation mark = styled(Kind::highlight, static_cast<std::size_t>(page));
+            const PageSize size = pageSize(mark.page);
+            for (const QVariant& rect : hitRects(hit, page)) {
+                const QRectF r = rect.toRectF();
+                if (r.isEmpty()) continue;
+                mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
+                                                              onPage({r.right() / size.width, r.bottom() / size.height}))));
+            }
+            if (!mark.quads.empty()) marks.push_back(std::move(mark));
         }
-        if (!mark.quads.empty()) marks.push_back(std::move(mark));
     }
     const auto count = static_cast<int>(marks.size());
     return annotations_->addAll(std::move(marks)).empty() ? 0 : count;

@@ -231,6 +231,39 @@ std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_
     return matches;
 }
 
+std::vector<OverPages> findOverPages(std::u16string_view first, std::u16string_view next, std::u16string_view query, const SearchOptions& options) {
+    if (options.match != SearchMatch::phrase) return {};
+    const auto says = [](std::u16string_view line) {
+        return std::ranges::any_of(line, [](char16_t c) { return isWordCharacter(c) && !isSpace(c) && !ignorable(c) && !(foldLetter(c, {}) >= u'0' && foldLetter(c, {}) <= u'9'); });
+    };
+    std::size_t end = first.size();
+    while (end > 0) {
+        const std::size_t before = first.find_last_of(u"\r\n", end - 1);
+        const std::size_t start = before == std::u16string_view::npos ? 0 : before + 1;
+        if (says(first.substr(start, end - start))) break;
+        end = start > 0 ? start - 1 : 0;
+    }
+    std::size_t begin = 0;
+    while (begin < next.size()) {
+        const std::size_t stop = std::min(next.find_first_of(u"\r\n", begin), next.size());
+        if (says(next.substr(begin, stop - begin))) break;
+        begin = stop + 1;
+    }
+    if (end == 0 || begin >= next.size()) return {};
+    const std::size_t reach = query.size() * 8 + 64; // with vowel marks and gaps a phrase is longer in the book
+    const std::size_t from = end > reach ? end - reach : 0;
+    std::u16string both{first.substr(from, end - from)};
+    const std::size_t edge = both.size();
+    both += u'\n';
+    both += next.substr(begin, reach);
+    std::vector<OverPages> found;
+    for (const TextMatch& match : findMatches(both, query, options)) {
+        const std::size_t stop = match.start + match.length;
+        if (match.start < edge && stop > edge + 1) found.push_back({{from + match.start, edge - match.start}, {begin, stop - edge - 1}});
+    }
+    return found;
+}
+
 TextMatch wordAt(std::u16string_view text, std::size_t index) noexcept {
     if (index >= text.size()) return {};
     const auto inWord = [&](std::size_t i) {
@@ -256,6 +289,27 @@ std::size_t countWords(std::u16string_view text) noexcept {
         inWord = word || (inWord && ignorable(c));
     }
     return words;
+}
+
+TextCount countText(std::u16string_view text) noexcept {
+    TextCount count{countWords(text), 0, 0, 0};
+    std::size_t gap = 0; // spaces that count once a character follows on the line
+    bool onLine = false;
+    for (const char16_t c : text) {
+        if (c == u'\r' || c == u'\n') {
+            gap = 0;
+            onLine = false;
+        } else if (isSpace(c)) {
+            if (onLine) ++gap;
+        } else {
+            if (!onLine) ++count.lines;
+            onLine = true;
+            ++count.characters;
+            count.withSpaces += gap + 1;
+            gap = 0;
+        }
+    }
+    return count;
 }
 
 } // namespace atlas::reader

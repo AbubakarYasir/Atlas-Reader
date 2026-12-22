@@ -55,11 +55,10 @@ Item {
     Connections {
         target: dialogs.view
         ignoreUnknownSignals: true
-        function onWordCountReady(words, characters, pages, parts) {
-            wordDialog.parts = parts
-            wordDialog.words = words
-            wordDialog.characters = characters
+        function onWordCountReady(pages, counts) {
+            wordDialog.counts = counts
             wordDialog.pages = pages
+            wordDialog.words = counts.book.words
         }
     }
 
@@ -136,16 +135,20 @@ Item {
         id: wordDialog
         title: I18n.t("wordCount.title")
         property int words: -1
-        property int characters: 0
         property int pages: 0
-        property var parts: ({})
-        readonly property bool some: parts.selectionWords !== undefined
+        property var counts: ({})
+        readonly property bool some: counts.selection !== undefined
+        function fact(name, key) {
+            return { name: I18n.t(name), selection: some ? counts.selection[key] : -1, page: counts.page ? counts.page[key] : -1, book: counts.book ? counts.book[key] : 0 }
+        }
         readonly property var facts: [
             { name: I18n.t("wordCount.pages"), selection: -1, page: -1, book: pages },
-            { name: I18n.t("wordCount.words"), selection: parts.selectionWords || 0, page: parts.pageWords || 0, book: words },
-            { name: I18n.t("wordCount.characters"), selection: parts.selectionCharacters || 0, page: parts.pageCharacters || 0, book: characters }
+            fact("wordCount.words", "words"),
+            fact("wordCount.characters", "characters"),
+            fact("wordCount.withSpaces", "withSpaces"),
+            fact("wordCount.lines", "lines")
         ]
-        bodyWidth: some ? 400 : 320
+        bodyWidth: some ? 460 : 380
         onOpened: closeCount.forceActiveFocus()
         onClosed: if (dialogs.view) dialogs.view.forceActiveFocus()
         component Fact: Label {
@@ -169,7 +172,7 @@ Item {
                 visible: wordDialog.words >= 0
                 spacing: Theme.sm
                 RowLayout {
-                    Fact { horizontalAlignment: Text.AlignLeft }
+                    Fact { Layout.preferredWidth: 2 }
                     Fact { visible: wordDialog.some; text: I18n.t("wordCount.selection") }
                     Fact { text: I18n.t("wordCount.page") }
                     Fact { text: I18n.t("wordCount.book") }
@@ -181,7 +184,7 @@ Item {
                         id: factRow
                         required property var modelData
                         function shown(number) { return number < 0 ? "" : I18n.isolate(number.toLocaleString(I18n.locale, "f", 0)) }
-                        Fact { horizontalAlignment: Text.AlignLeft; text: factRow.modelData.name }
+                        Fact { Layout.preferredWidth: 2; horizontalAlignment: Text.AlignLeft; wrapMode: Text.WordWrap; text: factRow.modelData.name }
                         Fact { visible: wordDialog.some; text: factRow.shown(factRow.modelData.selection) }
                         Fact { text: factRow.shown(factRow.modelData.page) }
                         Fact { text: factRow.shown(factRow.modelData.book) }

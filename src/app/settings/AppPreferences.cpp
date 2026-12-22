@@ -186,6 +186,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     printedNumbers_ = settings.value(QStringLiteral("printedNumbers"), true).toBool();
     handSelectsText_ = settings.value(QStringLiteral("handSelectsText"), true).toBool();
     scrollLock_ = settings.value(QStringLiteral("scrollLock"), false).toBool();
+    textBar_ = settings.value(QStringLiteral("textBar"), true).toBool();
     webAddresses_ = settings.value(QStringLiteral("webAddresses"), true).toBool();
     defaultReadingDirection_ = numberIn(settings, QStringLiteral("defaultReadingDirection"), 0, 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
@@ -1038,6 +1039,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("handSelectsText"), handSelectsText_);
     settings.setValue(QStringLiteral("scrollLock"), scrollLock_);
     settings.setValue(QStringLiteral("webAddresses"), webAddresses_);
+    settings.setValue(QStringLiteral("textBar"), textBar_);
     settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);

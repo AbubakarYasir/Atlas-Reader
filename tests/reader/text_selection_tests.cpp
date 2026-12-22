@@ -33,6 +33,7 @@ void writeLines(const QString& path) {
     painter.drawText(60, 340, QStringLiteral("Pears"));
     painter.drawText(300, 340, QStringLiteral("Eight"));
     painter.drawText(QRect{60, 400, 475, 40}, Qt::AlignRight, QStringLiteral("قال الشيخ كلاما"));
+    painter.drawText(60, 600, QStringLiteral("See www.example.org or a@example.org"));
     writer.newPage();
     painter.drawText(60, 100, QStringLiteral("Last page"));
 }
@@ -189,6 +190,22 @@ void checkWholeBook() {
     require(!t.view->hasSelection(), "Esc lets go of the book.");
 }
 
+// An address in the text works as a link, unless that is turned off.
+void checkAddresses() {
+    Text t;
+    const auto hoverAt = [&](double x, double y) {
+        const QPointF p = t.view->mapFromScene(t.pt(x, y));
+        QHoverEvent over{QEvent::HoverMove, p, p, p};
+        QCoreApplication::sendEvent(t.view, &over);
+        return t.view->property("hoveredLink").toMap();
+    };
+    waitFor([&] { return !hoverAt(140, 595).isEmpty(); }, "the links of the page");
+    require(hoverAt(140, 595).value(QStringLiteral("target")).toString().contains(QStringLiteral("www.example.org")), "A web address.");
+    require(hoverAt(330, 595).value(QStringLiteral("target")).toString() == QStringLiteral("mailto:a@example.org"), "An email address.");
+    t.view->setProperty("webAddresses", false);
+    require(hoverAt(140, 595).isEmpty() && hoverAt(330, 595).isEmpty(), "Turned off they are words.");
+}
+
 // SnapShot draws the page again: the picture is as sharp as asked, whatever the zoom.
 void checkSnapshot() {
     Text t;
@@ -277,7 +294,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox}, {"hand", checkHand},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

@@ -86,8 +86,8 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::markedText, this, &ReaderViewport::markedTextReady);
     connect(textWorker_, &DocumentTextWorker::pageLinks, this, &ReaderViewport::onPageLinks);
     connect(textWorker_, &DocumentTextWorker::wordCountReady, this,
-            [this](quint64 id, int words, int characters, int pages, const QVariantMap& parts) {
-                if (id == wordCountRequest_) emit wordCountReady(words, characters, pages, parts);
+            [this](quint64 id, int pages, const QVariantMap& counts) {
+                if (id == wordCountRequest_) emit wordCountReady(pages, counts);
             });
     connect(textWorker_, &DocumentTextWorker::headingsProgress, this, [this](quint64 id, int done, int count) {
         if (id == headingScan_) emit headingsProgress(done, count);
@@ -235,6 +235,7 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
     const auto page = [](const QVariant& hit) { return hit.toMap().value(QStringLiteral("page")).toInt(); };
     for (const QVariant& hit : hits) {
         hitsOn_[page(hit)].push_back(static_cast<int>(searchHits_.size()));
+        if (hit.toMap().contains(QStringLiteral("nextRects"))) hitsOn_[page(hit) + 1].push_back(static_cast<int>(searchHits_.size()));
         searchHits_.push_back(hit);
     }
     searchProgress_ = pageCount > 0 ? static_cast<qreal>(pagesDone) / pageCount : 1.0;

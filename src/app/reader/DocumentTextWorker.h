@@ -104,7 +104,8 @@ signals:
     void markedText(const QVariantMap& texts);
     // links: what PdfPlaces::actionOf gives, with `rects`, one for each line of the link.
     void pageLinks(quint64 revision, int page, const QVariantList& links);
-    void wordCountReady(quint64 requestId, int words, int characters, int pages, const QVariantMap& parts);
+    // {words, characters, withSpaces, lines} of the `book`, the `page` and the `selection`, if there is one.
+    void wordCountReady(quint64 requestId, int pages, const QVariantMap& counts);
     void contentBoxReady(quint64 requestId, int page, const QRectF& fraction);
     void headingsProgress(quint64 scanId, int pagesDone, int pageCount);
     // [{title, page, fx, fy, level, size}] in reading order.
@@ -113,6 +114,7 @@ signals:
 private:
     [[nodiscard]] bool pageHasText(int page) const;
     [[nodiscard]] int letterAt(int page, QPointF at, bool nearest);
+    [[nodiscard]] QVariantList addressRects(int page, const QUrl& url, const QRectF& start) const;
     [[nodiscard]] QRectF boxOf(int page, std::size_t start, std::size_t length) const;
     void readBox(int page, const QRectF& box, QStringList& lines, QVariantList& rects);
     [[nodiscard]] const std::u16string& textOf(int page); // the last page asked for is kept
@@ -133,6 +135,8 @@ private:
         int from{};
         int step{}; // pages done
         int room{}; // for more hits
+        int ahead{-1}; // the page whose text is in `text`, read for a phrase that goes on there
+        QString text;
         QVariantList batch; // not told yet
         std::chrono::steady_clock::time_point told;
     };

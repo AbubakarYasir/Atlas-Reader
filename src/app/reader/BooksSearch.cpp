@@ -57,18 +57,26 @@ bool BooksSearchWorker::searchBook(quint64 id, const Book& book, const std::u16s
     if (!book.password.isEmpty()) document.setPassword(book.password);
     document.load(device);
     if (document.status() != QPdfDocument::Status::Ready) return false;
+    QString next = document.getAllText(0).text();
     for (int page = 0; page < document.pageCount(); ++page) {
         if (superseded(id)) return true;
-        const QString text = document.getAllText(page).text();
+        const QString text = std::exchange(next, page + 1 < document.pageCount() ? document.getAllText(page + 1).text() : QString{});
+        const std::u16string words = text.toStdU16String();
         int nth = 0;
-        for (const auto& match : reader::findMatches(std::u16string_view{reinterpret_cast<const char16_t*>(text.utf16()), static_cast<std::size_t>(text.size())}, query, options)) {
-            if (hits.size() >= most) return true;
-            QVariantMap hit = snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length));
+        const auto keep = [&](QVariantMap hit) {
             hit.insert(QStringLiteral("kind"), QStringLiteral("hit"));
             hit.insert(QStringLiteral("path"), book.path);
             hit.insert(QStringLiteral("page"), page);
             hit.insert(QStringLiteral("nth"), nth++);
             hits.push_back(hit);
+        };
+        for (const auto& match : reader::findMatches(words, query, options)) {
+            if (hits.size() >= most) return true;
+            keep(snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length)));
+        }
+        for (const auto& over : reader::findOverPages(words, next.toStdU16String(), query, options)) {
+            if (hits.size() >= most) return true;
+            keep(snippetOver(text, over.onFirst, next, over.onNext));
         }
     }
     return true;

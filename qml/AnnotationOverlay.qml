@@ -290,7 +290,7 @@ Item {
     FloatingBar {
         about: overlay.view.textSelectionFrame
         below: true
-        visible: overlay.view.tool === ReaderViewport.SelectTool && overlay.view.selectedText.length > 0 && !overlay.view.selectingText
+        visible: preferences.textBar && (overlay.view.tool === ReaderViewport.SelectTool || overlay.view.tool === ReaderViewport.HandTool) && overlay.view.selectedText.length > 0 && !overlay.view.selectingText
                  && about.height > 0 && about.y < overlay.height && about.y + about.height > 0
         Accessible.role: Accessible.ToolBar
         Accessible.name: I18n.t("comment.textBar")

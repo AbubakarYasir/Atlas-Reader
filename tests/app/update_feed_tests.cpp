@@ -279,6 +279,8 @@ int main(int argc, char** argv) {
                 "An update to a beta (beta.3.1) outranks that beta; build metadata (+1) does not.");
         require(!compareVersions(QStringLiteral("2.0"), QStringLiteral("2.0.0")), "An incomplete version is rejected.");
         require(!compareVersions(QStringLiteral("latest"), QStringLiteral("2.0.0")), "A word is not a version.");
+        require(order("2.0.0-beta.3.1-n6-review.1", "2.0.0-beta.3.1") > 0 && order("2.0.0-beta.4", "2.0.0-beta.3.1-n6-review.1") > 0,
+                "A review build is newer than the beta it came from and is offered the next one.");
         require(order("2.0.0-beta.99999999999999999999", "2.0.0-beta.100000000000000000000") < 0, "Long numbers do not overflow.");
 
         const QString current = QStringLiteral("2.0.0-beta.2");

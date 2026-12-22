@@ -122,3 +122,7 @@ records the executable hash and source commit. Clean-PATH smoke clears developme
 Qt and qpdf overrides and explicitly captures Qt warnings on stderr. Upload a final
 review package only on request, never on every intermediate push. Acceptance and a
 release are owner decisions (N5: accepted 2026-12-05).
+
+N6 review builds follow the same rules and call themselves `2.0.0-beta.3.1-n6-review.N`. They
+count as newer than `beta.3.1` and older than `beta.4`, so an installed review build is offered
+the release.

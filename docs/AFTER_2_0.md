@@ -69,10 +69,10 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 
 | ID | Capability | Must never |
 |---|---|---|
-| E2 | **Edit text and objects** (text, image, shape, shading), link & join text, add text/images/shapes, reflow editing, spell check, search & replace (Ctrl+T); offline, sandboxed equation editor | Corrupt Arabic shaping or fonts; execute equation input |
+| E2 | **Edit text and objects** (text, image, shape, shading), link & join text, add text/images/shapes, reflow editing, spell check (also while writing comments), copy with formatting, search & replace (Ctrl+T); offline, sandboxed equation editor | Corrupt Arabic shaping or fonts; execute equation input |
 | D1 | **Image editing tools:** select, magic wand, lasso, polygonal lasso, filters (dodge, greyen, sharpen, soften, binarize, convex/concave) | Change the original without safe save |
 | D2 | **Links and structure:** create links, detect web links, cross references, articles and article boxes, named destinations | Create links that launch programs |
-| D3 | **Advanced comments:** callout, polygon, polyline, cloud, file attachment annotation, image annotation, stamps (custom, dynamic, sequential, favourites), symbols/numbers/letters, tick marks, comment summary (PDF Summary) | Break interoperability with other readers |
+| D3 | **Advanced comments:** file attachment annotation, image annotation, stamps (custom, dynamic, sequential, favourites), symbols/numbers/letters, tick marks; rulers, guides and a grid for placing them. Callouts, polygons, clouds and the comment summary came earlier, in N6 | Break interoperability with other readers |
 | D4 | **Measure** (distance, perimeter, area, calibration) and **accounting calculator** | Wrong units on scaled drawings |
 | D5 | **Attachments, layers, 3D and multimedia panels** (view, save copy; layers show/hide, overrides, merge, flatten; U3D/PRC viewer; audio/video playback) | Execute attachments; play media without consent; use the network |
 
@@ -106,7 +106,7 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 | ID | Capability | Key gates |
 |---|---|---|
 | H1 | **Action Wizard** (create, manage, run sequences of commands on files and folders) and batch operations (batch print, convert multiple files, batch OCR) | Every batch step previewable and reversible; new files by default |
-| H2 | **Customize ribbon and shortcuts:** custom tabs and groups, rename, reorder, import/export, reset; keyboard customization | Settings backup includes it |
+| H2 | **Customize ribbon and shortcuts:** custom tabs and groups, rename, reorder, import/export, reset; keyboard customization; choosing the parts of the status bar and the icons of the side panels | Settings backup includes it |
 | H3 | **Portfolio and Binder** (create, add files/folders, cover sheet, extract), **embedded indexes** and save search results to PDF/CSV | Open embedded files only as copies |
 | H4 | **Windows integration:** Explorer thumbnails and preview handler, right-click convert/combine, Office and browser add-ins | Installer remains removable cleanly |
 | H5 | **Plug-ins** with a signed, sandboxed model (ADR) | Run unsigned code; read files outside a grant |
@@ -117,7 +117,7 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 |---|---|---|
 | I1 | **E-mail** current/all tabs and comments (FDF) through the local mail app | Never sends silently |
 | I2 | **Shared review** through a shared folder (network or synced drive) and **e-mail review**: invite, join, publish/merge comments, deadlines, Tracker | No Atlas server; conflict-safe merges |
-| I3 | **Comment workflow:** status (accepted, rejected, cancelled, completed, deferred, future), checkmarks, labels, author names, sort and filter | Interoperable with other readers' review states |
+| I3 | **Comment workflow:** done in N6 (status, checkmarks, labels, author names, sort and filter); here only what a shared review adds | Interoperable with other readers' review states |
 
 ## Track J: Connected features (opt-in)
 

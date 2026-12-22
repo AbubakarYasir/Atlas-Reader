@@ -31,10 +31,5 @@ Screens are checked rendered, not from code: a Linux build of the same source (Q
 | D-23 | Fonts | The Windows check found that Segoe UI has no glyphs for the directional isolates the About notes used, so Atlas fell back to Tahoma and Qt read every installed font at startup | Isolates added to fix word order in the Arabic and Urdu About notes | The notes put one credit per line, each starting with an Arabic or Urdu word, without isolates; `check-ui-coverage.py` now rejects isolates in Arabic and Urdu strings | Windows startup font check; rendered About AR/UR |
 | D-15 | Bookmarks | Text size could not be changed; the panel title was cut to "Bookmar…" next to the buttons | none | As Foxit: A+ / A- buttons, Ctrl+wheel and touchpad pinch set the size (10–32 px, saved); rows grow with it; the title has its own line above the buttons | `atlas_app_preferences` (size kept, capped); rendered at 14 and 19 px. Pinch on a real touchpad: Windows check pending |
 | D-16 | Colours | Atlas did not carry the publisher's brand | none | DerekSol skin, the default: near-black title bar, DerekSol red accent, DerekSol dark neutrals; a saved beta.3 colour keeps its colour | `atlas_app_preferences` (default, migration); rendered light and dark |
-
-## Open, in order
-
-| # | Area | Finding | Severity |
-|---|---|---|---|
-| D-13 | Typography | Type sizes and row heights across the app after the font change, at 100% and 200% | S3 |
-| D-14 | Every other screen | Ribbon, File page, Library, status bar, context menus, tooltips and empty and error states, each in EN/AR/UR, light/dark, 100%/200% | none |
+| D-13 | Typography | Menu text was 2 px larger than Foxit's, menu corners twice as round, ribbon icons smaller | Sizes guessed, not measured | Text, rows, corners and icons measured on Foxit's own windows and kept in `Theme` | Measured side by side at 100%; every sitting of the whole program at 150% and 200% |
+| D-14 | Every other screen | Menus, tooltips, File page, Library, status bar, notes and messages did not follow Foxit or Windows | Each was built on its own | All redone with shared parts: one menu, one tooltip, one help card, one message window, one panel title | 176 states in Arabic and Urdu read from the accessibility tree; 47 menus in three languages; light and dark pictures. Windows contrast themes on a real desktop are still to be seen |

@@ -11,7 +11,7 @@ Each topic has exactly one home. If two documents seem to disagree, fix the wron
 | Understand the product and 2.0 scope | [PLAN.md](../PLAN.md) |
 | See status and what's next | [CHECKPOINTS.md](../CHECKPOINTS.md) |
 | Contribute code (people or agents) | [AGENTS.md](../AGENTS.md) → [WORKFLOW.md](WORKFLOW.md) → [BUILDING.md](BUILDING.md) |
-| Review the last accepted stage | [N5_REVIEW.md](N5_REVIEW.md) (N6's guide arrives with its review build) |
+| Review the last accepted stage | [N5_REVIEW.md](N5_REVIEW.md); the guide for N6 is [N6_REVIEW.md](N6_REVIEW.md) |
 
 ## Reference
 

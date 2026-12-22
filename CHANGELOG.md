@@ -53,6 +53,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Recently Opened in the Library and the File page show the same files, so Clear History clears both.
 - Home, End, Page Up and Page Down work in the Library, the Pages panel and the Signatures panel.
 - Page colours: Invert Colors, High Contrast as black on white, and pages that take the colours of a Windows contrast theme.
+- A reading ruler, on the Accessibility tab, keeps the lines at the pointer clear and shades the rest of the page.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

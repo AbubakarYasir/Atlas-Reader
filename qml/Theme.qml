@@ -79,6 +79,7 @@ QtObject {
     readonly property color focusRing: highContrast ? contrastPalette.highlight : ink
     // A field shows its caret, so its own line only darkens.
     readonly property int fieldFocusLine: highContrast ? 2 : 1
+    readonly property color readingShade: "#73000000" // around the strip of the reading ruler
     readonly property color pageShadow: highContrast ? "transparent" : dark ? "#66000000" : "#26000000"
 
     readonly property color themeColorTick: "#ffffff" // on every theme colour, all of them dark

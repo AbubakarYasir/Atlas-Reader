@@ -278,7 +278,7 @@ Item {
             model: [{ by: -1, icon: "font_decrease", key: "comment.smallerText" }, { by: 1, icon: "font_increase", key: "comment.largerText" }]
             delegate: BarButton {
                 required property var modelData
-                readonly property real size: overlay.info.fontSize || 0
+                readonly property real size: CommentTools.isTyped(overlay.info.kind) ? overlay.info.fontSize || 0 : 0
                 visible: !selectionBar.showColors && size > 0 && overlay.info.editable === true
                 enabled: CommentTools.nextFontSize(size, modelData.by) !== size
                 iconName: modelData.icon

@@ -58,7 +58,7 @@ ApplicationWindow {
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words" },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface" },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
-        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night keyboard cursor caret f7" },
+        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night keyboard cursor caret f7 ruler line focus" },
         { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author" },
         { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check" },
         { id: "updates", key: "prefs.updates", words: "update updater version check github new" }
@@ -121,6 +121,7 @@ ApplicationWindow {
         property int defaultZoomPercent
         property int openingPanel
         property bool printedNumbers
+        property bool readingRuler
         property bool handSelectsText
         property bool textBar
         property bool scrollLock
@@ -190,7 +191,7 @@ ApplicationWindow {
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
         "doubleClickClosesTab", "askBeforeCloseAll", "textCursor", "defaultZoomPercent", "openingPanel",
-        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses", "textBar", "contrastPages"
+        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses", "textBar", "contrastPages", "readingRuler"
     ]
     readonly property var questions: ["askBeforeSave", "askBeforeClose", "askBeforeCloseAll"]
     function load() {
@@ -785,6 +786,15 @@ ApplicationWindow {
                                         onToggled: draft.contrastPages = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.readingColorsHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("cmd.readingRuler")
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("help.readingRuler")
+                                        checked: draft.readingRuler
+                                        onToggled: draft.readingRuler = checked
+                                    }
                                 }
                             }
 

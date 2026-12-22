@@ -117,7 +117,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Tab context menu: Close, Close Others, Close Left, Close Right, Close All, Copy Path, Open Containing Folder, Print Current/All Tabs | Right-click tab | Done (N4.4) · Print items N7 |
 | Tab groups: New Horizontal/Vertical Tab Group, move tabs between groups | Right-click tab | Track A (C17 side-by-side) |
 | Start page with recent files and tool wizard | Start tab | Done as the Library tab; tool wizard Track H |
-| Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · float/dock Track A |
+| Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · small arrow on the edge Implemented (N6) · float/dock Track A |
 | Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · N6 (Format) |
 | Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) |
 | Mouse/Touch mode | QAT | Done (N4.3) |
@@ -285,7 +285,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Assistant | AI Assistant, Translate Assistant | Track J (local model first, opt-in) |
 | Read | Read aloud (current page, from page, pause, stop; Ctrl+Shift+V/B/P/E/Y) | Track A (C11) |
 | Compare | Compare documents (text and visual), results tab | Track A |
-| Word Count | Word Count | Done (N4.5) |
+| Word Count | Word Count | Done (N4.5), of the chosen words, with and without spaces Implemented (N6) |
 | View Setting | Navigation Panels, Status Bar, Start Page, Full Screen | Done (Status Bar, Full Screen, Library) · Navigation Panels Done (N4.4) |
 
 ### 3.10 Form
@@ -322,7 +322,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 
 | Foxit commands | Atlas |
 |---|---|
-| Reading Option (Ctrl+Shift+5): replace document colours, reading order, page vs document reading | Done: reading colours · N9: reading order and page/document options |
+| Reading Option (Ctrl+Shift+5): replace document colours, reading order, page vs document reading | Done: reading colours · reading ruler Implemented (N6, Atlas only) · N9: reading order and page/document options |
 | Setup Assistant | N9 (first-run accessibility settings) |
 | Reading Order (Ctrl+Shift+U), Set Alternate Text, Set Area Reading Order, Change/Apply Area Order | View of reading order N9 · editing Track G |
 | Autotag Document, Autotag Form Field, Full Check, Accessibility Report, PDF/UA | Track G |
@@ -343,10 +343,10 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Panel | Atlas |
 |---|---|
 | Pages (thumbnails, page operations menu) | Done (view, N4.4) · the box that shows and moves the part in view Implemented (N6) · Track C (operations) |
-| Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · Foxit XML bookmark exchange after round-trip fixtures |
+| Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · export as the XML of Foxit Implemented (N6); reading it in Foxit itself not tried yet |
 | Outline / document bookmarks (read) | Done (N4.5) |
 | Comments | N6 |
-| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5), include bookmarks and comments (N6.4; they come first in the list) · save results Track H |
+| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5), include bookmarks and comments (N6.4; they come first in the list) · Implemented (N6): page text can be left out, bookmarks and comments of several books, sorting, ticking results and highlighting them, the names of files left out, copying a result, phrases that run over two pages, searching inside the books from the Library · save results Track H |
 | Attachments | Track D (read and save copy first) |
 | Layers (show/hide, list for all/visible pages, reset, print/export overrides, import, merge, flatten) | Track D (view first) |
 | Signatures | Status panel Done (N5.3 slice 3: fields, signed/empty, page, certified) · Track F (validation) |
@@ -364,8 +364,8 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
 | Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |
-| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Several can be chosen with Ctrl, Shift and Ctrl+A, then deleted, restyled, or cut and pasted after or under another bookmark. Properties holds the name, bold, italic and color, where it goes (a page with its zoom, a web or email address, nothing), notes and tags |
-| Book in the Library (open, favorites, copy path, open folder) | Implemented N6 (Atlas only) |
+| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Several can be chosen with Ctrl, Shift and Ctrl+A, then deleted, restyled, or cut and pasted after or under another bookmark. Properties holds the name, bold, italic and color, where it goes (a page with its zoom, a web or email address, nothing), notes and tags. Level Up and Level Down buttons, a double click renames, a zoom and a look for new bookmarks, export of the chosen ones |
+| Book in the Library (open, favorites, copy path, open folder, find the file of a missing book, remove from the Library) | Implemented N6 (Atlas only) |
 | Any field that can be typed in (undo, redo, cut, copy, paste, delete, select all) | Implemented N6 |
 | Zoom list (1%–6400%, fit options, Zoom To) | Done (N4.4) |
 | Ribbon (customize QAT, customize ribbon, minimize the ribbon) | N7 / Track H |
@@ -408,8 +408,9 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Alt+3 / Alt+6 / Alt+7 | none | Hand / Select Text / SnapShot (done) |
 | Ctrl+3 | none | Fit Visible (done) |
 | Ctrl+M | none | Zoom To (done) |
+| Alt+5 | none | Marquee Zoom (done) |
 | F3 / Shift+F3 | none | Next / previous result (done) |
-| Ctrl+C / Ctrl+A | none | Copy selection / select all, the whole book (done) |
+| Ctrl+C or Ctrl+Insert / Ctrl+A | none | Copy selection / select all, the whole book (done) |
 | Ctrl+Shift+H | none | AutoScroll; Up/Down or 0 to 9 change speed, minus turns round, Space pauses, Esc or a click stops (done) |
 | Alt+Left / Alt+Right | none | Previous / Next View (done) |
 | F6 / Shift+F6 | none | Next / previous part of the window (done) |

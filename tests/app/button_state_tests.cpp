@@ -34,7 +34,7 @@ void prepareModule(const QDir& dir) {
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\nsingleton AppState 1.0 AppState.qml\n";
     for (const QString name : {QStringLiteral("Theme.qml"), QStringLiteral("AppState.qml")})
         require(QFile::copy(source.filePath(name), dir.filePath(name)), "a singleton is copied");
-    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface")}) {
+    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("ReadingRuler"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
@@ -63,6 +63,7 @@ ApplicationWindow {
     property int runs: 0
     property alias grid: grid
     property alias edge: edge
+    property alias ruler: ruler
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
@@ -73,6 +74,7 @@ ApplicationWindow {
             function pinch(factor, x, y, dx, dy) { zoom *= factor }
             width: 200; height: 200
             PagePinch { view: paper }
+            ReadingRuler { id: ruler; anchors.fill: parent; view: paper }
         }
         Flickable {
             id: list
@@ -151,6 +153,16 @@ int main(int argc, char** argv) {
                 require(object->property("clicks").toInt() == ++clicks, name + ": the keyboard presses it once.");
             }
         }
+        // The strip of the reading ruler follows the pointer and stays on the page.
+        auto* ruler = object->property("ruler").value<QQuickItem*>();
+        const auto stripAt = [&](int y) {
+            QTest::mouseMove(window, ruler->mapToScene({50.0, static_cast<double>(y)}).toPoint());
+            QTest::qWait(50);
+            return ruler->property("stripTop").toDouble();
+        };
+        require(stripAt(60) == 36 && stripAt(120) == 96, "The strip is under the pointer.");
+        require(stripAt(3) == 0 && stripAt(198) == 200 - 48, "It ends where the page ends.");
+
         // Two fingers going apart on the page zoom it.
         auto* paper = object->property("paper").value<QQuickItem*>();
         const std::unique_ptr<QPointingDevice> screen{QTest::createTouchDevice()};

@@ -60,6 +60,7 @@ class AppPreferences final : public QObject {
     // 0 leaves it as it is, 1 closes it, 2 Bookmarks, 3 Pages, 4 Comments.
     Q_PROPERTY(int openingPanel READ openingPanel WRITE setOpeningPanel NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool printedNumbers READ printedNumbers WRITE setPrintedNumbers NOTIFY readingDefaultsChanged) // pages by the numbers the book gives them
+    Q_PROPERTY(bool readingRuler READ readingRuler WRITE setReadingRuler NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool handSelectsText READ handSelectsText WRITE setHandSelectsText NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool contrastPages READ contrastPages WRITE setContrastPages NOTIFY readingDefaultsChanged) // pages take the colours of a Windows contrast theme
     Q_PROPERTY(bool textBar READ textBar WRITE setTextBar NOTIFY readingDefaultsChanged) // shown beside selected words
@@ -240,6 +241,8 @@ public:
     void setOpeningPanel(int choice) { setReading(openingPanel_, std::clamp(choice, 0, 4)); }
     [[nodiscard]] bool printedNumbers() const { return printedNumbers_; }
     void setPrintedNumbers(bool printed) { setReading(printedNumbers_, printed); }
+    [[nodiscard]] bool readingRuler() const { return readingRuler_; }
+    void setReadingRuler(bool on) { setReading(readingRuler_, on); }
     [[nodiscard]] bool handSelectsText() const { return handSelectsText_; }
     void setHandSelectsText(bool on) { setReading(handSelectsText_, on); }
     [[nodiscard]] bool contrastPages() const { return contrastPages_; }
@@ -485,6 +488,7 @@ private:
     int defaultZoomPercent_{100};
     int openingPanel_{};
     bool printedNumbers_{true};
+    bool readingRuler_{};
     bool handSelectsText_{true};
     bool textBar_{true};
     bool contrastPages_{true};

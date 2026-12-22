@@ -1174,6 +1174,12 @@ Rectangle {
                     onFormatRequested: tab.openRightPanel("format")
                 }
 
+                ReadingRuler {
+                    anchors.fill: parent
+                    visible: preferences.readingRuler && tab.ready
+                    view: view
+                }
+
                 // ---- where the link under the pointer, or reached with Tab, leads
                 Item {
                     id: linkTip
@@ -1649,7 +1655,7 @@ Rectangle {
                     onClicked: AppState.lockSideways = !AppState.lockSideways
                 }
                 StatusButton {
-                    iconName: "arrow_sort"
+                    iconName: "arrow_bidirectional_up_down"
                     visible: preferences.scrollLock
                     text: I18n.t("view.lockUpDown")
                     choice: true

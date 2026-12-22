@@ -218,11 +218,12 @@ int main(int argc, char** argv) {
             migrated.setTextCursor(true);
             migrated.setSnapshotDpi(5000);
             migrated.setDefaultZoom(4);
-            require(migrated.handSelectsText() && migrated.webAddresses() && migrated.printedNumbers() && !migrated.scrollLock() && migrated.openingPanel() == 0, "Reading as usual.");
+            require(migrated.handSelectsText() && migrated.webAddresses() && migrated.printedNumbers() && !migrated.scrollLock() && !migrated.readingRuler() && migrated.openingPanel() == 0, "Reading as usual.");
             migrated.setDefaultZoomPercent(9000);
             migrated.setDefaultPageDisplay(4);
             migrated.setOpeningPanel(2);
             migrated.setHandSelectsText(false);
+            migrated.setReadingRuler(true);
             migrated.setWebAddresses(false);
             migrated.setPrintedNumbers(false);
             migrated.setScrollLock(true);
@@ -262,7 +263,7 @@ int main(int argc, char** argv) {
             require(reread.positionFor(QStringLiteral("C:/books/turned.pdf")).value(QStringLiteral("turns")).toInt() == 3, "The page stays turned.");
             require(reread.textCursor(), "The text cursor stays on.");
             require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 4 && reread.defaultZoomPercent() == 6400, "Zoom and picture settings persist, within their limits.");
-            require(reread.defaultPageDisplay() == 4 && reread.openingPanel() == 2 && !reread.handSelectsText() && !reread.webAddresses() && !reread.printedNumbers() && reread.scrollLock(),
+            require(reread.defaultPageDisplay() == 4 && reread.openingPanel() == 2 && !reread.handSelectsText() && !reread.webAddresses() && !reread.printedNumbers() && reread.scrollLock() && reread.readingRuler(),
                     "The choices for reading persist.");
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),

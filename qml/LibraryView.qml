@@ -133,6 +133,7 @@ Item {
         // ---- sidebar
         Rectangle {
             id: sidebar
+            visible: library.width >= 560 // beside the Search panel of a small window the books come first
             Layout.preferredWidth: library.width < 900 ? 200 : 240
             Layout.fillHeight: true
             color: Theme.panel

@@ -109,6 +109,7 @@ Item {
         { id: "selectAll", key: "action.selectAll", keys: "Ctrl+A", icon: "cursor", doc: true },
         { id: "selectAllPage", key: "action.selectAllPage", keys: "", icon: "cursor", doc: true },
         { id: "textCursor", key: "cmd.textCursor", keys: "F7", icon: "text_t", doc: true },
+        { id: "readingRuler", key: "cmd.readingRuler", keys: "", icon: "ruler", doc: true },
         { id: "wordCount", key: "wordCount.title", keys: "", icon: "text_word_count", doc: true },
         { id: "marqueeZoom", key: "cmd.marqueeZoom", keys: "Alt+5", icon: "zoom_in", doc: true },
         { id: "previousView", key: "nav.previousView", keys: "Alt+Left", icon: "arrow_left", doc: true },

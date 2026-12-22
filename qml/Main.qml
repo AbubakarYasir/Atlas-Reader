@@ -310,6 +310,7 @@ ApplicationWindow {
         case "selectAll": view.selectAll(); break
         case "selectAllPage": view.selectAllOnPage(); break
         case "textCursor": preferences.textCursor = !preferences.textCursor; break
+        case "readingRuler": preferences.readingRuler = !preferences.readingRuler; break
         case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
         case "colors0": case "colors1": case "colors2": case "colors3": case "colors4": case "colors5": case "colors6": case "colors7":
             if (Theme.followsContrast) preferences.contrastPages = false

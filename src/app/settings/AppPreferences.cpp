@@ -210,6 +210,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     defaultZoomPercent_ = numberIn(settings, QStringLiteral("defaultZoomPercent"), 100, 5, 6400);
     openingPanel_ = numberIn(settings, QStringLiteral("openingPanel"), 0, 0, 4);
     printedNumbers_ = settings.value(QStringLiteral("printedNumbers"), true).toBool();
+    readingRuler_ = settings.value(QStringLiteral("readingRuler"), false).toBool();
     handSelectsText_ = settings.value(QStringLiteral("handSelectsText"), true).toBool();
     scrollLock_ = settings.value(QStringLiteral("scrollLock"), false).toBool();
     textBar_ = settings.value(QStringLiteral("textBar"), true).toBool();
@@ -1167,6 +1168,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("defaultZoomPercent"), defaultZoomPercent_);
     settings.setValue(QStringLiteral("openingPanel"), openingPanel_);
     settings.setValue(QStringLiteral("printedNumbers"), printedNumbers_);
+    settings.setValue(QStringLiteral("readingRuler"), readingRuler_);
     settings.setValue(QStringLiteral("handSelectsText"), handSelectsText_);
     settings.setValue(QStringLiteral("scrollLock"), scrollLock_);
     settings.setValue(QStringLiteral("webAddresses"), webAddresses_);

@@ -598,6 +598,14 @@ Rectangle {
                     onClicked: ribbon.preferencesRequested("accessibility")
                 }
                 RibbonButton {
+                    iconName: "ruler"
+                    text: I18n.t("cmd.readingRuler")
+                    help: I18n.t("help.readingRuler")
+                    choice: true
+                    on: preferences.readingRuler
+                    onClicked: preferences.readingRuler = !preferences.readingRuler
+                }
+                RibbonButton {
                     iconName: "tablet"
                     text: I18n.t("cmd.touchMode")
                     help: I18n.t("help.touchMode")

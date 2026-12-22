@@ -154,6 +154,91 @@ struct Desk final {
     }
 };
 
+// A profile with damaged places. The start says so, or what cannot be read is said when its
+// book is opened; the book itself opens, and nothing falls over.
+void checkProfiles(std::uint32_t first, std::uint32_t many, bool tell) {
+    QTemporaryDir folder;
+    const QString pdf = folder.filePath(QStringLiteral("book.pdf"));
+    const QString file = folder.filePath(QStringLiteral("library.sqlite3"));
+    require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A003_outlines_links.pdf"), pdf), "A book.");
+    QVariantList outline;
+    for (int i = 0; i < 30; ++i) {
+        outline.push_back(QVariantMap{{QStringLiteral("key"), QString::number(i)}, {QStringLiteral("title"), QStringLiteral("Chapter %1").arg(i)},
+                                      {QStringLiteral("page"), 0}, {QStringLiteral("position"), i}, {QStringLiteral("hasPoint"), true}, {QStringLiteral("fy"), 0.1}});
+    }
+    struct Both final {
+        AnnotationService notesService;
+        BookmarkService bookmarkService;
+        AnnotationDocument notes;
+        BookmarkModel bookmarks;
+        Both(const std::filesystem::path& profile, const QString& book, const QVariantList& chapters) : notesService{profile}, bookmarkService{profile} {
+            notes.setService(&notesService);
+            bookmarks.setService(&bookmarkService);
+            bookmarks.attach(book, chapters, 3);
+            waitFor([&] { return bookmarks.status() != QStringLiteral("loading"); }, "the bookmarks");
+            notes.attach(book, QStringLiteral("book"));
+            waitFor([&] { return notes.status() != QStringLiteral("loading"); }, "the comments");
+        }
+        void add(int n) {
+            Annotation box;
+            box.kind = n % 2 ? Kind::rectangle : Kind::note;
+            box.rect = {0.1, 0.02 * (n % 40), 0.15, 0.02 * (n % 40) + 0.01};
+            box.contents = std::string(static_cast<std::size_t>(20 + n * 7), 'w');
+            notes.add(box);
+            bookmarks.addBookmark(-1, false, QStringLiteral("Mine %1").arg(n), {{QStringLiteral("page"), 1}, {QStringLiteral("fy"), 0.3}});
+        }
+        void settled() {
+            waitFor([&] { return (!notes.storing() || notes.notStored()) && (!bookmarks.storing() || bookmarks.notStored()); }, "storing");
+        }
+    };
+    atlas::index::SqliteLibraryIndex{fsPath(file)}.registerOpenedFile("book", fsPath(pdf));
+    {
+        Both good{fsPath(file), pdf, outline};
+        require(good.notes.editable() && good.bookmarks.editable(), "The sound profile opens.");
+        for (int n = 0; n < 60; ++n) good.add(n);
+        good.settled();
+    }
+    const QByteArray sound = bytesOf(file);
+    int stopped = 0, partly = 0, whole = 0;
+    for (std::uint32_t seed = first; seed < first + many; ++seed) {
+        if (tell) std::cerr << "Profile " << seed << '\n';
+        std::mt19937 random{seed};
+        const auto pick = [&random](qsizetype n) { return std::uniform_int_distribution<qsizetype>{0, n - 1}(random); };
+        QByteArray bytes = sound;
+        const qsizetype pages = bytes.size() / 4096;
+        for (qsizetype times = 1 + pick(4); times > 0; --times) {
+            const qsizetype page = pick(pages) * 4096;
+            switch (pick(5)) {
+            case 0: for (int i = 0; i < 40; ++i) bytes[page + pick(4096)] = static_cast<char>(pick(256)); break;
+            case 1: for (qsizetype i = 0; i < 4096; ++i) bytes[page + i] = 0; break;
+            case 2: bytes.replace(page, 4096, bytes.mid(pick(pages) * 4096, 4096)); break;
+            case 3: bytes[page + pick(12)] = static_cast<char>(pick(256)); break; // what the page says of itself
+            default: bytes[pick(bytes.size())] = static_cast<char>(pick(256));
+            }
+        }
+        if (pick(10) == 0) bytes.truncate((1 + pick(pages)) * 4096);
+        for (const char* tail : {"-journal", "-wal", "-shm"}) QFile::remove(file + QString::fromLatin1(tail));
+        {
+            QFile out{file};
+            require(out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size(), "A harmed profile.");
+        }
+        try {
+            const auto books = atlas::index::SqliteLibraryIndex{fsPath(file)}.allRecords();
+            require(books.size() < 1000, "The list of books ends.");
+        } catch (const atlas::index::ProfileError&) {
+            ++stopped; // said at the start, with a copy to go back to
+            continue;
+        } catch (const std::exception&) {
+            // the Library says that it cannot be read
+        }
+        Both book{fsPath(file), pdf, outline};
+        if (book.notes.editable()) book.add(static_cast<int>(100 + seed % 50));
+        book.settled();
+        ++(book.notes.editable() && book.bookmarks.editable() ? whole : partly);
+    }
+    std::cout << "Damaged profiles: " << stopped << " said at the start, " << partly << " in the book, " << whole << " opened\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -167,6 +252,7 @@ int main(int argc, char** argv) {
         }
         std::vector<QByteArray> books;
         for (const auto& info : QDir{QStringLiteral(ATLAS_FIXTURE_DIR)}.entryInfoList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name)) books.push_back(bytesOf(info.absoluteFilePath()));
+        checkProfiles(first, many, asked);
         Desk desk;
         QElapsedTimer clock;
         qint64 slowest = 0;

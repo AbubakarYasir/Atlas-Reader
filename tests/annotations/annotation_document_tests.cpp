@@ -65,6 +65,13 @@ struct Book final {
     }
 };
 
+void runSql(const Book& book, const char* sql) {
+    sqlite3* db = nullptr;
+    require(sqlite3_open(atlas::storage::pathToUtf8(book.profile).c_str(), &db) == SQLITE_OK, "The library file.");
+    atlas::storage::execute(db, sql);
+    sqlite3_close(db);
+}
+
 Annotation stroke(double x) {
     Annotation a;
     a.kind = Kind::ink;
@@ -78,6 +85,28 @@ void open(AnnotationDocument& document, const Book& book) {
 }
 void settle(const AnnotationDocument& document) {
     waitFor([&] { return !document.editor().hasUnstored(); }, "storing");
+}
+
+// A full disk: what was drawn stays on the page and is stored when there is room again.
+void checkFullDisk() {
+    Book book{"A001_simple_text.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    require(!document.add(stroke(0.1)).empty(), "Drawn.");
+    settle(document);
+    runSql(book, "CREATE TRIGGER full BEFORE INSERT ON annotations BEGIN SELECT RAISE(ABORT, 'full'); END");
+    require(!document.add(stroke(0.3)).empty() && !document.add(stroke(0.5)).empty() && document.storing(), "Closing waits.");
+    waitFor([&] { return document.notStored(); }, "the failed store");
+    require(!document.add(stroke(0.7)).empty() && document.count() == 4 && document.canUndo() && document.editable(), "The work goes on.");
+    runSql(book, "DROP TRIGGER full");
+    document.retryStore();
+    waitFor([&] { return !document.storing() && !document.notStored(); }, "the second try");
+    AnnotationDocument again;
+    again.setService(&service);
+    open(again, book);
+    require(again.count() == 4, "All of it is stored.");
 }
 
 // The same file open under two paths: what is drawn in either one is stored.
@@ -394,6 +423,7 @@ int main(int argc, char** argv) {
         checkBook();
         checkSeveral();
         checkTwoAtOnce();
+        checkFullDisk();
         checkConflictKept();
         checkOlderCopy();
         checkDamagedRow();

@@ -612,7 +612,7 @@ ApplicationWindow {
         target: updates
         function onUpdateNoticed(version, ready) {
             readerDialogs.showToast(I18n.t(!ready ? "updates.foundNotice" : updates.installsOnClose ? "updates.readyOnClose" : "updates.ready", I18n.ltr(version)),
-                                    I18n.t(ready ? "updates.restart" : "updates.open"), () => updateDialog.show())
+                                    I18n.t(ready ? "updates.restart" : "updates.open"), () => updateDialog.openNow())
         }
     }
     Connections {
@@ -728,7 +728,7 @@ ApplicationWindow {
             whyNot: root.whyNot
             settingsFor: (words, most) => preferencesDialog.item ? preferencesDialog.item.settingsWith(words, most) : []
             bookmarks: root.currentBookmarks
-            onUpdateRequested: updateDialog.show()
+            onUpdateRequested: updateDialog.openNow()
             onCommandRequested: (command) => root.runCommand(command)
             onBookRequested: (documentId, path) => libraryController.openFoundBook(documentId, path)
             onBookmarkRequested: (found) => { if (reader.currentTab) reader.currentTab.goToBookmark(found) }

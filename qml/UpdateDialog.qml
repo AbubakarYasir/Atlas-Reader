@@ -19,7 +19,7 @@ DialogWindow {
         open()
     }
     // From the sign in the title bar: what is known already is shown at once.
-    function show() {
+    function openNow() {
         if (phase === "idle") checkNow()
         else open()
     }

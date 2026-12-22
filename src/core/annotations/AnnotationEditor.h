@@ -53,6 +53,8 @@ enum class EditKind : std::uint8_t {
     group,
     ungroup,
     combine,
+    review,
+    lock,
     style,
     contents,
     hide,
@@ -297,7 +299,7 @@ private:
     EditResult insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy,
                          const std::vector<std::pair<std::string, Review>>& reviews = {});
     // For what is said beside a comment, whatever its kind or lock.
-    EditResult setBeside(std::span<const std::string> ids, const std::function<void(Annotation&)>& change);
+    EditResult setBeside(EditKind kind, std::span<const std::string> ids, const std::function<void(Annotation&)>& change);
     EditResult commit(Entry entry);
     // After some of a group are gone: another gives the group its name, and one alone is in none.
     void mendGroups(Entry& entry);

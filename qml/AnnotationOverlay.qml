@@ -54,16 +54,15 @@ Item {
     // Notes with something in them, those nearest the page being read first in a long book.
     function openAllNotes(ids) { for (const id of ids) if (noteAt(id) < 0) openNotes.append({ annotationId: id }) }
     function closeAllNotes() {
-        for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.finish()
+        finishWriting()
         openNotes.clear()
     }
-    // Everything written so far goes into the comments; before a save, a reply not sent yet too.
-    function finishWriting(replies) {
+    // Everything written so far goes into the comments.
+    function finishWriting() {
         typing.finish()
         for (let i = 0; i < noteItems.count; ++i) {
             const card = noteItems.itemAt(i).item
-            if (card && replies) card.finish()
-            else if (card) card.keep()
+            if (card) card.keep()
         }
     }
     function resetNote(id) {

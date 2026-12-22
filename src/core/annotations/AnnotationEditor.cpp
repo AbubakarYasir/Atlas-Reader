@@ -139,6 +139,11 @@ std::string_view editKindName(EditKind kind) {
     case EditKind::paste: return "paste";
     case EditKind::importFile: return "importFile";
     case EditKind::revert: return "revert";
+    case EditKind::group: return "group";
+    case EditKind::ungroup: return "ungroup";
+    case EditKind::combine: return "combine";
+    case EditKind::review: return "review";
+    case EditKind::lock: return "lock";
     }
     return "unknown";
 }
@@ -945,13 +950,13 @@ EditResult AnnotationEditor::setMarkup(std::span<const std::string> ids, Kind ki
     return commit(std::move(entry));
 }
 
-EditResult AnnotationEditor::setBeside(std::span<const std::string> ids, const std::function<void(Annotation&)>& change) {
+EditResult AnnotationEditor::setBeside(EditKind kind, std::span<const std::string> ids, const std::function<void(Annotation&)>& change) {
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
     for (const Annotation* a : selected) {
         if (a->state == StorageState::conflict) return refuse("resolveFirst");
     }
-    Entry entry{EditKind::style, {}};
+    Entry entry{kind, {}};
     for (const Annotation* a : selected) {
         Annotation changed = *a;
         change(changed);
@@ -961,13 +966,13 @@ EditResult AnnotationEditor::setBeside(std::span<const std::string> ids, const s
 }
 
 EditResult AnnotationEditor::setLocked(std::span<const std::string> ids, bool locked) {
-    return setBeside(ids, [locked](Annotation& a) { a.locked = locked; });
+    return setBeside(EditKind::lock, ids, [locked](Annotation& a) { a.locked = locked; });
 }
 
 EditResult AnnotationEditor::setStatus(std::span<const std::string> ids, std::string_view status, const std::string& by) {
     if (!status.empty() && std::ranges::find(reviewStatuses, status) == reviewStatuses.end()) return refuse("invalidStatus");
     if (!bookmarks::isValidUtf8(by)) return refuse("invalidText");
-    return setBeside(ids, [&, at = now()](Annotation& a) {
+    return setBeside(EditKind::review, ids, [&, at = now()](Annotation& a) {
         if (a.review.status == status) return;
         // Back to what the PDF says is no change to it.
         const auto pdf = pdfVersions_.find(a.id);
@@ -980,7 +985,7 @@ EditResult AnnotationEditor::setStatus(std::span<const std::string> ids, std::st
 
 EditResult AnnotationEditor::setChecked(std::span<const std::string> ids, bool checked, const std::string& by) {
     if (!bookmarks::isValidUtf8(by)) return refuse("invalidText");
-    return setBeside(ids, [&, at = now()](Annotation& a) {
+    return setBeside(EditKind::review, ids, [&, at = now()](Annotation& a) {
         if (a.review.checked == checked) return;
         const auto pdf = pdfVersions_.find(a.id);
         const bool same = pdf != pdfVersions_.end() && pdf->second.review.checked == checked;

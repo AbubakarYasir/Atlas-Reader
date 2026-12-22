@@ -91,7 +91,14 @@ Rectangle {
     }
     readonly property alias commentHub: hub
     // Visual QA (--show comments-<action>)
+    property string qaAction: ""        // asked for before the comments were read
+    Connections {
+        target: hub.annotations
+        enabled: qaAction.length > 0
+        function onStatusChanged() { if (hub.annotations.canEdit) { const action = qaAction; qaAction = ""; commentsQa(action) } }
+    }
     function commentsQa(action) {
+        if (!hub.annotations.canEdit) { qaAction = action; return }
         preferences.navPanel = "comments"
         const first = hub.annotations.firstEditable()
         if (action === "select" || action === "format" || action === "colors" || action === "note") view.selectAnnotation(first, true)
@@ -154,13 +161,27 @@ Rectangle {
         }
         else if (action === "review" || action === "review-filter") {
             const all = hub.annotations.idsWithText()
-            const set = (ids, status, ticked) => { hub.annotations.choose(ids); if (status) hub.annotations.setReviewStatus(status); if (ticked) hub.annotations.checkSelected(true) }
+            const set = (ids, status, ticked) => { hub.annotations.choose(ids); if (status) hub.annotations.setReviewStatus(status); if (ticked) hub.annotations.setCheckmark(true) }
             set(all.slice(2, 3), "rejected", false)
             set(all.slice(0, 2), "accepted", true)
             commentsPanel.sortBy(CommentsModel.ByStatus)
             if (action === "review-filter") commentsPanel.openFilter()
         }
         else if (action === "reply") commentsPanel.reply(first)
+        else if (action === "talk" || action === "history") {
+            const id = hub.annotations.idsWithText()[0]
+            const one = hub.annotations.reply(id, "متن میں اختلاف ہے")
+            hub.annotations.reply(hub.annotations.reply(one, "Which copy? ".repeat(30)), "المخطوطة الأولى")
+            hub.annotations.setReviewStatus("completed", one)
+            hub.annotations.setCheckmark(true, one)
+            hub.annotations.setDraft(id, "half a thought")
+            view.selectAnnotation(id, true)
+            if (action === "history") {
+                hub.annotations.setReviewStatus("accepted")
+                hub.annotations.setCheckmark(true)
+                hub.askProperties()
+            }
+        }
         else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeNew("typewriter", 0, Qt.rect(0.4, 0.3, 0, 0), Qt.point(0, 0)) }
         else if (action === "textbox") { view.tool = ReaderViewport.TextboxTool; overlay.typeNew("textbox", 0, Qt.rect(0.3, 0.3, 0.3, 0.08), Qt.point(0, 0)) }
         else if (action === "callout") { view.tool = ReaderViewport.CalloutTool; overlay.typeNew("callout", 0, Qt.rect(0.5, 0.3, 0.3, 0.08), Qt.point(0.25, 0.42)) }
@@ -337,7 +358,7 @@ Rectangle {
             return
         }
         hub.annotations.finishDrawing()
-        overlay.finishWriting(true)
+        overlay.finishWriting()
         const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
         const counts = hub.annotations.saveCounts()
         const commentWork = counts.added + counts.changed + counts.removed > 0
@@ -406,7 +427,7 @@ Rectangle {
             return
         }
         hub.annotations.finishDrawing()
-        overlay.finishWriting(true)
+        overlay.finishWriting()
         if (flatten && hub.annotations.count === 0) tab.problemReported(tab.saveMessage("nothingToFlatten"))
         else if (flatten) saveDialog.ask("flatten")
         else if (tab.hiddenToAnswer) saveDialog.ask(tab.savingAs ? "as" : "copy")
@@ -913,7 +934,7 @@ Rectangle {
         if (wantedHit.source) {
             if (["", "none", "loading"].indexOf(wantedHit.source === "bookmark" ? bookmarkModel.status : hub.annotations.status) >= 0) return
             if (wantedHit.source === "bookmark") goToBookmark(wantedHit)
-            else view.selectAnnotation(wantedHit.id, true)
+            else view.selectAnnotation(hub.annotations.info(wantedHit.id).talk || wantedHit.id, true)
             wantedHit = null
             return
         }

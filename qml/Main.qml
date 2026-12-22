@@ -383,6 +383,8 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
     Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
+    Shortcut { sequence: "F8"; enabled: root.currentHub !== null; onActivated: root.currentHub.panel.step(1) }
+    Shortcut { sequence: "Shift+F8"; enabled: root.currentHub !== null; onActivated: root.currentHub.panel.step(-1) }
     Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }

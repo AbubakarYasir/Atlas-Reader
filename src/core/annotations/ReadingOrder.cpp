@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace atlas::annotations {
@@ -76,6 +78,33 @@ std::vector<const Annotation*> inReadingOrder(std::vector<const Annotation*> com
         }
     }
     return out;
+}
+
+Answers answersIn(std::span<const Annotation* const> comments) {
+    Answers answers;
+    for (const Annotation* a : comments) if (!a->replyTo.empty()) answers[a->replyTo].push_back(a);
+    for (auto& [id, replies] : answers) std::ranges::stable_sort(replies, {}, &Annotation::created);
+    return answers;
+}
+
+std::vector<Answer> talkUnder(const std::string& id, const Answers& answers) {
+    std::vector<Answer> talk;
+    std::unordered_set<std::string_view> known{id}; // a ring is walked once
+    std::vector<Answer> open;
+    const auto push = [&](const std::string& to, int depth) {
+        const auto found = answers.find(to);
+        if (found == answers.end()) return;
+        for (auto reply = found->second.rbegin(); reply != found->second.rend(); ++reply) open.push_back({*reply, depth});
+    };
+    push(id, 0);
+    while (!open.empty()) {
+        const Answer next = open.back();
+        open.pop_back();
+        if (!known.insert(next.reply->id).second) continue;
+        talk.push_back(next);
+        push(next.reply->id, next.depth + 1);
+    }
+    return talk;
 }
 
 } // namespace atlas::annotations

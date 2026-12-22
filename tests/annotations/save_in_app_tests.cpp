@@ -170,6 +170,28 @@ void checkRepliesAndCopies() {
 }
 
 // The book is closed and opened again while its save is running.
+// Each save keeps what a reviewer said, so the PDF knows every status there was.
+void checkReviewHistory() {
+    SavingReader s;
+    Reader& r = s.r;
+    r.pen(View::PencilTool, Qt::blue, 8);
+    r.drag({r.at(0.2, 0.4), r.at(0.6, 0.4)});
+    const QString id = QString::fromStdString(r.notes->editor().all().front()->id);
+    for (const char* status : {"accepted", "rejected"}) {
+        require(r.notes->setReviewStatus(QString::fromLatin1(status), id), "A status.");
+        s.save();
+        require(s.ok, "Saved: " + s.reason.toStdString());
+    }
+    require(r.notes->setCheckmark(true, id), "A checkmark that is not saved.");
+    QStringList said;
+    QObject::connect(r.notes.get(), &AnnotationDocument::reviewHistoryReady, r.view, [&](const QString& about, const QVariantList& marks) {
+        if (about == id) for (const QVariant& mark : marks) said << mark.toMap().value(QStringLiteral("state")).toString();
+    });
+    r.notes->askReviewHistory(id);
+    waitFor([&] { return !said.isEmpty(); }, "the review history");
+    require(said == QStringList({QStringLiteral("accepted"), QStringLiteral("rejected"), QStringLiteral("marked")}), "All three in order: " + said.join(u' ').toStdString());
+}
+
 void checkReopenedDuringSave() {
     SavingReader s;
     Reader& r = s.r;
@@ -282,7 +304,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"while drawing", checkSaveWhileDrawing}, {"failed", checkFailedSave},
-                                                         {"copies", checkRepliesAndCopies}, {"reopened", checkReopenedDuringSave},
+                                                         {"copies", checkRepliesAndCopies}, {"review history", checkReviewHistory}, {"reopened", checkReopenedDuringSave},
                                                          {"closed", checkClosedDuringSave}, {"asked again", checkAskedAgainTooSoon},
                                                          {"first line", checkOnlyAnUnfinishedLine}, {"unreadable", checkUnreadableAfterSave}};
     for (const auto& [name, check] : checks) {

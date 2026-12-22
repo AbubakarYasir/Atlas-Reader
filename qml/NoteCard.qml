@@ -6,8 +6,8 @@ import QtQuick.Shapes
 
 // A comment's pop-up note: at the page's edge, joined to its mark by a band of the
 // mark's colour (FOXIT_PARITY §3.8.1). The text is kept when it loses the keyboard,
-// after a pause in typing, and when the note closes. A reply is sent with Enter, before a
-// save and when the note closes, not when the keyboard goes elsewhere for a moment.
+// after a pause in typing, and when the note closes. A reply waits until it is sent: it is
+// a draft that the panel shows too, and goes with the next save.
 Item {
     id: note
 
@@ -19,6 +19,7 @@ Item {
     property var info: ({})
     property size chosen: Qt.size(0, 0) // as the reader dragged it; 0: as wide as last time, as high as its text
     property var replies: []
+    property string draft: annotations.draftFor(annotationId) // an answer that is not sent yet
     signal closeRequested()
     signal placed()                     // moved or sized by the reader
     signal menuRequested(Item from)
@@ -34,7 +35,7 @@ Item {
         const now = annotations.repliesTo(annotationId)
         if (JSON.stringify(now) !== JSON.stringify(replies)) replies = now
     }
-    readonly property bool writing: area.activeFocus || newReply.activeFocus || newReply.text.length > 0 || answering !== null
+    readonly property bool writing: area.activeFocus || newReply.activeFocus || answering !== null
     property Item answering: null       // the reply whose words are being changed
     function focusText() { area.forceActiveFocus(); area.cursorPosition = area.length }
     function keep() {
@@ -42,8 +43,7 @@ Item {
         if (info.editable && area.text !== info.contents) annotations.setContents(annotationId, area.text)
         if (answering) answering.keep()
     }
-    function finish() { keep(); newReply.send() }
-    function close() { finish(); closeRequested() }
+    function close() { keep(); closeRequested() }
     // The line being written stays in sight in a long talk.
     function reveal(item, line) {
         const top = item.mapToItem(talk, 0, line.y).y
@@ -54,9 +54,10 @@ Item {
 
     visible: shown && info.id !== undefined
     Component.onCompleted: { read(); area.text = info.contents || "" }
-    Component.onDestruction: finish()
+    Component.onDestruction: keep()
     Connections {
         target: note.annotations
+        function onDraftChanged(id) { if (id === note.annotationId) note.draft = note.annotations.draftFor(id) }
         function onChanged() {
             note.read()
             if (note.info.id === undefined) note.closeRequested()
@@ -203,6 +204,7 @@ Item {
                         id: answer
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.leftMargin: Math.min(modelData.depth, 3) * Theme.lg
                         spacing: 0
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.spacing }
                         RowLayout {
@@ -267,39 +269,23 @@ Item {
                         }
                     }
                 }
-                TextArea {   // Ctrl+Enter sends it, as in the panel
+                WritingField {
                     id: newReply
                     Layout.fillWidth: true
                     Layout.margins: Theme.xs
                     visible: note.annotations.canEdit && (note.replies.length > 0 || area.text.length > 0)
+                    sends: true
+                    start: note.draft
                     placeholderText: I18n.t("comment.writeReply")
-                    Accessible.name: placeholderText
-                    Accessible.description: I18n.t("comment.sendKey")
-                    ContextMenu.menu: AtlasTextMenu { id: replyMenu; editor: newReply }
-                    padding: Theme.sm
-                    wrapMode: TextEdit.Wrap
-                    selectByMouse: true
-                    color: Theme.ink
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.accentText
-                    placeholderTextColor: Theme.muted
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: Theme.raised
-                        border.width: newReply.activeFocus ? Theme.fieldFocusLine : 1
-                        border.color: newReply.activeFocus ? Theme.focusRing : Theme.controlBorder
-                    }
                     font.family: preferences.noteFont || I18n.contentFamily(text) || I18n.uiFamily
                     font.pixelSize: preferences.noteTextSize
-                    function send() {
-                        if (text.trim().length > 0 && note.annotations.reply(note.annotationId, text).length > 0) text = ""
+                    onWritten: (text) => note.annotations.setDraft(note.annotationId, text)
+                    onSent: (text) => {
+                        if (note.annotations.reply(note.annotationId, text).length === 0) return
+                        note.annotations.setDraft(note.annotationId, "")
                     }
+                    onLeaveRequested: { note.close(); note.view.forceActiveFocus() }
                     onCursorRectangleChanged: if (activeFocus) note.reveal(newReply, cursorRectangle)
-                    onActiveFocusChanged: if (activeFocus) note.reveal(newReply, Qt.rect(0, 0, width, height))
-                    Keys.onPressed: (event) => {
-                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) { event.accepted = true; send() }
-                    }
-                    Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
                 }
             }
         }

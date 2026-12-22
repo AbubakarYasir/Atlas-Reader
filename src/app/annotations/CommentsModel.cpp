@@ -41,6 +41,7 @@ QColor qColor(std::uint32_t rgba) {
 const std::string& dateOf(const Annotation& a) { return a.modified.empty() ? a.created : a.modified; }
 
 QString statusName(const Annotation& a) { return a.review.status.empty() ? QStringLiteral("none") : qs(a.review.status); }
+QString wordsName(const Annotation& a) { return a.contents.empty() ? QStringLiteral("no") : QStringLiteral("yes"); }
 QString checkName(const Annotation& a) { return a.review.checked ? QStringLiteral("yes") : QStringLiteral("no"); }
 // In the order of the menu, without one last.
 std::ptrdiff_t statusPlace(const QString& name) { return std::ranges::find(annotations::reviewStatuses, name.toStdString()) - annotations::reviewStatuses.begin(); }
@@ -72,7 +73,22 @@ void CommentsModel::setSortBy(int sort) {
     sort = std::clamp<int>(sort, ByPage, ByCheck);
     if (sort_ == sort) return;
     sort_ = sort;
+    reversed_ = false;
     collapsed_.clear();
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setReversed(bool reversed) {
+    if (reversed_ == reversed) return;
+    reversed_ = reversed;
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setFirstAuthorOnly(bool only) {
+    if (firstAuthorOnly_ == only) return;
+    firstAuthorOnly_ = only;
     emit viewChanged();
     rebuild();
 }
@@ -97,6 +113,7 @@ void CommentsModel::setAuthors(const QStringList& authors) { setFilter(authors_,
 
 void CommentsModel::setColors(const QStringList& colors) { setFilter(colors_, colors); }
 void CommentsModel::setStatuses(const QStringList& statuses) { setFilter(statuses_, statuses); }
+void CommentsModel::setWords(const QStringList& words) { setFilter(words_, words); }
 void CommentsModel::setChecks(const QStringList& checks) { setFilter(checks_, checks); }
 
 void CommentsModel::collapseAll(bool collapsed) {
@@ -187,7 +204,13 @@ QVariantList CommentsModel::searchComments(const QString& text, int flags) const
     for (const Annotation* a : document_->editor().all()) {
         if (!a->hiddenInPdf && !a->contents.empty()) written.push_back(a);
     }
-    return commentsWith(inReadingOrder(std::move(written), direction()), text, reader::searchOptions(flags));
+    QVariantList found = commentsWith(inReadingOrder(std::move(written), direction()), text, reader::searchOptions(flags));
+    for (QVariant& one : found) { // a reply is read with its comment
+        QVariantMap hit = one.toMap();
+        hit.insert(QStringLiteral("id"), document_->info(hit.value(QStringLiteral("id")).toString()).value(QStringLiteral("talk")));
+        one = hit;
+    }
+    return found;
 }
 
 void CommentsModel::exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info) {
@@ -287,16 +310,19 @@ bool CommentsModel::matches(const Annotation& a, const std::u16string& needle) c
 void CommentsModel::rebuild() {
     rebuild_.stop();
     std::vector<const Annotation*> comments;
-    std::unordered_map<std::string, std::vector<const Annotation*>> replies;
+    Answers answers;
     QSet<QString> kindsHere;
     QSet<QString> authorsHere;
     QSet<QString> colorsHere;
     QSet<QString> statusesHere;
     QSet<QString> checksHere;
+    QSet<QString> wordsHere;
     if (document_) {
-        for (const Annotation* a : document_->editor().all()) {
+        const auto all = document_->editor().all();
+        answers = answersIn(all);
+        for (const Annotation* a : all) {
             if (!a->replyTo.empty()) {
-                replies[a->replyTo].push_back(a);
+                if (!firstAuthorOnly_) authorsHere.insert(qs(a->author));
                 continue;
             }
             if (a->hiddenInPdf) continue;
@@ -306,36 +332,22 @@ void CommentsModel::rebuild() {
             colorsHere.insert(qColor(a->color).name());
             statusesHere.insert(statusName(*a));
             checksHere.insert(checkName(*a));
+            wordsHere.insert(wordsName(*a));
         }
     }
     const int total = static_cast<int>(comments.size());
-    // The whole conversation under a comment, oldest first.
-    const auto threadOf = [&replies](const Annotation& a) {
-        std::vector<const Annotation*> thread;
-        std::vector<std::string> open{a.id};
-        while (!open.empty()) {
-            const auto found = replies.find(open.back());
-            open.pop_back();
-            if (found == replies.end()) continue;
-            for (const Annotation* reply : found->second) {
-                thread.push_back(reply);
-                open.push_back(reply->id);
-            }
-        }
-        std::stable_sort(thread.begin(), thread.end(), [](const Annotation* x, const Annotation* y) { return x->created < y->created; });
-        return thread;
-    };
-
     const std::u16string needle = folded(query_.trimmed());
     std::erase_if(comments, [&](const Annotation* a) {
         if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(shownKindName(*a)))) return true;
-        if (!authors_.isEmpty() && !authors_.contains(qs(a->author))) return true;
         if (!colors_.isEmpty() && !colors_.contains(qColor(a->color).name())) return true;
         if (!statuses_.isEmpty() && !statuses_.contains(statusName(*a))) return true;
         if (!checks_.isEmpty() && !checks_.contains(checkName(*a))) return true;
+        if (!words_.isEmpty() && !words_.contains(wordsName(*a))) return true;
+        const auto talk = talkUnder(a->id, answers);
+        const auto wrote = [this](const Annotation& one) { return authors_.contains(qs(one.author)); };
+        if (!authors_.isEmpty() && !wrote(*a) && (firstAuthorOnly_ || std::ranges::none_of(talk, wrote, [](const Answer& one) -> const Annotation& { return *one.reply; }))) return true;
         if (needle.empty() || matches(*a, needle)) return false;
-        const auto thread = threadOf(*a);
-        return std::none_of(thread.begin(), thread.end(), [&](const Annotation* reply) { return matches(*reply, needle); });
+        return std::ranges::none_of(talk, [&](const Answer& answer) { return matches(*answer.reply, needle); });
     });
 
     // Down the page inside every group, the newest day first.
@@ -364,6 +376,8 @@ void CommentsModel::rebuild() {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first < y.first; }); // what is left to do first
     }
 
+    if (reversed_) std::ranges::reverse(groups);
+
     std::vector<Row> rows;
     order_.clear();
     for (const auto& [group, members] : groups) {
@@ -371,8 +385,8 @@ void CommentsModel::rebuild() {
         rows.push_back({HeaderRow, {}, group, static_cast<int>(members.size())});
         if (collapsed_.contains(group)) continue;
         for (const Annotation* a : members) {
-            rows.push_back({CommentRow, a->id, group, 0});
-            for (const Annotation* reply : threadOf(*a)) rows.push_back({ReplyRow, reply->id, group, 0});
+            rows.push_back({CommentRow, a->id, group});
+            for (const Answer& answer : talkUnder(a->id, answers)) rows.push_back({ReplyRow, answer.reply->id, group, 0, answer.depth});
         }
     }
     replaceRows(std::move(rows));
@@ -387,6 +401,9 @@ void CommentsModel::rebuild() {
     std::ranges::sort(allStatuses_, {}, statusPlace);
     allChecks_ = QStringList{checksHere.begin(), checksHere.end()};
     allChecks_.sort();
+    allWords_ = QStringList{wordsHere.begin(), wordsHere.end()};
+    allWords_.sort(Qt::CaseSensitive);
+    std::ranges::reverse(allWords_); // with words first
     allKinds_.sort();
     allAuthors_.sort(Qt::CaseInsensitive);
     emit countsChanged();
@@ -426,6 +443,7 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
     case RowTypeRole: return static_cast<int>(row.type);
     case GroupRole: return row.group;
     case MembersRole: return row.members;
+    case DepthRole: return row.depth;
     case CollapsedRole: return collapsed_.contains(row.group);
     case IdRole: return qs(row.id);
     default: break;
@@ -455,7 +473,7 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> CommentsModel::roleNames() const {
-    return {{RowTypeRole, "rowType"}, {IdRole, "annotationId"}, {GroupRole, "group"}, {MembersRole, "members"},
+    return {{RowTypeRole, "rowType"}, {IdRole, "annotationId"}, {GroupRole, "group"}, {MembersRole, "members"}, {DepthRole, "depth"},
             {CollapsedRole, "collapsed"}, {KindRole, "kind"}, {AuthorRole, "author"}, {ContentsRole, "contents"},
             {MarkedTextRole, "markedText"}, {DateRole, "date"}, {ColorRole, "markColor"}, {PageRole, "page"},
             {SelectedRole, "isSelected"}, {EditableRole, "isEditable"}, {ConflictRole, "isConflict"}, {SavedRole, "isSaved"}, {StatusRole, "status"},

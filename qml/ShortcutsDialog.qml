@@ -44,7 +44,7 @@ DialogWindow {
         { key: "ribbon.comment", ids: [] }, // the comment tools, and what is said below
         { key: "ribbon.accessibility", ids: ["shortcutList", "commandSearch", "goToRibbon", "goToThePage", "goToPanel", "nextPart", "previousPart", "menu", "leave"] }
     ]
-    readonly property var commentIds: ["showComments", "hideComments", "exportComments", "exportHighlights", "savedStyle"]
+    readonly property var commentIds: ["nextComment", "previousComment", "showComments", "hideComments", "exportComments", "exportHighlights", "savedStyle"]
 
     readonly property var rows: {
         const words = I18n.fold(field.text.trim())

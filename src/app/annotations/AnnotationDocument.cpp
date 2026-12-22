@@ -4,6 +4,7 @@
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/document/FileRevision.h"
 #include "app/document/QpdfAnnotationReader.h"
+#include "core/annotations/ReadingOrder.h"
 
 #include <QClipboard>
 #include <QFile>
@@ -275,9 +276,33 @@ void AnnotationDocument::retryStore() {
     else store();
 }
 
+void AnnotationDocument::finishDrawing() {
+    emit aboutToSave();
+    sendDrafts();
+}
+
+void AnnotationDocument::setDraft(const QString& id, const QString& text) {
+    if (drafts_.value(id) == text) return;
+    if (text.isEmpty()) drafts_.remove(id);
+    else drafts_.insert(id, text);
+    emit draftChanged(id);
+}
+
+void AnnotationDocument::sendDrafts() {
+    const auto drafts = std::exchange(drafts_, {});
+    for (auto draft = drafts.cbegin(); draft != drafts.cend(); ++draft) {
+        reply(draft.key(), *draft);
+        emit draftChanged(draft.key());
+    }
+}
+
 void AnnotationDocument::flush() {
     dragging_ = false;
     if (editor_.isErasing()) editor_.cancelErase();
+    for (const auto drafts = std::exchange(drafts_, {}); const auto& [id, words] : drafts.asKeyValueRange()) {
+        const Annotation* parent = editable() ? editor_.find(utf8(id)) : nullptr;
+        if (parent != nullptr && !words.trimmed().isEmpty()) static_cast<void>(editor_.add(answerTo(*parent, words)));
+    }
     if (service_ && !documentId_.empty() && editor_.hasUnstored()) {
         service_->flush(documentId_, editor_.revision(), editor_.unstored());
     }
@@ -364,16 +389,24 @@ QVariantMap AnnotationDocument::selectionInfo() const {
 }
 
 QVariantList AnnotationDocument::repliesTo(const QString& id) const {
-    auto thread = editor_.repliesTo(utf8(id));
-    std::ranges::stable_sort(thread, {}, &Annotation::created);
     QVariantList out;
-    for (const Annotation* reply : thread) out << info(qs(reply->id));
+    for (const Answer& answer : talkUnder(utf8(id), answersIn(editor_.all()))) {
+        QVariantMap about = info(qs(answer.reply->id));
+        about.insert(QStringLiteral("depth"), answer.depth);
+        out << about;
+    }
     return out;
 }
 
 QVariantMap AnnotationDocument::info(const QString& id) const {
     const Annotation* a = editor_.find(utf8(id));
     if (a == nullptr) return {};
+    const Annotation* first = a;
+    for (std::size_t step = 0; !first->replyTo.empty() && step < editor_.size(); ++step) {
+        const Annotation* parent = editor_.find(first->replyTo);
+        if (parent == nullptr) break;
+        first = parent;
+    }
     QVariantMap out = styleOf(*a);
     out.insert({
         {QStringLiteral("id"), id},
@@ -389,6 +422,7 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("contents"), qs(a->contents)},
         {QStringLiteral("box"), QRectF{QPointF{a->rect.left, a->rect.top}, QPointF{a->rect.right, a->rect.bottom}}},
         {QStringLiteral("replyTo"), qs(a->replyTo)},
+        {QStringLiteral("talk"), qs(first->id)},
         {QStringLiteral("conflict"), a->state == StorageState::conflict},
         {QStringLiteral("left"), a->state == StorageState::conflict && editor_.pdfVersion(a->id) == nullptr},
         {QStringLiteral("locked"), a->locked},
@@ -408,12 +442,13 @@ bool AnnotationDocument::setContents(const QString& id, const QString& text) {
     return allowed() && finish(editor_.setContents(utf8(id), utf8(text)));
 }
 
-bool AnnotationDocument::setDetails(const QVariantMap& changes) {
+bool AnnotationDocument::setDetails(const QVariantMap& changes, const QString& id) {
     const auto given = [&changes](const QString& name) {
         const auto found = changes.find(name);
         return found == changes.end() ? std::nullopt : std::optional{utf8(found->toString().trimmed())};
     };
-    return !selection_.empty() && allowed() && finish(editor_.setDetails(selection_, given(QStringLiteral("author")), given(QStringLiteral("subject"))));
+    const auto ids = chosenOr(id);
+    return !ids.empty() && allowed() && finish(editor_.setDetails(ids, given(QStringLiteral("author")), given(QStringLiteral("subject"))));
 }
 
 bool AnnotationDocument::setText(std::vector<TextEdit> edits) {
@@ -477,6 +512,14 @@ void AnnotationDocument::addWords(const Annotation& where, std::string words) {
     if (!words.empty()) static_cast<void>(add(noteAt(where, std::move(words))));
 }
 
+Annotation AnnotationDocument::answerTo(const Annotation& parent, const QString& text) const {
+    Annotation answer = noteAt(parent, utf8(text));
+    answer.replyTo = parent.id;
+    answer.id = newId();
+    answer.author = utf8(author_);
+    return answer;
+}
+
 QString AnnotationDocument::reply(const QString& id, const QString& text) {
     const Annotation* parent = editor_.find(utf8(id));
     if (parent != nullptr && afterSave([this, id, text, about = *parent] {
@@ -484,9 +527,7 @@ QString AnnotationDocument::reply(const QString& id, const QString& text) {
             else addWords(about, utf8(text));
         })) return {};
     if (parent == nullptr || text.trimmed().isEmpty()) return {};
-    Annotation answer = noteAt(*parent, utf8(text));
-    answer.replyTo = parent->id;
-    return QString::fromStdString(add(std::move(answer)));
+    return qs(add(answerTo(*parent, text)));
 }
 
 bool AnnotationDocument::remove(const QString& id) {
@@ -773,8 +814,37 @@ bool AnnotationDocument::markSelectedAs(const QString& kind) {
 
 bool AnnotationDocument::lockSelected(bool locked) { return allowed() && finish(editor_.setLocked(selection_, locked)); }
 
-bool AnnotationDocument::setReviewStatus(const QString& status) { return allowed() && finish(editor_.setStatus(selection_, utf8(status), utf8(author_))); }
-bool AnnotationDocument::checkSelected(bool checked) { return allowed() && finish(editor_.setChecked(selection_, checked, utf8(author_))); }
+bool AnnotationDocument::setReviewStatus(const QString& status, const QString& id) {
+    return allowed() && finish(editor_.setStatus(chosenOr(id), utf8(status), utf8(author_)));
+}
+bool AnnotationDocument::setCheckmark(bool checked, const QString& id) { return allowed() && finish(editor_.setChecked(chosenOr(id), checked, utf8(author_))); }
+
+void AnnotationDocument::askReviewHistory(const QString& id) {
+    const Annotation* a = editor_.find(utf8(id));
+    if (a == nullptr) return;
+    const auto answer = [this, id, now = a->review, asked = generation_](std::vector<PdfReviewMark> marks) {
+        if (asked != generation_) return;
+        // What the comment has by now and the PDF does not say.
+        for (const bool tick : {false, true}) {
+            const std::string state = tick ? (now.checked ? "marked" : "unmarked") : now.status.empty() ? "none" : now.status;
+            const auto last = std::find_if(marks.rbegin(), marks.rend(), [tick](const PdfReviewMark& mark) { return mark.tick == tick; });
+            if (last != marks.rend() ? last->state == state : tick ? !now.checked : now.status.empty()) continue;
+            marks.push_back({{}, {}, tick, state, tick ? now.checkedBy : now.statusBy, tick ? now.checkedAt : now.statusAt});
+        }
+        QVariantList out;
+        for (const PdfReviewMark& mark : marks) {
+            out << QVariantMap{{QStringLiteral("tick"), mark.tick}, {QStringLiteral("state"), qs(mark.state)}, {QStringLiteral("by"), qs(mark.by)}, {QStringLiteral("at"), qs(mark.date)}};
+        }
+        emit reviewHistoryReady(id, out);
+    };
+    if (a->pdfRef.empty() || service_ == nullptr) return answer({});
+    QtConcurrent::run([path = path_, password = service_->passwordFor(path_), ref = a->pdfRef] {
+        std::vector<PdfReviewMark> marks = QpdfAnnotationReader::read(QpdfInspector::locate(), path, password).reviewMarks;
+        std::erase_if(marks, [&ref](const PdfReviewMark& mark) { return mark.comment != ref; });
+        std::ranges::stable_sort(marks, {}, &PdfReviewMark::date);
+        return marks;
+    }).then(this, answer);
+}
 
 bool AnnotationDocument::canPaste() {
     if (copied().annotations.empty()) return false;
@@ -970,7 +1040,7 @@ void AnnotationDocument::beginSave(SaveReady ready) {
         ready(std::move(busy));
         return;
     }
-    emit aboutToSave();
+    finishDrawing();
     saveReady_ = std::move(ready);
     emit statusChanged(); // nothing new is drawn while the last changes are stored
     store(); // also tries again what could not be stored earlier

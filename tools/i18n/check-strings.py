@@ -18,7 +18,7 @@ LANGUAGES = ("en", "ar", "ur")
 # Keys built at runtime from a prefix plus a known suffix set.
 DYNAMIC = {
     "step.": ["comment." + kind for kind in ("add", "remove", "restore", "move", "resize", "rotate", "style", "contents", "hide",
-                                             "show", "erase", "duplicate", "paste", "importFile", "revert")]
+                                             "show", "erase", "duplicate", "paste", "importFile", "revert", "group", "ungroup", "combine", "review", "lock")]
              + ["bookmark." + kind for kind in ("create", "rename", "setLocation", "setNotes", "move", "remove", "hide", "unhide",
                                                 "requestEmbed", "cancelEmbed", "autoCreate", "resolve", "setLook", "revert")],
     "why.": ["noBook", "nothingUndo", "nothingRedo", "noSelection", "noComment", "emptyClipboard", "noView", "noClosed",
@@ -48,6 +48,7 @@ DYNAMIC = {
     "comments.checked.": ["yes", "no"],
     "comment.text.": ["bold", "italic", "underline", "strikeout"],
     "comment.align.": ["left", "center", "right", "justify", "top", "middle", "bottom"],
+    "comments.words.": ["yes", "no"],
     "comment.direction.": ["ltr", "rtl"],
     "comment.icon.": ["Note", "Comment", "Help", "Key", "Insert", "Paragraph"],
     "comment.end.": ["none", "openArrow", "closedArrow", "reverseOpenArrow", "reverseClosedArrow", "butt", "circle",

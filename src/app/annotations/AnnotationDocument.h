@@ -10,6 +10,7 @@
 #include "core/annotations/AnnotationEditor.h"
 
 #include <QColor>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -114,20 +115,27 @@ public:
     Q_INVOKABLE bool matchSelected(const QString& what); // width, height, both: like the one chosen last
     Q_INVOKABLE bool markSelectedAs(const QString& kind); // highlight, underline, strikeout, squiggly
     Q_INVOKABLE bool lockSelected(bool locked);
-    Q_INVOKABLE bool setReviewStatus(const QString& status); // of the selection: a name of core reviewStatuses, or ""
-    Q_INVOKABLE bool checkSelected(bool checked);
+    // Of the selection, or of the one with this ID, which can be a reply.
+    Q_INVOKABLE bool setReviewStatus(const QString& status, const QString& id = {}); // a name of core reviewStatuses, or ""
+    Q_INVOKABLE bool setCheckmark(bool checked, const QString& id = {});
+    // Everything reviewers said of it, as the PDF keeps it and with what is not saved yet: answered by reviewHistoryReady.
+    Q_INVOKABLE void askReviewHistory(const QString& id);
     Q_INVOKABLE static bool canPaste();      // comments; false when something else was copied since
     Q_INVOKABLE static QString pasteText();  // words another program or a page put on the clipboard
     // Any keys of a look but those of typed words (ReaderViewport::styleText); what is missing stays.
     Q_INVOKABLE bool styleSelected(const QVariantMap& changes);
-    // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
+    // id, kind, page, author, created, modified, contents, color, state, editable, replyTo, and talk:
+    // the comment it all began with.
     Q_INVOKABLE QVariantMap info(const QString& id) const;
-    Q_INVOKABLE QVariantList repliesTo(const QString& id) const; // info() of each, the whole talk, oldest first
+    Q_INVOKABLE QVariantList repliesTo(const QString& id) const; // info() of each and its `depth`, every answer under what it answers
     Q_INVOKABLE QStringList idsWithText() const; // shown ones that have a note, replies left out
     Q_INVOKABLE QString firstEditable() const; // in page order, or ""
     Q_INVOKABLE bool setContents(const QString& id, const QString& text);
-    Q_INVOKABLE bool setDetails(const QVariantMap& changes); // {author, subject} of the selection
+    Q_INVOKABLE bool setDetails(const QVariantMap& changes, const QString& id = {}); // {author, subject} of the selection, or of one
     Q_INVOKABLE QString reply(const QString& id, const QString& text); // the reply's ID, or ""
+    // A reply that is not sent yet. It goes with the next save, and when the book closes.
+    Q_INVOKABLE QString draftFor(const QString& id) const { return drafts_.value(id); }
+    Q_INVOKABLE void setDraft(const QString& id, const QString& text);
     Q_INVOKABLE bool remove(const QString& id);
     Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
     Q_INVOKABLE void resolveLeft(bool keep); // every one the PDF no longer has
@@ -168,7 +176,7 @@ public:
     // False when there is no save to wait for.
     bool afterSave(std::function<void()> edit);
     // What is being drawn becomes a comment now (before counting what to save).
-    Q_INVOKABLE void finishDrawing() { emit aboutToSave(); }
+    Q_INVOKABLE void finishDrawing();
     Q_INVOKABLE void retryStore();
     [[nodiscard]] bool isDragging() const { return dragging_; }
     bool beginErase(int page, double radius, annotations::PageSize size, bool partial);
@@ -195,6 +203,9 @@ signals:
     void refused(const QString& reason);
     void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.
+    // {tick, state, by, at} of each, the oldest first.
+    void reviewHistoryReady(const QString& id, const QVariantList& marks);
+    void draftChanged(const QString& id);
     void pdfFollowed(int added, int updated, int removed, int conflicts, int left);
 
 private:
@@ -236,6 +247,10 @@ private:
     QTimer retry_;
     std::vector<std::function<void()>> later_; // see afterSave
     void doLater();
+    QMap<QString, QString> drafts_; // by the comment they answer
+    void sendDrafts();
+    [[nodiscard]] annotations::Annotation answerTo(const annotations::Annotation& parent, const QString& text) const;
+    [[nodiscard]] std::vector<std::string> chosenOr(const QString& id) const { return id.isEmpty() ? selection_ : std::vector{id.toStdString()}; }
     SaveReady saveReady_; // waits for the last changes to be stored
     bool afterSave_{false}; // the PDF changed because Atlas saved it
     bool reopen_{false};    // the saved comments could not be read back yet

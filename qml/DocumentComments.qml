@@ -37,7 +37,7 @@ Item {
             const words = leftOut > 0 ? I18n.t("comments.importedSome", added, leftOut) : I18n.t("comments.imported", added)
             hub.say((simplified > 0 ? words + "\n" + I18n.t("comments.importedPlain") : words) + statuses)
         }
-        onAboutToSave: hub.overlay.finishWriting(true)
+        onAboutToSave: { hub.overlay.finishWriting(); if (hub.panel) hub.panel.finishWriting() }
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
         onPdfFollowed: (added, updated, removed, conflicts, left) => {
@@ -259,7 +259,16 @@ Item {
         menu.fromList = panel !== null && panel.listFocused
         menu.at = Qt.point(x, y)
         menu.canPaste = from === hub.view && canPaste()
+        menu.hasTalk = annotations.repliesTo(about.talk).length > 0
         menu.popup(from, x, y)
+    }
+    // Who said what about a comment, each answer under what it answers.
+    function talkText(id) {
+        return [annotations.info(id)].concat(annotations.repliesTo(id)).map(one => {
+            const who = [one.author || I18n.t(CommentTools.kind(one.kind).key), CommentTools.dateText(one.modified || one.created)].filter(s => s).join(", ")
+            const indent = "    ".repeat(one.depth === undefined ? 0 : one.depth + 1)
+            return indent + who + ": " + one.contents.replace(/\n/g, "\n" + indent)
+        }).join("\n")
     }
     // The nth look kept for the tool in use, or for what is chosen.
     function useSavedStyle(index) {
@@ -293,10 +302,12 @@ Item {
         property bool fromList: false       // opened there with the menu key
         property point at                   // of the page, where a paste goes
         property bool canPaste: false
+        property bool hasTalk: false
         function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
         readonly property var info: annotations.selectionInfo
         readonly property bool reply: (about.replyTo || "").length > 0
         readonly property bool several: !reply && info.units > 1
+        readonly property var subject: reply ? about : info
         readonly property bool changeable: reply ? about.editable === true : info.editable === true
         readonly property bool arrangeable: !reply && changeable && info.movable > 0
         readonly property bool isMark: !reply && info.markup === true
@@ -345,6 +356,16 @@ Item {
             applies: !menu.several && menu.isMark
             text: I18n.t("comment.copyText")
             onTriggered: hub.copyMarkedText(menu.about.id)
+        }
+        AtlasMenuItem {
+            applies: !menu.several && !menu.isMark && (menu.about.contents || "").length > 0
+            text: I18n.t("comment.copyText")
+            onTriggered: { readerController.copyText(menu.about.contents); menu.giveBack() }
+        }
+        AtlasMenuItem {
+            applies: !menu.several && menu.hasTalk
+            text: I18n.t("comment.copyTalk")
+            onTriggered: { readerController.copyText(hub.talkText(menu.about.talk)); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: menu.changeable && !menu.isMark && !menu.reply
@@ -445,25 +466,25 @@ Item {
         AtlasMenuSeparator {}
         AtlasMenu {
             title: I18n.t("comment.setStatus")
-            applies: !menu.reply && menu.info.lockable === true
+            applies: menu.subject.lockable === true
             Repeater {
-                model: ["none", "accepted", "rejected", "cancelled", "completed", "deferred", "future"]
+                model: CommentTools.statuses
                 delegate: AtlasMenuItem {
                     required property string modelData
                     readonly property string status: modelData === "none" ? "" : modelData
                     text: I18n.t("comment.status." + modelData)
                     choice: true
-                    on: menu.info?.status === status
-                    onTriggered: annotations.setReviewStatus(status)
+                    on: menu.subject?.status === status
+                    onTriggered: annotations.setReviewStatus(status, menu.reply ? menu.about.id : "")
                 }
             }
         }
         AtlasMenuItem {
-            applies: !menu.reply && menu.info.lockable === true
+            applies: menu.subject.lockable === true
             text: I18n.t("comment.check")
             choice: true
-            on: menu.info.checked === true
-            onTriggered: annotations.checkSelected(!on)
+            on: menu.subject.checked === true
+            onTriggered: annotations.setCheckmark(!on, menu.reply ? menu.about.id : "")
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {
@@ -496,8 +517,7 @@ Item {
         }
         AtlasMenuItem {
             text: I18n.t("comment.properties")
-            applies: !menu.reply
-            onTriggered: properties.ask()
+            onTriggered: properties.ask(menu.reply ? menu.about.id : "")
         }
     }
 }

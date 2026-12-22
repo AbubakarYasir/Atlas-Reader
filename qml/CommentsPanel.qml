@@ -25,7 +25,7 @@ Rectangle {
     property string editingId: ""
     property string replyingTo: ""
     readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0 || comments.colors.length > 0
-                                     || comments.statuses.length > 0 || comments.checks.length > 0
+                                     || comments.statuses.length > 0 || comments.checks.length > 0 || comments.words.length > 0
 
     color: Theme.panel
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
@@ -37,10 +37,12 @@ Rectangle {
     }
     function reply(id) {
         editingId = ""
-        const parent = annotations.info(id).replyTo || id
-        show(parent)
-        replyingTo = parent
+        show(id)
+        replyingTo = id
     }
+    property var whole: ({})            // the cards whose long words are shown to the end
+    function showWhole(id, on) { whole = Object.assign({}, whole, { [id]: on }) }
+    property int draftChanges: 0
     function show(id) {
         let row = comments.rowOf(id)
         if (row < 0) { clearFilters(); row = comments.rowOf(id) }
@@ -48,13 +50,16 @@ Rectangle {
         list.currentIndex = row
         list.positionViewAtIndex(row, ListView.Contain)
     }
+    property var writing: null          // the field with the words of a comment, while it has the keyboard
+    function finishWriting() { if (writing) writing.finish() }
+    function write(field) { field.forceActiveFocus(); field.cursorPosition = field.length }
     function focusList() { list.forceActiveFocus() }
     readonly property bool listFocused: list.activeFocus
     function openFilter() { filterPopup.open() }
     function nameColor(color) { colorName.ask(color) }
     function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
     function clearFilters() { findField.text = ""; comments.query = ""; clearChoices() }
-    function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = [] }
+    function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = []; comments.words = []; comments.firstAuthorOnly = false }
     // The next or the one before, in the order of the list and in closed groups too.
     function step(by) {
         const chosen = annotations.selection
@@ -83,15 +88,22 @@ Rectangle {
     }
 
     // The card of what is chosen on the page comes into view.
+    property string awaited: ""         // chosen, and not in the list yet: a comment just made
+    function follow(id) {
+        const row = comments.rowOf(id)
+        awaited = row < 0 ? id : ""
+        if (row >= 0) { list.currentIndex = row; list.positionViewAtIndex(row, ListView.Contain) }
+    }
     Connections {
         target: panel.annotations
         enabled: panel.visible
-        function onSelectionChanged() {
-            const ids = panel.annotations.selection
-            if (ids.length !== 1 || list.activeFocus) return
-            const row = panel.comments.rowOf(ids[0])
-            if (row >= 0) { list.currentIndex = row; list.positionViewAtIndex(row, ListView.Contain) }
-        }
+        function onSelectionChanged() { if (panel.annotations.selection.length === 1 && !list.activeFocus) panel.follow(panel.annotations.selection[0]) }
+        function onDraftChanged() { ++panel.draftChanges }
+    }
+    Connections {
+        target: panel.comments
+        enabled: panel.awaited.length > 0
+        function onCountsChanged() { if (panel.comments.rowOf(panel.awaited) >= 0) panel.follow(panel.awaited) }
     }
 
     component Tool: AtlasToolButton {}
@@ -148,16 +160,24 @@ Rectangle {
                 enabled: panel.comments.total > 0
                 onClicked: panel.exportRequested()
             }
+            Tool {
+                iconName: panel.comments.anyClosed ? "arrow_expand_all" : "arrow_collapse_all"
+                text: I18n.t(panel.comments.anyClosed ? "bookmarks.expandAll" : "bookmarks.collapseAll")
+                enabled: panel.comments.shown > 0
+                onClicked: panel.comments.collapseAll(!panel.comments.anyClosed)
+            }
             Item { Layout.fillWidth: true }
             Tool {
                 iconName: "chevron_up"
                 text: I18n.t("comments.previous")
+                shortcutHint: "Shift+F8"
                 enabled: panel.comments.shown > 0
                 onClicked: panel.step(-1)
             }
             Tool {
                 iconName: "chevron_down"
                 text: I18n.t("comments.next")
+                shortcutHint: "F8"
                 enabled: panel.comments.shown > 0
                 onClicked: panel.step(1)
             }
@@ -339,27 +359,32 @@ Rectangle {
                 required property string status
                 required property string statusBy
                 required property bool isChecked
+                required property int depth
                 readonly property string statusText: status.length === 0 ? "" : statusBy.length === 0 ? I18n.t("comment.status." + status)
                                                      : I18n.t("comment.statusBy", I18n.t("comment.status." + status), I18n.isolate(statusBy))
                 readonly property bool isLeft: isConflict && panel.annotations.info(annotationId).left === true
                 readonly property bool isHeader: rowType === CommentsModel.HeaderRow
                 readonly property bool isReply: rowType === CommentsModel.ReplyRow
                 readonly property bool editing: !isHeader && annotationId.length > 0 && panel.editingId === annotationId
-                readonly property bool replying: rowType === CommentsModel.CommentRow && panel.replyingTo === annotationId
+                // On the chosen card a field stands open: for its words, or once it has some for an answer.
+                readonly property bool open: isSelected && rowType === CommentsModel.CommentRow && panel.annotations.canEdit && panel.annotations.selection.length === 1
+                readonly property bool wordless: contents.length === 0 && isEditable && !CommentTools.isTyped(kind)
+                readonly property bool replying: !isHeader && (panel.replyingTo === annotationId || (open && !wordless && !editing && !isConflict))
+                readonly property string draft: { panel.draftChanges; return isHeader ? "" : panel.annotations.draftFor(annotationId) }
                 readonly property string words: contents.length > 0 ? contents : markedText
                 readonly property string kindName: I18n.t(CommentTools.kind(kind).key)
 
                 function toggle() {
                     list.currentIndex = index
                     list.anchor = index
-                    panel.annotations.toggleChosen(isReply ? panel.annotations.info(annotationId).replyTo : annotationId)
+                    panel.annotations.toggleChosen(isReply ? panel.annotations.info(annotationId).talk : annotationId)
                 }
                 function remove() { if (isSelected) panel.annotations.removeSelected(); else panel.annotations.remove(annotationId) }
                 function activate() {
                     list.currentIndex = index
                     list.anchor = index
                     if (isHeader) { panel.comments.toggleGroup(index); return }
-                    const target = isReply ? panel.annotations.info(annotationId).replyTo : annotationId
+                    const target = isReply ? panel.annotations.info(annotationId).talk : annotationId
                     panel.view.selectAnnotation(target, true)
                 }
                 function beginEdit() { if (isEditable) panel.edit(annotationId) }
@@ -453,7 +478,7 @@ Rectangle {
                     id: body
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     anchors.topMargin: Theme.sm
-                    anchors.leftMargin: card.isReply ? Theme.xxl : Theme.md
+                    anchors.leftMargin: card.isReply ? Theme.xxl + Math.min(card.depth, 3) * Theme.lg : Theme.md
                     anchors.rightMargin: Theme.xs
                     visible: !card.isHeader
                     spacing: Theme.sm
@@ -506,36 +531,48 @@ Rectangle {
                             }
                         }
                         Label {
+                            id: wordsLabel
                             Layout.fillWidth: true
                             Layout.rightMargin: Theme.sm
                             // A comment with neither a name nor words has its kind as the title already.
-                            visible: !card.editing && (card.words.length > 0 || card.author.length > 0)
+                            visible: !(card.editing && card.contents.length > 0) && (card.words.length > 0 || card.author.length > 0)
                             horizontalAlignment: Text.AlignLeft
                             text: card.words.length > 0 ? I18n.content(card.words) : card.kindName
                             // The reader's own words in full ink, words of the book and names of tools quieter.
                             color: card.contents.length > 0 ? Theme.ink : Theme.muted
                             wrapMode: Text.Wrap
-                            maximumLineCount: card.isSelected ? 40 : 4
+                            maximumLineCount: panel.whole[card.annotationId] === true ? 100000 : card.isSelected ? 40 : 4
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             font.family: I18n.contentFamily(text)
                             font.pixelSize: Theme.fontBody
                         }
+                        AtlasButton {
+                            visible: wordsLabel.visible && (wordsLabel.truncated || panel.whole[card.annotationId] === true)
+                            kind: "quiet"
+                            leftPadding: 0
+                            text: I18n.t(wordsLabel.truncated ? "comments.showMore" : "comments.showLess")
+                            onClicked: panel.showWhole(card.annotationId, wordsLabel.truncated)
+                        }
                         Loader {
                             Layout.fillWidth: true
                             Layout.rightMargin: Theme.sm
-                            active: card.editing
+                            active: card.editing || (card.open && card.wordless)
                             visible: active
-                            sourceComponent: CardEditor {
+                            sourceComponent: WritingField {
+                                id: wordsField
                                 start: card.contents
-                                hint: I18n.t("comment.writeHere")
-                                onDone: (text) => {
-                                    if (text !== card.contents) {
-                                        if (CommentTools.isTyped(card.kind)) { if (text.trim().length > 0) panel.view.retype(card.annotationId, text) }
-                                        else panel.annotations.setContents(card.annotationId, text)
-                                    }
-                                    if (panel.editingId === card.annotationId) panel.editingId = ""
+                                placeholderText: I18n.t("comment.writeHere")
+                                font.pixelSize: Theme.fontBody
+                                Component.onCompleted: if (card.editing) panel.write(wordsField)
+                                onActiveFocusChanged: panel.writing = activeFocus ? wordsField : null
+                                Connections { target: card; function onEditingChanged() { if (card.editing) panel.write(wordsField) } }
+                                onKept: (text) => {
+                                    if (!CommentTools.isTyped(card.kind)) panel.annotations.setContents(card.annotationId, text)
+                                    else if (text.trim().length > 0) panel.view.retype(card.annotationId, text)
                                 }
+                                onEnded: if (panel.editingId === card.annotationId) panel.editingId = ""
+                                onLeaveRequested: list.forceActiveFocus()
                             }
                         }
                         Label {
@@ -563,61 +600,37 @@ Rectangle {
                             AtlasButton { text: card.isLeft ? I18n.t("comments.keep") : I18n.t("comments.keepAtlas"); onClicked: panel.annotations.resolve(card.annotationId, true) }
                             AtlasButton { text: card.isLeft ? I18n.t("comments.remove") : I18n.t("comments.keepPdf"); onClicked: panel.annotations.resolve(card.annotationId, false) }
                         }
+                        Label {
+                            visible: card.draft.trim().length > 0 && !card.replying
+                            text: I18n.t("comments.draft")
+                            color: Theme.warning
+                            font.pixelSize: Theme.fontCaption
+                        }
                         Loader {
                             Layout.fillWidth: true
                             Layout.rightMargin: Theme.sm
                             active: card.replying
                             visible: active
-                            sourceComponent: CardEditor {
-                                hint: I18n.t("comment.writeReply")
-                                onDone: (text) => {
-                                    if (text.trim().length > 0) panel.annotations.reply(card.annotationId, text)
-                                    if (panel.replyingTo === card.annotationId) panel.replyingTo = ""
+                            sourceComponent: WritingField {
+                                id: answerField
+                                sends: true
+                                start: card.draft
+                                placeholderText: I18n.t("comment.writeReply")
+                                font.pixelSize: Theme.fontBody
+                                Component.onCompleted: if (panel.replyingTo === card.annotationId) panel.write(answerField)
+                                Connections { target: panel; function onReplyingToChanged() { if (panel.replyingTo === card.annotationId) panel.write(answerField) } }
+                                onWritten: (text) => panel.annotations.setDraft(card.annotationId, text)
+                                onEnded: if (panel.replyingTo === card.annotationId) panel.replyingTo = ""
+                                onSent: (text) => {
+                                    if (panel.annotations.reply(card.annotationId, text).length === 0) return
+                                    panel.annotations.setDraft(card.annotationId, "")
+                                    list.forceActiveFocus()
                                 }
+                                onLeaveRequested: list.forceActiveFocus()
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // Writing inside a card. Kept when it loses the keyboard; Ctrl+Enter also keeps it.
-    component CardEditor: TextArea {
-        id: editor
-        ContextMenu.menu: AtlasTextMenu { id: editorMenu; editor: editor }
-        property string start: ""
-        property string hint: ""
-        property bool over: false
-        signal done(string text)
-        function end() { if (!over) { over = true; done(text) } }
-        text: start
-        placeholderText: hint
-        placeholderTextColor: Theme.muted
-        padding: Theme.sm
-        wrapMode: TextEdit.Wrap
-        selectByMouse: true
-        color: Theme.ink
-        selectionColor: Theme.accent
-        selectedTextColor: Theme.accentText
-        font.family: I18n.contentFamily(text) || I18n.uiFamily
-        font.pixelSize: Theme.fontBody
-        Accessible.name: hint
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: Theme.raised
-            border.width: editor.activeFocus ? Theme.fieldFocusLine : 1
-            border.color: editor.activeFocus ? Theme.focusRing : Theme.controlBorder
-        }
-        Component.onCompleted: { forceActiveFocus(); cursorPosition = length }
-        Component.onDestruction: end()
-        onActiveFocusChanged: if (!activeFocus && !editorMenu.visible) end()
-        Keys.onEscapePressed: { end(); list.forceActiveFocus() }
-        Keys.onPressed: (event) => {
-            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
-                event.accepted = true
-                end()
-                list.forceActiveFocus()
             }
         }
     }
@@ -661,8 +674,17 @@ Rectangle {
             }
         }
         AtlasMenuSeparator {}
-        AtlasMenuItem { iconName: "arrow_expand_all"; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.comments.collapseAll(false) }
-        AtlasMenuItem { iconName: "arrow_collapse_all"; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.comments.collapseAll(true) }
+        Repeater {   // by date the newest stands first until the reader turns it round
+            model: [false, true]
+            delegate: AtlasMenuItem {
+                required property bool modelData
+                readonly property bool byDate: panel.comments.sortBy === CommentsModel.ByDate
+                text: I18n.t(byDate ? (modelData ? "comments.oldestFirst" : "comments.newestFirst") : modelData ? "comments.descending" : "comments.ascending")
+                choice: true
+                on: panel.comments.reversed === modelData
+                onTriggered: panel.comments.reversed = modelData
+            }
+        }
     }
 
     // What to show. Nothing ticked means everything.
@@ -706,7 +728,19 @@ Rectangle {
                         onToggled: panel.comments.checks = filterPopup.toggled(panel.comments.checks, modelData, checked)
                     }
                 }
-                Label { Layout.topMargin: statusRows.count > 1 || checkRows.count > 1 ? Theme.sm : 0; text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Label { Layout.topMargin: Theme.sm; visible: wordRows.count > 1; text: I18n.t("comments.filterWords"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    id: wordRows
+                    model: panel.comments.allWords
+                    delegate: AtlasCheckBox {
+                        required property string modelData
+                        visible: wordRows.count > 1 || checked
+                        text: I18n.t("comments.words." + modelData)
+                        checked: panel.comments.words.indexOf(modelData) >= 0
+                        onToggled: panel.comments.words = filterPopup.toggled(panel.comments.words, modelData, checked)
+                    }
+                }
+                Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
                 Repeater {
                     model: panel.comments.allKinds
                     delegate: AtlasCheckBox {
@@ -725,6 +759,11 @@ Rectangle {
                         checked: panel.comments.authors.indexOf(modelData) >= 0
                         onToggled: panel.comments.authors = filterPopup.toggled(panel.comments.authors, modelData, checked)
                     }
+                }
+                AtlasCheckBox {
+                    text: I18n.t("comments.firstAuthorOnly")
+                    checked: panel.comments.firstAuthorOnly
+                    onToggled: panel.comments.firstAuthorOnly = checked
                 }
                 Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.byColor"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
                 Repeater {

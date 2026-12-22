@@ -28,13 +28,18 @@ class CommentsModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(atlas::app::AnnotationDocument* document READ document WRITE setDocument NOTIFY documentChanged)
     Q_PROPERTY(int sortBy READ sortBy WRITE setSortBy NOTIFY viewChanged) // a Sort
+    Q_PROPERTY(bool reversed READ reversed WRITE setReversed NOTIFY viewChanged) // the groups in the other order
+    Q_PROPERTY(bool anyClosed READ anyClosed NOTIFY countsChanged)               // a group is closed
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY viewChanged)
     // Empty: all of them.
     Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY viewChanged)
-    Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged)
+    Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged) // of the comment or of an answer to it
+    Q_PROPERTY(bool firstAuthorOnly READ firstAuthorOnly WRITE setFirstAuthorOnly NOTIFY viewChanged) // of the comment itself
     Q_PROPERTY(QStringList colors READ colors WRITE setColors NOTIFY viewChanged) // "#rrggbb"
     Q_PROPERTY(QStringList statuses READ statuses WRITE setStatuses NOTIFY viewChanged) // "none" for without one
     Q_PROPERTY(QStringList checks READ checks WRITE setChecks NOTIFY viewChanged)       // "yes", "no"
+    Q_PROPERTY(QStringList words READ words WRITE setWords NOTIFY viewChanged)          // "yes", "no": with a note or without
+    Q_PROPERTY(QStringList allWords READ allWords NOTIFY countsChanged)
     Q_PROPERTY(QStringList allStatuses READ allStatuses NOTIFY countsChanged)
     Q_PROPERTY(QStringList allChecks READ allChecks NOTIFY countsChanged)
     Q_PROPERTY(QStringList allKinds READ allKinds NOTIFY countsChanged) // that the book has
@@ -69,6 +74,7 @@ public:
         StatusRole,
         StatusByRole,
         CheckedRole,
+        DepthRole,   // of a reply: 0 answers the comment, 1 answers a reply
     };
 
     explicit CommentsModel(QObject* parent = nullptr);
@@ -81,6 +87,14 @@ public:
     void setDocument(AnnotationDocument* document);
     [[nodiscard]] int sortBy() const { return sort_; }
     void setSortBy(int sort);
+    [[nodiscard]] bool reversed() const { return reversed_; }
+    void setReversed(bool reversed);
+    [[nodiscard]] bool anyClosed() const { return !collapsed_.isEmpty(); }
+    [[nodiscard]] bool firstAuthorOnly() const { return firstAuthorOnly_; }
+    void setFirstAuthorOnly(bool only);
+    [[nodiscard]] QStringList words() const { return words_; }
+    void setWords(const QStringList& words);
+    [[nodiscard]] QStringList allWords() const { return allWords_; }
     [[nodiscard]] QString query() const { return query_; }
     void setQuery(const QString& query);
     [[nodiscard]] QStringList kinds() const { return kinds_; }
@@ -133,6 +147,7 @@ private:
         std::string id; // of the comment or reply
         QString group;
         int members{};
+        int depth{};
         [[nodiscard]] bool sameAs(const Row& other) const { return type == other.type && id == other.id && group == other.group; }
     };
     struct Marked final {
@@ -153,6 +168,10 @@ private:
     QPointer<AnnotationDocument> document_;
     std::vector<Row> rows_;
     int sort_{ByPage};
+    bool reversed_{false};
+    bool firstAuthorOnly_{false};
+    QStringList words_;
+    QStringList allWords_;
     QString query_;
     QStringList kinds_;
     QStringList authors_;

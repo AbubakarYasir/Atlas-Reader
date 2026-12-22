@@ -298,6 +298,66 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
     source.attach(pdf, sourceId);
 }
 
+// Who answers whom, what is not sent yet, and what reviewers said.
+void checkTalk(AnnotationDocument& document, CommentsModel& model, const QString& id) {
+    const auto ownStatus = [&](const QString& one) { return document.info(one).value(QStringLiteral("status")).toString(); };
+    document.setProperty("author", QStringLiteral("Zayd"));
+    const QString first = document.reply(id, QStringLiteral("first answer"));
+    const QString second = document.reply(id, QStringLiteral("second answer"));
+    const QString nested = document.reply(first, QStringLiteral("to the first"));
+    waitFor([&] { return model.rowOf(nested) >= 0; }, "the answers in the list");
+    const QVariantList talk = document.repliesTo(id);
+    require(talk.size() == 3 && talk[0].toMap().value(QStringLiteral("id")) == first && talk[1].toMap().value(QStringLiteral("id")) == nested
+                && talk[1].toMap().value(QStringLiteral("depth")).toInt() == 1 && talk[2].toMap().value(QStringLiteral("depth")).toInt() == 0,
+            "An answer to an answer stands under it.");
+    require(document.info(nested).value(QStringLiteral("talk")).toString() == id && model.rowOf(nested) == model.rowOf(id) + 2
+                && model.data(model.index(model.rowOf(nested)), CommentsModel::DepthRole).toInt() == 1, "In the panel too.");
+
+    require(document.setReviewStatus(QStringLiteral("completed"), first) && ownStatus(first) == QStringLiteral("completed") && ownStatus(id).isEmpty(), "An answer has a status of its own.");
+    require(document.setCheckmark(true, nested) && document.setDetails({{QStringLiteral("author"), QStringLiteral("Umar")}}, nested)
+                && document.info(nested).value(QStringLiteral("checked")).toBool() && document.info(nested).value(QStringLiteral("author")) == QStringLiteral("Umar"), "And a checkmark and a name.");
+
+    // Found by whoever wrote in it, or only by who began.
+    waitFor([&] { return model.allAuthors().contains(QStringLiteral("Umar")); }, "the new name");
+    const int all = model.shown();
+    model.setAuthors({QStringLiteral("Umar")});
+    require(model.shown() == 1 && model.allAuthors().contains(QStringLiteral("Umar")), "Found by the name on an answer.");
+    model.setFirstAuthorOnly(true);
+    require(model.shown() == 0 && !model.allAuthors().contains(QStringLiteral("Umar")), "Not when only the first author counts.");
+    model.setFirstAuthorOnly(false);
+    model.setAuthors({});
+    model.setWords({QStringLiteral("yes")});
+    const int written = model.shown();
+    model.setWords({QStringLiteral("no")});
+    require(written > 0 && model.shown() > 0 && written + model.shown() == all, "With a note and without.");
+    model.setWords({});
+
+    const QString top = model.data(model.index(0), CommentsModel::GroupRole).toString();
+    require(!model.anyClosed(), "Nothing is closed.");
+    model.setReversed(true);
+    require(model.data(model.index(0), CommentsModel::GroupRole).toString() != top, "The last page first.");
+    model.collapseAll(true);
+    require(model.anyClosed(), "Closed groups are known.");
+    model.collapseAll(false);
+    model.setReversed(false);
+
+    // Each status there was, and what is not in the PDF yet.
+    QVariantList marks;
+    const auto link = QObject::connect(&document, &AnnotationDocument::reviewHistoryReady, [&](const QString& about, const QVariantList& found) { if (about == first) marks = found; });
+    document.askReviewHistory(first);
+    waitFor([&] { return !marks.isEmpty(); }, "the review history");
+    QObject::disconnect(link);
+    require(marks.size() == 1 && marks[0].toMap().value(QStringLiteral("state")) == QStringLiteral("completed") && marks[0].toMap().value(QStringLiteral("by")) == QStringLiteral("Zayd"), "What was said just now.");
+
+    // A draft is an answer only when the book is saved.
+    document.setDraft(second, QStringLiteral("not yet"));
+    require(document.repliesTo(id).size() == 3 && document.draftFor(second) == QStringLiteral("not yet"), "It waits.");
+    document.finishDrawing();
+    require(document.repliesTo(id).size() == 4 && document.draftFor(second).isEmpty(), "It goes with the save.");
+    while (document.canUndo() && !document.info(first).isEmpty()) require(document.undo(), "Back to before.");
+    waitFor([&] { return model.rowOf(first) < 0; }, "the list as it was");
+}
+
 void check(const QString& folder) {
     const QString pdf = folder + QStringLiteral("/book.pdf");
     require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A020_annotations.pdf"), pdf), "Copying the fixture.");
@@ -345,6 +405,7 @@ void check(const QString& folder) {
     require(rowsOf(model, CommentsModel::CommentRow) == 17, "All open.");
     const int from = model.rowOf(shown[2]);
     require(model.idsBetween(model.rowOf(shown[5]), from) == shown.mid(2, 4), "A range, replies left out.");
+    checkTalk(document, model, shown[3]);
     document.choose(shown);
     require(document.selection().size() == 17, "On every page at once.");
     document.toggleChosen(shown[4]);
@@ -357,7 +418,7 @@ void check(const QString& folder) {
 
     // Reviewed: listed by status and by checkmark, and shown alone.
     document.choose(shown.mid(0, 3));
-    require(document.setReviewStatus(QStringLiteral("rejected")) && document.checkSelected(true), "Three are reviewed, the first of a kind that files leave out.");
+    require(document.setReviewStatus(QStringLiteral("rejected")) && document.setCheckmark(true), "Three are reviewed, the first of a kind that files leave out.");
     document.choose(shown.mid(2, 1));
     require(document.setReviewStatus(QStringLiteral("accepted")) && document.selectionInfo().value(QStringLiteral("status")).toString() == QStringLiteral("accepted")
                 && document.selectionInfo().value(QStringLiteral("checked")).toBool(), "One again.");

@@ -441,6 +441,15 @@ int main(int argc, char** argv) {
         require(viewport->goToLabel(QStringLiteral("\u06F1\u06F2")) && viewport->currentPage() == 12, "Urdu digits.");
         require(viewport->goToLabel(QStringLiteral("\u0661\u0663")) && viewport->currentPage() == 13, "Arabic digits.");
         require(!viewport->goToLabel(QStringLiteral("99999")) && viewport->currentPage() == 13, "There is no such page.");
+        require(viewport->pagesIn(QStringLiteral("1, 5-9, 12")) == QList<int>({1, 1, 5, 9, 12, 12}), "A range of pages.");
+        require(viewport->pagesIn(QStringLiteral("\u06F3\u060C \u0664 - \u0666,")) == QList<int>({3, 3, 4, 6}), "In Arabic and Urdu digits.");
+        require(viewport->pagesIn(QStringLiteral("30-")) == QList<int>({30, viewport->pageCount()}), "To the end of the book.");
+        require(viewport->pagesIn({}).isEmpty() && viewport->pagesIn(QStringLiteral("9-5")).isEmpty()
+                    && viewport->pagesIn(QStringLiteral("1, x")).isEmpty() && viewport->pagesIn(QStringLiteral("1, 99999")).isEmpty(),
+                "What cannot be read gives nothing.");
+        require(viewport->selectedTypeSize() > 6 && viewport->selectedTypeSize() < 72, "The size of the selected words, got " + std::to_string(viewport->selectedTypeSize()));
+        viewport->clearSelection();
+        require(viewport->selectedTypeSize() == 0, "Nothing selected has no size.");
         // Garbage destinations (NaN, off-page) fall back to the top of the target page.
         const auto target = [](int page, double fy, QVariantMap more = {}) {
             more.insert(QStringLiteral("page"), page);

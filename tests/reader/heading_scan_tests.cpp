@@ -159,6 +159,20 @@ int main(int argc, char** argv) {
             require(fy > 0.08 && fy < 0.16, "The destination is at the heading, fy " + std::to_string(fy));
         }
 
+        // Asking again uses the lines already read, and may go on from the middle of a reading.
+        const auto kept = headings;
+        done = false;
+        worker.scanHeadings(7, 1);
+        require(done && headings.size() == kChapters, "A second question is answered at once, with one level.");
+        require(headings[0].toMap().value("plain").toString() == QStringLiteral("Chapter 1 Getting Started"), "Without signs.");
+        require(kept[1].toMap().value("title").toString() == QStringLiteral("Section 1.1 Methods") &&
+                    kept[1].toMap().value("plain").toString() == QStringLiteral("Section 1 1 Methods"), "Signs become spaces.");
+        worker.cancelScan();
+        done = false;
+        worker.scanHeadings(7, 3);
+        worker.scanHeadings(7, 3, {QStringLiteral("Section")}, {11.0});
+        require(waitFor([&] { return done; }) && headings.size() == kChapters * 3, "Changed while the book is being read.");
+
         // Cancelling: a cancelled scan never answers.
         done = false;
         worker.scanHeadings(8, 3);

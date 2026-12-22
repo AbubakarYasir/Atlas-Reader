@@ -15,6 +15,7 @@ Item {
     }
     RemoveFolderDialog { id: removeFolderDialog }
     // Visual QA (--show library-folder-menu, library-folder-remove)
+    function reviewQa() { reviewDialog.open() }
     function foldersQa(ask) {
         if (ask) askRemoveFolder(libraryController.roots[0])
         else folderMenu.openFor(folderList.itemAtIndex(0))
@@ -232,7 +233,7 @@ Item {
                     visible: libraryController.pendingCount > 0
                     iconName: "warning"
                     text: I18n.t("library.reviewChanges", libraryController.pendingCount)
-                    onClicked: reviewPopup.open()
+                    onClicked: reviewDialog.open()
                 }
                 Label {
                     Layout.fillWidth: true
@@ -351,7 +352,7 @@ Item {
                         visible: libraryController.pendingCount > 0
                         kind: "quiet"
                         text: I18n.t("library.review")
-                        onClicked: reviewPopup.open()
+                        onClicked: reviewDialog.open()
                     }
                 }
             }
@@ -676,86 +677,5 @@ Item {
     }
 
     // ---- review of moves/replacements (N3 identity safety)
-    Popup {
-        id: reviewPopup
-        anchors.centerIn: parent
-        width: Math.min(700, library.width - 48)
-        height: Math.min(560, library.height - 72)
-        modal: true
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: TipSurface { radius: Theme.radiusSurface }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.xl
-            spacing: Theme.md
-
-            RowLayout {
-                Layout.fillWidth: true
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("review.title")
-                    color: Theme.ink
-                    font.pixelSize: Theme.fontTitle
-                    font.weight: Font.DemiBold
-                }
-                AtlasIconButton { iconName: "dismiss"; text: I18n.t("action.close"); onClicked: reviewPopup.close() }
-            }
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignLeft
-                text: I18n.t("review.explanation")
-                color: Theme.muted
-                wrapMode: Text.WordWrap
-            }
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: Theme.sm
-                model: libraryController.pendingProposals
-                delegate: Rectangle {
-                    required property var modelData
-                    width: ListView.view.width
-                    height: proposalColumn.implicitHeight + Theme.xl
-                    radius: Theme.radiusControl
-                    color: Theme.raised
-                    border.color: Theme.line
-                    ColumnLayout {
-                        id: proposalColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.md
-                        spacing: Theme.xs
-                        Label {
-                            text: modelData.canApply ? I18n.t("review.verified") : I18n.t("review.ambiguous")
-                            color: modelData.canApply ? Theme.accent : Theme.warning
-                            font.weight: Font.DemiBold
-                        }
-                        Label { Layout.fillWidth: true; text: I18n.t("review.from", I18n.isolate(modelData.beforePath)); color: Theme.muted; elide: Text.ElideMiddle }
-                        Label { Layout.fillWidth: true; text: I18n.t("review.to", I18n.isolate(modelData.candidatePath)); color: Theme.ink; elide: Text.ElideMiddle }
-                        RowLayout {
-                            Layout.alignment: Qt.AlignRight
-                            AtlasButton { text: I18n.t("review.dismiss"); onClicked: libraryController.dismissProposal(modelData.id) }
-                            AtlasButton {
-                                visible: modelData.canApply
-                                kind: "primary"
-                                text: I18n.t("review.apply")
-                                onClicked: libraryController.applyProposal(modelData.id)
-                            }
-                        }
-                    }
-                }
-                Label {
-                    anchors.centerIn: parent
-                    visible: libraryController.pendingCount === 0
-                    text: I18n.t("review.none")
-                    color: Theme.muted
-                }
-            }
-        }
-    }
+    ReviewDialog { id: reviewDialog }
 }

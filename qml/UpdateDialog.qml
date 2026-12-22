@@ -8,7 +8,6 @@ DialogWindow {
     id: dialog
     title: I18n.t("updates.title")
     bodyWidth: 412
-    padding: Theme.xl
     closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     readonly property string phase: updates.state
@@ -25,7 +24,7 @@ DialogWindow {
         case "upToDate": return I18n.t("updates.upToDate", I18n.ltr(updates.currentVersion))
         case "available": return I18n.t("updates.available", I18n.ltr(updates.latestVersion), I18n.ltr(updates.currentVersion))
         case "failed": return I18n.t("updates.failed")
-        case "downloading": return I18n.t("updates.downloading", Math.round(updates.progress * 100).toLocaleString(Qt.locale(I18n.language), "f", 0))
+        case "downloading": return I18n.t("updates.downloading", Math.round(updates.progress * 100).toLocaleString(I18n.locale, "f", 0))
         case "verifying": return I18n.t("updates.verifying")
         case "downloadFailed": return I18n.t("updates.downloadFailed")
         case "installing": return I18n.t("updates.installing")
@@ -39,14 +38,6 @@ DialogWindow {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("updates.title")
         spacing: Theme.md
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("updates.title")
-            color: Theme.ink
-            font.pixelSize: Theme.fontHeading
-            font.weight: Font.DemiBold
-        }
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.md

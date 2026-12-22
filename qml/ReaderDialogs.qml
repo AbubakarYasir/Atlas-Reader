@@ -3,8 +3,8 @@ import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 import QtQuick.Layouts
 
-// Reader dialogs (N4.5): Zoom To (Ctrl+M), Word Count and the confirmation
-// shown before a document link opens a web page. Shared by every tab.
+// Reader dialogs (N4.5): Zoom To (Ctrl+M), Word Count, the confirmation shown before a
+// document link opens a web page, and the short messages. Shared by every tab.
 Item {
     id: dialogs
     anchors.fill: parent
@@ -61,121 +61,114 @@ Item {
         }
     }
 
-    component DialogFrame: Popup {
-        modal: true
-        focus: true
-        x: Math.round((dialogs.width - width) / 2)
-        y: Math.round((dialogs.height - height) / 3)
-        width: Math.min(420, dialogs.width - 40)
-        padding: Theme.xl
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: TipSurface { radius: Theme.radiusSurface }
-    }
-    component Title: Label {
-        Layout.fillWidth: true
-        font.family: I18n.uiFamily
-        horizontalAlignment: Text.AlignLeft
-        color: Theme.ink
-        font.pixelSize: Theme.fontHeading
-        font.weight: Font.DemiBold
-    }
-
     // ---- Zoom To (Foxit: View → Zoom → Zoom To…)
-    DialogFrame {
+    DialogWindow {
         id: zoomDialog
-        width: Math.min(340, dialogs.width - 40)
+        title: I18n.t("zoom.zoomTo")
+        bodyWidth: 260
+        onClosed: if (dialogs.view) dialogs.view.forceActiveFocus()
         function apply() {
-            const value = parseFloat(zoomField.text)
+            const value = I18n.number(zoomField.text)
             if (!(value > 0)) { zoomField.wrong = true; zoomField.forceActiveFocus(); return }
             if (dialogs.view) dialogs.view.zoom = Math.max(0.05, Math.min(64, value / 100))
             close()
-            if (dialogs.view) dialogs.view.forceActiveFocus()
         }
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             Accessible.role: Accessible.Dialog
-            Accessible.name: I18n.t("zoom.zoomTo")
-            spacing: Theme.md
-            Title { text: I18n.t("zoom.zoomTo") }
+            Accessible.name: zoomDialog.title
+            spacing: Theme.lg
             RowLayout {
-                Label { text: I18n.t("zoom.magnification"); color: Theme.ink }
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignLeft; text: I18n.t("zoom.magnification"); color: Theme.ink }
                 AtlasTextField {
                     id: zoomField
                     Layout.preferredWidth: 90
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    validator: DoubleValidator { bottom: 0; decimals: 1 } // past 5 to 6400 the nearest is taken
                     onTextEdited: wrong = false
                     horizontalAlignment: Text.AlignRight
                     Accessible.name: I18n.t("zoom.magnification")
                     onAccepted: zoomDialog.apply()
                 }
-                Label { text: "%"; color: Theme.muted }
+                Label { text: "%"; color: Theme.ink }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                AtlasButton { kind: "primary"; Layout.minimumWidth: 88; text: I18n.t("prefs.ok"); onClicked: zoomDialog.apply() }
-                AtlasButton { Layout.minimumWidth: 88; text: I18n.t("prefs.cancel"); onClicked: zoomDialog.close() }
+                spacing: Theme.sm
+                AtlasButton { kind: "primary"; text: I18n.t("prefs.ok"); onClicked: zoomDialog.apply() }
+                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: zoomDialog.close() }
             }
         }
     }
 
     // ---- Word Count (Foxit: View → Word Count)
-    DialogFrame {
+    DialogWindow {
         id: wordDialog
+        title: I18n.t("wordCount.title")
         property int words: -1
         property int characters: 0
         property int pages: 0
         property var parts: ({})
         readonly property bool some: parts.selectionWords !== undefined
-        component Count: Label {
-            property int number
-            text: I18n.isolate(number.toLocaleString(Qt.locale(I18n.language), "f", 0))
+        readonly property var facts: [
+            { name: I18n.t("wordCount.pages"), selection: -1, page: -1, book: pages },
+            { name: I18n.t("wordCount.words"), selection: parts.selectionWords || 0, page: parts.pageWords || 0, book: words },
+            { name: I18n.t("wordCount.characters"), selection: parts.selectionCharacters || 0, page: parts.pageCharacters || 0, book: characters }
+        ]
+        bodyWidth: some ? 400 : 320
+        onOpened: closeCount.forceActiveFocus()
+        onClosed: if (dialogs.view) dialogs.view.forceActiveFocus()
+        component Fact: Label {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            horizontalAlignment: Text.AlignRight
             color: Theme.ink
         }
-        component Heading: Label { color: Theme.muted }
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             Accessible.role: Accessible.Dialog
-            Accessible.name: I18n.t("wordCount.title")
+            Accessible.name: wordDialog.title
             spacing: Theme.md
-            Title { text: I18n.t("wordCount.title") }
-            AtlasSpinner {
-                Layout.alignment: Qt.AlignHCenter
-                busy: wordDialog.words < 0
-            }
-            Label {
+            RowLayout {
                 visible: wordDialog.words < 0
-                text: I18n.t("wordCount.counting")
-                color: Theme.muted
+                spacing: Theme.sm
+                AtlasSpinner { Layout.preferredWidth: 20; Layout.preferredHeight: 20; busy: wordDialog.visible && wordDialog.words < 0 }
+                Label { text: I18n.t("wordCount.counting"); color: Theme.ink }
             }
-            GridLayout {
+            ColumnLayout {
+                Layout.fillWidth: true
                 visible: wordDialog.words >= 0
-                columns: wordDialog.some ? 4 : 3
-                columnSpacing: Theme.xl
-                rowSpacing: Theme.sm
-                Item { implicitWidth: 1; implicitHeight: 1 }
-                Heading { text: I18n.t("wordCount.selection"); visible: wordDialog.some }
-                Heading { text: I18n.t("wordCount.page") }
-                Heading { text: I18n.t("wordCount.book") }
-                Heading { text: I18n.t("wordCount.words") }
-                Count { number: wordDialog.parts.selectionWords || 0; visible: wordDialog.some }
-                Count { number: wordDialog.parts.pageWords || 0 }
-                Count { number: wordDialog.words }
-                Heading { text: I18n.t("wordCount.characters") }
-                Count { number: wordDialog.parts.selectionCharacters || 0; visible: wordDialog.some }
-                Count { number: wordDialog.parts.pageCharacters || 0 }
-                Count { number: wordDialog.characters }
-                Heading { text: I18n.t("wordCount.pages") }
-                Item { implicitWidth: 1; implicitHeight: 1; visible: wordDialog.some }
-                Item { implicitWidth: 1; implicitHeight: 1 }
-                Count { number: wordDialog.pages }
+                spacing: Theme.sm
+                RowLayout {
+                    Fact { horizontalAlignment: Text.AlignLeft }
+                    Fact { visible: wordDialog.some; text: I18n.t("wordCount.selection") }
+                    Fact { text: I18n.t("wordCount.page") }
+                    Fact { text: I18n.t("wordCount.book") }
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+                Repeater {
+                    model: wordDialog.facts
+                    delegate: RowLayout {
+                        id: factRow
+                        required property var modelData
+                        function shown(number) { return number < 0 ? "" : I18n.isolate(number.toLocaleString(I18n.locale, "f", 0)) }
+                        Fact { horizontalAlignment: Text.AlignLeft; text: factRow.modelData.name }
+                        Fact { visible: wordDialog.some; text: factRow.shown(factRow.modelData.selection) }
+                        Fact { text: factRow.shown(factRow.modelData.page) }
+                        Fact { text: factRow.shown(factRow.modelData.book) }
+                    }
+                }
             }
             Label {
                 Layout.fillWidth: true
                 visible: wordDialog.words === 0
+                horizontalAlignment: Text.AlignLeft
                 text: I18n.t("find.noText")
                 color: Theme.warning
                 wrapMode: Text.WordWrap
             }
             AtlasButton {
+                id: closeCount
+                Layout.topMargin: Theme.xs
                 Layout.alignment: Qt.AlignRight
                 kind: "primary"
                 text: I18n.t("action.close")
@@ -185,114 +178,83 @@ Item {
     }
 
     // ---- external link confirmation (Foxit: Trust Manager asks before a web link opens)
-    DialogFrame {
+    MessageWindow {
         id: linkDialog
         property string url: ""
         readonly property bool email: /^mailto:/i.test(url)
-        width: Math.min(480, dialogs.width - 40)
-        contentItem: ColumnLayout {
-            Accessible.role: Accessible.Dialog
-            Accessible.name: I18n.t(linkDialog.email ? "link.emailTitle" : "link.title")
-            spacing: Theme.md
-            Title { text: I18n.t(linkDialog.email ? "link.emailTitle" : "link.title") }
-            Label {
-                Layout.fillWidth: true
-                text: I18n.t(linkDialog.email ? "link.emailBody" : "link.body")
+        title: I18n.t(email ? "link.emailTitle" : "link.title")
+        text: I18n.t(email ? "link.emailBody" : "link.body")
+        bodyWidth: 460
+        onOpened: openLink.forceActiveFocus(Qt.TabFocusReason)
+        extra: AtlasScrollView {
+            id: urlScroll
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(urlText.implicitHeight, 72)
+            TextEdit { // the whole address, to read or to copy a part of
+                id: urlText
+                width: urlScroll.availableWidth
+                readOnly: true
+                selectByMouse: true
+                text: linkDialog.url.replace(/^mailto:/i, "")
                 color: Theme.ink
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignLeft
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: urlText.implicitHeight + Theme.md
-                color: Theme.sunken
-                radius: Theme.radiusControl
-                Text {
-                    id: urlText
-                    anchors.fill: parent
-                    anchors.margins: Theme.sm
-                    text: I18n.ltr(linkDialog.url.replace(/^mailto:/i, ""))
-                    color: Theme.ink
-                    font.pixelSize: Theme.fontCaption
-                    wrapMode: Text.WrapAnywhere
-                    maximumLineCount: 4
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    LayoutMirroring.enabled: false
-                }
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                AtlasButton {
-                    kind: "primary"
-                    iconName: "open"
-                    text: I18n.t(linkDialog.email ? "link.emailOpen" : "link.open")
-                    onClicked: {
-                        if (!readerController.openExternalLink(linkDialog.url))
-                            dialogs.showProblem(I18n.t("link.blocked"))
-                        linkDialog.close()
-                    }
-                }
-                AtlasButton {
-                    iconName: "copy"
-                    text: I18n.t("link.copy")
-                    onClicked: { readerController.copyText(linkDialog.url); linkDialog.close() }
-                }
-                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: linkDialog.close() }
+                selectionColor: Theme.accent
+                selectedTextColor: Theme.accentText
+                font.family: I18n.uiFamily
+                font.pixelSize: Theme.fontMenu
+                wrapMode: TextEdit.WrapAnywhere
+                horizontalAlignment: TextEdit.AlignLeft
+                LayoutMirroring.enabled: false
+                Accessible.name: text
             }
         }
+        AtlasButton {
+            id: openLink
+            kind: "primary"
+            text: I18n.t(linkDialog.email ? "link.emailOpen" : "link.open")
+            onClicked: {
+                if (!readerController.openExternalLink(linkDialog.url))
+                    dialogs.showProblem(I18n.t("link.blocked"))
+                linkDialog.close()
+            }
+        }
+        AtlasButton { text: I18n.t("link.copy"); onClicked: { readerController.copyText(linkDialog.url); linkDialog.close() } }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: linkDialog.close() }
     }
 
     // ---- changes that could not be stored (a full disk, a locked profile)
-    DialogFrame {
+    MessageWindow {
         id: unstoredDialog
         property var tabs: []
         property bool answered: false
         // Stored after all: closing goes on by itself.
         readonly property bool settled: tabs.every(tab => !tab || !tab.heldOpen)
-        onSettledChanged: if (settled && opened) { answered = true; close() }
-        width: Math.min(480, dialogs.width - 40)
-        closePolicy: Popup.CloseOnEscape
-        onOpened: { answered = false; tryAgain.forceActiveFocus() }
+        onSettledChanged: if (settled && visible) { answered = true; close() }
+        warning: true
+        title: I18n.t("unstored.title")
+        text: I18n.t("unstored.body")
+        onOpened: { answered = false; tryAgain.forceActiveFocus(Qt.TabFocusReason) }
         onClosed: {
             tabs = []
             if (answered) return
             readerController.cancelClose()
             dialogs.closeCancelled()
         }
-        contentItem: ColumnLayout {
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: I18n.t("unstored.title")
-            Accessible.description: I18n.t("unstored.body")
-            spacing: Theme.md
-            Title { text: I18n.t("unstored.title") }
-            Label {
-                Layout.fillWidth: true
-                text: I18n.t("unstored.body")
-                color: Theme.ink
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignLeft
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                AtlasButton {
-                    id: tryAgain
-                    kind: "primary"
-                    text: I18n.t("unstored.tryAgain")
-                    onClicked: { for (const tab of unstoredDialog.tabs) if (tab) tab.retryStore() }
-                }
-                AtlasButton {
-                    text: I18n.t("unstored.close")
-                    onClicked: {
-                        const ids = unstoredDialog.tabs.filter(tab => tab).map(tab => tab.sessionId)
-                        unstoredDialog.answered = true
-                        unstoredDialog.close()
-                        for (const id of ids) readerController.letClose(id, true)
-                    }
-                }
-                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
+        AtlasButton {
+            id: tryAgain
+            kind: "primary"
+            text: I18n.t("unstored.tryAgain")
+            onClicked: { for (const tab of unstoredDialog.tabs) if (tab) tab.retryStore() }
+        }
+        AtlasButton {
+            text: I18n.t("unstored.close")
+            onClicked: {
+                const ids = unstoredDialog.tabs.filter(tab => tab).map(tab => tab.sessionId)
+                unstoredDialog.answered = true
+                unstoredDialog.close()
+                for (const id of ids) readerController.letClose(id, true)
             }
         }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
     }
 
     // ---- one message at a time: a short confirmation, or a problem

@@ -270,24 +270,43 @@ struct DocumentTextWorker::HeadingScan final {
     quint64 id{};
     int maxLevels{3};
     std::vector<std::string> beginWith;
+    std::vector<double> sizes;
     int nextPage{};
     std::vector<atlas::bookmarks::TextLine> lines;
     std::chrono::steady_clock::time_point lastProgress{};
 };
 
-void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith) {
+void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith, const QList<double>& sizes) {
     if (!document_) {
         emit headingsReady(scanId, {}, 0, false);
         return;
     }
-    scan_ = std::make_unique<HeadingScan>();
+    // What was read before goes on from where it was.
+    if (!scan_) scan_ = scanned_ ? std::move(scanned_) : std::make_unique<HeadingScan>();
+    scanned_.reset();
     scan_->id = scanId;
+    scan_->beginWith.clear();
+    scan_->sizes.assign(sizes.cbegin(), sizes.cend());
     scan_->maxLevels = maxLevels;
     for (const QString& word : beginWith) scan_->beginWith.push_back(word.toStdString());
     scanSlice();
 }
 
-void DocumentTextWorker::cancelScan() { scan_.reset(); }
+void DocumentTextWorker::cancelScan() {
+    scan_.reset();
+    scanned_.reset();
+}
+
+// The title with nothing but its letters, numbers and spaces.
+static QString plainTitle(const QString& title) {
+    QString out;
+    for (const char32_t c : title.toStdU32String()) {
+        if (QChar::isLetterOrNumber(c) || QChar::isMark(c) || QChar::isSpace(c)) out += QString::fromUcs4(&c, 1);
+        else out += u' ';
+    }
+    out = out.simplified();
+    return out.isEmpty() ? title : out;
+}
 
 void DocumentTextWorker::scanSlice() {
     if (!scan_ || !document_) return;
@@ -308,13 +327,16 @@ void DocumentTextWorker::scanSlice() {
     }
     atlas::bookmarks::HeadingOptions options;
     options.maxLevels = scan_->maxLevels;
-    options.beginWith = std::move(scan_->beginWith);
+    options.beginWith = scan_->beginWith;
+    options.sizes = scan_->sizes;
     const auto result = atlas::bookmarks::detectHeadings(scan_->lines, options);
     QVariantList headings;
     headings.reserve(static_cast<qsizetype>(result.headings.size()));
     for (const auto& heading : result.headings) {
         QVariantMap entry;
-        entry.insert(QStringLiteral("title"), QString::fromStdString(heading.title));
+        const QString title = QString::fromStdString(heading.title);
+        entry.insert(QStringLiteral("title"), title);
+        entry.insert(QStringLiteral("plain"), plainTitle(title));
         entry.insert(QStringLiteral("page"), heading.page);
         entry.insert(QStringLiteral("fx"), heading.fx);
         entry.insert(QStringLiteral("fy"), heading.fy);
@@ -323,7 +345,7 @@ void DocumentTextWorker::scanSlice() {
         headings.push_back(entry);
     }
     const auto id = scan_->id;
-    scan_.reset();
+    scanned_ = std::move(scan_);
     emit headingsProgress(id, count, count);
     emit headingsReady(id, headings, result.bodySize, result.truncated);
 }
@@ -350,7 +372,7 @@ DocumentTextWorker::DocumentTextWorker(std::shared_ptr<std::atomic<quint64>> lat
 DocumentTextWorker::~DocumentTextWorker() { close(); }
 
 void DocumentTextWorker::close() {
-    scan_.reset();
+    cancelScan();
     delete document_;
     document_ = nullptr;
     buffer_.close();

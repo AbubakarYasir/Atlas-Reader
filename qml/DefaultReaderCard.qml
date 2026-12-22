@@ -40,7 +40,6 @@ ColumnLayout {
     }
     AtlasButton {
         visible: card.canSet
-        iconName: "star"
         text: I18n.t("defaultApp.set")
         onClicked: atlasSystem.openDefaultAppsSettings()
     }

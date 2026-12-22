@@ -42,7 +42,6 @@ DialogWindow {
         horizontalAlignment: Text.AlignLeft
         color: Theme.ink
         font.family: I18n.uiFamily
-        font.pixelSize: Theme.fontBody
     }
     component Fact: Label {
         Layout.fillWidth: true
@@ -50,7 +49,6 @@ DialogWindow {
         elide: Text.ElideRight
         color: Theme.muted
         font.family: I18n.uiFamily
-        font.pixelSize: Theme.fontBody
     }
     component Field: AtlasTextField {
         Layout.fillWidth: true
@@ -90,8 +88,8 @@ DialogWindow {
             Layout.topMargin: Theme.sm
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { kind: "primary"; Layout.minimumWidth: 88; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
-            AtlasButton { Layout.minimumWidth: 88; text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
+            AtlasButton { kind: "primary"; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

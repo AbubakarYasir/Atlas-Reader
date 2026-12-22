@@ -152,7 +152,9 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |
 | `AtlasBanner` | Info, warning, error; icon + one sentence + at most two actions. |
 | `AtlasEmptyState` | One explanation + one primary action (for example, *No books yet → Add Folder*). |
-| `DialogWindow` | Only for destructive or preview decisions. The main button comes first, then other choices, Cancel last, as in Windows and Foxit. |
+| `DialogWindow` | A form in a window of its own. The main button comes first, then other choices, Cancel last, as in Windows and Foxit. See §5.1 for its measures. |
+| `MessageWindow` | A question or warning: sign at the start, one plain sentence, the detail in gray, and a filled main button. |
+| `FieldGroup` | Settings that belong together: a thin frame with its name in the line. |
 | `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
 | `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
 | Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
@@ -166,13 +168,16 @@ Choose the container before building a feature; they are not interchangeable. Fo
 | Use | When | Examples |
 |---|---|---|
 | **Main window** | The document and the tools that act on it | Reader, ribbon, panels, status bar |
-| **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Auto Create Bookmarks |
-| **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
+| **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Zoom To, Word Count, link confirmation |
+| **Owned window that does not block** | A task for which the reader needs the page at the same time | Auto Create Bookmarks: a heading is selected on the page while the window stays open |
+| **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Rename, notices |
 | **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
 | **Menu / context menu** | Commands, no state of their own. **Right-click:** only what can be done to the thing clicked; the rest is left out, not greyed. **Drop-down from a button:** always the same rows; what cannot run now is grey. Rows carry the icon the command has on the ribbon and its keys at the far edge; a check mark takes the icon's place on a tinted square; separators start at the words and appear only between groups that have rows. Rarely used families go in a submenu | [`AtlasMenu`](../qml/AtlasMenu.qml), [`AtlasTextMenu`](../qml/AtlasTextMenu.qml) for every field that can be typed in |
 | **Inline banner or toast** | Results and states | Saved, read-only, protected |
 
-Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
+**Measures of every window**, taken from Foxit on 22 December 2026. The title bar carries the name and the content does not repeat it. Text is 12 px, 13 px in Arabic and Urdu, with no larger headings. Buttons, fields and lists are 26 px high (40 px in touch mode), buttons at least 86 px wide and without icons. The main button is outlined in a form and filled in a message. No tinted cards. Lists have a frame and rows of the same height as menu rows.
+
+Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings that belong together stand in a thin frame with its name in the line ([`FieldGroup`](../qml/FieldGroup.qml)), as in Foxit. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
 
 **Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); every row has the same height whatever its script (26 px at the default 14 px text). The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 

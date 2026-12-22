@@ -94,6 +94,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The small page pictures show your comments as soon as you make them.
 - Preferences → Tablet: the button on the pen can be the eraser or Lasso Select. The pointer hides while the pen writes.
 - In every window the main button comes first and Cancel last, as in Windows.
+- Every window was drawn again after Foxit's: settings in thin named frames, smaller text and controls, no heading that repeats the title, and OK and Cancel always in view. Zoom To, Word Count and the question before a web link are windows of their own now.
+- Auto Create Bookmarks shows each heading level it found, with its size and an example, so you can take a level out. Select a heading on the page to add all of that size. Choose pages such as 1, 5-9, 12, odd or even pages, words to leave out, and titles without signs. Click a heading in the list to see it on the page. Your choices are remembered.
+- A scan stopped just after it was started stays stopped.
+- Dates and counts in Arabic use the same digits as page numbers.
 - Drop PDFs, a folder, or a file with comments or bookmarks on the window. PDFs open, a folder joins the Library, and comments and bookmarks go into the book in front.
 - Ctrl+Shift+T opens the tab you closed last, then the one before it, up to ten.
 - A tab shows * while bookmarks or comments are not in the PDF yet, and its tip shows the whole path, so two editions with one name can be told apart.

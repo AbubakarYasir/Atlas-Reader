@@ -31,7 +31,6 @@ DialogWindow {
     readonly property var current: removeHidden.checked ? bookmarks.savePreview(true) : preview
 
     bodyWidth: 412
-    padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
 
     body: ColumnLayout {
@@ -53,15 +52,6 @@ DialogWindow {
                 id: body
                 width: bodyScroll.availableWidth
                 spacing: Theme.sm
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: dialog.title
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontHeading
-                    font.weight: Font.DemiBold
-                }
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
@@ -94,7 +84,6 @@ DialogWindow {
                     text: I18n.t(dialog.mode === "save" ? "save.safety" : "save.copySafety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -105,7 +94,6 @@ DialogWindow {
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
-                iconName: "save"
                 text: I18n.t(dialog.mode === "save" ? "save.action" : "save.copyNext")
                 enabled: !dialog.current.refusal || (dialog.current.refusal === "nothingToSave" && (dialog.mode !== "save" || dialog.commentWork || dialog.bookmarks.hiddenCount > 0))
                 onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.mode) }

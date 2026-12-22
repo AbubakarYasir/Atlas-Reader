@@ -105,13 +105,11 @@ DialogWindow {
                     horizontalAlignment: Text.AlignLeft
                     text: row.modelData.heading
                     color: Theme.muted
-                    font.pixelSize: Theme.fontCaption
-                    font.weight: Font.DemiBold
                     Accessible.role: Accessible.Heading
                 }
                 Rectangle {
                     width: parent.width
-                    height: Math.max(26, line.implicitHeight + 6)
+                    height: Math.max(Theme.menuRowMinimum, line.implicitHeight + 4)
                     color: "transparent"
                     border.width: list.activeFocus && row.ListView.isCurrentItem ? 1 : 0
                     border.color: Theme.focusRing
@@ -141,6 +139,6 @@ DialogWindow {
             text: I18n.t("commandCenter.none")
             color: Theme.muted
         }
-        AtlasButton { Layout.alignment: Qt.AlignRight; Layout.minimumWidth: 88; kind: "primary"; text: I18n.t("action.close"); onClicked: dialog.close() }
+        AtlasButton { Layout.alignment: Qt.AlignRight; kind: "primary"; text: I18n.t("action.close"); onClicked: dialog.close() }
     }
 }

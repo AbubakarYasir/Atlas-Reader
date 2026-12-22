@@ -23,10 +23,8 @@ ColumnLayout {
         Layout.bottomMargin: Theme.sm
     }
 
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: 2
-        SettingsHeading { text: I18n.t("skins.mode") }
+    FieldGroup {
+        title: I18n.t("skins.mode")
         ColumnLayout {
             spacing: 2
             Repeater {
@@ -45,10 +43,8 @@ ColumnLayout {
         }
     }
 
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: 2
-        SettingsHeading { text: I18n.t("skins.lightTheme") }
+    FieldGroup {
+        title: I18n.t("skins.lightTheme")
         ColumnLayout {
             enabled: !panel.targetDark
             Layout.fillWidth: true

@@ -73,6 +73,23 @@ void checkOwnWords() {
     require(found.size() == 4 && found[2].page == 2 && found[2].title == "مسئلہ نمبر 3", "Found by the reader's word: " + std::to_string(found.size()));
 }
 
+// A heading barely larger than the text, or as large, is found once the reader points at one.
+void checkOwnSizes() {
+    std::vector<TextLine> lines;
+    for (int page = 0; page < 6; ++page) {
+        lines.push_back(line(page, "A quiet heading", 12, 120, 90));
+        for (int i = 0; i < 25; ++i) lines.push_back(line(page, "Body text goes on and on until the line is full, again and again", 11, 150 + i * 16));
+        lines.push_back(line(page, "and ends here", 11, 700, 80));
+    }
+    require(detectHeadings(lines, {}).headings.empty(), "Too small to be found by itself.");
+    HeadingOptions options;
+    options.sizes = {12.0};
+    const auto found = detectHeadings(lines, options).headings;
+    require(found.size() == 6 && found[0].title == "A quiet heading" && found[0].level == 0, "Found by its size: " + std::to_string(found.size()));
+    options.sizes = {30.0};
+    require(detectHeadings(lines, options).headings.empty(), "A size nothing has adds nothing.");
+}
+
 void checkEstimates() {
     // Real Qt PDF boxes (Helvetica): 11 pt body with descenders, 15 pt title without.
     require(std::abs(estimateTypeSize("Lorem ipsum dolor sit amet, consectetur adipiscing", 10.31) - 11) < 0.6,
@@ -125,6 +142,7 @@ int main() {
     try {
         checkEstimates();
         checkOwnWords();
+        checkOwnSizes();
         checkDetection();
     } catch (const std::exception& error) {
         std::cerr << "Heading detector test failed: " << error.what() << '\n';

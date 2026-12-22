@@ -109,7 +109,7 @@ QtObject {
     // A date as the reader's language writes it; "" for a date that cannot be read.
     function dateText(iso) {
         const date = new Date(iso)
-        return iso.length === 0 || isNaN(date.getTime()) ? "" : date.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat)
+        return iso.length === 0 || isNaN(date.getTime()) ? "" : date.toLocaleString(I18n.locale, Locale.ShortFormat)
     }
 
     // Why something was refused, for the reader; "" when there is nothing to say.

@@ -20,7 +20,7 @@ Rectangle {
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: {
         const points = box.view.pageSizePoints(box.view.currentPage)
-        const locale = Qt.locale(I18n.language)
+        const locale = I18n.locale
         const metric = Qt.locale().measurementSystem === Locale.MetricSystem
         const size = (value) => (value * (metric ? 25.4 : 1) / 72).toLocaleString(locale, "f", metric ? 0 : 1)
         return I18n.t(metric ? "nav.pageSize" : "nav.pageSizeInches", I18n.ltr(size(points.width) + " × " + size(points.height)))

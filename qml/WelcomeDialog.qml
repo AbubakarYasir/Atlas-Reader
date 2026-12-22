@@ -8,7 +8,6 @@ DialogWindow {
     id: dialog
     title: I18n.t("welcome.title")
     bodyWidth: 492
-    padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
     onClosed: { preferences.welcomeShown = true; updates.checkIfDue() }
 
@@ -34,8 +33,7 @@ DialogWindow {
                 text: I18n.t("welcome.title")
                 color: Theme.ink
                 wrapMode: Text.WordWrap
-                font.pixelSize: Theme.fontTitle
-                font.weight: Font.DemiBold
+                font.pixelSize: Theme.fontHeading
             }
         }
         Label {
@@ -45,19 +43,15 @@ DialogWindow {
             color: Theme.ink
             wrapMode: Text.WordWrap
         }
-        Rectangle {
+        FieldGroup {
             visible: atlasSystem.supported
-            Layout.fillWidth: true
-            implicitHeight: readerCard.implicitHeight + Theme.md * 2
-            radius: Theme.radiusControl
-            color: Theme.rail
-            DefaultReaderCard {
-                id: readerCard
-                anchors.fill: parent
-                anchors.margins: Theme.md
-            }
+            title: I18n.t("defaultApp.group")
+            DefaultReaderCard { Layout.fillWidth: true }
         }
-        UpdateFrequencyPicker { Layout.fillWidth: true }
+        FieldGroup {
+            title: I18n.t("prefs.updates")
+            UpdateFrequencyPicker { Layout.fillWidth: true; showLabel: false }
+        }
         AtlasButton {
             id: startButton
             Layout.alignment: Qt.AlignRight

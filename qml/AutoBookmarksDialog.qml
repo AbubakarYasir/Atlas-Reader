@@ -4,72 +4,112 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Auto Create Bookmarks (Foxit: Bookmarks panel → Auto Create Bookmarks, N5.3).
-// Atlas reads the whole book in the background and suggests headings by their
-// type size and wording; the reader checks the preview, chooses how many
-// levels and where the new bookmarks go, then creates them in one step that
-// a single Undo takes back. Nothing is written into the PDF.
+// Foxit asks for a rule for each level. Atlas finds the headings itself, by their type size
+// and wording, and shows them: the reader takes levels and titles away, or points out a
+// heading on the page, which stays usable behind this window. One Undo takes everything back.
 DialogWindow {
     id: dialog
     title: I18n.t("autoBookmarks.title")
+    modality: Qt.NonModal
 
     required property var view          // ReaderViewport
     required property var bookmarks     // BookmarkModel
     property var pageLabel: (page) => String(page)
     signal created(int count)
 
-    property var headings: []           // all suggestions (scanned with 4 levels)
+    property var headings: []           // everything found, up to four levels
     property var checks: []             // parallel to headings
-    property int levels: 3
-    property string placement: "after"
-    property int firstPage: 1
-    property int lastPage: 1
-    property string beginWith: ""       // words that begin a heading in this book, with commas between
+    property var existing: []           // and which are bookmarks already
+    property var offLevels: ({})        // levels the reader took away, by number
+    property var sizes: []              // type sizes the reader pointed out
+    property string place: "after"
     property string scannedWith: ""
-    property string leaveOut: ""
-    function words(typed) { return typed.split(/[,\u060C;]/).map(word => word.trim()).filter(word => word.length > 0) }
     property bool scanning: false
     property int pagesDone: 0
     property int pageCount: 0
     property bool truncated: false
     property bool qaCreate: false       // visual QA: create as soon as the scan ends
-    readonly property var rows: {       // indices shown for the chosen levels
+    function words(typed) { return typed.split(/[,\u060C;\u061B]/).map(word => word.trim()).filter(word => word.length > 0) }
+
+    readonly property var levels: {     // one row for each level found: { level, size, count, sample }
         const out = []
-        const unwanted = words(leaveOut).map(word => I18n.fold(word))
+        for (const heading of headings) {
+            const row = out[heading.level]
+            if (!row) out[heading.level] = { level: heading.level, size: heading.size, count: 1, sample: heading.title }
+            else ++row.count
+        }
+        return out.filter(row => row !== undefined)
+    }
+    readonly property var range: rangePages.checked ? view.pagesIn(pagesField.text) : []
+    readonly property bool rangeWrong: rangePages.checked && range.length === 0
+    function inRange(page) { // from 1
+        const parity = parityBox.value
+        if (parity === "even" && page % 2 === 1 || parity === "odd" && page % 2 === 0) return false
+        if (!rangePages.checked) return true
+        for (let i = 0; i < range.length; i += 2) if (page >= range[i] && page <= range[i + 1]) return true
+        return false
+    }
+    readonly property var rows: {       // the headings left after every choice: { index, title, level }
+        const unwanted = words(leaveOut.text).map(word => I18n.fold(word))
+        const step = [0, 0, 0, 0, 0]
+        for (let level = 1; level < 5; ++level) step[level] = step[level - 1] + (offLevels[level - 1] ? 0 : 1)
+        const out = []
+        let last = ""
         for (let i = 0; i < headings.length; ++i) {
             const heading = headings[i]
-            if (heading.level >= levels || heading.page + 1 < firstPage || heading.page + 1 > lastPage) continue
-            if (unwanted.length > 0 && unwanted.some(word => I18n.fold(heading.title).includes(word))) continue
-            out.push(i)
+            if (offLevels[heading.level] || !inRange(heading.page + 1)) continue
+            const folded = I18n.fold(heading.title)
+            if (unwanted.length > 0 && unwanted.some(word => folded.includes(word))) continue
+            if (noRepeats.checked && folded === last) continue
+            last = folded
+            out.push({ index: i, title: plain.checked ? heading.plain : heading.title, level: step[heading.level] })
         }
         return out
     }
-    readonly property int chosen: {
-        let n = 0
-        for (const i of rows) if (checks[i]) ++n
-        return n
-    }
+    readonly property int chosen: rows.filter(row => checks[row.index]).length
 
-    property var existing: []
     function start() {
-        firstPage = 1
-        lastPage = view ? view.pageCount : 1
+        if (visible) { raise(); requestActivate(); return }
+        const last = preferences.autoBookmarks
+        beginWith.text = last.beginWith
+        leaveOut.text = last.leaveOut
+        noRepeats.checked = last.noRepeats
+        plain.checked = last.plain
+        place = last.before ? "before" : "after"
+        allPages.checked = true
+        parityBox.value = "all"
+        pagesField.text = "1-" + view.pageCount
+        offLevels = { 3: true } // three levels, as most tables of contents have
+        sizes = []
+        open()
         scan()
     }
     function scan() {
         headings = []
-        existing = []
         checks = []
+        existing = []
         truncated = false
         pagesDone = 0
-        pageCount = view ? view.pageCount : 0
+        pageCount = view.pageCount
         scanning = true
-        open()
-        scannedWith = beginWith
-        view.scanHeadings(4, words(beginWith))
+        scannedWith = beginWith.text
+        view.scanHeadings(4, words(beginWith.text), sizes)
+    }
+    function addFromPage() {
+        const size = view.selectedTypeSize()
+        if (!(size > 0)) return
+        sizes = sizes.concat([size])
+        offLevels = ({})
+        scan()
+    }
+    function toggleLevel(level) {
+        const next = Object.assign({}, offLevels)
+        next[level] = !next[level]
+        offLevels = next
     }
     function setAll(value) {
         const next = checks.slice()
-        for (const i of rows) next[i] = value
+        for (const row of rows) next[row.index] = value
         checks = next
     }
     function toggle(index) {
@@ -77,15 +117,16 @@ DialogWindow {
         next[index] = !next[index]
         checks = next
     }
+    function showHeading(row) { // on the page behind this window
+        const heading = headings[row.index]
+        view.goToPlace({ page: heading.page, fx: heading.fx, fy: heading.fy })
+    }
     function create() {
-        const picked = []
-        for (const i of rows) if (checks[i]) picked.push(headings[i])
-        if (picked.length === 0) return
-        const row = bookmarks.addMany(picked, placement)
-        if (row >= 0) {
-            created(picked.length)
-            close()
-        }
+        const picked = rows.filter(row => checks[row.index]).map(row => Object.assign({}, headings[row.index], { title: row.title, level: row.level }))
+        if (picked.length === 0 || bookmarks.addMany(picked, place) < 0) return
+        preferences.autoBookmarks = { beginWith: beginWith.text, leaveOut: leaveOut.text, noRepeats: noRepeats.checked, plain: plain.checked, before: place === "before" }
+        created(picked.length)
+        close()
     }
 
     Connections {
@@ -94,306 +135,342 @@ DialogWindow {
         function onHeadingsProgress(done, count) { dialog.pagesDone = done; dialog.pageCount = count }
         function onHeadingsReady(found, bodySize, truncated) {
             if (!dialog.scanning) return
-            dialog.headings = found
             // Headings that are already bookmarks start unchecked, so running
             // Auto Create again does not add duplicates.
             dialog.existing = bookmarks ? bookmarks.alreadyBookmarked(found) : found.map(() => false)
             dialog.checks = found.map((heading, i) => dialog.existing[i] !== true)
+            dialog.headings = found
             dialog.truncated = truncated
             dialog.scanning = false
+            preview.currentIndex = -1
+            preview.positionViewAtBeginning()
             if (dialog.qaCreate) { dialog.qaCreate = false; dialog.create() }
-            Qt.callLater(preview.positionViewAtBeginning) // the header grew; show it from the top
         }
     }
-    onClosed: if (scanning) { scanning = false; view.cancelHeadingScan() }
+    onClosed: { scanning = false; if (view) view.cancelHeadingScan(); headings = []; checks = []; existing = [] }
 
-    bodyWidth: 512
-    // Tall enough for the options plus a few headings in Urdu's Nastaliq too.
-    fittedHeight: Math.min(760, maximumContentHeight + padding * 2)
-    padding: Theme.xl
-    closePolicy: Popup.CloseOnEscape
+    bodyWidth: 620
+
+    component Name: Label {
+        horizontalAlignment: Text.AlignLeft
+        color: enabled ? Theme.ink : Theme.muted
+    }
+    // A framed list of rows with a check box, as in the CSV Summary window of Foxit.
+    component Frame: Rectangle {
+        Layout.fillWidth: true
+        color: Theme.raised
+        border.width: 1
+        border.color: Theme.line
+    }
+    component CheckMark: Rectangle {
+        property bool on: false
+        implicitWidth: 16; implicitHeight: 16
+        radius: Theme.radiusSmall
+        color: on ? Theme.accent : Theme.raised
+        border.width: 1
+        border.color: on ? Theme.accent : Theme.controlBorder
+        IconImage {
+            anchors.centerIn: parent
+            visible: parent.on
+            source: Theme.icon("checkmark")
+            sourceSize.width: 14; sourceSize.height: 14
+            color: Theme.accentText
+        }
+    }
+    component CheckRow: ItemDelegate {
+        id: line
+        property bool on: false
+        property int depth: 0
+        property string words: ""
+        property string first: ""     // before the words
+        property var facts: []        // at the end of the row
+        property bool wholeRow: false // a click anywhere ticks it, not only one on the box
+        required property int index
+        signal ticked()
+        onClicked: {
+            const view = ListView.view
+            view.keyed = false
+            view.forceActiveFocus()
+            view.currentIndex = index
+            if (wholeRow || Math.abs(pressX - mark.mapToItem(line, mark.width / 2, 0).x) < 14) ticked()
+        }
+        width: ListView.view.width
+        height: Math.max(Theme.menuRowMinimum, content.implicitHeight + 4)
+        leftPadding: mirrored ? Theme.lg : Theme.sm // clear of the scroll bar
+        rightPadding: mirrored ? Theme.sm : Theme.lg
+        topPadding: 0
+        bottomPadding: 0
+        highlighted: ListView.isCurrentItem
+        readonly property bool ringed: highlighted && ListView.view.activeFocus && ListView.view.keyed
+        Accessible.role: Accessible.CheckBox
+        Accessible.checkable: true
+        Accessible.checked: on
+        Accessible.onToggleAction: ticked()
+        background: Rectangle {
+            color: line.highlighted ? Theme.selectedRow : line.hovered ? Theme.hover : "transparent"
+            border.width: Theme.markWidth(line.ringed, line.highlighted, line.hovered)
+            border.color: Theme.markColor(line.ringed)
+        }
+        contentItem: RowLayout {
+            id: content
+            spacing: Theme.sm
+            Item { visible: line.depth > 0; Layout.preferredWidth: line.depth * 18 - Theme.sm }
+            CheckMark { id: mark; on: line.on }
+            Label { visible: text.length > 0; text: line.first; color: Theme.ink }
+            Text {
+                Layout.fillWidth: true
+                text: line.words
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                color: line.on ? Theme.ink : Theme.muted
+                font.family: I18n.contentFamily(text) || I18n.uiFamily
+                font.pixelSize: line.font.pixelSize
+            }
+            Repeater {
+                model: line.facts
+                delegate: Label { required property string modelData; text: modelData; color: Theme.muted }
+            }
+        }
+    }
+    component Rows: ListView {
+        property bool keyed: false // the ring shows once the keyboard is used here
+        anchors.fill: parent
+        anchors.margins: 1
+        clip: true
+        keyNavigationEnabled: true
+        activeFocusOnTab: true
+        boundsBehavior: Flickable.StopAtBounds
+        currentIndex: -1
+        ScrollBar.vertical: AtlasScrollBar {}
+        Accessible.role: Accessible.List
+        onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
+        Keys.onPressed: (event) => { keyed = true; event.accepted = false }
+    }
 
     body: ColumnLayout {
-        spacing: Theme.md
+        spacing: Theme.sm
         Accessible.role: Accessible.Dialog
-        Accessible.name: I18n.t("autoBookmarks.title")
+        Accessible.name: dialog.title
         // Enter presses the default button unless another button has focus.
         focus: true
         Keys.onReturnPressed: if (defaultButton.enabled) defaultButton.clicked()
         Keys.onEnterPressed: if (defaultButton.enabled) defaultButton.clicked()
 
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("autoBookmarks.title")
-            color: Theme.ink
-            font.family: I18n.uiFamily
-            font.pixelSize: Theme.fontHeading
-            font.weight: Font.DemiBold
-        }
-        // One scrolling list: the options and progress ride in its header, so
-        // the dialog fits small windows, large text and Nastaliq at any scale.
-        ListView {
-            id: preview
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            model: dialog.scanning ? [] : dialog.rows
-            keyNavigationEnabled: true
-            activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AtlasScrollBar {}
-            Accessible.role: Accessible.List
-            Accessible.name: I18n.t("autoBookmarks.preview")
-            Keys.onSpacePressed: if (currentIndex >= 0) dialog.toggle(dialog.rows[currentIndex])
-            currentIndex: -1
-            // Start at the top (options first) whenever the list changes.
-            onModelChanged: { currentIndex = -1; Qt.callLater(preview.positionViewAtBeginning) }
-
-            header: ColumnLayout {
-                width: preview.width
+        FieldGroup {
+            title: I18n.t("autoBookmarks.levels")
+            contentSpacing: Theme.sm
+            RowLayout {
+                Layout.fillWidth: true
                 spacing: Theme.sm
-                // A ListView keeps its scroll offset when the header grows; the
-                // options sit at the top, so show them whole again.
-                onHeightChanged: if (preview.contentY < preview.originY + height) Qt.callLater(preview.positionViewAtBeginning)
+                Frame {
+                    Layout.preferredHeight: 4 * Theme.menuRowMinimum + 2
+                    Rows {
+                        id: levelList
+                        model: dialog.levels
+                        Accessible.name: I18n.t("autoBookmarks.levels")
+                        Keys.onSpacePressed: if (currentItem) currentItem.ticked()
+                        delegate: CheckRow {
+                            required property var modelData
+                            wholeRow: true
+                            on: !dialog.offLevels[modelData.level]
+                            first: I18n.t("autoBookmarks.level", modelData.level + 1)
+                            words: modelData.sample
+                            facts: [I18n.t("autoBookmarks.points", Math.round(modelData.size)), String(modelData.count)]
+                            Accessible.name: first + ", " + words
+                            Accessible.description: I18n.t("autoBookmarks.found", modelData.count)
+                            onTicked: dialog.toggleLevel(modelData.level)
+                        }
+                    }
+                    Label { // while Atlas reads the book, or why the list is empty
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.sm }
+                        visible: dialog.scanning || dialog.headings.length === 0
+                        horizontalAlignment: Text.AlignLeft
+                        wrapMode: Text.WordWrap
+                        text: dialog.scanning ? I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount) : I18n.t("autoBookmarks.none")
+                        color: Theme.muted
+                    }
+                    ProgressBar {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.sm }
+                        visible: dialog.scanning
+                        from: 0
+                        to: Math.max(1, dialog.pageCount)
+                        value: dialog.pagesDone
+                        Accessible.name: I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount)
+                    }
+                }
+                ColumnLayout {
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: 170
+                    spacing: Theme.sm
+                    AtlasButton {
+                        Layout.fillWidth: true
+                        enabled: !dialog.scanning && dialog.view.hasSelection
+                        text: I18n.t("autoBookmarks.addSelected")
+                        Accessible.description: I18n.t("autoBookmarks.addSelectedHint")
+                        onClicked: dialog.addFromPage()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        horizontalAlignment: Text.AlignLeft
+                        wrapMode: Text.WordWrap
+                        text: I18n.t("autoBookmarks.addSelectedHint")
+                        color: Theme.muted
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                Name { text: I18n.t("autoBookmarks.beginWith") }
+                AtlasTextField {
+                    id: beginWith
+                    Layout.fillWidth: true
+                    placeholderText: I18n.t("autoBookmarks.wordsHint")
+                    Accessible.name: I18n.t("autoBookmarks.beginWith")
+                    onEditingFinished: if (dialog.visible && text !== dialog.scannedWith) dialog.scan()
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.sm
+            FieldGroup {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                title: I18n.t("autoBookmarks.pages")
+                contentSpacing: Theme.xs
+                ButtonGroup { id: pageChoice }
+                AtlasRadioButton { id: allPages; checked: true; ButtonGroup.group: pageChoice; text: I18n.t("autoBookmarks.allPages") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.sm
+                    AtlasRadioButton { id: rangePages; ButtonGroup.group: pageChoice; text: I18n.t("autoBookmarks.pagesFromTo"); onClicked: { pagesField.forceActiveFocus(); pagesField.selectAll() } }
+                    AtlasTextField {
+                        id: pagesField
+                        Layout.fillWidth: true
+                        enabled: rangePages.checked
+                        wrong: dialog.rangeWrong
+                        Accessible.name: I18n.t("autoBookmarks.pages")
+                        Accessible.description: I18n.t(dialog.rangeWrong ? "autoBookmarks.pagesWrong" : "autoBookmarks.pagesHint")
+                    }
+                }
                 Label {
                     Layout.fillWidth: true
+                    Layout.leftMargin: 24 // the right side in Arabic and Urdu
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
-                    text: I18n.t("autoBookmarks.intro")
-                    color: Theme.muted
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
+                    text: I18n.t(dialog.rangeWrong ? "autoBookmarks.pagesWrong" : "autoBookmarks.pagesHint")
+                    color: dialog.rangeWrong ? Theme.danger : Theme.muted
                 }
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: Theme.sm
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("autoBookmarks.levels")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.weight: Font.DemiBold
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Theme.md
-                    Repeater {
-                        model: 4
-                        delegate: AtlasRadioButton {
-                            required property int index
-                            text: I18n.isolate(String(index + 1))
-                            checked: dialog.levels === index + 1
-                            onClicked: dialog.levels = index + 1
-                            Accessible.name: I18n.t("autoBookmarks.levelsA11y." + (index + 1))
-                        }
-                    }
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.sm
-                    columns: 2
-                    columnSpacing: Theme.md
-                    rowSpacing: Theme.sm
-                    Label { text: I18n.t("autoBookmarks.pages"); color: Theme.ink; font.family: I18n.uiFamily }
-                    RowLayout {
-                        spacing: Theme.sm
-                        Repeater {
-                            model: ["firstPage", "lastPage"]
-                            delegate: AtlasTextField {
-                                required property string modelData
-                                required property int index
-                                Layout.preferredWidth: 72
-                                horizontalAlignment: TextInput.AlignHCenter
-                                Accessible.name: I18n.t("autoBookmarks." + modelData)
-                                text: dialog[modelData]
-                                onEditingFinished: {
-                                    const page = Math.round(I18n.number(text))
-                                    if (page >= 1 && page <= dialog.pageCount) dialog[modelData] = page
-                                    text = Qt.binding(() => dialog[modelData])
-                                }
-                            }
-                        }
-                    }
-                    Label { text: I18n.t("autoBookmarks.beginWith"); color: Theme.ink; font.family: I18n.uiFamily }
-                    AtlasTextField {
+                    spacing: Theme.sm
+                    Name { text: I18n.t("autoBookmarks.applyTo") }
+                    AtlasComboBox {
+                        id: parityBox
                         Layout.fillWidth: true
-                        placeholderText: I18n.t("autoBookmarks.wordsHint")
-                        Accessible.name: I18n.t("autoBookmarks.beginWith")
-                        text: dialog.beginWith
-                        onTextEdited: dialog.beginWith = text
-                        onEditingFinished: if (dialog.visible && dialog.beginWith !== dialog.scannedWith) dialog.scan()
+                        Layout.preferredWidth: 1
+                        name: I18n.t("autoBookmarks.applyTo")
+                        model: ["all", "even", "odd"].map(kind => ({ value: kind, label: I18n.t("autoBookmarks.applyTo." + kind) }))
+                        value: "all"
+                        onChosen: (kind) => value = kind
                     }
-                    Label { text: I18n.t("autoBookmarks.leaveOut"); color: Theme.ink; font.family: I18n.uiFamily }
+                }
+                Item { Layout.fillHeight: true }
+            }
+            FieldGroup {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                title: I18n.t("autoBookmarks.options")
+                contentSpacing: Theme.xs
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.sm
+                    Name { text: I18n.t("autoBookmarks.place") }
+                    AtlasComboBox {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        name: I18n.t("autoBookmarks.place")
+                        model: ["after", "before", "replace"].map(kind => ({ value: kind, label: I18n.t("autoBookmarks.place." + kind) }))
+                        value: dialog.place
+                        onChosen: (kind) => dialog.place = kind
+                    }
+                }
+                AtlasCheckBox { id: noRepeats; Layout.fillWidth: true; text: I18n.t("autoBookmarks.noRepeats") }
+                AtlasCheckBox { id: plain; Layout.fillWidth: true; text: I18n.t("autoBookmarks.plain") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.sm
+                    Name { text: I18n.t("autoBookmarks.leaveOut") }
                     AtlasTextField {
+                        id: leaveOut
                         Layout.fillWidth: true
                         placeholderText: I18n.t("autoBookmarks.wordsHint")
                         Accessible.name: I18n.t("autoBookmarks.leaveOut")
-                        text: dialog.leaveOut
-                        onTextEdited: dialog.leaveOut = text
                     }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.sm
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("autoBookmarks.place")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.weight: Font.DemiBold
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Repeater {
-                        model: ["after", "before", "replace"]
-                        delegate: AtlasRadioButton {
-                            required property string modelData
-                            Layout.fillWidth: true
-                            text: I18n.t("autoBookmarks.place." + modelData)
-                            checked: dialog.placement === modelData
-                            onClicked: dialog.placement = modelData
-                        }
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: dialog.placement === "replace"
-                    horizontalAlignment: Text.AlignLeft
-                    wrapMode: Text.WordWrap
-                    text: I18n.t("autoBookmarks.replaceNote")
-                    color: Theme.muted
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
-                }
-                // Progress while Atlas reads the book.
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.md
-                    visible: dialog.scanning
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount)
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                }
-                ProgressBar {
-                    Layout.fillWidth: true
-                    visible: dialog.scanning
-                    from: 0
-                    to: Math.max(1, dialog.pageCount)
-                    value: dialog.pagesDone
-                    Accessible.name: I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount)
-                }
+                Item { Layout.fillHeight: true }
+            }
+        }
+        FieldGroup {
+            title: I18n.t("autoBookmarks.preview")
+            contentSpacing: Theme.xs
+            RowLayout {
+                Layout.fillWidth: true
                 AtlasCheckBox {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.md
-                    visible: !dialog.scanning
-                    text: I18n.t("autoBookmarks.found", dialog.rows.length)
-                    checked: dialog.rows.length > 0 && dialog.chosen === dialog.rows.length
                     enabled: dialog.rows.length > 0
-                    onClicked: dialog.setAll(dialog.chosen !== dialog.rows.length)
-                    Accessible.name: I18n.t("autoBookmarks.selectAll")
+                    text: I18n.t("autoBookmarks.selectAll")
+                    checked: dialog.rows.length > 0 && dialog.chosen === dialog.rows.length
+                    onClicked: { dialog.setAll(dialog.chosen !== dialog.rows.length); checked = Qt.binding(() => dialog.rows.length > 0 && dialog.chosen === dialog.rows.length) }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.sm
-                    visible: !dialog.scanning && dialog.rows.length === 0
-                    horizontalAlignment: Text.AlignLeft
-                    wrapMode: Text.WordWrap
-                    text: I18n.t("autoBookmarks.none")
-                    color: Theme.muted
-                    font.family: I18n.uiFamily
-                }
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; visible: !dialog.scanning && dialog.rows.length > 0; color: Theme.chromeLine }
+                Item { Layout.fillWidth: true }
+                Name { text: I18n.t("autoBookmarks.chosen", dialog.chosen, dialog.rows.length); color: Theme.muted }
             }
-
-            delegate: ItemDelegate {
-                id: row
-                required property int index
-                required property int modelData
-                readonly property var heading: dialog.headings[modelData]
-                width: ListView.view.width
-                height: Math.max(30, content.implicitHeight + 6)
-                highlighted: ListView.isCurrentItem && preview.activeFocus
-                onClicked: { preview.currentIndex = index; dialog.toggle(modelData) }
-                Accessible.role: Accessible.CheckBox
-                Accessible.checked: dialog.checks[modelData] === true
-                Accessible.name: heading.title
-                Accessible.description: I18n.t("autoBookmarks.rowA11y", heading.level + 1, dialog.pageLabel(heading.page + 1))
-                    + (dialog.existing[modelData] === true ? ", " + I18n.t("autoBookmarks.already") : "")
-                background: Rectangle {
-                    color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
-                    border.width: Theme.markWidth(row.visualFocus, row.highlighted, row.hovered)
-                    border.color: Theme.markColor(row.visualFocus)
-                }
-                contentItem: RowLayout {
-                    id: content
-                    spacing: Theme.sm
-                    Item { Layout.preferredWidth: row.heading.level * 18 }
-                    Rectangle {   // check box drawn like AtlasCheckBox
-                        implicitWidth: 16; implicitHeight: 16
-                        radius: Theme.radiusSmall
-                        readonly property bool on: dialog.checks[row.modelData] === true
-                        color: on ? Theme.accent : Theme.raised
-                        border.color: on ? Theme.accent : Theme.controlBorder
-                        IconImage {
-                            anchors.centerIn: parent
-                            visible: parent.on
-                            source: Theme.icon("checkmark")
-                            sourceSize.width: 14; sourceSize.height: 14
-                            color: Theme.accentText
-                        }
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: row.heading.title
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignLeft
-                        color: dialog.checks[row.modelData] ? Theme.ink : Theme.muted
-                        font.family: I18n.contentFamily(text) || I18n.uiFamily
-                        font.pixelSize: Theme.fontBody
-                        font.weight: row.heading.level === 0 ? Font.DemiBold : Font.Normal
-                    }
-                    Text {
-                        visible: dialog.existing[row.modelData] === true
-                        text: I18n.t("autoBookmarks.already")
-                        color: Theme.muted
-                        font.family: I18n.uiFamily
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Text {
-                        text: dialog.pageLabel(row.heading.page + 1)
-                        color: Theme.muted
-                        font.family: I18n.uiFamily
-                        font.pixelSize: Theme.fontCaption
+            Frame {
+                Layout.preferredHeight: Math.max(130, Math.min(210, dialog.maximumContentHeight - 470))
+                Rows {
+                    id: preview
+                    model: dialog.rows
+                    Accessible.name: I18n.t("autoBookmarks.preview")
+                    Keys.onSpacePressed: if (currentIndex >= 0) dialog.toggle(dialog.rows[currentIndex].index)
+                    onCurrentIndexChanged: if (activeFocus && currentIndex >= 0 && currentIndex < count) dialog.showHeading(dialog.rows[currentIndex])
+                    delegate: CheckRow {
+                        required property var modelData
+                        readonly property bool known: dialog.existing[modelData.index] === true
+                        readonly property string page: dialog.pageLabel(dialog.headings[modelData.index]?.page + 1)
+                        on: dialog.checks[modelData.index] === true
+                        depth: modelData.level
+                        words: modelData.title
+                        facts: known ? [I18n.t("autoBookmarks.already"), page] : [page]
+                        Accessible.name: words
+                        Accessible.description: I18n.t("autoBookmarks.rowA11y", depth + 1, page) + (known ? ", " + I18n.t("autoBookmarks.already") : "")
+                        onTicked: dialog.toggle(modelData.index)
                     }
                 }
             }
-            footer: Label {
-                width: preview.width
-                visible: !dialog.scanning && dialog.truncated
-                height: visible ? implicitHeight + Theme.sm : 0
-                topPadding: Theme.sm
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
                 horizontalAlignment: Text.AlignLeft
                 wrapMode: Text.WordWrap
-                text: I18n.t("autoBookmarks.truncated")
+                text: dialog.place === "replace" ? I18n.t("autoBookmarks.replaceNote") : dialog.truncated ? I18n.t("autoBookmarks.truncated") : ""
                 color: Theme.muted
-                font.family: I18n.uiFamily
-                font.pixelSize: Theme.fontCaption
             }
         }
-
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
-            spacing: Theme.sm
-            AtlasButton {
-                id: defaultButton
-                kind: "primary"
-                enabled: !dialog.scanning && dialog.chosen > 0
-                text: I18n.t("autoBookmarks.create", dialog.chosen)
-                onClicked: dialog.create()
-            }
-            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
+    }
+    actions: RowLayout {
+        spacing: Theme.sm
+        Item { Layout.fillWidth: true }
+        AtlasButton {
+            id: defaultButton
+            kind: "primary"
+            enabled: !dialog.scanning && !dialog.rangeWrong && dialog.chosen > 0
+            text: I18n.t("prefs.ok")
+            onClicked: dialog.create()
         }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
     }
 }

@@ -22,7 +22,6 @@ DialogWindow {
     }
 
     bodyWidth: 432
-    padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
 
     body: ColumnLayout {
@@ -47,18 +46,9 @@ DialogWindow {
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("exchange.importTitle")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontHeading
-                    font.weight: Font.DemiBold
-                }
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
                     text: I18n.t("exchange.importSummary", dialog.info.count || 0)
-                          + ((dialog.info.topTitles || []).length > 0 ? " " + I18n.t("exchange.startsWith", dialog.info.topTitles.join(I18n.t("exchange.listSeparator"))) : "")
+                          + ((dialog.info.topTitles || []).length > 0 ? "\n" + I18n.t("exchange.startsWith", dialog.info.topTitles.join(I18n.t("exchange.listSeparator"))) : "")
                     color: Theme.ink
                     font.family: I18n.uiFamily
                 }
@@ -71,27 +61,20 @@ DialogWindow {
                     color: Theme.warning
                     font.family: I18n.uiFamily
                 }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.xs
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("exchange.place")
-                    color: Theme.muted
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
-                    font.weight: Font.DemiBold
-                }
                 ButtonGroup { id: modes }
-                AtlasRadioButton { id: atEnd; Layout.fillWidth: true; ButtonGroup.group: modes; text: I18n.t("exchange.modeEnd") }
-                AtlasRadioButton {
-                    id: under
-                    Layout.fillWidth: true
-                    ButtonGroup.group: modes
-                    visible: dialog.selectedTitle.length > 0
-                    text: I18n.t("exchange.modeUnder", dialog.selectedTitle)
+                FieldGroup {
+                    title: I18n.t("exchange.place")
+                    AtlasRadioButton { id: atEnd; Layout.fillWidth: true; ButtonGroup.group: modes; text: I18n.t("exchange.modeEnd") }
+                    AtlasRadioButton {
+                        id: under
+                        Layout.fillWidth: true
+                        ButtonGroup.group: modes
+                        visible: dialog.selectedTitle.length > 0
+                        text: I18n.t("exchange.modeUnder", dialog.selectedTitle)
+                    }
+                    AtlasRadioButton { id: merge; Layout.fillWidth: true; ButtonGroup.group: modes; visible: dialog.hasBookmarks; text: I18n.t("exchange.modeMerge") }
+                    AtlasRadioButton { id: replace; Layout.fillWidth: true; ButtonGroup.group: modes; visible: dialog.hasBookmarks; text: I18n.t("exchange.modeReplace") }
                 }
-                AtlasRadioButton { id: merge; Layout.fillWidth: true; ButtonGroup.group: modes; visible: dialog.hasBookmarks; text: I18n.t("exchange.modeMerge") }
-                AtlasRadioButton { id: replace; Layout.fillWidth: true; ButtonGroup.group: modes; visible: dialog.hasBookmarks; text: I18n.t("exchange.modeReplace") }
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
@@ -99,7 +82,6 @@ DialogWindow {
                     text: I18n.t("exchange.importSafety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
                 }
             }
         }
@@ -111,8 +93,6 @@ DialogWindow {
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
-                iconName: "arrow_import"
-                mirrorIcon: true
                 text: I18n.t("exchange.importAction")
                 onClicked: {
                     dialog.close()

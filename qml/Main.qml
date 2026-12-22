@@ -420,6 +420,7 @@ ApplicationWindow {
             }
             else if (qaShow === "library") readerController.showLibrary()
             else if (qaShow.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.foldersQa(qaShow === "library-folder-remove") }
+            else if (qaShow === "library-review") { readerController.showLibrary(); libraryView.reviewQa() }
             else if (qaShow === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
             else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }

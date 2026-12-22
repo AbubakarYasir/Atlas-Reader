@@ -22,7 +22,7 @@ ComboBox {
     currentIndex: model.findIndex(row => row.value === value)
     // Something that is not in the list, such as a font this computer lacks.
     displayText: currentIndex >= 0 ? currentText : value === undefined ? "" : String(value)
-    implicitHeight: (Theme.touch ? 36 : 28) + Theme.scriptExtra
+    implicitHeight: Window.window?.compact === true ? Theme.dialogControlHeight : (Theme.touch ? 36 : 28) + Theme.scriptExtra
     leftPadding: Theme.sm
     rightPadding: Theme.sm
     spacing: Theme.xs
@@ -38,8 +38,7 @@ ComboBox {
     contentItem: Item {
         Text {
             anchors.fill: parent
-            anchors.rightMargin: control.mirrored ? 0 : control.indicator.width
-            anchors.leftMargin: control.mirrored ? control.indicator.width : 0
+            anchors.rightMargin: control.indicator.width + control.spacing // the left side in Arabic and Urdu
             visible: !control.pictures
             text: control.displayText
             font: control.font

@@ -12,7 +12,11 @@ ApplicationWindow {
     id: win
 
     property Item body: null
-    property int padding: Theme.xl
+    property Item actions: null // the buttons of a tall window: they stay in view while the body scrolls
+    readonly property int actionsHeight: actions ? Math.ceil(actions.implicitHeight) + Theme.md : 0
+    property int padding: Theme.md
+    property bool filledDefault: false // the default button of a message is filled; in a form it is outlined
+    readonly property bool compact: true // small controls and text, like every Windows dialog (AtlasButton, AtlasTextField ...)
     property int closePolicy: Popup.CloseOnEscape
     // Upper bound for the content height before it must scroll; dialogs that
     // scroll their own body read it.
@@ -26,7 +30,7 @@ ApplicationWindow {
     color: Theme.raised
     property int bodyWidth: 420
     // Fixed size from the content, like a Windows message dialog.
-    property int fittedHeight: body ? Math.min(Math.ceil(body.implicitHeight) + padding * 2, maximumContentHeight + padding * 2) : 200
+    property int fittedHeight: body ? Math.min(Math.ceil(body.implicitHeight) + actionsHeight, maximumContentHeight) + padding * 2 : 200
     width: bodyWidth + padding * 2
     height: fittedHeight
     minimumWidth: bodyWidth + padding * 2
@@ -35,7 +39,7 @@ ApplicationWindow {
     maximumHeight: fittedHeight
 
     font.family: I18n.uiFamily
-    font.pixelSize: Theme.fontBody
+    font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
     palette.window: Theme.raised
     palette.windowText: Theme.ink
     palette.base: Theme.raised
@@ -55,13 +59,21 @@ ApplicationWindow {
         body.x = Qt.binding(() => win.padding)
         body.y = Qt.binding(() => win.padding)
         body.width = Qt.binding(() => win.width - win.padding * 2)
-        body.height = Qt.binding(() => Math.max(win.height - win.padding * 2, holder.overflows ? body.implicitHeight : 0))
+        body.height = Qt.binding(() => Math.max(win.height - win.actionsHeight - win.padding * 2, holder.overflows ? body.implicitHeight : 0))
+    }
+    onActionsChanged: if (actions) {
+        actions.parent = win.contentItem
+        actions.x = Qt.binding(() => win.padding)
+        actions.y = Qt.binding(() => win.height - win.padding - actions.height)
+        actions.width = Qt.binding(() => win.width - win.padding * 2)
     }
     // A body taller than the screen allows scrolls; it is never squeezed.
     Flickable {
         id: holder
-        readonly property bool overflows: win.body !== null && Math.ceil(win.body.implicitHeight) > win.maximumContentHeight
+        readonly property bool overflows: win.body !== null && Math.ceil(win.body.implicitHeight) + win.actionsHeight > win.maximumContentHeight
+        clip: overflows
         anchors.fill: parent
+        anchors.bottomMargin: win.actions ? win.actionsHeight + win.padding - Theme.sm : 0
         contentWidth: width
         contentHeight: overflows ? win.body.implicitHeight + win.padding * 2 : height
         interactive: overflows
@@ -71,6 +83,7 @@ ApplicationWindow {
     // Keyboard focus never lands on a control that is scrolled out of view.
     onActiveFocusItemChanged: {
         if (!holder.overflows || !activeFocusItem || activeFocusItem === body) return
+        for (let item = activeFocusItem; item; item = item.parent) if (item === actions) return
         const top = activeFocusItem.mapToItem(holder.contentItem, 0, 0).y
         const bottom = top + activeFocusItem.height
         if (top < holder.contentY) holder.contentY = Math.max(0, top - win.padding)

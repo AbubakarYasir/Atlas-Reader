@@ -114,48 +114,21 @@ Rectangle {
         else if (action === "callout") { view.tool = ReaderViewport.CalloutTool; overlay.typeNew("callout", 0, Qt.rect(0.5, 0.3, 0.3, 0.08), Qt.point(0.25, 0.42)) }
         else if (action.indexOf("tool:") === 0) { view.tool = parseInt(action.slice(5)); preferences.rightPanel = "format" }
     }
-    Popup {
+    MessageWindow {
         id: recoveryDialog
-        parent: Overlay.overlay
-        modal: true
-        focus: true
-        width: Math.min(460, parent.width - Theme.xl * 2)
-        height: Math.min(recoveryBody.implicitHeight + padding * 2, parent.height - Theme.xl * 2)
-        x: Math.round((parent.width - width) / 2)
-        y: Math.round((parent.height - height) / 2)
-        padding: Theme.lg
-        closePolicy: Popup.CloseOnEscape
+        warning: true
+        title: I18n.t("recovery.title")
+        text: I18n.t("recovery.explain")
+        bodyWidth: 460
         onOpened: recoveryCancel.forceActiveFocus(Qt.TabFocusReason)
-        background: TipSurface { radius: Theme.radiusSurface }
-        contentItem: AtlasScrollView {
-            id: recoveryScroll
-            ColumnLayout {
-                id: recoveryBody
-                width: recoveryScroll.availableWidth
-                spacing: Theme.md
-                Accessible.role: Accessible.Dialog
-                Accessible.name: I18n.t("recovery.review")
-                Label {
-                    Layout.fillWidth: true
-                    text: I18n.t("recovery.review")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: I18n.t("recovery.explain")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    wrapMode: Text.WordWrap
-                }
-                AtlasButton { text: I18n.t("recovery.keep"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("keep") } }
-                AtlasButton { text: I18n.t("recovery.restore"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("restore") } }
-                AtlasButton { text: I18n.t("recovery.show"); onClicked: { if (!bookmarkModel.showBackups()) tab.problemReported(I18n.t("recovery.noBackups")) } }
-                AtlasButton { id: recoveryCancel; text: I18n.t("prefs.cancel"); onClicked: recoveryDialog.close() }
-            }
+        extra: ColumnLayout {
+            Layout.topMargin: Theme.xs
+            spacing: Theme.sm
+            AtlasButton { text: I18n.t("recovery.keep"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("keep") } }
+            AtlasButton { text: I18n.t("recovery.restore"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("restore") } }
+            AtlasButton { text: I18n.t("recovery.show"); onClicked: { if (!bookmarkModel.showBackups()) tab.problemReported(I18n.t("recovery.noBackups")) } }
         }
+        AtlasButton { id: recoveryCancel; text: I18n.t("prefs.cancel"); onClicked: recoveryDialog.close() }
     }
     Connections {
         target: bookmarkModel
@@ -637,7 +610,10 @@ Rectangle {
     }
     function showCapability() { if (capabilityChip.visible) capabilityPopup.open() }
     // Coming back to a tab re-checks the file (it may have changed outside Atlas).
-    onVisibleChanged: lookAgain()
+    onVisibleChanged: {
+        lookAgain()
+        if (!visible) autoBookmarks.close() // it is about the book in view
+    }
     function lookAgain() { if (visible && ready && preferences.recheckOnReturn) readerController.lookAgain(index) }
     // Another program changed the file. Comments and bookmarks are kept by Atlas, so reading it again loses nothing.
     property bool changedQa: false // visual QA (--show changed)

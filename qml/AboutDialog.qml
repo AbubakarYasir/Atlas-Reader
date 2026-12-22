@@ -7,7 +7,6 @@ DialogWindow {
     id: dialog
     title: I18n.t("about.title")
     bodyWidth: 412
-    padding: Theme.xl
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
 
@@ -31,8 +30,7 @@ DialogWindow {
                 Label {
                     text: I18n.t("app.name")
                     color: Theme.ink
-                    font.pixelSize: Theme.fontTitle
-                    font.weight: Font.DemiBold
+                    font.pixelSize: Theme.fontHeading
                 }
                 Label {
                     text: I18n.t("about.version", I18n.ltr(atlasVersion))
@@ -48,49 +46,22 @@ DialogWindow {
             wrapMode: Text.WordWrap
         }
         // Publisher (DerekSol) and its offer of custom software.
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: dereksolColumn.implicitHeight + Theme.md * 2
-            radius: Theme.radiusControl
-            color: Theme.rail
-            ColumnLayout {
-                id: dereksolColumn
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                spacing: Theme.xs
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("about.publisher")
-                    color: Theme.ink
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("about.dereksolPitch")
-                    color: Theme.ink
-                    wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    spacing: Theme.sm
-                    AtlasButton {
-                        iconName: "open"
-                        text: I18n.t("about.visitDereksol")
-                        onClicked: readerController.openExternalLink("https://dereksol.com")
-                    }
-                    AtlasButton {
-                        iconName: "copy"
-                        text: I18n.t("about.copyEmail")
-                        onClicked: readerController.copyText("info@dereksol.com")
-                    }
-                }
-                Label {
-                    text: I18n.ltr("dereksol.com · info@dereksol.com")
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontCaption
-                }
+        FieldGroup {
+            title: I18n.t("about.publisherGroup")
+            contentSpacing: Theme.sm
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                text: I18n.t("about.publisher") + " " + I18n.t("about.dereksolPitch")
+                color: Theme.ink
+                wrapMode: Text.WordWrap
+            }
+            Flow { // the address goes to a line of its own where the words are longer
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                AtlasButton { text: I18n.t("about.visitDereksol"); onClicked: readerController.openExternalLink("https://dereksol.com") }
+                AtlasButton { text: I18n.t("about.copyEmail"); onClicked: readerController.copyText("info@dereksol.com") }
+                Label { height: Theme.dialogControlHeight; verticalAlignment: Text.AlignVCenter; text: I18n.ltr("info@dereksol.com"); color: Theme.muted }
             }
         }
         Label {
@@ -100,7 +71,6 @@ DialogWindow {
             horizontalAlignment: I18n.rtl ? Text.AlignRight : Text.AlignLeft
             text: I18n.t("about.notices")
             color: Theme.muted
-            font.pixelSize: Theme.fontCaption
             wrapMode: Text.WordWrap
         }
         AtlasButton {

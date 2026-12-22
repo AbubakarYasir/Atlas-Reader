@@ -89,6 +89,14 @@ QVariantMap cleanColorNames(const QVariantMap& names) {
     }
     return out;
 }
+
+QVariantMap cleanAutoBookmarks(const QVariantMap& choices) {
+    return {{QStringLiteral("beginWith"), choices.value(QStringLiteral("beginWith")).toString().simplified().left(1000)},
+            {QStringLiteral("leaveOut"), choices.value(QStringLiteral("leaveOut")).toString().simplified().left(1000)},
+            {QStringLiteral("before"), choices.value(QStringLiteral("before"), false).toBool()},
+            {QStringLiteral("noRepeats"), choices.value(QStringLiteral("noRepeats"), true).toBool()},
+            {QStringLiteral("plain"), choices.value(QStringLiteral("plain"), false).toBool()}};
+}
 } // namespace
 
 AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
@@ -148,6 +156,11 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     noteWidth_ = numberIn(settings, QStringLiteral("noteWidth"), noteWidth_, 180, 800);
     noteTextSize_ = numberIn(settings, QStringLiteral("noteTextSize"), noteTextSize_, 10, 32);
     tidyShapes_ = settings.value(QStringLiteral("tidyShapes"), true).toBool();
+    QVariantMap choices;
+    for (const QString& key : cleanAutoBookmarks({}).keys()) {
+        if (const QString stored = QStringLiteral("autoBookmarks/") + key; settings.contains(stored)) choices.insert(key, settings.value(stored));
+    }
+    autoBookmarks_ = cleanAutoBookmarks(choices);
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
     eraserSize_ = numberIn(settings, QStringLiteral("eraserSize"), 12.0, 2.0, 72.0);
@@ -370,6 +383,8 @@ void AppPreferences::setToolStyle(const QString& tool, const QVariantMap& change
     save();
     emit toolStylesChanged();
 }
+
+void AppPreferences::setAutoBookmarks(const QVariantMap& choices) { setCommenting(autoBookmarks_, cleanAutoBookmarks(choices)); }
 
 void AppPreferences::setColorNames(const QVariantMap& names) { setCommenting(colorNames_, cleanColorNames(names)); }
 
@@ -830,6 +845,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("noteTextSize"), noteTextSize_);
     settings.setValue(QStringLiteral("tidyShapes"), tidyShapes_);
     settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
+    for (auto choice = autoBookmarks_.cbegin(); choice != autoBookmarks_.cend(); ++choice)
+        settings.setValue(QStringLiteral("autoBookmarks/") + choice.key(), *choice);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);
     settings.setValue(QStringLiteral("eraserSize"), eraserSize_);
     settings.setValue(QStringLiteral("eraserPartial"), eraserPartial_);

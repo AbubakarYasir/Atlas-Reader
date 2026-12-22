@@ -259,10 +259,15 @@ HeadingResult detectHeadings(const std::vector<TextLine>& lines, const HeadingOp
         const Line* line{};
         bool bySize{};
     };
+    // Sizes are estimated from the letters of a line, so two lines of one size differ a little.
+    const auto pointedOut = [&](const Line& line) {
+        const bool known = std::ranges::any_of(options.sizes, [&](double size) { return std::abs(line.size - size) <= size * 0.05; });
+        return known && wordCount(line.text) <= 20 && (bodyWidth <= 0 || line.source->width <= bodyWidth * 0.8 || line.size > bodySize * 1.05);
+    };
     std::vector<Candidate> candidates;
     for (const auto& line : usable) {
         if (line.text.size() > options.maxTitleBytes || letterCount(line.text) < 2 || repeated(line)) continue;
-        if (line.size >= bodySize * options.largerBy) {
+        if (line.size >= bodySize * options.largerBy || pointedOut(line)) {
             candidates.push_back({&line, true});
         } else if (line.size >= bodySize * 0.92 && wordCount(line.text) <= 10 && (startsLikeHeading(line.text) || beginsWithOne(line.text, options.beginWith)) &&
                    (bodyWidth <= 0 || line.source->width <= bodyWidth * 0.7)) {

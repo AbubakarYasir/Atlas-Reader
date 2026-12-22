@@ -6,7 +6,7 @@ import QtQuick.Layouts
 DialogWindow {
     id: dialog
     title: I18n.t("comment.nameColorTitle")
-    property color swatch
+    property color swatch: "black"
     readonly property string code: String(Qt.rgba(swatch.r, swatch.g, swatch.b, 1)).toLowerCase()
 
     function ask(value) {
@@ -49,8 +49,8 @@ DialogWindow {
             Layout.topMargin: Theme.sm
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { kind: "primary"; Layout.minimumWidth: 88; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
-            AtlasButton { Layout.minimumWidth: 88; text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
+            AtlasButton { kind: "primary"; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

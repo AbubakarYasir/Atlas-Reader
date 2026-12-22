@@ -138,6 +138,8 @@ QtObject {
     readonly property int scrollBar: touch ? 16 : 12
     readonly property int scrollThumbMinimum: touch ? 48 : 28 // a long book still has a thumb to take hold of
     readonly property int controlHeight: (touch ? 40 : 32) + scriptExtra
+    readonly property int dialogControlHeight: (touch ? 40 : 26) + scriptExtra // in windows, as Foxit
+    readonly property int dialogButtonWidth: 86
     readonly property int iconButton: touch ? 40 : 32
     readonly property int iconSize: touch ? 20 : 18
     readonly property int toolButton: touch ? 40 : 26 // in panels, the find bar and the status bar

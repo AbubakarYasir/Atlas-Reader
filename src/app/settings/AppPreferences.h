@@ -79,6 +79,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int noteWidth READ noteWidth WRITE setNoteWidth NOTIFY commentingChanged)       // of a new pop-up note, in pixels
     Q_PROPERTY(int noteTextSize READ noteTextSize WRITE setNoteTextSize NOTIFY commentingChanged) // in pixels
     Q_PROPERTY(bool tidyShapes READ tidyShapes WRITE setTidyShapes NOTIFY commentingChanged) // the pencil held still makes a rough shape tidy
+    Q_PROPERTY(QVariantMap autoBookmarks READ autoBookmarks WRITE setAutoBookmarks NOTIFY commentingChanged) // the last choices of Auto Create Bookmarks
     Q_PROPERTY(bool wordsInNote READ wordsInNote WRITE setWordsInNote NOTIFY commentingChanged) // the marked words go into the note
     Q_PROPERTY(bool singleKeys READ singleKeys WRITE setSingleKeys NOTIFY commentingChanged)    // one letter chooses a tool
     Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
@@ -226,6 +227,8 @@ public:
     void setNoteTextSize(int size) { setCommenting(noteTextSize_, std::clamp(size, 10, 32)); }
     [[nodiscard]] bool tidyShapes() const { return tidyShapes_; }
     void setTidyShapes(bool tidy) { setCommenting(tidyShapes_, tidy); }
+    [[nodiscard]] QVariantMap autoBookmarks() const { return autoBookmarks_; }
+    void setAutoBookmarks(const QVariantMap& choices);
     [[nodiscard]] bool wordsInNote() const { return wordsInNote_; }
     void setWordsInNote(bool copy) { setCommenting(wordsInNote_, copy); }
     [[nodiscard]] bool singleKeys() const { return singleKeys_; }
@@ -370,6 +373,7 @@ private:
     int noteTextSize_{14};
     bool tidyShapes_{true};
     bool wordsInNote_{false};
+    QVariantMap autoBookmarks_;
     bool singleKeys_{false};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};

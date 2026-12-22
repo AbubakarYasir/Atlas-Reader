@@ -97,160 +97,162 @@ DialogWindow {
 
     component FieldName: Label {
         Layout.fillWidth: true
-        Layout.topMargin: Theme.xs
         horizontalAlignment: Text.AlignLeft
         color: Theme.ink
-        font.family: I18n.uiFamily
-        font.pixelSize: Theme.fontBody
     }
 
     body: ColumnLayout {
-        spacing: Theme.xs
+        spacing: Theme.md
         Accessible.role: Accessible.Dialog
         Accessible.name: dialog.title
-        FieldName { visible: dialog.several; Layout.topMargin: 0; text: I18n.t("bookmarks.several", dialog.count) }
-        FieldName { visible: !dialog.several; text: I18n.t("bookmarks.renameField") }
-        AtlasTextField {
-            id: name
+        FieldName { visible: dialog.several; text: I18n.t("bookmarks.several", dialog.count) }
+        RowLayout {
             visible: !dialog.several
             Layout.fillWidth: true
-            font.family: I18n.contentFamily(text) || I18n.uiFamily
-            Accessible.name: I18n.t("bookmarks.renameField")
-            onAccepted: dialog.apply()
-        }
-        FieldName { text: I18n.t("bookmarks.look") }
-        RowLayout {
-            spacing: Theme.md
-            Row {
-                spacing: 2
-                OptionButton { id: boldButton; single: false; iconName: "text_bold"; text: I18n.t("comment.text.bold"); on: dialog.bold; onClicked: dialog.bold = !on }
-                OptionButton { single: false; iconName: "text_italic"; text: I18n.t("comment.text.italic"); on: dialog.italic; onClicked: dialog.italic = !on }
-            }
-            ColorSwatches {
-                allowNone: true
-                noneText: I18n.t("bookmarks.noColor")
-                current: dialog.ownColor
-                mixed: dialog.look.oneColor === false && !dialog.colorPicked
-                onPicked: (value) => { dialog.ownColor = value; dialog.colorPicked = true }
-            }
-        }
-        FieldName { visible: !dialog.several; text: I18n.t("bookmarks.goesTo") }
-        AtlasComboBox {
-            id: goesBox
-            visible: !dialog.several
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.controlHeight
-            font.pixelSize: Theme.fontBody
-            name: I18n.t("bookmarks.goesTo")
-            model: [{ value: "page", label: I18n.t("bookmarks.goesTo.page") }, { value: "address", label: I18n.t("bookmarks.goesTo.address") },
-                    { value: "nothing", label: I18n.t("bookmarks.goesTo.nothing") }].concat(dialog.targetKind === "own" ? [{ value: "own", label: I18n.t("bookmarks.goesTo.own") }] : [])
-            value: dialog.goes
-            onChosen: (value) => { dialog.goes = value; problem.text = "" }
-        }
-        RowLayout {
-            visible: !dialog.several && dialog.goes === "page"
             spacing: Theme.sm
+            Label { text: I18n.t("bookmarks.name"); color: Theme.ink }
             AtlasTextField {
-                id: page
-                Layout.preferredWidth: 88
-                Accessible.name: I18n.t("nav.goToPage")
+                id: name
+                Layout.fillWidth: true
+                font.family: I18n.contentFamily(text) || I18n.uiFamily
+                Accessible.name: I18n.t("bookmarks.renameField")
                 onAccepted: dialog.apply()
             }
-            Label { text: "/ " + dialog.view.pageCount; color: Theme.muted; font.family: I18n.uiFamily; font.pixelSize: Theme.fontCaption }
-            AtlasComboBox {
-                id: zoomBox
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.controlHeight
-                font.pixelSize: Theme.fontBody
-                name: I18n.t("zoom.level")
-                model: [{ value: "", label: I18n.t("bookmarks.inheritZoom") }, { value: "page", label: I18n.t("zoom.fitPage") }, { value: "width", label: I18n.t("zoom.fitWidth") },
-                        { value: "actual", label: I18n.t("zoom.actualSize") }]
-                       .concat(dialog.targetZoom === "own" ? [{ value: "own", label: dialog.target.zoom > 0 ? Math.round(dialog.target.zoom * 100) + "%" : I18n.t("bookmarks.goesTo.own") }] : [])
-                value: dialog.magnify
-                onChosen: (value) => dialog.magnify = value
-            }
         }
-        AtlasTextField {
-            id: address
-            visible: !dialog.several && dialog.goes === "address"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            LayoutMirroring.enabled: false   // addresses run from left to right in every language
-            Accessible.name: I18n.t("bookmarks.goesTo.address")
-            onAccepted: dialog.apply()
-        }
-        Label {
-            id: problem
-            visible: text.length > 0
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            wrapMode: Text.Wrap
-            color: Theme.danger
-            font.family: I18n.uiFamily
-            font.pixelSize: Theme.fontCaption
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
-        }
-        FieldName { visible: !dialog.several; text: I18n.t("bookmarks.notes") }
-        Rectangle {
-            visible: !dialog.several
-            Layout.fillWidth: true
-            Layout.preferredHeight: 120
-            radius: Theme.radiusSmall
-            color: Theme.raised
-            border.width: notes.activeFocus ? Theme.fieldFocusLine : 1
-            border.color: notes.activeFocus ? Theme.focusRing : Theme.controlBorder
-            AtlasScrollView {
-                anchors.fill: parent
-                anchors.margins: 2
-                TextArea {
-                    id: notes
-                    ContextMenu.menu: AtlasTextMenu { editor: notes }
-                    leftPadding: Theme.md - 2
-                    rightPadding: Theme.scrollBar
-                    topPadding: Theme.xs
-                    bottomPadding: Theme.xs
-                    wrapMode: TextEdit.Wrap
-                    selectByMouse: true
-                    KeyNavigation.priority: KeyNavigation.BeforeItem // Tab goes on to the next field
-                    KeyNavigation.tab: tags
-                    KeyNavigation.backtab: dialog.goes === "address" ? address : dialog.goes === "page" ? zoomBox : goesBox
-                    color: Theme.ink
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.accentText
-                    font.family: I18n.contentFamily(text) || I18n.uiFamily
-                    font.pixelSize: Theme.fontBody
-                    background: null
-                    Accessible.name: I18n.t("bookmarks.notes")
+        FieldGroup {
+            title: I18n.t("bookmarks.appearance")
+            RowLayout {
+                spacing: Theme.md
+                Row {
+                    spacing: 2
+                    OptionButton { id: boldButton; single: false; iconName: "text_bold"; text: I18n.t("comment.text.bold"); on: dialog.bold; onClicked: dialog.bold = !on }
+                    OptionButton { single: false; iconName: "text_italic"; text: I18n.t("comment.text.italic"); on: dialog.italic; onClicked: dialog.italic = !on }
+                }
+                ColorSwatches {
+                    allowNone: true
+                    noneText: I18n.t("bookmarks.noColor")
+                    current: dialog.ownColor
+                    mixed: dialog.look.oneColor === false && !dialog.colorPicked
+                    onPicked: (value) => { dialog.ownColor = value; dialog.colorPicked = true }
                 }
             }
         }
-        FieldName { visible: !dialog.several; text: I18n.t("bookmarks.tags") }
-        AtlasTextField {
-            id: tags
+        FieldGroup {
             visible: !dialog.several
-            Layout.fillWidth: true
-            font.family: I18n.contentFamily(text) || I18n.uiFamily
-            Accessible.name: I18n.t("bookmarks.tags")
-            Accessible.description: I18n.t("bookmarks.tagsHint")
-            onAccepted: dialog.apply()
+            title: I18n.t("bookmarks.goesTo")
+            contentSpacing: Theme.sm
+            AtlasComboBox {
+                id: goesBox
+                Layout.fillWidth: true
+                name: I18n.t("bookmarks.goesTo")
+                model: [{ value: "page", label: I18n.t("bookmarks.goesTo.page") }, { value: "address", label: I18n.t("bookmarks.goesTo.address") },
+                        { value: "nothing", label: I18n.t("bookmarks.goesTo.nothing") }].concat(dialog.targetKind === "own" ? [{ value: "own", label: I18n.t("bookmarks.goesTo.own") }] : [])
+                value: dialog.goes
+                onChosen: (value) => { dialog.goes = value; problem.text = "" }
+            }
+            RowLayout {
+                visible: dialog.goes === "page"
+                spacing: Theme.sm
+                AtlasTextField {
+                    id: page
+                    Layout.preferredWidth: 88
+                    Accessible.name: I18n.t("nav.goToPage")
+                    onAccepted: dialog.apply()
+                }
+                Label { text: "/ " + dialog.view.pageCount; color: Theme.muted; }
+                AtlasComboBox {
+                    id: zoomBox
+                    Layout.fillWidth: true
+                    name: I18n.t("zoom.level")
+                    model: [{ value: "", label: I18n.t("bookmarks.inheritZoom") }, { value: "page", label: I18n.t("zoom.fitPage") }, { value: "width", label: I18n.t("zoom.fitWidth") },
+                            { value: "actual", label: I18n.t("zoom.actualSize") }]
+                           .concat(dialog.targetZoom === "own" ? [{ value: "own", label: dialog.target.zoom > 0 ? Math.round(dialog.target.zoom * 100) + "%" : I18n.t("bookmarks.goesTo.own") }] : [])
+                    value: dialog.magnify
+                    onChosen: (value) => dialog.magnify = value
+                }
+            }
+            AtlasTextField {
+                id: address
+                visible: dialog.goes === "address"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                LayoutMirroring.enabled: false   // addresses run from left to right in every language
+                Accessible.name: I18n.t("bookmarks.goesTo.address")
+                onAccepted: dialog.apply()
+            }
+            Label {
+                id: problem
+                visible: text.length > 0
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.Wrap
+                color: Theme.danger
+                font.family: I18n.uiFamily
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
         }
-        Label {
+        FieldGroup {
             visible: !dialog.several
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
-            wrapMode: Text.Wrap
-            text: I18n.t("bookmarks.tagsHint")
-            color: Theme.muted
-            font.family: I18n.uiFamily
-            font.pixelSize: Theme.fontCaption
+            title: I18n.t("bookmarks.notesAndTags")
+            contentSpacing: Theme.sm
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 88
+                radius: Theme.radiusSmall
+                color: Theme.raised
+                border.width: notes.activeFocus ? Theme.fieldFocusLine : 1
+                border.color: notes.activeFocus ? Theme.focusRing : Theme.controlBorder
+                AtlasScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    TextArea {
+                        id: notes
+                        ContextMenu.menu: AtlasTextMenu { editor: notes }
+                        leftPadding: Theme.md - 2
+                        rightPadding: Theme.scrollBar
+                        topPadding: Theme.xs
+                        bottomPadding: Theme.xs
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        KeyNavigation.priority: KeyNavigation.BeforeItem // Tab goes on to the next field
+                        KeyNavigation.tab: tags
+                        KeyNavigation.backtab: dialog.goes === "address" ? address : dialog.goes === "page" ? zoomBox : goesBox
+                        color: Theme.ink
+                        selectionColor: Theme.accent
+                        selectedTextColor: Theme.accentText
+                        font.family: I18n.contentFamily(text) || I18n.uiFamily
+                        background: null
+                        Accessible.name: I18n.t("bookmarks.notes")
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                Label { text: I18n.t("bookmarks.tags"); color: Theme.ink }
+                AtlasTextField {
+                    id: tags
+                    Layout.fillWidth: true
+                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                    Accessible.name: I18n.t("bookmarks.tags")
+                    Accessible.description: I18n.t("bookmarks.tagsHint")
+                    onAccepted: dialog.apply()
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.Wrap
+                text: I18n.t("bookmarks.tagsHint")
+                color: Theme.muted
+            }
         }
-        RowLayout {
-            Layout.topMargin: Theme.md
-            Layout.alignment: Qt.AlignRight
-            spacing: Theme.sm
-            AtlasButton { kind: "primary"; Layout.minimumWidth: 88; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
-            AtlasButton { Layout.minimumWidth: 88; text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
-        }
+    }
+    actions: RowLayout {
+        spacing: Theme.sm
+        Item { Layout.fillWidth: true }
+        AtlasButton { kind: "primary"; text: I18n.t("prefs.ok"); onClicked: dialog.apply() }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
     }
 }

@@ -89,7 +89,8 @@ public slots:
     void contentBox(quint64 requestId, int page);
     // N5.3 Auto Create Bookmarks: reads every page's text lines in short
     // slices (other text work runs in between) and suggests headings.
-    void scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith = {});
+    // The lines of the book are kept until cancelScan(), so asking again with other words is quick.
+    void scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {});
     void cancelScan();
 
 signals:
@@ -137,6 +138,7 @@ private:
     std::unique_ptr<Search> search_;
     struct HeadingScan;
     std::unique_ptr<HeadingScan> scan_;
+    std::unique_ptr<HeadingScan> scanned_; // the last finished one
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
     QByteArray bytes_;
     std::unique_ptr<PdfPlaces> places_;

@@ -240,6 +240,7 @@ int main(int argc, char** argv) {
                 prefs.setWordsInNote(true);
                 prefs.setSingleKeys(true);
                 prefs.setNoteWidth(5000);
+                prefs.setAutoBookmarks({{"beginWith", QStringLiteral("مسئلہ, Lesson")}, {"plain", true}, {"noRepeats", false}, {"replace", true}});
                 prefs.setNoteTextSize(17);
                 prefs.setColorNames({{QStringLiteral("#FF0000"), QStringLiteral("  دلیل ")}, {QStringLiteral("#33cc00"), QStringLiteral(" ")},
                                      {QStringLiteral("red"), QStringLiteral("no")}});
@@ -277,6 +278,10 @@ int main(int argc, char** argv) {
                     "The look of typed words is remembered for each tool.");
             require(prefs.colorNames() == QVariantMap{{QStringLiteral("#ff0000"), QStringLiteral("دلیل")}}, "Names of colours are kept, empty ones are not.");
             require(prefs.noteWidth() == 800 && prefs.noteTextSize() == 17, "Pop-up notes keep their width and text size.");
+            const QVariantMap choices = prefs.autoBookmarks();
+            require(choices.value("beginWith").toString() == QStringLiteral("مسئلہ, Lesson") && choices.value("plain").toBool()
+                        && !choices.value("noRepeats").toBool() && !choices.contains("replace"),
+                    "The choices of Auto Create Bookmarks are kept, and nothing else.");
             const QVariantList kept = prefs.savedStyles().value(QStringLiteral("rectangle")).toList();
             require(kept.size() == 1 && prefs.savedStyles().size() == 2, "A look is kept once, and only for tools that exist.");
             const QVariantMap one = kept.front().toMap();

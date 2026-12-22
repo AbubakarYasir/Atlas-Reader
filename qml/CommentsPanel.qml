@@ -74,11 +74,11 @@ Rectangle {
         case CommentsModel.ByDate: {
             if (group.length === 0) return I18n.t("comments.noDate")
             const parts = group.split("-")
-            return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(Qt.locale(I18n.language), Locale.LongFormat)
+            return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(I18n.locale, Locale.LongFormat)
         }
         case CommentsModel.ByStatus: return I18n.t("comment.status." + group)
         case CommentsModel.ByCheck: return I18n.t("comments.checked." + group)
-        default: return CommentTools.colorName(group)
+        default: return group.startsWith("#") ? CommentTools.colorName(group) : "" // a group of the order before, while it changes
         }
     }
 

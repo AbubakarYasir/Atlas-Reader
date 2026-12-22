@@ -6,6 +6,7 @@
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
+#include "core/bookmarks/HeadingDetector.h"
 
 #include "core/reader/JoinLines.h"
 
@@ -16,6 +17,7 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QStyleHints>
 
 #include <algorithm>
@@ -1077,13 +1079,44 @@ void ReaderViewport::requestWordCount() {
                               Qt::QueuedConnection);
 }
 
-void ReaderViewport::scanHeadings(int maxLevels, const QStringList& beginWith) {
+double ReaderViewport::selectedTypeSize() const {
+    if (selection_.empty() || selection_.front().rects.isEmpty()) return 0;
+    const QString first = selection_.front().text.section(QRegularExpression{QStringLiteral("[\\r\\n]+")}, 0, 0, QString::SectionSkipEmpty);
+    QRectF line = selection_.front().rects.front().toRectF();
+    for (const QVariant& value : selection_.front().rects) { // in some books every letter has a box of its own
+        const QRectF box = value.toRectF();
+        if (box.center().y() > line.top() && box.center().y() < line.bottom()) line = line.united(box);
+    }
+    return atlas::bookmarks::estimateTypeSize(first.trimmed().toStdString(), line.height());
+}
+
+QList<int> ReaderViewport::pagesIn(const QString& range) const {
+    static const QRegularExpression commas{QStringLiteral("[,;\\x{060C}\\x{061B}]")};
+    static const QRegularExpression dash{QStringLiteral("\\s*[-\\x{2013}]\\s*")};
+    QList<int> pages;
+    for (const QString& part : range.split(commas)) {
+        if (part.trimmed().isEmpty()) continue;
+        int first = pageOfLabel(part); // a printed number may have a dash of its own
+        int last = first;
+        if (first < 1) {
+            const QStringList ends = part.split(dash);
+            if (ends.size() != 2) return {};
+            first = pageOfLabel(ends[0]);
+            last = ends[1].trimmed().isEmpty() ? pageCount() : pageOfLabel(ends[1]);
+            if (first < 1 || last < first) return {};
+        }
+        pages << first << last;
+    }
+    return pages;
+}
+
+void ReaderViewport::scanHeadings(int maxLevels, const QStringList& beginWith, const QList<double>& sizes) {
     if (!textWorker_ || !textReady_) {
         emit headingsReady({}, 0, false);
         return;
     }
     const quint64 id = ++headingScan_;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels, beginWith] { worker->scanHeadings(id, maxLevels, beginWith); },
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels, beginWith, sizes] { worker->scanHeadings(id, maxLevels, beginWith, sizes); },
                               Qt::QueuedConnection);
 }
 

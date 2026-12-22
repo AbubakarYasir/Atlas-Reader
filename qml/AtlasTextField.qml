@@ -8,9 +8,10 @@ TextField {
     property bool wrong: false // what was typed is refused: the edge says so, the text beside it says why
 
     ContextMenu.menu: AtlasTextMenu { editor: control }
-    implicitHeight: Theme.controlHeight
-    leftPadding: Theme.md
-    rightPadding: Theme.md
+    readonly property bool compact: Window.window?.compact === true // in a window of its own
+    implicitHeight: compact ? Theme.dialogControlHeight : Theme.controlHeight
+    leftPadding: compact ? Theme.sm : Theme.md
+    rightPadding: leftPadding
     topPadding: 0
     bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
@@ -20,7 +21,7 @@ TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
     font.family: I18n.uiFamily
-    font.pixelSize: Theme.fontBody
+    font.pixelSize: compact ? Window.window.font.pixelSize : Theme.fontBody
 
     background: Rectangle {
         radius: Theme.radiusSmall

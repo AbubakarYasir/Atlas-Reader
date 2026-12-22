@@ -118,7 +118,7 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
     case ProfileProblem::damaged: break;
     }
     const auto copy = atlas::index::newestCopy(database);
-    const QString day = copy ? QLocale{language}.toString(QDate::fromString(QString::fromStdString(copy->day), Qt::ISODate), QLocale::LongFormat) : QString{};
+    const QString day = copy ? QLocale{language == QLatin1String("ar") ? QStringLiteral("ar_AE") : language}.toString(QDate::fromString(QString::fromStdString(copy->day), Qt::ISODate), QLocale::LongFormat) : QString{};
     const bool wanted = copy
         ? say(language,
             QStringLiteral("The Atlas library file is damaged.\n\nStart with the copy from %1? Bookmarks and comments added since then and not saved in the PDFs will be missing. The damaged file is kept.").arg(day),

@@ -348,7 +348,10 @@ public:
     // background (headingsProgress, then headingsReady). A new scan or
     // cancelHeadingScan stops the previous one.
     // beginWith: words that begin a heading in this book, beside the ones Atlas knows.
-    Q_INVOKABLE void scanHeadings(int maxLevels, const QStringList& beginWith = {});
+    Q_INVOKABLE void scanHeadings(int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {});
+    [[nodiscard]] Q_INVOKABLE double selectedTypeSize() const; // of the first selected line, in points; 0 without one
+    // "1, 5-9, 12" as [first, last, first, last ...], pages counted from 1; empty when it cannot be read.
+    [[nodiscard]] Q_INVOKABLE QList<int> pagesIn(const QString& range) const;
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     Q_INVOKABLE bool goToLabel(const QString& label);

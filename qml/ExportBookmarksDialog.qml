@@ -21,18 +21,7 @@ DialogWindow {
     }
 
     bodyWidth: 432
-    padding: Theme.xl
     closePolicy: Popup.CloseOnEscape
-
-    component Heading: Label {
-        Layout.fillWidth: true
-        Layout.topMargin: Theme.xs
-        horizontalAlignment: Text.AlignLeft
-        color: Theme.muted
-        font.family: I18n.uiFamily
-        font.pixelSize: Theme.fontCaption
-        font.weight: Font.DemiBold
-    }
 
     body: ColumnLayout {
         spacing: Theme.sm
@@ -53,29 +42,16 @@ DialogWindow {
                 id: body
                 width: bodyScroll.availableWidth
                 spacing: Theme.sm
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("exchange.exportTitle")
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontHeading
-                    font.weight: Font.DemiBold
-                }
-                Heading { text: I18n.t("exchange.format") }
                 ButtonGroup { id: formats }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
+                FieldGroup {
+                    title: I18n.t("exchange.format")
                     AtlasRadioButton { id: json; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatJson") }
                     AtlasRadioButton { id: markdown; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatMarkdown") }
                     AtlasRadioButton { id: csv; Layout.fillWidth: true; ButtonGroup.group: formats; text: I18n.t("exchange.formatCsv") }
                 }
-                Heading { text: I18n.t("exchange.scope") }
                 ButtonGroup { id: scopes }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
+                FieldGroup {
+                    title: I18n.t("exchange.scope")
                     AtlasRadioButton { id: all; Layout.fillWidth: true; ButtonGroup.group: scopes; text: I18n.t("exchange.scopeAll") }
                     AtlasRadioButton {
                         id: subtree
@@ -102,8 +78,6 @@ DialogWindow {
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
-                iconName: "arrow_export"
-                mirrorIcon: true
                 text: I18n.t("exchange.exportAction")
                 onClicked: {
                     dialog.close()

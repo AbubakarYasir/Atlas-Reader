@@ -24,14 +24,15 @@ ApplicationWindow {
     title: I18n.t("prefs.title")
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.ApplicationModal
-    width: 820
-    height: 600
-    minimumWidth: 660
-    minimumHeight: 460
+    readonly property bool compact: true // small controls and text, as in DialogWindow
+    width: 780
+    height: 560
+    minimumWidth: 620
+    minimumHeight: 420
     color: Theme.raised
 
     font.family: I18n.uiFamily
-    font.pixelSize: Theme.fontBody
+    font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
     palette.window: Theme.raised
     palette.windowText: Theme.ink
     palette.base: Theme.raised
@@ -304,9 +305,9 @@ ApplicationWindow {
 
             // categories
             Rectangle {
-                Layout.preferredWidth: 216
+                Layout.preferredWidth: 200
                 Layout.fillHeight: true
-                color: Theme.rail
+                color: Theme.raised
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Theme.md
@@ -314,7 +315,6 @@ ApplicationWindow {
                     AtlasSearchField {
                         id: searchField
                         Layout.fillWidth: true
-                        implicitHeight: 30 + Theme.scriptExtra
                         placeholderText: I18n.t("prefs.findSetting")
                         Accessible.name: I18n.t("prefs.findSetting")
                         Accessible.description: "Ctrl+F"
@@ -344,7 +344,8 @@ ApplicationWindow {
                             required property int index
                             readonly property bool selected: win.page === modelData.id
                             width: ListView.view.width
-                            height: (Theme.touch ? 40 : 30) + Theme.scriptExtra
+                            height: Theme.menuRowMinimum + Theme.scriptExtra
+                            padding: 0
                             text: I18n.t(modelData.key)
                             focusPolicy: Qt.NoFocus
                             hoverEnabled: true
@@ -355,17 +356,9 @@ ApplicationWindow {
                             background: Rectangle {
                                 radius: Theme.radiusSmall
                                 color: cat.selected ? Theme.selectedRow : cat.down ? Theme.pressed : cat.hovered ? Theme.hover : "transparent"
-                                border.width: cat.selected && categoryList.activeFocus && categoryList.keyboardUsed ? 2 : 0
-                                border.color: Theme.focusRing
-                                Rectangle {   // selection marker: shape as well as colour
-                                    visible: cat.selected
-                                    width: 3
-                                    height: parent.height - 12
-                                    radius: 1.5
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: cat.mirrored ? parent.width - width - 3 : 3
-                                    color: Theme.accent
-                                }
+                                border.width: Theme.markWidth(ringed, cat.selected, cat.hovered)
+                                border.color: Theme.markColor(ringed)
+                                readonly property bool ringed: cat.selected && categoryList.activeFocus && categoryList.keyboardUsed
                             }
                             contentItem: Text {
                                 leftPadding: 8
@@ -373,8 +366,7 @@ ApplicationWindow {
                                 text: cat.text
                                 color: cat.selected ? Theme.inkStrong : Theme.ink
                                 font.family: I18n.uiFamily
-                                font.pixelSize: Theme.fontBody
-                                font.weight: cat.selected ? Font.DemiBold : Font.Normal
+                                font.pixelSize: cat.font.pixelSize
                                 horizontalAlignment: Text.AlignLeft
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
@@ -392,527 +384,515 @@ ApplicationWindow {
                         }
                     }
                 }
-                Rectangle {   // divider between the list and the page
-                    width: 1
-                    height: parent.height
-                    x: win.LayoutMirroring.enabled ? 0 : parent.width - 1
-                    color: Theme.line
-                }
             }
 
             // the selected page
-            AtlasScrollView {
-                id: pageScroll
+            Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.topMargin: Theme.md
+                Layout.rightMargin: Theme.md // the left side in Arabic and Urdu
+                color: Theme.raised
+                border.width: 1
+                border.color: Theme.line
+                AtlasScrollView {
+                    id: pageScroll
+                    anchors.fill: parent
+                    anchors.margins: 1
 
-                ColumnLayout {
-                    width: pageScroll.availableWidth
-                    spacing: 0
+                    ColumnLayout {
+                        width: pageScroll.availableWidth
+                        spacing: 0
 
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: Theme.xl
-                        Layout.rightMargin: Theme.xl
-                        Layout.topMargin: Theme.lg
-                        Layout.bottomMargin: Theme.lg
-                        text: win.pageTitle
-                        color: Theme.inkStrong
-                        font.pixelSize: Theme.fontTitle
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignLeft
-                        Accessible.role: Accessible.Heading
-                    }
+                        StackLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: Theme.md
+                            Layout.preferredHeight: itemAt(currentIndex)?.implicitHeight ?? 0 // of this page, not of the longest one
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: win.pageTitle
+                            onCurrentIndexChanged: pageScroll.contentItem.contentY = 0
+                            currentIndex: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
+                                           "accessibility", "identity", "security", "updates", "commenting", "tablet"].indexOf(win.page)
 
-                    StackLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: Theme.xl
-                        Layout.rightMargin: Theme.xl
-                        Layout.bottomMargin: Theme.xl
-                        currentIndex: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
-                                       "accessibility", "identity", "security", "updates", "commenting", "tablet"].indexOf(win.page)
-
-                        // General
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.startup")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.restoreSession")
-                                    checked: draft.restoreSession
-                                    onToggled: draft.restoreSession = checked
-                                }
-                            }
-                            SettingsGroup {
-                                visible: atlasSystem.supported
-                                title: I18n.t("defaultApp.group")
-                                DefaultReaderCard { Layout.fillWidth: true }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.interface")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.touchMode")
-                                    checked: draft.touchMode
-                                    onToggled: draft.touchMode = checked
-                                }
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.singleKeys")
-                                    checked: draft.singleKeys
-                                    onToggled: draft.singleKeys = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.singleKeysHint") }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.snapshot")
-                                Repeater {
-                                    model: [150, 300, 600]
-                                    delegate: AtlasRadioButton {
-                                        required property int modelData
-                                        text: I18n.t("prefs.dpi", modelData)
-                                        checked: draft.snapshotDpi === modelData
-                                        onClicked: draft.snapshotDpi = modelData
+                            // General
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.startup")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.restoreSession")
+                                        checked: draft.restoreSession
+                                        onToggled: draft.restoreSession = checked
                                     }
                                 }
-                            }
-                        }
-
-                        // Documents
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.openSetting")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.rememberPosition")
-                                    checked: draft.rememberPosition
-                                    onToggled: draft.rememberPosition = checked
+                                SettingsGroup {
+                                    visible: atlasSystem.supported
+                                    title: I18n.t("defaultApp.group")
+                                    DefaultReaderCard { Layout.fillWidth: true }
                                 }
-                                SettingsHint { text: I18n.t("prefs.rememberPositionHint") }
-                            }
-                        }
-
-                        // History
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.recentFiles")
-                                RowLayout {
-                                    spacing: Theme.sm
-                                    Label { text: I18n.t("prefs.recentLimit"); color: Theme.ink }
-                                    AtlasComboBox {
-                                        Layout.preferredWidth: 80
-                                        name: I18n.t("prefs.recentLimit")
-                                        model: [10, 20, 50, 100].map(count => ({ value: count, label: count.toLocaleString(Qt.locale(I18n.language), "f", 0) }))
-                                        value: draft.recentLimit
-                                        onChosen: (count) => draft.recentLimit = count
+                                SettingsGroup {
+                                    title: I18n.t("prefs.interface")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.touchMode")
+                                        checked: draft.touchMode
+                                        onToggled: draft.touchMode = checked
                                     }
-                                }
-                                SettingsHint { text: I18n.t("prefs.historyHint", preferences.recentFiles.length) }
-                                AtlasButton {
-                                    iconName: "history"
-                                    text: I18n.t("prefs.clearHistory")
-                                    enabled: draft.hasHistory
-                                    onClicked: {
-                                        preferences.clearHistory()
-                                        readerController.forgetClosed()
-                                        draft.hasHistory = false
-                                        draft.historyCleared = true
-                                        Accessible.announce(I18n.t("prefs.historyCleared"))
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.singleKeys")
+                                        checked: draft.singleKeys
+                                        onToggled: draft.singleKeys = checked
                                     }
+                                    SettingsHint { text: I18n.t("prefs.singleKeysHint") }
                                 }
-                                SettingsHint { visible: draft.historyCleared; text: I18n.t("prefs.historyCleared") }
-                            }
-                        }
-
-                        // Languages
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.languageGroup")
-                                Repeater {
-                                    model: I18n.languages
-                                    delegate: AtlasRadioButton {
-                                        required property var modelData
-                                        text: modelData.name
-                                        font.family: modelData.code === "ur" ? I18n.urduFamily : modelData.code === "ar" ? I18n.arabicFamily : I18n.systemFamily
-                                        checked: draft.language === modelData.code
-                                        onClicked: draft.language = modelData.code
-                                    }
-                                }
-                                SettingsHint { text: I18n.t("prefs.languageHint") }
-                            }
-                        }
-
-                        // Page Display
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.defaultLayout")
-                                Repeater {
-                                    model: ["cmd.singlePage", "cmd.continuous", "cmd.facing", "cmd.continuousFacing"]
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        required property var modelData
-                                        text: I18n.t(modelData)
-                                        checked: draft.defaultPageDisplay === index
-                                        onClicked: draft.defaultPageDisplay = index
-                                    }
-                                }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.defaultZoom")
-                                Repeater {
-                                    model: ["zoom.fitWidth", "zoom.fitPage", "zoom.actualSize", "zoom.fitHeight"]
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        required property var modelData
-                                        text: I18n.t(modelData)
-                                        checked: draft.defaultZoom === index
-                                        onClicked: draft.defaultZoom = index
-                                    }
-                                }
-                                AtlasCheckBox {
-                                    Layout.fillWidth: true
-                                    text: I18n.t("prefs.keepZoom")
-                                    checked: draft.keepZoom
-                                    onToggled: draft.keepZoom = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.keepZoomHint") }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.readingDirection")
-                                Repeater {
-                                    model: ["prefs.readingDirection.ltr", "prefs.readingDirection.rtl"]
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        required property var modelData
-                                        text: I18n.t(modelData)
-                                        checked: draft.defaultReadingDirection === index
-                                        onClicked: draft.defaultReadingDirection = index
-                                    }
-                                }
-                                SettingsHint { text: I18n.t("prefs.readingDirectionHint") }
-                                AtlasCheckBox {
-                                    Layout.fillWidth: true
-                                    text: I18n.t("prefs.bookView")
-                                    checked: draft.bookView
-                                    onToggled: draft.bookView = checked
-                                }
-                                AtlasCheckBox {
-                                    Layout.fillWidth: true
-                                    text: I18n.t("cmd.pageGaps")
-                                    checked: draft.pageGaps
-                                    onToggled: draft.pageGaps = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.defaultsHint") }
-                            }
-                        }
-
-                        // Search
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.searchOptions")
-                                AtlasCheckBox {
-                                    text: I18n.t("find.wholeWords")
-                                    checked: draft.searchWholeWords
-                                    onToggled: draft.searchWholeWords = checked
-                                }
-                                AtlasCheckBox {
-                                    text: I18n.t("find.matchCase")
-                                    checked: draft.searchMatchCase
-                                    onToggled: draft.searchMatchCase = checked
-                                }
-                                AtlasCheckBox {
-                                    text: I18n.t("find.diacritics")
-                                    checked: draft.searchDiacritics
-                                    onToggled: draft.searchDiacritics = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.search.arabicHint") }
-                            }
-                        }
-
-                        // Skins
-                        SettingsPage {
-                            SkinsPanel { Layout.fillWidth: true; target: draft }
-                        }
-
-                        // Accessibility
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.readingColorsGroup")
-                                Repeater {
-                                    model: Theme.readingPaper.length
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        text: I18n.t("view.colors." + index)
-                                        checked: draft.readingColors === index
-                                        onClicked: draft.readingColors = index
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.leftMargin: Theme.xl
-                                    spacing: Theme.sm
-                                    enabled: draft.readingColors === 5
+                                SettingsGroup {
+                                    title: I18n.t("prefs.snapshot")
                                     Repeater {
-                                        model: ["ownPaper", "ownInk"]
-                                        delegate: AtlasButton {
-                                            required property string modelData
-                                            text: I18n.t("prefs." + modelData)
-                                            Accessible.description: draft[modelData].toString()
-                                            onClicked: {
-                                                ownColorDialog.part = modelData
-                                                ownColorDialog.selectedColor = draft[modelData]
-                                                ownColorDialog.open()
-                                            }
-                                        }
-                                    }
-                                    Rectangle { // how the two look together
-                                        visible: draft.readingColors === 5
-                                        implicitWidth: sample.implicitWidth + Theme.lg * 2
-                                        implicitHeight: Theme.controlHeight
-                                        color: draft.ownPaper
-                                        Text {
-                                            id: sample
-                                            anchors.centerIn: parent
-                                            text: I18n.t("prefs.sampleText")
-                                            color: draft.ownInk
-                                            font.family: I18n.uiFamily
-                                            font.pixelSize: Theme.fontBody
+                                        model: [150, 300, 600]
+                                        delegate: AtlasRadioButton {
+                                            required property int modelData
+                                            text: I18n.t("prefs.dpi", modelData)
+                                            checked: draft.snapshotDpi === modelData
+                                            onClicked: draft.snapshotDpi = modelData
                                         }
                                     }
                                 }
-                                ColorDialog {
-                                    id: ownColorDialog
-                                    property string part
-                                    title: part.length > 0 ? I18n.t("prefs." + part) : ""
-                                    onAccepted: draft[part] = selectedColor
-                                }
-                                SettingsHint { text: I18n.t("prefs.readingColorsHint") }
                             }
-                        }
 
-                        // Identity (Foxit: Preferences → Identity)
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.identity")
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: 2
-                                    columnSpacing: Theme.md
-                                    rowSpacing: Theme.sm
-                                    Label { text: I18n.t("prefs.identity.name"); color: Theme.ink }
-                                    AtlasTextField {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: 420
-                                        maximumLength: 256
-                                        text: draft.identityName
-                                        onTextEdited: draft.identityName = text
-                                        placeholderText: I18n.isolate(preferences.systemUserName)
-                                        Accessible.name: I18n.t("prefs.identity.name")
-                                        font.family: I18n.contentFamily(text) || I18n.uiFamily
+                            // Documents
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.openSetting")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.rememberPosition")
+                                        checked: draft.rememberPosition
+                                        onToggled: draft.rememberPosition = checked
                                     }
-                                    Label { text: I18n.t("prefs.identity.organization"); color: Theme.ink }
-                                    AtlasTextField {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: 420
-                                        maximumLength: 256
-                                        text: draft.identityOrganization
-                                        onTextEdited: draft.identityOrganization = text
-                                        Accessible.name: I18n.t("prefs.identity.organization")
-                                        font.family: I18n.contentFamily(text) || I18n.uiFamily
-                                    }
-                                    Label { text: I18n.t("prefs.identity.email"); color: Theme.ink }
-                                    AtlasTextField {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: 420
-                                        maximumLength: 256
-                                        text: draft.identityEmail
-                                        onTextEdited: draft.identityEmail = text
-                                        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
-                                        horizontalAlignment: TextInput.AlignLeft
-                                        LayoutMirroring.enabled: false   // an address reads left to right
-                                        Accessible.name: I18n.t("prefs.identity.email")
-                                    }
+                                    SettingsHint { text: I18n.t("prefs.rememberPositionHint") }
                                 }
-                                SettingsHint { text: I18n.t("prefs.identity.hint") }
                             }
-                        }
 
-                        // Security
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.security")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.security.recheck")
-                                    checked: draft.recheckOnReturn
-                                    onToggled: draft.recheckOnReturn = checked
-                                }
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.security.showStatus")
-                                    checked: draft.showDocumentStatus
-                                    onToggled: draft.showDocumentStatus = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.security.hint") }
-                            }
-                        }
-
-                        // Updates (Foxit: Preferences → Updater)
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("updates.frequency")
-                                UpdateFrequencyPicker { Layout.fillWidth: true; target: draft; showLabel: false }
-                                RowLayout {
-                                    Layout.topMargin: Theme.sm
-                                    spacing: Theme.md
+                            // History
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.recentFiles")
+                                    RowLayout {
+                                        spacing: Theme.sm
+                                        Label { text: I18n.t("prefs.recentLimit"); color: Theme.ink }
+                                        AtlasComboBox {
+                                            Layout.preferredWidth: 80
+                                            name: I18n.t("prefs.recentLimit")
+                                            model: [10, 20, 50, 100].map(count => ({ value: count, label: count.toLocaleString(I18n.locale, "f", 0) }))
+                                            value: draft.recentLimit
+                                            onChosen: (count) => draft.recentLimit = count
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.historyHint", preferences.recentFiles.length) }
                                     AtlasButton {
-                                        iconName: "arrow_sync"
-                                        text: I18n.t("updates.check")
-                                        onClicked: win.checkUpdatesRequested()
+                                        text: I18n.t("prefs.clearHistory")
+                                        enabled: draft.hasHistory
+                                        onClicked: {
+                                            preferences.clearHistory()
+                                            readerController.forgetClosed()
+                                            draft.hasHistory = false
+                                            draft.historyCleared = true
+                                            Accessible.announce(I18n.t("prefs.historyCleared"))
+                                        }
                                     }
-                                    Label {
-                                        color: Theme.muted
-                                        font.pixelSize: Theme.fontCaption
-                                        text: isNaN(preferences.lastUpdateCheck.getTime())
-                                              ? I18n.t("updates.notChecked")
-                                              : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat))
-                                    }
+                                    SettingsHint { visible: draft.historyCleared; text: I18n.t("prefs.historyCleared") }
                                 }
                             }
-                        }
 
-                        // Commenting
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.commenting.tools")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.commenting.keepTool")
-                                    checked: draft.keepTool
-                                    onToggled: draft.keepTool = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.commenting.keepToolHint") }
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.commenting.tidyShapes")
-                                    checked: draft.tidyShapes
-                                    onToggled: draft.tidyShapes = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.commenting.tidyShapesHint") }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.commenting.notes")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.commenting.wordsInNote")
-                                    checked: draft.wordsInNote
-                                    onToggled: draft.wordsInNote = checked
-                                }
-                                RowLayout {
-                                    spacing: Theme.md
-                                    Label { text: I18n.t("prefs.commenting.noteTextSize"); color: Theme.ink }
-                                    AtlasComboBox {
-                                        implicitWidth: 150
-                                        name: I18n.t("prefs.commenting.noteTextSize")
-                                        model: [[12, "small"], [14, "normal"], [17, "large"], [22, "larger"]].map(s => ({ value: s[0], label: I18n.t("prefs.textSize." + s[1]) }))
-                                        value: draft.noteTextSize
-                                        onChosen: (size) => draft.noteTextSize = size
-                                    }
-                                }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.commenting.colorNames")
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    Layout.maximumWidth: 480
-                                    columns: 2
-                                    columnSpacing: Theme.lg
-                                    rowSpacing: Theme.xs
+                            // Languages
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.languageGroup")
                                     Repeater {
-                                        // The ten of the tools, then others that were given a name in the Comments panel.
-                                        model: CommentTools.colors.map(c => c.value)
-                                               .concat(Object.keys(preferences.colorNames).filter(c => !CommentTools.colors.some(known => known.value === c)))
-                                        delegate: RowLayout {
-                                            id: colorRow
-                                            required property string modelData
-                                            Layout.fillWidth: true
-                                            Layout.preferredWidth: 1   // both columns alike
-                                            spacing: Theme.sm
-                                            Rectangle {
-                                                implicitWidth: 16; implicitHeight: 16; radius: Theme.radiusSmall
-                                                color: colorRow.modelData
-                                                border.width: 1
-                                                border.color: Theme.controlBorder
-                                            }
-                                            AtlasTextField {
-                                                Layout.fillWidth: true
-                                                maximumLength: 40
-                                                text: draft.colorNames[colorRow.modelData] || ""
-                                                onTextEdited: draft.colorNames = Object.assign({}, draft.colorNames, { [colorRow.modelData]: text })
-                                                placeholderText: CommentTools.usualColorName(colorRow.modelData)
-                                                Accessible.name: CommentTools.usualColorName(colorRow.modelData)
-                                                font.family: I18n.contentFamily(text) || I18n.uiFamily
-                                            }
+                                        model: I18n.languages
+                                        delegate: AtlasRadioButton {
+                                            required property var modelData
+                                            text: modelData.name
+                                            font.family: modelData.code === "ur" ? I18n.urduFamily : modelData.code === "ar" ? I18n.arabicFamily : I18n.systemFamily
+                                            checked: draft.language === modelData.code
+                                            onClicked: draft.language = modelData.code
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.languageHint") }
+                                }
+                            }
+
+                            // Page Display
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.defaultLayout")
+                                    Repeater {
+                                        model: ["cmd.singlePage", "cmd.continuous", "cmd.facing", "cmd.continuousFacing"]
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            required property var modelData
+                                            text: I18n.t(modelData)
+                                            checked: draft.defaultPageDisplay === index
+                                            onClicked: draft.defaultPageDisplay = index
                                         }
                                     }
                                 }
-                                SettingsHint { text: I18n.t("prefs.commenting.colorNamesHint") }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.commenting.join")
-                                Repeater {
-                                    model: [0, 1, 2, 5]
-                                    delegate: AtlasRadioButton {
-                                        required property int modelData
-                                        text: I18n.t("prefs.commenting.join." + modelData)
-                                        checked: draft.joinStrokesMs === modelData * 1000
-                                        onClicked: draft.joinStrokesMs = modelData * 1000
+                                SettingsGroup {
+                                    title: I18n.t("prefs.defaultZoom")
+                                    Repeater {
+                                        model: ["zoom.fitWidth", "zoom.fitPage", "zoom.actualSize", "zoom.fitHeight"]
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            required property var modelData
+                                            text: I18n.t(modelData)
+                                            checked: draft.defaultZoom === index
+                                            onClicked: draft.defaultZoom = index
+                                        }
                                     }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.keepZoom")
+                                        checked: draft.keepZoom
+                                        onToggled: draft.keepZoom = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.keepZoomHint") }
                                 }
-                                SettingsHint { text: I18n.t("prefs.commenting.joinHint") }
-                            }
-                            SettingsGroup {
-                                title: I18n.t("prefs.commenting.eraser")
-                                AtlasCheckBox {
-                                    text: I18n.t("comment.eraserPartial")
-                                    checked: draft.eraserPartial
-                                    onToggled: draft.eraserPartial = checked
+                                SettingsGroup {
+                                    title: I18n.t("prefs.readingDirection")
+                                    Repeater {
+                                        model: ["prefs.readingDirection.ltr", "prefs.readingDirection.rtl"]
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            required property var modelData
+                                            text: I18n.t(modelData)
+                                            checked: draft.defaultReadingDirection === index
+                                            onClicked: draft.defaultReadingDirection = index
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.readingDirectionHint") }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.bookView")
+                                        checked: draft.bookView
+                                        onToggled: draft.bookView = checked
+                                    }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("cmd.pageGaps")
+                                        checked: draft.pageGaps
+                                        onToggled: draft.pageGaps = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.defaultsHint") }
                                 }
                             }
-                        }
 
-                        // Tablet
-                        SettingsPage {
-                            SettingsGroup {
-                                title: I18n.t("prefs.tablet.pen")
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.tablet.pressure")
-                                    checked: draft.penPressure
-                                    onToggled: draft.penPressure = checked
+                            // Search
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.searchOptions")
+                                    AtlasCheckBox {
+                                        text: I18n.t("find.wholeWords")
+                                        checked: draft.searchWholeWords
+                                        onToggled: draft.searchWholeWords = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("find.matchCase")
+                                        checked: draft.searchMatchCase
+                                        onToggled: draft.searchMatchCase = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("find.diacritics")
+                                        checked: draft.searchDiacritics
+                                        onToggled: draft.searchDiacritics = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.search.arabicHint") }
                                 }
-                                AtlasCheckBox {
-                                    text: I18n.t("prefs.tablet.steady")
-                                    checked: draft.steadyPen
-                                    onToggled: draft.steadyPen = checked
-                                }
-                                SettingsHint { text: I18n.t("prefs.tablet.steadyHint") }
                             }
-                            SettingsGroup {
-                                title: I18n.t("prefs.tablet.response")
-                                enabled: draft.penPressure
-                                Repeater {
-                                    model: 3
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        text: I18n.t("prefs.tablet.response." + index)
-                                        checked: draft.pressureResponse === index
-                                        onClicked: draft.pressureResponse = index
+
+                            // Skins
+                            SettingsPage {
+                                SkinsPanel { Layout.fillWidth: true; target: draft }
+                            }
+
+                            // Accessibility
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.readingColorsGroup")
+                                    Repeater {
+                                        model: Theme.readingPaper.length
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            text: I18n.t("view.colors." + index)
+                                            checked: draft.readingColors === index
+                                            onClicked: draft.readingColors = index
+                                        }
+                                    }
+                                    RowLayout {
+                                        Layout.leftMargin: Theme.xl
+                                        spacing: Theme.sm
+                                        enabled: draft.readingColors === 5
+                                        Repeater {
+                                            model: ["ownPaper", "ownInk"]
+                                            delegate: AtlasButton {
+                                                required property string modelData
+                                                text: I18n.t("prefs." + modelData)
+                                                Accessible.description: draft[modelData].toString()
+                                                onClicked: {
+                                                    ownColorDialog.part = modelData
+                                                    ownColorDialog.selectedColor = draft[modelData]
+                                                    ownColorDialog.open()
+                                                }
+                                            }
+                                        }
+                                        Rectangle { // how the two look together
+                                            visible: draft.readingColors === 5
+                                            implicitWidth: sample.implicitWidth + Theme.lg * 2
+                                            implicitHeight: Theme.controlHeight
+                                            color: draft.ownPaper
+                                            Text {
+                                                id: sample
+                                                anchors.centerIn: parent
+                                                text: I18n.t("prefs.sampleText")
+                                                color: draft.ownInk
+                                                font.family: I18n.uiFamily
+                                                font.pixelSize: win.font.pixelSize
+                                            }
+                                        }
+                                    }
+                                    ColorDialog {
+                                        id: ownColorDialog
+                                        property string part
+                                        title: part.length > 0 ? I18n.t("prefs." + part) : ""
+                                        onAccepted: draft[part] = selectedColor
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.readingColorsHint") }
+                                }
+                            }
+
+                            // Identity (Foxit: Preferences → Identity)
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.identity")
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        columnSpacing: Theme.md
+                                        rowSpacing: Theme.sm
+                                        Label { text: I18n.t("prefs.identity.name"); color: Theme.ink }
+                                        AtlasTextField {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: 420
+                                            maximumLength: 256
+                                            text: draft.identityName
+                                            onTextEdited: draft.identityName = text
+                                            placeholderText: I18n.isolate(preferences.systemUserName)
+                                            Accessible.name: I18n.t("prefs.identity.name")
+                                            font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                        }
+                                        Label { text: I18n.t("prefs.identity.organization"); color: Theme.ink }
+                                        AtlasTextField {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: 420
+                                            maximumLength: 256
+                                            text: draft.identityOrganization
+                                            onTextEdited: draft.identityOrganization = text
+                                            Accessible.name: I18n.t("prefs.identity.organization")
+                                            font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                        }
+                                        Label { text: I18n.t("prefs.identity.email"); color: Theme.ink }
+                                        AtlasTextField {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: 420
+                                            maximumLength: 256
+                                            text: draft.identityEmail
+                                            onTextEdited: draft.identityEmail = text
+                                            inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+                                            horizontalAlignment: TextInput.AlignLeft
+                                            LayoutMirroring.enabled: false   // an address reads left to right
+                                            Accessible.name: I18n.t("prefs.identity.email")
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.identity.hint") }
+                                }
+                            }
+
+                            // Security
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.security")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.security.recheck")
+                                        checked: draft.recheckOnReturn
+                                        onToggled: draft.recheckOnReturn = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.security.showStatus")
+                                        checked: draft.showDocumentStatus
+                                        onToggled: draft.showDocumentStatus = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.security.hint") }
+                                }
+                            }
+
+                            // Updates (Foxit: Preferences → Updater)
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("updates.frequency")
+                                    UpdateFrequencyPicker { Layout.fillWidth: true; target: draft; showLabel: false }
+                                    RowLayout {
+                                        Layout.topMargin: Theme.sm
+                                        spacing: Theme.md
+                                        AtlasButton {
+                                            text: I18n.t("updates.check")
+                                            onClicked: win.checkUpdatesRequested()
+                                        }
+                                        Label {
+                                            color: Theme.muted
+                                            text: isNaN(preferences.lastUpdateCheck.getTime())
+                                                  ? I18n.t("updates.notChecked")
+                                                  : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(I18n.locale, Locale.ShortFormat))
+                                        }
                                     }
                                 }
                             }
-                            SettingsGroup {
-                                title: I18n.t("prefs.tablet.button")
-                                Repeater {
-                                    model: ["prefs.tablet.button.menu", "comment.eraser", "comment.lasso"]
-                                    delegate: AtlasRadioButton {
-                                        required property int index
-                                        required property string modelData
-                                        text: I18n.t(modelData)
-                                        checked: draft.penButton === index
-                                        onClicked: draft.penButton = index
+
+                            // Commenting
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.commenting.tools")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.keepTool")
+                                        checked: draft.keepTool
+                                        onToggled: draft.keepTool = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.commenting.keepToolHint") }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.tidyShapes")
+                                        checked: draft.tidyShapes
+                                        onToggled: draft.tidyShapes = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.commenting.tidyShapesHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.commenting.notes")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.wordsInNote")
+                                        checked: draft.wordsInNote
+                                        onToggled: draft.wordsInNote = checked
+                                    }
+                                    RowLayout {
+                                        spacing: Theme.md
+                                        Label { text: I18n.t("prefs.commenting.noteTextSize"); color: Theme.ink }
+                                        AtlasComboBox {
+                                            implicitWidth: 150
+                                            name: I18n.t("prefs.commenting.noteTextSize")
+                                            model: [[12, "small"], [14, "normal"], [17, "large"], [22, "larger"]].map(s => ({ value: s[0], label: I18n.t("prefs.textSize." + s[1]) }))
+                                            value: draft.noteTextSize
+                                            onChosen: (size) => draft.noteTextSize = size
+                                        }
                                     }
                                 }
-                                SettingsHint { text: I18n.t("prefs.tablet.buttonHint") }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.commenting.colorNames")
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 480
+                                        columns: 2
+                                        columnSpacing: Theme.lg
+                                        rowSpacing: Theme.xs
+                                        Repeater {
+                                            // The ten of the tools, then others that were given a name in the Comments panel.
+                                            model: CommentTools.colors.map(c => c.value)
+                                                   .concat(Object.keys(preferences.colorNames).filter(c => !CommentTools.colors.some(known => known.value === c)))
+                                            delegate: RowLayout {
+                                                id: colorRow
+                                                required property string modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1   // both columns alike
+                                                spacing: Theme.sm
+                                                Rectangle {
+                                                    implicitWidth: 16; implicitHeight: 16; radius: Theme.radiusSmall
+                                                    color: colorRow.modelData
+                                                    border.width: 1
+                                                    border.color: Theme.controlBorder
+                                                }
+                                                AtlasTextField {
+                                                    Layout.fillWidth: true
+                                                    maximumLength: 40
+                                                    text: draft.colorNames[colorRow.modelData] || ""
+                                                    onTextEdited: draft.colorNames = Object.assign({}, draft.colorNames, { [colorRow.modelData]: text })
+                                                    placeholderText: CommentTools.usualColorName(colorRow.modelData)
+                                                    Accessible.name: CommentTools.usualColorName(colorRow.modelData)
+                                                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                                }
+                                            }
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.commenting.colorNamesHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.commenting.join")
+                                    Repeater {
+                                        model: [0, 1, 2, 5]
+                                        delegate: AtlasRadioButton {
+                                            required property int modelData
+                                            text: I18n.t("prefs.commenting.join." + modelData)
+                                            checked: draft.joinStrokesMs === modelData * 1000
+                                            onClicked: draft.joinStrokesMs = modelData * 1000
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.commenting.joinHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.commenting.eraser")
+                                    AtlasCheckBox {
+                                        text: I18n.t("comment.eraserPartial")
+                                        checked: draft.eraserPartial
+                                        onToggled: draft.eraserPartial = checked
+                                    }
+                                }
+                            }
+
+                            // Tablet
+                            SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.tablet.pen")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.tablet.pressure")
+                                        checked: draft.penPressure
+                                        onToggled: draft.penPressure = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.tablet.steady")
+                                        checked: draft.steadyPen
+                                        onToggled: draft.steadyPen = checked
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.tablet.steadyHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.tablet.response")
+                                    enabled: draft.penPressure
+                                    Repeater {
+                                        model: 3
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            text: I18n.t("prefs.tablet.response." + index)
+                                            checked: draft.pressureResponse === index
+                                            onClicked: draft.pressureResponse = index
+                                        }
+                                    }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.tablet.button")
+                                    Repeater {
+                                        model: ["prefs.tablet.button.menu", "comment.eraser", "comment.lasso"]
+                                        delegate: AtlasRadioButton {
+                                            required property int index
+                                            required property string modelData
+                                            text: I18n.t(modelData)
+                                            checked: draft.penButton === index
+                                            onClicked: draft.penButton = index
+                                        }
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.tablet.buttonHint") }
+                                }
                             }
                         }
                     }
@@ -921,7 +901,6 @@ ApplicationWindow {
         }
 
         // OK / Cancel / Apply (Windows order)
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
         RowLayout {
             Layout.fillWidth: true
             Layout.margins: Theme.md
@@ -929,17 +908,14 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             AtlasButton {
                 kind: "primary"
-                Layout.minimumWidth: 88
                 text: I18n.t("prefs.ok")
                 onClicked: win.accept()
             }
             AtlasButton {
-                Layout.minimumWidth: 88
                 text: I18n.t("prefs.cancel")
                 onClicked: win.cancel()
             }
             AtlasButton {
-                Layout.minimumWidth: 88
                 text: I18n.t("prefs.apply")
                 enabled: win.dirty
                 onClicked: win.apply()
@@ -950,26 +926,13 @@ ApplicationWindow {
     // ---- local building blocks
     component SettingsPage: ColumnLayout {
         Layout.fillWidth: true
-        spacing: Theme.xl
+        spacing: Theme.md
     }
-    component SettingsGroup: ColumnLayout {
-        id: group
-        property alias title: heading.text
-        default property alias content: body.data
-        Layout.fillWidth: true
-        spacing: Theme.sm
-        SettingsHeading { id: heading }
-        ColumnLayout {
-            id: body
-            Layout.fillWidth: true
-            spacing: 2
-        }
-    }
+    component SettingsGroup: FieldGroup {}
     component SettingsHint: Label {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignLeft
         color: Theme.muted
         wrapMode: Text.WordWrap
-        font.pixelSize: Theme.fontCaption
     }
 }

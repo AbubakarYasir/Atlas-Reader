@@ -10,6 +10,8 @@ QtObject {
 
     property string language: "en"
     readonly property bool rtl: language === "ar" || language === "ur"
+    // For dates and counts. Plain "ar" writes ١٢٣ beside the 123 of page numbers and settings.
+    readonly property var locale: Qt.locale(language === "ar" ? "ar_AE" : language)
     readonly property var languages: [
         { code: "en", name: "English", english: "English" },
         { code: "ar", name: "العربية", english: "Arabic" },

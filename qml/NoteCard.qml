@@ -54,7 +54,10 @@ Item {
 
     visible: shown && info.id !== undefined
     Component.onCompleted: { read(); area.text = info.contents || "" }
-    Component.onDestruction: keep()
+    Component.onDestruction: {
+        answering = null // an answer keeps its own words when it goes, and may be gone already
+        keep()
+    }
     Connections {
         target: note.annotations
         function onDraftChanged(id) { if (id === note.annotationId) note.draft = note.annotations.draftFor(id) }

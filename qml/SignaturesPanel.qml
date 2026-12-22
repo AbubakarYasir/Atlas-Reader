@@ -107,7 +107,7 @@ Rectangle {
                 Accessible.name: modelData.name + ", " + stateLabel.text + ", " + pageLabel.text
                 onClicked: { list.currentIndex = index; if (panel.view) panel.view.goToPage(modelData.page) }
                 background: Rectangle {
-                    color: row.highlighted ? Theme.accentSoft : row.hovered ? Theme.hover : "transparent"
+                    color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
                     border.width: row.visualFocus ? 2 : 0
                     border.color: Theme.focusRing
                 }

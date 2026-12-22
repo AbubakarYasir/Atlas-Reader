@@ -54,7 +54,7 @@ ItemDelegate {
 
     background: Rectangle {
         radius: Theme.radiusControl
-        color: control.selected ? Theme.accentSoft : control.down ? Theme.pressed : control.hovered ? Theme.hover : "transparent"
+        color: control.selected ? Theme.selectedRow : control.down ? Theme.pressed : control.hovered ? Theme.hover : "transparent"
         border.width: control.visualFocus ? 2 : 0
         border.color: Theme.focusRing
         Rectangle {

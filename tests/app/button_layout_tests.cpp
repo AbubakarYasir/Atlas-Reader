@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -89,6 +90,19 @@ int main(int argc, char** argv) {
         requireWholeLabel(*makeButton(engine, dir, "text: \"Export\"; iconName: \"arrow_export\""), "with icon");
         requireWholeLabel(*makeButton(engine, dir, "text: \"OK\"; width: 88"), "wider than its label");
         requireWholeLabel(*makeButton(engine, dir, "text: \"\xD9\x85\xD9\x86\xD8\xB3\xD9\x88\xD8\xAE \xDA\xA9\xD8\xB1\xDB\x8C\xDA\xBA\""), "Urdu");
+
+        QImage dot{16, 16, QImage::Format_ARGB32};
+        dot.fill(Qt::black);
+        require(dot.save(dir.filePath(QStringLiteral("dot.png"))), "icon is written");
+        // The icon leads the text: on its left in English, on its right in Arabic and Urdu.
+        for (const bool rtl : {false, true}) {
+            const auto button = makeButton(engine, dir, QByteArray{"text: \"Save\"; iconName: \"save\"; icon.source: \"dot.png\"; LayoutMirroring.enabled: "}
+                                                            + (rtl ? "true" : "false") + "; LayoutMirroring.childrenInherit: true");
+            auto* label = labelOf(*button);
+            requireWholeLabel(*button, "with its icon");
+            const qreal middle = label->mapRectToItem(button.get(), QRectF{0, 0, label->width(), label->height()}).center().x();
+            require(rtl ? middle < button->width() / 2 : middle > button->width() / 2, "the icon is on the side reading starts from");
+        }
 
         const auto changed = makeButton(engine, dir, "text: \"OK\"");
         const qreal before = changed->implicitWidth();

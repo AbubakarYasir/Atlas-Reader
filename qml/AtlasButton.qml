@@ -52,7 +52,6 @@ Button {
         id: row
         anchors.centerIn: parent
         spacing: control.spacing
-        layoutDirection: control.mirrored ? Qt.RightToLeft : Qt.LeftToRight
         IconImage {
             visible: control.iconName.length > 0
             anchors.verticalCenter: parent.verticalCenter

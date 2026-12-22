@@ -284,8 +284,10 @@ Rectangle {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: card.isHeader ? Theme.rail : card.isSelected ? Theme.accentSoft : hoverCard.hovered ? Theme.pressed : "transparent"
-                    border.width: list.activeFocus && card.ListView.isCurrentItem ? 2 : 0
+                    color: card.isHeader ? Theme.rail : card.isSelected ? Theme.selectedRow : hoverCard.hovered ? Theme.hover : "transparent"
+                    // The ring shows where the keyboard is, never after a click.
+                    readonly property bool ringed: list.activeFocus && card.ListView.isCurrentItem && atlasAccessibility.keyboardInUse
+                    border.width: ringed ? 2 : Theme.highContrast && card.isSelected ? 1 : 0
                     border.color: Theme.focusRing
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.spacing }
                 }

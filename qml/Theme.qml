@@ -49,6 +49,8 @@ QtObject {
     readonly property color accentSoft: highContrast ? contrastPalette.window
                                       : dereksol ? (dark ? "#3d1a20" : "#fde8ea")
                                       : dark ? "#123a66" : "#e3f1fb"
+    // A selected row. A red accent's tint looks like an error, so that skin uses its gray.
+    readonly property color selectedRow: dereksol && !highContrast ? pressed : accentSoft
     readonly property color hover: highContrast ? contrastPalette.window : dark ? (dereksol ? "#2a353d" : "#515151") : "#d8dbe5"
     readonly property color pressed: highContrast ? contrastPalette.window : dark ? (dereksol ? "#212a31" : "#424242") : "#e6e9f0"       // active / selected tool
     readonly property color danger: highContrast ? contrastPalette.windowText : dark ? "#f04439" : "#b3261e"

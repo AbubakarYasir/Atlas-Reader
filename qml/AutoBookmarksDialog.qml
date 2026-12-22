@@ -263,7 +263,7 @@ DialogWindow {
                 Accessible.description: I18n.t("autoBookmarks.rowA11y", heading.level + 1, dialog.pageLabel(heading.page + 1))
                     + (dialog.existing[modelData] === true ? ", " + I18n.t("autoBookmarks.already") : "")
                 background: Rectangle {
-                    color: row.highlighted ? Theme.accentSoft : row.hovered ? Theme.hover : "transparent"
+                    color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
                     border.width: row.visualFocus ? 2 : 0
                     border.color: Theme.focusRing
                 }

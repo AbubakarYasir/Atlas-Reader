@@ -297,7 +297,7 @@ ApplicationWindow {
                             Accessible.selected: selected
                             background: Rectangle {
                                 radius: Theme.radiusSmall
-                                color: cat.selected ? Theme.accentSoft : cat.hovered ? Theme.pressed : "transparent"
+                                color: cat.selected ? Theme.selectedRow : cat.hovered ? Theme.pressed : "transparent"
                                 border.width: cat.selected && categoryList.activeFocus && categoryList.keyboardUsed ? 2 : 0
                                 border.color: Theme.focusRing
                                 Rectangle {   // selection marker: shape as well as colour

@@ -507,10 +507,10 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: row.ListView.isCurrentItem && list.activeFocus ? Theme.accentSoft
-                         : row.current ? Theme.accentSoft
-                         : row.hovered ? Theme.hover : "transparent"
-                    border.width: list.activeFocus && row.ListView.isCurrentItem ? 1 : 0
+                    readonly property bool chosen: list.activeFocus && row.ListView.isCurrentItem
+                    color: chosen || row.current ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
+                    // The ring shows where the keyboard is, never after a click.
+                    border.width: chosen && (atlasAccessibility.keyboardInUse || Theme.highContrast) ? 1 : 0
                     border.color: Theme.focusRing
                     Rectangle {   // current-page marker: shape, not colour alone
                         visible: row.current

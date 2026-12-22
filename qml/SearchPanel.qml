@@ -170,7 +170,7 @@ Rectangle {
                 Accessible.selected: index === panel.view.searchIndex
                 onClicked: panel.view.showSearchHit(index)
                 background: Rectangle {
-                    color: hitRow.index === panel.view.searchIndex ? Theme.accentSoft : hitRow.hovered ? Theme.hover : "transparent"
+                    color: hitRow.index === panel.view.searchIndex ? Theme.selectedRow : hitRow.hovered ? Theme.hover : "transparent"
                 }
                 Text {
                     id: pageNumber

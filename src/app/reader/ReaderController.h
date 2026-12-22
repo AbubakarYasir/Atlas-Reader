@@ -61,10 +61,12 @@ public:
 
     Q_INVOKABLE void openLocalFile(const QUrl& file);
     Q_INVOKABLE void openLocalPath(const QString& path);
-    // A bookmark or link into another PDF; its tab asks for the zero-based page.
     // What following a link of the book at bookPath needs (PdfLinks.h).
     [[nodiscard]] Q_INVOKABLE QVariantMap checkedLink(const QVariantMap& action, const QString& bookPath) const;
+    // A bookmark or link into another PDF; its tab asks for the zero-based page.
     Q_INVOKABLE void openLocalPathAt(const QString& path, int page);
+    // The same for a file a PDF names, which may be gone: linkedPdfMissing() then, and no tab.
+    Q_INVOKABLE void openLinkedPdf(const QString& path, int page);
     // A file from the command line or Explorer: a path, or a file address that names a
     // place as links to PDFs do (#page=12, #search=words). The first makes one from the
     // argument and the options; the page may be a label of the book.
@@ -135,6 +137,7 @@ public:
 
 signals:
     void fileSizeKnown(const QString& path, double bytes);
+    void linkedPdfMissing(const QString& name);
     void released(bool saved);
     void startPageAsked(quint64 sessionId);
     void filesMissing(const QStringList& paths);

@@ -27,6 +27,7 @@ Rectangle {
     Connections {
         target: readerController
         function onFileSizeKnown(path, bytes) { if (path === tab.sourcePath) tab.fileSize = bytes }
+        function onLinkedPdfMissing(name) { if (tab.visible) tab.problemReported(I18n.t("link.missing", I18n.isolate(name))) }
     }
     readonly property alias viewport: view
     // The book prints its own page numbers (roman front matter, etc.).
@@ -781,8 +782,7 @@ Rectangle {
         switch (action.kind) {
         case "place": view.goToPlace(action); return
         case "uri": tab.linkConfirmRequested(action.target); return
-        case "pdf": readerController.openLocalPathAt(action.target, action.page); return
-        case "missing": tab.problemReported(I18n.t("link.missing", I18n.isolate(action.target))); return
+        case "pdf": readerController.openLinkedPdf(action.target, action.page); return
         case "blocked": tab.problemReported(action.target.length > 0 ? I18n.t("link.blockedTarget", I18n.ltr(action.target)) : I18n.t("link.blockedKind")); return
         }
         switch (action.target) {

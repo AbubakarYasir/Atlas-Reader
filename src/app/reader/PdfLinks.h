@@ -56,7 +56,7 @@ private:
 };
 
 // What following it needs: {kind: "place", ...} as above, {kind: "uri", target}, {kind: "named", target},
-// {kind: "pdf", target, page}, {kind: "missing", target} or {kind: "blocked", target}. Looks for the file.
+// {kind: "pdf", target, page} or {kind: "blocked", target}. Whether the file is there is not looked at: its place may be slow.
 [[nodiscard]] QVariantMap checkedAction(const QVariantMap& action, const QString& bookPath);
 
 } // namespace atlas::app

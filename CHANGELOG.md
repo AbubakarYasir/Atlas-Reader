@@ -44,6 +44,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Two buttons in the Bookmarks panel move a bookmark a level up or down, a double click renames it, the words found are marked, and the tree opens as the file says.
 - Auto Create Bookmarks can put a level on another one, give each level a look and match the case of words.
 - The notice that a book has no text stays closed for that book once it is closed.
+- The last five colours of your own stand under the ten colours, and an eyedropper takes one from the page, with the mouse or the arrow keys.
+- A saved style can have a name and be moved among the others.
+- A pop-up note keeps its place and size after the book is closed, stays in view while its page is, and can have its own font. A second double click closes it.
+- The small bar at a comment has Delete, and two buttons for the size of typed words.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

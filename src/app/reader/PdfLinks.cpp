@@ -209,7 +209,6 @@ QVariantMap checkedAction(const QVariantMap& action, const QString& bookPath) {
     static const QRegularExpression drive{QStringLiteral("^/([A-Za-z])/")}; // the PDF way to write C:/
     name.replace(drive, QStringLiteral("\\1:/"));
     const QString file = QDir::cleanPath(QFileInfo{bookPath}.absoluteDir().absoluteFilePath(name));
-    if (!QFileInfo{file}.isFile()) return made("missing", QFileInfo{name}.fileName());
     QVariantMap open = made("pdf", file);
     open.insert(QStringLiteral("page"), action.value(QStringLiteral("page"), -1));
     return open;

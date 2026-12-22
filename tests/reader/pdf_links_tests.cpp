@@ -119,15 +119,12 @@ void checkLinks() {
 
 void checkFollowing() {
     QTemporaryDir dir;
-    QFile other{dir.filePath(QStringLiteral("other.pdf"))};
-    require(other.open(QIODevice::WriteOnly) && other.write("x") == 1, "another file");
-    other.close();
     const QString here = dir.filePath(QStringLiteral("book.pdf"));
     const auto kindOf = [&](const char* kind, const char* target) {
         return atlas::app::checkedAction({{QStringLiteral("kind"), QLatin1String(kind)}, {QStringLiteral("target"), QLatin1String(target)}}, here)
             .value(QStringLiteral("kind")).toString().toStdString();
     };
-    require(kindOf("file", "other.pdf") == "pdf" && kindOf("file", "gone.pdf") == "missing" && kindOf("file", "run.exe") == "blocked", "Files.");
+    require(kindOf("file", "other.pdf") == "pdf" && kindOf("file", "run.exe") == "blocked", "Files.");
     require(kindOf("file", "//server/share/a.pdf") == "blocked" && kindOf("uri", "file:///c:/a.pdf") == "blocked", "Never a server or a file address.");
     require(kindOf("named", "GoBack") == "named" && kindOf("named", "SaveAs") == "blocked" && kindOf("other", "") == "blocked", "Commands.");
     require(atlas::app::checkedAction({}, here).isEmpty(), "Nothing does nothing.");

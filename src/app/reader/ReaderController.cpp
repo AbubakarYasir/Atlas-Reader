@@ -355,6 +355,13 @@ void ReaderController::sortDropped(const QList<QUrl>& files) {
     });
 }
 
+void ReaderController::openLinkedPdf(const QString& path, int page) {
+    QtConcurrent::run([path] { return QFileInfo{path}.isFile(); }).then(this, [this, path, page](bool found) {
+        if (found) openLocalPathAt(path, page);
+        else emit linkedPdfMissing(QFileInfo{path}.fileName());
+    });
+}
+
 void ReaderController::askFileSize(const QString& path) {
     QtConcurrent::run([path] { return static_cast<double>(QFileInfo{path}.size()); }).then(this, [this, path](double bytes) { emit fileSizeKnown(path, bytes); });
 }

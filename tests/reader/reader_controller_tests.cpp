@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -231,6 +232,12 @@ int main(int argc, char* argv[]) {
             disabled.openLocalFile(QUrl::fromLocalFile(temp.filePath(QStringLiteral("missing.pdf"))));
             require(waitForStatus(disabled, 0, QStringLiteral("missing")),
                 "A missing direct-open path must produce a recoverable missing state.");
+            QString missing;
+            QObject::connect(&disabled, &atlas::app::ReaderController::linkedPdfMissing, [&missing](const QString& name) { missing = name; });
+            disabled.openLinkedPdf(temp.filePath(QStringLiteral("gone.pdf")), 3);
+            QDeadlineTimer linkWait{5000};
+            while (missing.isEmpty() && !linkWait.hasExpired()) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            require(missing == QStringLiteral("gone.pdf") && disabled.rowCount() == 1, "A link to a PDF that is gone says so and opens no tab.");
             {
                 const auto openedAs = [&](const QString& name, const QByteArray& bytes) {
                     QFile file{temp.filePath(name)};

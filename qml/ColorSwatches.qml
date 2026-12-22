@@ -145,7 +145,7 @@ Row {
         }
         SideButton {
             visible: swatches.fromPage
-            iconName: "my_location"
+            iconName: "eyedropper"
             text: I18n.t("comment.pickColor")
             onClicked: swatches.takeFromPage()
         }

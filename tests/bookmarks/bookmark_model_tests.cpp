@@ -828,12 +828,9 @@ void checkActions() {
     BookmarkService service{profile.database};
     BookmarkModel model;
     model.setService(&service);
-    QFile other{QFileInfo{qpath(profile.book)}.absoluteDir().filePath(QStringLiteral("other.pdf"))};
-    require(other.open(QIODevice::WriteOnly) && other.write("x") == 1, "another file");
-    other.close();
     const std::pair<const char*, std::pair<const char*, const char*>> cases[] = {
         {"uri", {"https://example.org/a", "uri"}}, {"uri", {"javascript:alert(1)", "blocked"}}, {"uri", {"file:///c:/x.exe", "blocked"}},
-        {"named", {"NextPage", "named"}}, {"named", {"Print", "blocked"}}, {"file", {"other.pdf", "pdf"}}, {"file", {"gone.pdf", "missing"}},
+        {"named", {"NextPage", "named"}}, {"named", {"Print", "blocked"}}, {"file", {"other.pdf", "pdf"}},
         {"file", {"run.exe", "blocked"}}, {"file", {"\\\\server\\share\\a.pdf", "blocked"}}, {"file", {"//server/share/a.pdf", "blocked"}},
         {"other", {"", "blocked"}}};
     QVariantList list;

@@ -19,6 +19,7 @@ DialogWindow {
     property var preview: ({})
     property var counts: ({ added: 0, changed: 0, removed: 0 })
     readonly property bool commentWork: counts.added + counts.changed + counts.removed > 0
+    readonly property bool bookmarkWork: (current.added || 0) + (current.changed || 0) > 0 || bookmarks.hiddenCount > 0
     function ask(forMode) {
         mode = forMode
         counts = comments.saveCounts()
@@ -68,7 +69,7 @@ DialogWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
-                    visible: dialog.mode !== "flatten"
+                    visible: dialog.mode !== "flatten" && (dialog.bookmarkWork || !dialog.commentWork)
                     text: I18n.t("save.summary", dialog.current.added || 0, dialog.current.changed || 0, dialog.current.kept || 0)
                     color: Theme.ink
                     font.family: I18n.uiFamily

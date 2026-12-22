@@ -74,7 +74,10 @@ QtObject {
     readonly property color closeHoverText: highContrast ? contrastPalette.highlightedText : "#ffffff"
     readonly property color brand: highContrast ? contrastPalette.windowText : dark ? accent : themeColors[themeColor]
     readonly property color readerBackdrop: canvas
-    readonly property color focusRing: highContrast ? contrastPalette.highlight : accent
+    // Black or white like the Windows ring: in the red skin an accent ring read as an error.
+    readonly property color focusRing: highContrast ? contrastPalette.highlight : ink
+    // A field shows its caret, so its own line only darkens.
+    readonly property int fieldFocusLine: highContrast ? 2 : 1
     readonly property color pageShadow: dark ? "#66000000" : "#26000000"
 
     // Reading colours (rendering only, never written to the PDF).

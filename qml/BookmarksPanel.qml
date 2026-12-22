@@ -623,7 +623,7 @@ Rectangle {
                             font.family: I18n.listFamily(text)
                             font.pixelSize: panel.titleSize(text)
                             Accessible.name: I18n.t("bookmarks.renameField")
-                            background: Rectangle { color: Theme.raised; border.width: 2; border.color: Theme.focusRing; radius: 2 }
+                            background: Rectangle { color: Theme.raised; border.width: Theme.fieldFocusLine; border.color: Theme.focusRing; radius: 2 }
                             // When it closes it must give focus up: it stayed the list's
                             // focused item while hidden, so Delete, Ctrl+Z and the arrow
                             // keys did nothing after naming a bookmark.

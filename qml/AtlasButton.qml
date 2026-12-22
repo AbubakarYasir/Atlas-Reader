@@ -86,8 +86,18 @@ Button {
             if (control.hovered || control.checked) return Theme.hover
             return control.kind === "quiet" ? "transparent" : Theme.raised
         }
-        border.width: control.visualFocus ? 2 : Theme.highContrast ? 1 : (control.kind === "secondary" || control.kind === "danger" ? 1 : 0)
-        border.color: control.visualFocus ? Theme.focusRing
+        // The filled button wears its ring outside, where the fill can't hide it.
+        Rectangle {
+            visible: control.visualFocus && control.kind === "primary"
+            anchors.fill: parent
+            anchors.margins: -4
+            radius: parent.radius + 4
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.focusRing
+        }
+        border.width: control.visualFocus && control.kind !== "primary" ? 2 : Theme.highContrast ? 1 : (control.kind === "secondary" || control.kind === "danger" ? 1 : 0)
+        border.color: control.visualFocus && control.kind !== "primary" ? Theme.focusRing
             : control.kind === "danger" ? Theme.dangerBorder
             : Theme.dark && !Theme.highContrast ? Qt.alpha(Theme.controlBorder, 0.6) : Theme.line
         Behavior on color { ColorAnimation { duration: Theme.fast } }

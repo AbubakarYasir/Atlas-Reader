@@ -3,6 +3,7 @@
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QQuickItem>
 #include <QtQuick/private/qaccessiblequickitem_p.h>
 #include <QtQuick/private/qquickitem_p.h>
@@ -168,7 +169,16 @@ AccessibilityNotifier::AccessibilityNotifier(QObject* parent) : QObject(parent) 
 bool AccessibilityNotifier::eventFilter(QObject* watched, QEvent* event) {
     bool keyboard = keyboardInUse_;
     switch (event->type()) {
-    case QEvent::KeyPress: keyboard = true; break;
+    // Only keys that move the focus: Delete or Ctrl+Z after a click is still mouse work.
+    case QEvent::KeyPress:
+        switch (static_cast<QKeyEvent*>(event)->key()) {
+        case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_F6:
+        case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
+        case Qt::Key_Home: case Qt::Key_End: case Qt::Key_PageUp: case Qt::Key_PageDown:
+            keyboard = true; break;
+        default: break;
+        }
+        break;
     case QEvent::MouseButtonPress:
     case QEvent::TouchBegin:
     case QEvent::TabletPress: keyboard = false; break;

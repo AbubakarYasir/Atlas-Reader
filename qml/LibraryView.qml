@@ -223,7 +223,7 @@ Item {
                 visible: libraryController.statusKey !== "ready"
                 implicitHeight: Theme.controlHeight + Theme.sm
                 radius: Theme.radiusControl
-                color: libraryController.statusKey === "error" ? Theme.dangerSoft : Theme.accentSoft
+                color: libraryController.statusKey === "error" ? Theme.dangerSoft : Theme.rail
                 border.color: libraryController.statusKey === "error" ? Theme.dangerBorder : Qt.alpha(Theme.accent, 0.5)
                 RowLayout {
                     anchors.fill: parent

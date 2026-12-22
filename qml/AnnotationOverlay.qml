@@ -255,12 +255,22 @@ Item {
             text = ""
         }
         visible: active
-        x: pageFrame.x + fx * pageFrame.width - (rtl && target.length === 0 ? width : 0)
+        // The words, not the box, start where the page was clicked, so they stay put when typing ends.
+        x: pageFrame.x + fx * pageFrame.width - (rtl && target.length === 0 ? width - rightPadding : leftPadding)
         y: pageFrame.y + fy * pageFrame.height
-        width: Math.max(font.pixelSize * 3, Math.min(implicitWidth + font.pixelSize, rtl && target.length === 0
+        // The longest line sets the width; the box wraps only at the page's edge.
+        // Its own implicitWidth is the wrapped width, which broke pasted words.
+        width: Math.max(font.pixelSize * 3, Math.min(ruler.implicitWidth + leftPadding + rightPadding + font.pixelSize, rtl && target.length === 0
                         ? fx * pageFrame.width : (1 - fx) * pageFrame.width))
         padding: Math.max(1, overlay.view.zoom * 96 / 72)
         wrapMode: TextEdit.Wrap
+        Text {
+            id: ruler
+            visible: false
+            textFormat: Text.PlainText
+            text: typing.text + typing.preeditText
+            font: typing.font
+        }
         selectByMouse: true
         horizontalAlignment: rtl ? TextEdit.AlignRight : TextEdit.AlignLeft
         font.family: "Segoe UI"

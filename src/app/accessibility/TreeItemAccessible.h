@@ -17,7 +17,7 @@ void installTreeItemAccessibility();
 
 // Context object `atlasAccessibility`: rows call expandedChanged(row) when
 // `expanded` changes so screen readers hear the new state. keyboardInUse is
-// true after a key press and false after a mouse or touch press, so views can
+// true after a key that moves the focus and false after a mouse or touch press, so views can
 // draw focus rings only for keyboard users (Windows convention) while keeping
 // real focus for Narrator.
 class AccessibilityNotifier final : public QObject {

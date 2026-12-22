@@ -41,10 +41,10 @@ Button {
     background: Rectangle {
         radius: control.cornerRadius
         color: control.down ? Qt.darker(control.hoverColor, 1.08)
-            : control.checked ? Theme.accentSoft
+            : control.checked ? Theme.selectedRow
             : control.hovered ? control.hoverColor : "transparent"
         border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.focusRing
+        border.color: Theme.highContrast ? Theme.focusRing : control.iconColor
         Behavior on color { ColorAnimation { duration: Theme.fast } }
     }
 }

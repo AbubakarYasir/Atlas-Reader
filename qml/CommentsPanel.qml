@@ -495,7 +495,7 @@ Rectangle {
         background: Rectangle {
             radius: Theme.radiusSmall
             color: Theme.raised
-            border.width: editor.activeFocus ? 2 : 1
+            border.width: editor.activeFocus ? Theme.fieldFocusLine : 1
             border.color: editor.activeFocus ? Theme.focusRing : Theme.controlBorder
         }
         Component.onCompleted: { forceActiveFocus(); cursorPosition = length }

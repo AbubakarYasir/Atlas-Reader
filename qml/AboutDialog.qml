@@ -52,7 +52,7 @@ DialogWindow {
             Layout.fillWidth: true
             implicitHeight: dereksolColumn.implicitHeight + Theme.md * 2
             radius: Theme.radiusControl
-            color: Theme.accentSoft
+            color: Theme.rail
             ColumnLayout {
                 id: dereksolColumn
                 anchors.fill: parent

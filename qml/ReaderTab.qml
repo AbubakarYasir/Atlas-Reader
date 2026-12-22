@@ -967,7 +967,7 @@ Rectangle {
                     implicitHeight: Math.min(24 + Theme.scriptExtra, statusArea.height - 6)
                     radius: 2
                     color: Theme.raised
-                    border.width: pageBox.activeFocus ? 2 : 1
+                    border.width: pageBox.activeFocus ? Theme.fieldFocusLine : 1
                     border.color: pageBox.activeFocus ? Theme.focusRing : Theme.controlBorder
                     Row {
                         id: pageRow

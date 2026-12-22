@@ -88,14 +88,14 @@ The table below is the earlier warm palette, kept for history; the values above 
 | `muted` | `#667064` | `#aeb5bf` | Secondary text | 4.65 / 8.5 on canvas (AA) |
 | `line` | `#d9ddd4` | `#3a414b` | Decorative dividers only | 1.2 / 1.7 (not for controls) |
 | `controlBorder` | `#7d867a` | `#757e8a` | Field and control outlines | ≥ 3.4 / 3.8 (WCAG 1.4.11) |
-| `accent` | `#28633a` | `#9fc8a7` | Primary action, selection, focus | 6.45 / 9.5 on canvas |
+| `accent` | `#28633a` | `#9fc8a7` | Primary action, selection | 6.45 / 9.5 on canvas |
 | `accentText` | `#ffffff` | `#17191d` | Text on accent | 7.2 / 9.5 |
 | `selectedRow` | `accentSoft`; the gray of `pressed` in the red skin | same | A selected row. The focus ring comes only with the keyboard |
 | `accentSoft` | `#e3f0e5` | `#243d2c` | Selected rows, info banners | accent text 6.1 / 6.4 |
 | `danger` / `dangerSoft` | `#7a201c` / `#fff0ee` | `#ffd7d3` / `#4a2525` | Errors | 9.2 / 10.1 |
 | `warning` | `#87550b` | `#efc27e` | Caution text and icons | 6.3 / 8.3 |
 | `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | none |
-| `focusRing` | = `accent` | = `accent` | 2 px ring with a 2 px gap | ≥ 3:1 |
+| `focusRing` | = `ink` | = `ink` | 2 px ring, only while the keyboard is moving the focus. Black or white as in Windows; never the accent, which read as an error in the red skin. A field with a caret keeps a 1 px line | ≥ 3:1 |
 
 The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, Offline, Locked) each get **an icon plus text**. Color only supports them.
 

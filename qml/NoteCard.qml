@@ -78,7 +78,7 @@ Item {
         width: 248
         height: header.height + Math.max(72, Math.min(area.implicitHeight, 200)) + 2
         color: Theme.raised
-        border.width: area.activeFocus ? 2 : 1
+        border.width: area.activeFocus ? Theme.fieldFocusLine : 1
         border.color: area.activeFocus ? Theme.focusRing : Theme.controlBorder
         radius: Theme.radiusSmall
         LayoutMirroring.enabled: I18n.rtl

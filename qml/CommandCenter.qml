@@ -228,7 +228,7 @@ Item {
         background: Rectangle {
             radius: Theme.radiusSmall
             color: Theme.raised
-            border.width: field.activeFocus ? 2 : 1
+            border.width: field.activeFocus ? Theme.fieldFocusLine : 1
             border.color: field.activeFocus ? Theme.focusRing : Theme.controlBorder
         }
         IconImage {

@@ -38,6 +38,9 @@ struct Run final {
 // "12 0 R"
 [[nodiscard]] bool isRef(const QJsonValue& value);
 
+// A PDF text string; empty for anything else.
+[[nodiscard]] QString textString(const QJsonValue& value);
+
 struct Objects final {
     QJsonObject map; // the second element of the "qpdf" array
     // An object's dictionary (a stream's dictionary for a stream).

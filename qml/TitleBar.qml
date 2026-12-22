@@ -25,6 +25,7 @@ Rectangle {
     signal commandRequested(string command)
     signal bookRequested(string documentId, string path)
     signal bookmarkRequested(var found)
+    signal textRequested(string words)
     // Command Center (Alt+Q), parked right of the file name like Foxit's search.
     readonly property alias commandCenter: center
     readonly property alias card: helpCard
@@ -184,6 +185,7 @@ Rectangle {
             onCommandRequested: (command) => bar.commandRequested(command)
             onBookRequested: (documentId, path) => bar.bookRequested(documentId, path)
             onBookmarkRequested: (found) => bar.bookmarkRequested(found)
+            onTextRequested: (words) => bar.textRequested(words)
         }
         Rectangle { visible: bar.customFrame; Layout.rightMargin: 4; Layout.preferredWidth: 1; Layout.preferredHeight: 16; color: Qt.alpha(Theme.titleBarText, 0.45) }
 

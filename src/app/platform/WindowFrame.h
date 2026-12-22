@@ -45,6 +45,14 @@ public:
     // The window menu (Restore, Move, Size, Minimise, Maximise, Close) at the mouse.
     Q_INVOKABLE void showSystemMenu();
 
+public:
+    // A press that became something else (press and hold): the item forgets it, so letting go is no click.
+    Q_INVOKABLE static void letGo(QQuickItem* item) {
+        if (!item) return;
+        item->ungrabMouse();
+        item->ungrabTouchPoints();
+    }
+
 signals:
     void attached();
     void buttonChanged();

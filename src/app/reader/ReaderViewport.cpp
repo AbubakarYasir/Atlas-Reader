@@ -65,6 +65,8 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
         update();
     });
     setClip(true);
+    glideTimer_.setInterval(16);
+    connect(&glideTimer_, &QTimer::timeout, this, &ReaderViewport::glide);
     edgeTimer_.setInterval(16);
     connect(&edgeTimer_, &QTimer::timeout, this, [this] {
         const qreal past = dragPos_.y() < 0 ? dragPos_.y() : std::max(0.0, dragPos_.y() - height());
@@ -943,6 +945,7 @@ void ReaderViewport::wheelEvent(QWheelEvent* event) {
         event->ignore();
         return;
     }
+    glideTimer_.stop();
     QPoint pixels = event->pixelDelta();
     QPoint degrees = event->angleDelta();
     if (event->modifiers().testFlag(Qt::ShiftModifier) && degrees.x() == 0) { // sideways, as in Foxit
@@ -1050,6 +1053,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         QQuickItem::keyPressEvent(event);
         return;
     }
+    glideTimer_.stop();
     const bool ctrl = event->modifiers().testFlag(Qt::ControlModifier);
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
     if (autoScrolling() && autoScrollKey(event)) {

@@ -76,6 +76,13 @@ bool isRef(const QJsonValue& value) {
     return value.isString() && pattern.match(value.toString()).hasMatch();
 }
 
+QString textString(const QJsonValue& value) {
+    const QString raw = value.toString();
+    if (raw.startsWith(QStringLiteral("u:"))) return raw.mid(2);
+    if (raw.startsWith(QStringLiteral("b:"))) return QString::fromLatin1(QByteArray::fromHex(raw.mid(2).toLatin1()));
+    return {};
+}
+
 QJsonObject Objects::dict(const QString& ref) const {
     const QJsonObject wrapper = map.value(QStringLiteral("obj:") + ref).toObject();
     if (wrapper.contains(QStringLiteral("value"))) return wrapper.value(QStringLiteral("value")).toObject();

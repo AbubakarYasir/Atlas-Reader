@@ -42,6 +42,7 @@ Rectangle {
         signal contextMenuRequested(bool byKeyboard)
         TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: if (tabItem.closable) tabItem.closeRequested() }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabItem.contextMenuRequested(false) }
+        HoldTap { onHeld: tabItem.contextMenuRequested(false) }
         // Two editions may have one name; the folder tells them apart.
         ToolTip.visible: hovered && path.length > 0
         ToolTip.delay: Theme.tipDelay

@@ -297,6 +297,27 @@ int main(int argc, char* argv[]) {
             controller.openRequest(ReaderController::requestFor(odd, QStringLiteral("1")));
             require(controller.data(controller.index(1), ReaderController::SourceRole).toString() == QDir::cleanPath(odd),
                 "A # or % in the name of a file is part of the name.");
+            // A file another program changed is noticed when the reader comes back, and read again on request.
+            const QString live = copyFixture(simplePdf, temp, QStringLiteral("live.pdf"));
+            controller.openRequest(live);
+            const auto state = [&] { return controller.data(controller.index(2), ReaderController::CapabilityRole).toMap().value(QStringLiteral("state")).toString(); };
+            const auto comes = [&](auto&& ready) {
+                QElapsedTimer waiting;
+                for (waiting.start(); !ready() && waiting.elapsed() < 15000;) QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+                return ready();
+            };
+            require(waitForStatus(controller, 2, QStringLiteral("ready")) && comes([&] { return !state().isEmpty(); }), "The book is open and checked.");
+            const QString before = state();
+            require(before != QStringLiteral("changed"), "Nothing has changed yet.");
+            {
+                QFile file{live};
+                require(file.open(QIODevice::Append) && file.write("\n% more\n") > 0, "Another program writes.");
+            }
+            controller.lookAgain(2);
+            require(comes([&] { return state() == QStringLiteral("changed"); }), "The change is noticed.");
+            controller.retryAt(2);
+            require(waitForStatus(controller, 2, QStringLiteral("ready")) && comes([&] { return state() == before; }), "Read again, it is the open file.");
+
             QStringList gone;
             bool told = false;
             QObject::connect(&controller, &ReaderController::filesMissing, [&](const QStringList& paths) { gone = paths; told = true; });

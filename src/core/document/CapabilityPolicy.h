@@ -48,6 +48,17 @@ struct SignatureField final {
     std::string name;   // the field's full name, as the PDF gives it
     bool signedField{}; // the field holds a signature value
     int page{};         // 1-based page of its widget; 0 when unknown
+    // What the signature says of itself, unchecked. The date is ISO 8601 UTC.
+    std::string by, date, reason, location;
+};
+
+// How the book asks to be shown when it is first opened. Unset where it says nothing.
+struct OpeningView final {
+    enum class Layout { unset, single, continuous, facing, continuousFacing };
+    Layout layout{Layout::unset};
+    bool coverPage{};
+    enum class Direction { unset, leftToRight, rightToLeft };
+    Direction direction{Direction::unset};
 };
 
 struct PdfFacts final {
@@ -60,6 +71,7 @@ struct PdfFacts final {
     bool hasSignatures{false}; // signed signature fields present
     bool certified{false};     // DocMDP certification signature
     std::vector<SignatureField> signatureFields; // in the order the PDF lists them
+    OpeningView opening;
 };
 
 struct RevisionFacts final {

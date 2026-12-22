@@ -170,7 +170,10 @@ ApplicationWindow {
         case "exit": root.close(); return
         case "closeAll": readerController.closeAll(); return
         case "reopenTab": readerController.reopenClosed(); return
+        case "rescan": readerController.showLibrary(); libraryController.rescan(); return
+        case "shortcuts": shortcutsDialog.open(); return
         }
+        if (command.indexOf("language:") === 0) { preferences.language = command.slice(9); return }
         if (!view || !tab) return
         if (command.indexOf("comment:") === 0) { root.currentHub.useTool(parseInt(command.slice(8))); return }
         switch (command) {
@@ -293,7 +296,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
-    Shortcut { sequences: root.keys("Alt+Q"); enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
+    Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.readMode = false; AppState.fullScreen = false; titleBar.openSearch() } }
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(true) }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
@@ -418,6 +421,8 @@ ApplicationWindow {
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }
             else if (qaShow.indexOf("preferences") === 0) preferencesDialog.openPage(qaShow.split(":")[1] || "general")
             else if (qaShow === "about") aboutDialog.open()
+            else if (qaShow === "shortcuts") shortcutsDialog.open()
+            else if (qaShow === "changed" && reader.currentTab) reader.currentTab.changedQa = true
             else if (qaShow === "welcome") welcomeDialog.open()
             else if (qaShow === "highcontrast") { Theme.qaHighContrast = true; preferences.navPanel = "bookmarks" }
             else if (qaShow.indexOf("display:") === 0 && root.activeViewport) {
@@ -469,6 +474,11 @@ ApplicationWindow {
             preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
     }
     AboutDialog { id: aboutDialog }
+    ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }
+    Connections { // coming back from another program, which may have changed the open file
+        target: Qt.application
+        function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive && reader.currentTab) reader.currentTab.lookAgain() }
+    }
     // ADR-0011: first start, updates, and the default-reader state when the
     // user comes back from Windows Settings.
     WelcomeDialog { id: welcomeDialog }
@@ -580,6 +590,7 @@ ApplicationWindow {
             onCommandRequested: (command) => root.runCommand(command)
             onBookRequested: (documentId, path) => libraryController.openFoundBook(documentId, path)
             onBookmarkRequested: (found) => { if (reader.currentTab) reader.currentTab.goToBookmark(found) }
+            onTextRequested: (words) => { if (reader.currentTab) { reader.currentTab.openSearch(); reader.currentTab.searchRun(words) } }
         }
         // The title-bar search hands the keyboard back when it closes.
         Connections {
@@ -604,6 +615,7 @@ ApplicationWindow {
                 backstageOpen: backstage.visible
                 onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
                 onAboutRequested: aboutDialog.open()
+                onShortcutsRequested: shortcutsDialog.open()
                 onCheckUpdatesRequested: updateDialog.checkNow()
                 onPreferencesRequested: (page) => preferencesDialog.openPage(page)
                 onFindRequested: if (reader.currentTab) reader.currentTab.openFind()

@@ -97,6 +97,14 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The recent list shows when you opened each file, says which are gone, offers their folders, and can hold 10 to 100 files (Preferences → History).
 - Open a file at a page or at some words from a shortcut, a note or another program: `"book.pdf#page=12"`, `"book.pdf#search=words"`, or `--page` and `--search`.
 - Word Count counts the selected text and the page you are on as well. The tip of the page box shows the size of the page.
+- When another program changes the open file, Atlas says so when you come back and offers Reload. Your place, comments and bookmarks stay.
+- A missing file can be found again with Locate; the place you were reading at goes with it.
+- A book opens for the first time in the layout and direction it asks for, such as facing pages from right to left (Preferences → Page Display).
+- The page glides on after a quick pull with the Hand tool, unless Windows animations are off.
+- Press and hold with a finger opens the right-click menus.
+- Help → Keyboard Shortcuts lists every command that has keys. The search in the title bar also changes the language, searches the text of the open book, and works from Read mode and Full Screen.
+- The Signatures panel shows the name, date, reason and location each signature gives. Atlas does not check them.
+- Screen readers hear the page and the zoom you stop at, and how many books a library search found.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

@@ -398,11 +398,16 @@ Rectangle {
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     enabled: !card.isHeader || panel.comments.sortBy === CommentsModel.ByColor
-                    onTapped: (point) => {
-                        list.currentIndex = card.index
-                        if (card.isHeader) { colorMenu.color = card.group; colorMenu.popup(card, point.position.x, point.position.y) }
-                        else panel.menuRequested(card.annotationId, card, point.position.x, point.position.y)
-                    }
+                    onTapped: (point) => card.askForMenu(point.position)
+                }
+                HoldTap {
+                    enabled: !card.isHeader || panel.comments.sortBy === CommentsModel.ByColor
+                    onHeld: (point) => card.askForMenu(point)
+                }
+                function askForMenu(at) {
+                    list.currentIndex = card.index
+                    if (card.isHeader) { colorMenu.color = card.group; colorMenu.popup(card, at.x, at.y) }
+                    else panel.menuRequested(card.annotationId, card, at.x, at.y)
                 }
 
                 RowLayout {   // a group

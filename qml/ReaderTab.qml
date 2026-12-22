@@ -326,6 +326,17 @@ Rectangle {
     // read-only, in-use, signed and certified books too. Flattened, the comments
     // become part of the new PDF's pages.
     FileDialog {
+        id: locateDialog
+        title: I18n.t("reader.locateTitle")
+        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        onAccepted: {
+            const row = tab.index
+            preferences.movePosition(tab.sourcePath, readerController.localPath(selectedFile))
+            readerController.openLocalFile(selectedFile)
+            readerController.closeAt(row)
+        }
+    }
+    FileDialog {
         id: copyDialog
         property bool flatten: false
         title: I18n.t(flatten ? "save.flatTitle" : "save.copyTitle")
@@ -626,7 +637,40 @@ Rectangle {
     }
     function showCapability() { if (capabilityChip.visible) capabilityPopup.open() }
     // Coming back to a tab re-checks the file (it may have changed outside Atlas).
-    onVisibleChanged: if (visible && ready && preferences.recheckOnReturn && capability && capability.checked) readerController.recheckCapabilities(index)
+    onVisibleChanged: lookAgain()
+    function lookAgain() { if (visible && ready && preferences.recheckOnReturn) readerController.lookAgain(index) }
+    // Another program changed the file. Comments and bookmarks are kept by Atlas, so reading it again loses nothing.
+    property bool changedQa: false // visual QA (--show changed)
+    property bool keepOld: false   // the reader closed the message
+    readonly property bool changedOutside: ready && (changedQa || !!capability && capability.checked === true && capability.state === "changed")
+    onChangedOutsideChanged: keepOld = false
+    function reload() {
+        view.forceActiveFocus() // a note being typed is finished first
+        savePosition()
+        restored = false
+        readerController.retryAt(index)
+    }
+    // The first opening of a book: shown as the book asks, until the reader changes something.
+    property bool asksView: false
+    onCapabilityChanged: takeBookView()
+    function takeBookView() {
+        if (!asksView || !capability || !capability.checked || !capability.opening) return
+        asksView = false
+        const wanted = capability.opening
+        if (wanted.rightToLeft !== undefined) view.rightToLeft = wanted.rightToLeft
+        if (wanted.display === undefined || view.pageDisplay !== preferences.defaultPageDisplay) return
+        view.coverPage = wanted.coverPage
+        view.pageDisplay = wanted.display
+    }
+    // For screen readers: where the page and the zoom came to rest.
+    property double shownAt: 0
+    property string toSay: ""
+    function say(text) {
+        if (!tab.visible || Date.now() - shownAt < 2500) return // the opening itself is no change
+        toSay = text
+        sayTimer.restart()
+    }
+    Timer { id: sayTimer; interval: 700; onTriggered: if (tab.visible) view.Accessible.announce(tab.toSay, Accessible.Polite) }
     function findStep(forward) {
         if (findBar.visible) findBar.step(forward)
         else if (forward) view.findNext()
@@ -749,7 +793,10 @@ Rectangle {
             else if (preferences.defaultZoom === 2) view.actualSize()
             else if (preferences.defaultZoom === 3) view.fitMode = ReaderViewport.Height
             else view.fitMode = ReaderViewport.Width
+            asksView = preferences.bookView
+            takeBookView()
         }
+        shownAt = Date.now()
         goToStartPage()
     }
     // A result found in several books, for this one.
@@ -808,7 +855,12 @@ Rectangle {
         target: view
         function onLayoutChanged() { tab.restorePosition(); if (tab.pendingPage >= 0) Qt.callLater(tab.finishRestore) }
         function onScrollChanged() { if (tab.restored) saveTimer.restart() }
-        function onZoomChanged() { if (tab.restored) saveTimer.restart() }
+        function onZoomChanged() {
+            if (!tab.restored) return
+            saveTimer.restart()
+            tab.say(I18n.t("zoom.percent", Math.round(view.zoom * 100)))
+        }
+        function onCurrentPageChanged() { if (tab.restored) tab.say(I18n.t("nav.pageOf", I18n.isolate(tab.pageLabel(view.currentPage)), view.pageCount)) }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onLinkRequested(action) { tab.follow(readerController.checkedLink(action, tab.sourcePath)) }
         function onCopyRefused() { tab.problemReported(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
@@ -848,6 +900,7 @@ Rectangle {
                 color: Theme.rail
                 Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
                 TapHandler { acceptedButtons: Qt.RightButton; onTapped: railMenu.popup() }
+                HoldTap { onHeld: railMenu.popup() }
                 PanelsMenu { id: railMenu }
                 Column {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -954,6 +1007,11 @@ Rectangle {
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
+                    glides: !Theme.reducedMotion
+                    HoldTap { // what a right click opens; a drawing finger draws
+                        enabled: view.tool <= ReaderViewport.SelectTool || view.tool === ReaderViewport.SelectAnnotationTool
+                        onHeld: (point) => view.askForMenu(point.x, point.y)
+                    }
                     keepZoom: preferences.keepZoom
                     snapshotDpi: preferences.snapshotDpi
                     highlightAllHits: preferences.searchHighlightAll
@@ -1124,6 +1182,37 @@ Rectangle {
                         text: I18n.t(view.autoScrollPaused ? "autoScroll.paused" : "autoScroll.active")
                         color: Theme.raised
                         font.pixelSize: Theme.fontCaption
+                    }
+                }
+
+                // ---- the file was changed by another program
+                Rectangle {
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    visible: tab.changedOutside && !tab.keepOld
+                    height: visible ? changedRow.implicitHeight + Theme.sm * 2 : 0
+                    color: Theme.warningSoft
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: changedText.text
+                    onVisibleChanged: if (visible) Accessible.announce(changedText.text, Accessible.Polite)
+                    RowLayout {
+                        id: changedRow
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.md }
+                        spacing: Theme.sm
+                        IconImage {
+                            source: Theme.icon("warning")
+                            sourceSize.width: 16; sourceSize.height: 16
+                            color: Theme.ink
+                        }
+                        Label {
+                            id: changedText
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            text: I18n.t("reader.changedOutside")
+                            color: Theme.ink
+                        }
+                        AtlasButton { text: I18n.t("action.reload"); enabled: !bookmarkModel.saving; onClicked: tab.reload() }
+                        AtlasIconButton { iconName: "dismiss"; text: I18n.t("action.close"); onClicked: tab.keepOld = true }
                     }
                 }
 
@@ -1580,6 +1669,11 @@ Rectangle {
                 kind: "primary"
                 text: I18n.t("action.tryAgain")
                 onClicked: readerController.retryAt(tab.index)
+            }
+            AtlasButton { // it was moved or renamed
+                visible: tab.status === "missing"
+                text: I18n.t("reader.locate")
+                onClicked: locateDialog.open()
             }
             AtlasButton {
                 text: I18n.t("tab.closeThis")

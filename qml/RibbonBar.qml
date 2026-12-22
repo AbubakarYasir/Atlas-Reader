@@ -24,6 +24,7 @@ Rectangle {
 
     signal fileRequested()
     signal aboutRequested()
+    signal shortcutsRequested()
     signal checkUpdatesRequested()
     signal preferencesRequested(string page)
     signal findRequested()
@@ -595,6 +596,12 @@ Rectangle {
                 text: I18n.t("updates.check")
                 help: I18n.t("help.checkUpdates")
                 onClicked: ribbon.checkUpdatesRequested()
+            }
+            RibbonButton {
+                iconName: "keyboard"
+                text: I18n.t("shortcuts.title")
+                help: I18n.t("help.shortcuts")
+                onClicked: ribbon.shortcutsRequested()
             }
             RibbonButton {
                 iconName: "open"

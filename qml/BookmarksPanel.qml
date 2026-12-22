@@ -579,6 +579,7 @@ Rectangle {
                     acceptedButtons: Qt.RightButton
                     onTapped: (point) => panel.openMenu(row.index, point.position.x, point.position.y, row)
                 }
+                HoldTap { onHeld: (point) => panel.openMenu(row.index, point.x, point.y, row) }
 
                 background: Rectangle {
                     readonly property bool focused: list.activeFocus && row.ListView.isCurrentItem

@@ -104,7 +104,7 @@ Rectangle {
                 highlighted: ListView.isCurrentItem && list.activeFocus
                 enabled: modelData.page > 0
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name + ", " + stateLabel.text + ", " + pageLabel.text
+                Accessible.name: [modelData.name, stateLabel.text, details.text, pageLabel.text].filter(s => s.length > 0).join(", ")
                 onClicked: { list.currentIndex = index; if (panel.view) panel.view.goToPage(modelData.page) }
                 background: Rectangle {
                     color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
@@ -138,6 +138,22 @@ Rectangle {
                             id: stateLabel
                             Layout.fillWidth: true
                             text: I18n.t(row.modelData.signed ? "signatures.signed" : "signatures.empty")
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            color: Theme.muted
+                            font.family: I18n.uiFamily
+                            font.pixelSize: Theme.fontCaption
+                        }
+                        Text { // the signature's own words; nothing here is checked
+                            id: details
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            readonly property var said: row.modelData
+                            text: [said.by ? I18n.t("signatures.by", I18n.isolate(said.by)) : "",
+                                   said.date ? I18n.t("signatures.date", I18n.isolate(CommentTools.dateText(said.date))) : "",
+                                   said.reason ? I18n.t("signatures.reason", I18n.isolate(said.reason)) : "",
+                                   said.location ? I18n.t("signatures.location", I18n.isolate(said.location)) : ""].filter(s => s.length > 0).join("\n")
+                            textFormat: Text.PlainText
                             horizontalAlignment: Text.AlignLeft
                             wrapMode: Text.WordWrap
                             color: Theme.muted

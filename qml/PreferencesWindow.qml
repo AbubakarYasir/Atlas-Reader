@@ -55,7 +55,7 @@ ApplicationWindow {
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
           settings: ["prefs.languageGroup"] },
         { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
-          settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
+          settings: ["prefs.bookView", "prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
@@ -102,6 +102,7 @@ ApplicationWindow {
         property bool searchWholeWords
         property bool searchDiacritics
         property bool keepZoom
+        property bool bookView
         property int snapshotDpi
         property int recentLimit
         property string language
@@ -141,6 +142,7 @@ ApplicationWindow {
         draft.searchWholeWords = preferences.searchWholeWords
         draft.searchDiacritics = preferences.searchDiacritics
         draft.keepZoom = preferences.keepZoom
+        draft.bookView = preferences.bookView
         draft.snapshotDpi = preferences.snapshotDpi
         draft.recentLimit = preferences.recentLimit
         draft.language = preferences.language
@@ -182,6 +184,7 @@ ApplicationWindow {
         || draft.searchWholeWords !== preferences.searchWholeWords
         || draft.searchDiacritics !== preferences.searchDiacritics
         || draft.keepZoom !== preferences.keepZoom
+        || draft.bookView !== preferences.bookView
         || draft.snapshotDpi !== preferences.snapshotDpi
         || draft.recentLimit !== preferences.recentLimit
         || draft.language !== preferences.language
@@ -218,6 +221,7 @@ ApplicationWindow {
         preferences.searchWholeWords = draft.searchWholeWords
         preferences.searchDiacritics = draft.searchDiacritics
         preferences.keepZoom = draft.keepZoom
+        preferences.bookView = draft.bookView
         preferences.snapshotDpi = draft.snapshotDpi
         preferences.recentLimit = draft.recentLimit
         preferences.themeMode = draft.themeMode
@@ -571,6 +575,12 @@ ApplicationWindow {
                                     }
                                 }
                                 SettingsHint { text: I18n.t("prefs.readingDirectionHint") }
+                                AtlasCheckBox {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("prefs.bookView")
+                                    checked: draft.bookView
+                                    onToggled: draft.bookView = checked
+                                }
                                 SettingsHint { text: I18n.t("prefs.defaultsHint") }
                             }
                         }

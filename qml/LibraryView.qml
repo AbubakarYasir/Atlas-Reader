@@ -195,6 +195,7 @@ Item {
                             acceptedButtons: Qt.RightButton
                             onTapped: (point) => folderMenu.openFor(parent, point.position)
                         }
+                        HoldTap { onHeld: (point) => folderMenu.openFor(parent, point) }
                     }
                     AtlasMenu {
                         id: folderMenu
@@ -284,7 +285,13 @@ Item {
                     selectByMouse: true
                     onTextEdited: searchDelay.restart()
                     onCleared: libraryController.query = ""
-                    Timer { id: searchDelay; interval: 180; onTriggered: libraryController.query = searchField.text }
+                    Timer { id: searchDelay; interval: 180; onTriggered: { libraryController.query = searchField.text; tellCount.restart() } }
+                    Timer { // for screen readers, once typing stopped
+                        id: tellCount
+                        interval: 900
+                        onTriggered: if (searchField.activeFocus && searchField.text.length > 0)
+                            searchField.Accessible.announce(bookView.count === 0 ? I18n.t("library.empty.noMatch") : I18n.t("library.found", bookView.count), Accessible.Polite)
+                    }
                 }
                 AtlasIconButton {
                     iconName: "list"
@@ -427,6 +434,7 @@ Item {
                             acceptedButtons: Qt.RightButton
                             onTapped: (point) => bookView.openMenu(bookCell, card, point.position.x, point.position.y)
                         }
+                        HoldTap { onHeld: (point) => bookView.openMenu(bookCell, card, point.x, point.y) }
 
                         // ---- list row: cover · text · actions, vertically centred
                         RowLayout {

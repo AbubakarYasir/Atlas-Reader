@@ -13,6 +13,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 
 namespace atlas::app {
@@ -33,11 +34,14 @@ public:
 
     // Pure parsing, tested without qpdf.
     // encryptAcroform: `qpdf --json=2 --json-key=encrypt --json-key=acroform` output.
-    // rootObject: `qpdf --json=2 --json-key=qpdf --json-object=<root>` output (may be empty).
+    // rootObject: `qpdf --json=2 --json-key=qpdf --json-object=<root>` output (may be empty),
+    // with the objects of alsoNeeded() when there are any.
     [[nodiscard]] static document::PdfFacts parse(const QByteArray& encryptAcroform, const QByteArray& rootObject,
                                                   int exitCode, const QByteArray& errorOutput);
     // "1 0 R" from `qpdf --json=2 --json-key=qpdf --json-object=trailer`.
     [[nodiscard]] static QString rootReference(const QByteArray& trailerJson);
+    // The signatures and viewer settings those two outputs only point at ("7,0").
+    [[nodiscard]] static QStringList alsoNeeded(const QByteArray& encryptAcroform, const QByteArray& rootObject);
     // rootObject really holds the document catalogue `rootRef` ("1 0 R").
     [[nodiscard]] static bool hasCatalog(const QByteArray& rootObject, const QString& rootRef);
 };
@@ -59,7 +63,8 @@ struct CapabilityCheckResult final {
                                                               const RevisionStamp& baseline);
 
 // For QML: {state, canEmbedOutline, canEmbedAnnotations, canKeepLocalResearch, reasons: [names],
-// inspected, certified, signatures: [{name, signed, page}]}.
+// inspected, certified, signatures: [{name, signed, page, by, date, reason, location}],
+// opening: {display, coverPage, rightToLeft}, those the book sets}.
 [[nodiscard]] QVariantMap capabilityMap(const document::CapabilityAssessment& assessment,
                                         const document::PdfFacts& pdf = {});
 

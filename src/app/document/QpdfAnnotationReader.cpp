@@ -22,6 +22,7 @@ namespace {
 using namespace annotations;
 using qpdfjson::inherited;
 using qpdfjson::isRef;
+using qpdfjson::textString;
 using qpdfjson::Objects;
 
 // Annotation flags (ISO 32000-1, table 165).
@@ -36,13 +37,6 @@ std::string utf8(const QString& text) {
 }
 
 // qpdf writes text strings as "u:..." and other strings as "b:<hex>".
-QString textString(const QJsonValue& value) {
-    const QString raw = value.toString();
-    if (raw.startsWith(QStringLiteral("u:"))) return raw.mid(2);
-    if (raw.startsWith(QStringLiteral("b:"))) return QString::fromLatin1(QByteArray::fromHex(raw.mid(2).toLatin1()));
-    return {};
-}
-
 std::optional<std::vector<double>> numbers(const QJsonValue& value) {
     if (!value.isArray()) return std::nullopt;
     const QJsonArray array = value.toArray();

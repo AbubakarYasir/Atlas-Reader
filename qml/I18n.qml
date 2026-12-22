@@ -11,9 +11,9 @@ QtObject {
     property string language: "en"
     readonly property bool rtl: language === "ar" || language === "ur"
     readonly property var languages: [
-        { code: "en", name: "English" },
-        { code: "ar", name: "العربية" },
-        { code: "ur", name: "اردو" }
+        { code: "en", name: "English", english: "English" },
+        { code: "ar", name: "العربية", english: "Arabic" },
+        { code: "ur", name: "اردو", english: "Urdu" }
     ]
 
     // Arabic and Urdu use one bundled sans font (Atlas Sans Arabic) everywhere.

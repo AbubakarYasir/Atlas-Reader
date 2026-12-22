@@ -163,6 +163,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
     snapshotDpi_ = numberIn(settings, QStringLiteral("snapshotDpi"), 300, 72, 600);
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
+    bookView_ = settings.value(QStringLiteral("bookView"), true).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
     searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
     identityName_ = settings.value(QStringLiteral("identityName")).toString();
@@ -489,6 +490,13 @@ void AppPreferences::setSnapshotDpi(int value) {
     emit readingDefaultsChanged();
 }
 
+void AppPreferences::setBookView(bool value) {
+    if (value == bookView_) return;
+    bookView_ = value;
+    save();
+    emit readingDefaultsChanged();
+}
+
 void AppPreferences::setKeepZoom(bool value) {
     if (value == keepZoom_) return;
     keepZoom_ = value;
@@ -560,11 +568,14 @@ void AppPreferences::setPinned(const QString& path, bool pinned) {
     emit recentFilesChanged();
 }
 
+static QString positionKey(const QString& path) {
+    return QStringLiteral("positions/") + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
 QVariantMap AppPreferences::positionFor(const QString& path) const {
     if (!rememberPosition_ || path.isEmpty()) return {};
     const QSettings settings{settingsFile_, QSettings::IniFormat};
-    const QString key = QStringLiteral("positions/") +
-                        QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+    const QString key = positionKey(path);
     const QVariantList values = settings.value(key).toList();
     // Four values, then the reading direction (beta.3), then the cover page and the
     // part of the page that was at the top and the left, and how it was turned (beta.4).
@@ -593,13 +604,18 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     return position;
 }
 
+void AppPreferences::movePosition(const QString& from, const QString& to) {
+    if (!rememberPosition_ || !persist_) return;
+    QSettings settings{settingsFile_, QSettings::IniFormat};
+    const QVariant place = settings.value(positionKey(from));
+    if (place.isValid() && !settings.contains(positionKey(to))) settings.setValue(positionKey(to), place);
+}
+
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
                                   bool rightToLeft, bool coverPage, double down, double across, int turns) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
-    const QString key = QStringLiteral("positions/") +
-                        QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns});
+    settings.setValue(positionKey(path), QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -770,6 +786,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("recentSearches"), recentSearches_);
     settings.setValue(QStringLiteral("snapshotDpi"), snapshotDpi_);
     settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
+    settings.setValue(QStringLiteral("bookView"), bookView_);
     settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
     settings.setValue(QStringLiteral("searchComments"), searchComments_);
     settings.setValue(QStringLiteral("identityName"), identityName_);

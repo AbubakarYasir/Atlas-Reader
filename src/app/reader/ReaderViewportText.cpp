@@ -723,9 +723,24 @@ void ReaderViewport::setTool(int tool) {
     scheduleRender(); // a drawing tool wants the page image at hand
 }
 
+void ReaderViewport::askForMenu(qreal x, qreal y) {
+    if (const QString id = annotationAt(x, y); !id.isEmpty()) {
+        const std::string key = id.toStdString();
+        const auto& selected = annotations_->selected();
+        if (std::find(selected.begin(), selected.end(), key) == selected.end()) annotations_->select({key});
+        emit annotationMenuRequested(id, x, y);
+        return;
+    }
+    if (byFinger_) setHoveredLink(linkAt({x, y})); // a finger does not hover
+    emit contextMenuRequested(x, y);
+}
+
 void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
     dropLinkFocus();
+    glideTimer_.stop();
+    pull_.clear();
+    pullClock_.start();
     byFinger_ = event->pointingDevice() != nullptr && event->pointingDevice()->type() == QInputDevice::DeviceType::TouchScreen;
     if (autoScrolling()) { // any click stops AutoScroll (Foxit)
         stopAutoScroll();
@@ -747,15 +762,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
             event->accept();
             return;
         }
-        if (const QString id = annotationAt(event->position().x(), event->position().y()); !id.isEmpty()) {
-            const std::string key = id.toStdString();
-            const auto& selected = annotations_->selected();
-            if (std::find(selected.begin(), selected.end(), key) == selected.end()) annotations_->select({key});
-            emit annotationMenuRequested(id, event->position().x(), event->position().y());
-            event->accept();
-            return;
-        }
-        emit contextMenuRequested(event->position().x(), event->position().y());
+        askForMenu(event->position().x(), event->position().y());
         event->accept();
         return;
     }
@@ -816,6 +823,30 @@ void ReaderViewport::dragPage(qreal target, QPointF at) {
     pressScroll_ = {contentX_, contentY_};
 }
 
+// A page pulled quickly and let go moves on and slows down. One page at a time stays put.
+void ReaderViewport::startGlide() {
+    if (!glides_ || pull_.size() < 2 || singlePageMode()) return;
+    const auto took = pull_.back().first - pull_.front().first;
+    if (took <= 0 || pullClock_.elapsed() - pull_.back().first > 60) return; // it was held still first
+    glide_ = (pull_.back().second - pull_.front().second) / static_cast<qreal>(took);
+    if (std::hypot(glide_.x(), glide_.y()) < 0.4) return;
+    glideAt_ = {contentX_, contentY_};
+    glideTimer_.start();
+}
+
+void ReaderViewport::glide() {
+    const bool moved = std::abs(contentX_ - glideAt_.x()) > 0.5 || std::abs(contentY_ - glideAt_.y()) > 0.5;
+    if (moved || std::hypot(glide_.x(), glide_.y()) < 0.05) {
+        glideTimer_.stop();
+        return;
+    }
+    setContentX(contentX_ - glide_.x() * 16);
+    setContentY(contentY_ - glide_.y() * 16);
+    glide_ *= 0.94;
+    if (QPointF{contentX_, contentY_} == glideAt_) glideTimer_.stop(); // the end of the book
+    glideAt_ = {contentX_, contentY_};
+}
+
 void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     if (!pressed_) return;
     if (gesture_ != Gesture::none) {
@@ -831,6 +862,8 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     case HandTool:
         setContentX(pressScroll_.x() - delta.x());
         dragPage(pressScroll_.y() - delta.y(), event->position());
+        pull_.emplace_back(pullClock_.elapsed(), event->position());
+        while (pull_.size() > 2 && pull_.back().first - pull_.front().first > 100) pull_.pop_front();
         break;
     case SelectTool:
     case HighlightTool:
@@ -862,7 +895,10 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    if (tool_ == HandTool) updateToolCursor();
+    if (tool_ == HandTool) {
+        updateToolCursor();
+        if (dragged_) startGlide();
+    }
     if (dragged_ && tool_ != SelectTool && followsText(tool_)) markWhenSelected();
     if (!dragged_) {
         // A click: follow a link (any tool), otherwise put the caret there.

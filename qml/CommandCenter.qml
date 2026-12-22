@@ -4,9 +4,9 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Command Center (Foxit title-bar search; N5.3). A magnifier in the title bar
-// opens into a search field (Alt+Q or click). Results in three groups:
-// commands (with their shortcuts), books in the library, and bookmarks in the
-// open book. ↑/↓ move, Enter runs, Esc closes. Commands are matched by their
+// opens into a search field (Alt+Q or click). Results in four groups:
+// commands (with their shortcuts), bookmarks in the open book, books in the
+// library, and a search of the open book for the words themselves. ↑/↓ move, Enter runs, Esc closes. Commands are matched by their
 // label in the interface language and in English, so either works.
 Item {
     id: center
@@ -18,6 +18,7 @@ Item {
     signal commandRequested(string command)
     signal bookRequested(string documentId, string path)
     signal bookmarkRequested(var found)
+    signal textRequested(string words)
     property bool commentChosen: false
 
     readonly property bool active: field.visible
@@ -26,11 +27,16 @@ Item {
 
     // id, label key, shortcut, icon, needs an open document
     readonly property var commands: baseCommands.concat(CommentTools.all.map(
-        t => ({ id: "comment:" + t.tool, key: t.key, keys: t.keys, icon: t.icon, doc: true })))
+        t => ({ id: "comment:" + t.tool, key: t.key, keys: t.keys, letter: t.letter, icon: t.icon, doc: true })))
+        .concat(I18n.languages.map(l => ({ id: "language:" + l.code, key: "cmd.language", name: l.name, icon: "local_language", doc: false,
+                                           words: I18n.fold(l.english + " language " + l.name) })))
+    function labelOf(command) { return command.name ? I18n.t(command.key, I18n.isolate(command.name)) : I18n.t(command.key) }
     readonly property var baseCommands: [
         { id: "open", key: "action.openPdf", keys: "Ctrl+O", icon: "folder_open", doc: false },
         { id: "addFolder", key: "library.addFolder", keys: "Ctrl+Shift+O", icon: "folder_add", doc: false },
         { id: "library", key: "nav.library", keys: "", icon: "library", doc: false },
+        { id: "rescan", key: "library.rescan", keys: "F5", icon: "arrow_sync", doc: false },
+        { id: "shortcuts", key: "shortcuts.title", keys: "", icon: "keyboard", doc: false },
         { id: "preferences", key: "prefs.title", keys: "Ctrl+K", icon: "settings", doc: false },
         { id: "checkUpdates", key: "updates.check", keys: "", icon: "arrow_sync", doc: false },
         { id: "skins", key: "prefs.skins", keys: "", icon: "paint_brush", doc: false },
@@ -137,13 +143,13 @@ Item {
         if (query.length === 0) { results = []; return }
         const matches = []
         for (const command of commands) {
-            const label = I18n.t(command.key)
-            const s = Math.max(score(label, query), score(I18n.english(command.key), query), score(command.id, query))
+            const label = labelOf(command)
+            const s = Math.max(score(label, query), score(I18n.english(command.key), query), score(command.words || command.id, query))
             if (s > 0) matches.push({ s: s, command: command, label: label })
         }
         matches.sort((a, b) => b.s - a.s)
         for (const m of matches.slice(0, 8)) {
-            rows.push({ kind: "command", title: m.label, detail: m.command.keys, icon: m.command.icon,
+            rows.push({ kind: "command", title: m.label, detail: m.command.keys || "", icon: m.command.icon,
                         enabled: commandEnabled(m.command), payload: m.command.id })
         }
         if (center.bookmarks) {
@@ -152,6 +158,8 @@ Item {
                             enabled: true, payload: b })
             }
         }
+        if (center.hasDocument) rows.push({ kind: "text", title: I18n.t("commandCenter.findText", I18n.isolate(field.text.trim())), detail: "", icon: "search",
+                                            enabled: true, payload: field.text.trim() })
         results = rows
         while (current < rows.length - 1 && !rows[current].enabled) ++current
         libraryController.findBooks(field.text, requestId, 6)
@@ -161,10 +169,11 @@ Item {
         target: libraryController
         function onBooksFound(id, books) {
             if (id !== center.requestId || !center.active) return
-            const rows = center.results.filter(r => r.kind !== "book")
+            const rows = center.results.filter(r => r.kind !== "book" && r.kind !== "text")
+            const last = center.results.filter(r => r.kind === "text")
             center.bookRows = books.map(b => ({ kind: "book", title: b.title.length > 0 ? b.title : b.path.split(/[\\/]/).pop(),
                                                  detail: b.author, icon: "book", enabled: true, payload: b }))
-            center.results = rows.concat(center.bookRows)
+            center.results = rows.concat(center.bookRows, last)
         }
     }
 
@@ -199,6 +208,7 @@ Item {
         close()
         if (row.kind === "command") center.commandRequested(row.payload)
         else if (row.kind === "book") center.bookRequested(row.payload.documentId, row.payload.path)
+        else if (row.kind === "text") center.textRequested(row.payload)
         else center.bookmarkRequested(row.payload)
     }
     function move(step) {
@@ -331,7 +341,8 @@ Item {
                         rightPadding: Theme.sm
                         horizontalAlignment: Text.AlignLeft
                         text: I18n.t(entry.modelData.kind === "command" ? "commandCenter.commands"
-                                   : entry.modelData.kind === "book" ? "commandCenter.books" : "commandCenter.bookmarks")
+                                   : entry.modelData.kind === "book" ? "commandCenter.books"
+                                   : entry.modelData.kind === "text" ? "commandCenter.text" : "commandCenter.bookmarks")
                         color: Theme.muted
                         font.family: I18n.uiFamily
                         font.pixelSize: Theme.fontCaption

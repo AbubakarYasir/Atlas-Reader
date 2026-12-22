@@ -582,6 +582,21 @@ void ReaderController::recheckCapabilities(int index) {
     if (session.state == atlas::reader::OpenState::ready) startCapabilityCheck(session.id);
 }
 
+void ReaderController::lookAgain(int index) {
+    if (index < 0 || index >= rowCount()) return;
+    const auto& session = model_.sessions().at(static_cast<std::size_t>(index));
+    const auto known = capabilities_.find(session.id);
+    if (session.state != atlas::reader::OpenState::ready || known == capabilities_.end() || !known->second.baseline.valid()) return;
+    const auto id = session.id;
+    const RevisionStamp baseline = known->second.baseline;
+    QtConcurrent::run([path = pathToQString(session.source)] { return FileFactsProbe::stamp(path); })
+        .then(this, [this, id, baseline](const RevisionStamp& now) {
+            const auto found = capabilities_.find(id);
+            // A save of Atlas's own has forgotten the baseline meanwhile.
+            if (found != capabilities_.end() && found->second.baseline == baseline && now != baseline) startCapabilityCheck(id);
+        });
+}
+
 void ReaderController::acceptSavedFile(const QString& path) {
     const QString key = normalizedSourceKey(path);
     for (std::size_t row = 0; row < model_.sessions().size(); ++row) {

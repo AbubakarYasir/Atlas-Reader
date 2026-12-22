@@ -1,4 +1,5 @@
 #include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfAnnotationReader.h"
 #include "app/document/QpdfJson.h"
 
 #include <QCoreApplication>
@@ -48,6 +49,36 @@ ProcessResult runQpdf(const QString& qpdf, QStringList arguments, const QString&
 QString objectNumber(const QString& reference) { // "12 0 R" → "12 0"
     const auto parts = reference.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     return parts.size() >= 2 ? parts.at(0) + QLatin1Char(',') + parts.at(1) : QString{};
+}
+
+qpdfjson::Objects objectsOf(const QByteArray& json) {
+    return {QJsonDocument::fromJson(json).object().value(QStringLiteral("qpdf")).toArray().at(1).toObject()};
+}
+
+QJsonObject catalogOf(const qpdfjson::Objects& objects) {
+    for (const auto& entry : objects.map) {
+        const QJsonObject found = entry.toObject().value(QStringLiteral("value")).toObject();
+        if (found.value(QStringLiteral("/Type")) == QStringLiteral("/Catalog") || found.contains(QStringLiteral("/Pages"))) return found;
+    }
+    return {};
+}
+
+document::OpeningView openingView(const qpdfjson::Objects& objects) {
+    using document::OpeningView;
+    const QJsonObject catalog = catalogOf(objects);
+    OpeningView view;
+    const QString layout = catalog.value(QStringLiteral("/PageLayout")).toString();
+    using Layout = OpeningView::Layout;
+    if (layout == QStringLiteral("/SinglePage")) view.layout = Layout::single;
+    else if (layout == QStringLiteral("/OneColumn")) view.layout = Layout::continuous;
+    else if (layout.startsWith(QStringLiteral("/TwoPage"))) view.layout = Layout::facing;
+    else if (layout.startsWith(QStringLiteral("/TwoColumn"))) view.layout = Layout::continuousFacing;
+    view.coverPage = view.layout >= Layout::facing && layout.endsWith(QStringLiteral("Right"));
+    const QString direction = objects.resolve(catalog.value(QStringLiteral("/ViewerPreferences"))).toObject()
+                                  .value(QStringLiteral("/Direction")).toString();
+    if (direction == QStringLiteral("/R2L")) view.direction = OpeningView::Direction::rightToLeft;
+    else if (direction == QStringLiteral("/L2R")) view.direction = OpeningView::Direction::leftToRight;
+    return view;
 }
 
 } // namespace
@@ -122,6 +153,8 @@ document::PdfFacts QpdfInspector::parse(const QByteArray& encryptAcroform, const
         facts.permissions.print = flag("printlow") || flag("printhigh");
     }
 
+    const qpdfjson::Objects objects = objectsOf(rootObject);
+    facts.opening = openingView(objects);
     const QJsonArray fields = json.value(QStringLiteral("acroform")).toObject().value(QStringLiteral("fields")).toArray();
     for (const auto& field : fields) {
         const QJsonObject f = field.toObject();
@@ -132,21 +165,41 @@ document::PdfFacts QpdfInspector::parse(const QByteArray& encryptAcroform, const
         // Field names are PDF text strings; qpdf gives them as UTF-8. Keep them as given.
         const QByteArray name = f.value(QStringLiteral("fullname")).toString().left(512).toUtf8();
         facts.signatureFields.push_back({std::string{name.constData(), static_cast<std::size_t>(name.size())},
-                                         isSigned, std::max(0, f.value(QStringLiteral("pageposfrom1")).toInt())});
+                                         isSigned, std::max(0, f.value(QStringLiteral("pageposfrom1")).toInt()), {}, {}, {}, {}});
+        if (!isSigned) continue;
+        const QJsonObject signature = objects.resolve(f.value(QStringLiteral("value"))).toObject();
+        const auto text = [&](const char* key) {
+            return qpdfjson::textString(objects.resolve(signature.value(QLatin1String(key)))).simplified().left(512).toStdString();
+        };
+        auto& added = facts.signatureFields.back();
+        added.by = text("/Name");
+        added.date = QpdfAnnotationReader::isoDate(qpdfjson::textString(objects.resolve(signature.value(QStringLiteral("/M")))));
+        added.reason = text("/Reason");
+        added.location = text("/Location");
     }
 
     // Certification: /Perms /DocMDP in the document catalog.
-    const QJsonArray objects = QJsonDocument::fromJson(rootObject).object().value(QStringLiteral("qpdf")).toArray();
-    for (const auto& entry : objects) {
-        const QJsonObject map = entry.toObject();
-        for (auto it = map.begin(); it != map.end(); ++it) {
-            const QJsonObject value = it.value().toObject().value(QStringLiteral("value")).toObject();
-            const QJsonValue perms = value.value(QStringLiteral("/Perms"));
-            if (perms.isObject() && perms.toObject().contains(QStringLiteral("/DocMDP"))) facts.certified = true;
-            if (perms.isString()) facts.certified = true; // indirect /Perms: treat as certified (safe side)
-        }
+    for (const auto& entry : objects.map) {
+        const QJsonValue perms = entry.toObject().value(QStringLiteral("value")).toObject().value(QStringLiteral("/Perms"));
+        if (perms.isObject() && perms.toObject().contains(QStringLiteral("/DocMDP"))) facts.certified = true;
+        if (perms.isString()) facts.certified = true; // indirect /Perms: treat as certified (safe side)
     }
     return facts;
+}
+
+QStringList QpdfInspector::alsoNeeded(const QByteArray& encryptAcroform, const QByteArray& rootObject) {
+    QStringList needed;
+    const QJsonValue settings = catalogOf(objectsOf(rootObject)).value(QStringLiteral("/ViewerPreferences"));
+    if (qpdfjson::isRef(settings)) needed.append(objectNumber(settings.toString()));
+    const QJsonArray fields = QJsonDocument::fromJson(encryptAcroform).object().value(QStringLiteral("acroform")).toObject()
+                                  .value(QStringLiteral("fields")).toArray();
+    for (const auto& field : fields) {
+        const QJsonObject f = field.toObject();
+        if (f.value(QStringLiteral("fieldtype")).toString() != QStringLiteral("/Sig")) continue;
+        if (const auto value = f.value(QStringLiteral("value")); qpdfjson::isRef(value)) needed.append(objectNumber(value.toString()));
+        if (needed.size() >= 100) break; // the rest are listed without their details
+    }
+    return needed;
 }
 
 document::PdfFacts QpdfInspector::inspect(const QString& qpdf, const QString& path, const QString& password) {
@@ -171,6 +224,13 @@ document::PdfFacts QpdfInspector::inspect(const QString& qpdf, const QString& pa
             rootJson = catalog.output;
             catalogRead = catalog.finished && (catalog.exitCode == 0 || catalog.exitCode == 3) &&
                           hasCatalog(rootJson, rootRef);
+            if (const QStringList also = alsoNeeded(main.output, rootJson); catalogRead && !also.isEmpty()) {
+                QStringList arguments{QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"), QStringLiteral("--json-object=") + root};
+                for (const QString& object : also) arguments.append(QStringLiteral("--json-object=") + object);
+                // Without the details the check itself still stands.
+                if (const auto more = runQpdf(qpdf, arguments, path, password); more.finished && hasCatalog(more.output, rootRef))
+                    rootJson = more.output;
+            }
         }
     }
     document::PdfFacts facts = parse(main.output, rootJson, main.exitCode, main.errors);
@@ -277,8 +337,19 @@ QVariantMap capabilityMap(const document::CapabilityAssessment& assessment, cons
         signatures.append(QVariantMap{
             {QStringLiteral("name"), QString::fromUtf8(field.name.data(), static_cast<qsizetype>(field.name.size()))},
             {QStringLiteral("signed"), field.signedField},
-            {QStringLiteral("page"), field.page}});
+            {QStringLiteral("page"), field.page},
+            {QStringLiteral("by"), QString::fromStdString(field.by)},
+            {QStringLiteral("date"), QString::fromStdString(field.date)},
+            {QStringLiteral("reason"), QString::fromStdString(field.reason)},
+            {QStringLiteral("location"), QString::fromStdString(field.location)}});
     }
+    QVariantMap opening;
+    if (pdf.opening.layout != document::OpeningView::Layout::unset) {
+        opening.insert(QStringLiteral("display"), static_cast<int>(pdf.opening.layout) - 1);
+        opening.insert(QStringLiteral("coverPage"), pdf.opening.coverPage);
+    }
+    if (pdf.opening.direction != document::OpeningView::Direction::unset)
+        opening.insert(QStringLiteral("rightToLeft"), pdf.opening.direction == document::OpeningView::Direction::rightToLeft);
     return {{QStringLiteral("checked"), true},
             {QStringLiteral("state"), state},
             {QStringLiteral("canEmbedOutline"), assessment.capabilities.canEmbedOutline},
@@ -288,7 +359,8 @@ QVariantMap capabilityMap(const document::CapabilityAssessment& assessment, cons
             {QStringLiteral("reasons"), reasons},
             {QStringLiteral("inspected"), pdf.inspected},
             {QStringLiteral("certified"), pdf.certified},
-            {QStringLiteral("signatures"), signatures}};
+            {QStringLiteral("signatures"), signatures},
+            {QStringLiteral("opening"), opening}};
 }
 
 } // namespace atlas::app

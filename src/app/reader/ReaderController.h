@@ -105,6 +105,8 @@ public:
     Q_INVOKABLE void showLibrary();
     // N5.1: re-run the capability check (also detects a change made outside Atlas).
     Q_INVOKABLE void recheckCapabilities(int index);
+    // Looks whether another program changed the file; only then is it checked again.
+    Q_INVOKABLE void lookAgain(int index);
     // N5.4: Atlas itself saved this file; its new revision is the baseline
     // (not a change made outside Atlas). Re-runs the capability check.
     Q_INVOKABLE void acceptSavedFile(const QString& path);

@@ -243,6 +243,7 @@ Rectangle {
                             acceptedButtons: Qt.RightButton
                             onTapped: (point) => recentMenu.popup(row, point.position.x, point.position.y)
                         }
+                        HoldTap { onHeld: (point) => recentMenu.popup(row, point.x, point.y) }
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
                         Keys.onPressed: event => {

@@ -44,6 +44,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
     Q_PROPERTY(int snapshotDpi READ snapshotDpi WRITE setSnapshotDpi NOTIFY readingDefaultsChanged) // of copied pictures
+    Q_PROPERTY(bool bookView READ bookView WRITE setBookView NOTIFY readingDefaultsChanged) // the layout and direction set in the book
     Q_PROPERTY(bool keepZoom READ keepZoom WRITE setKeepZoom NOTIFY readingDefaultsChanged) // links and bookmarks leave the zoom alone
     Q_PROPERTY(bool searchDiacritics READ searchDiacritics WRITE setSearchDiacritics NOTIFY searchOptionsChanged)
     Q_PROPERTY(int searchMatch READ searchMatch WRITE setSearchMatch NOTIFY searchOptionsChanged) // reader::SearchMatch
@@ -170,6 +171,8 @@ public:
     void setSnapshotDpi(int value);
     [[nodiscard]] bool keepZoom() const { return keepZoom_; }
     void setKeepZoom(bool value);
+    [[nodiscard]] bool bookView() const { return bookView_; }
+    void setBookView(bool value);
     [[nodiscard]] static QString systemUserName();
     [[nodiscard]] QString identityName() const { return identityName_; }
     void setIdentityName(const QString& value);
@@ -230,6 +233,8 @@ public:
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
+    // The file was found again elsewhere: its place, unless there is one already.
+    Q_INVOKABLE void movePosition(const QString& from, const QString& to);
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
                                   bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0);
     // Most recent first, at most recentLimit paths besides the pinned ones.
@@ -324,6 +329,7 @@ private:
     QStringList recentSearches_;
     int snapshotDpi_{300};
     bool keepZoom_{};
+    bool bookView_{true};
     bool searchBookmarks_{};
     bool searchComments_{};
     QString identityName_;

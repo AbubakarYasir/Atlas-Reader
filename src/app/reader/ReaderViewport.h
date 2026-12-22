@@ -94,6 +94,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
     // The PDF allows copying text and pictures out of it (its own permission).
+    Q_PROPERTY(bool glides MEMBER glides_) // the page moves on after a quick pull of the Hand
     Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     // Text cursor: the arrow keys go through the text instead of moving the page (F7).
@@ -347,6 +348,7 @@ public:
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     Q_INVOKABLE bool goToLabel(const QString& label);
+    Q_INVOKABLE void askForMenu(qreal x, qreal y); // of the comment there, or the page
     Q_INVOKABLE int pageOfLabel(const QString& label) const; // from 1; 0 for none
     // A link's or bookmark's place: {page, fx, fy, hasTop, fit, zoom, box}. It sets the zoom too, unless keepZoom.
     Q_INVOKABLE void goToPlace(const QVariantMap& place);
@@ -584,6 +586,8 @@ private:
     void changeLayout(const std::function<void(atlas::reader::LayoutSettings&)>& edit);
     void scrollBy(qreal delta);  // user scrolling; turns the page in single-page modes
     [[nodiscard]] bool singlePageMode() const;
+    void startGlide();
+    void glide();
     [[nodiscard]] std::pair<qreal, qreal> rowScrollRange(std::size_t row) const;
     void dropAllTextures();
     void queueTextureRelease(const std::vector<atlas::reader::TextureKey>& keys);
@@ -661,6 +665,12 @@ private:
     quint64 collecting_{}; // the copy of the whole book being made, or 0
     quint64 copyRequest_{};
     bool copyAllowed_{true};
+    bool glides_{true};
+    QTimer glideTimer_;
+    QPointF glide_;       // pixels in a millisecond
+    QPointF glideAt_;     // where it left the page; elsewhere, something else moved it
+    QElapsedTimer pullClock_;
+    std::deque<std::pair<qint64, QPointF>> pull_; // the last places of the Hand
     bool keepZoom_{};
     int snapshotDpi_{300};
     quint64 pictureRequest_{};

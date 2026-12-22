@@ -38,6 +38,15 @@ int main(int argc, char** argv) {
                         saved.value(QStringLiteral("display")).toInt() == 2,
                     "A saved position must come back.");
 
+            const QString moved = QStringLiteral("D:/New/كتاب.pdf");
+            prefs.movePosition(book, moved);
+            require(prefs.positionFor(moved).value(QStringLiteral("page")).toInt() == 42, "A file found elsewhere keeps its place.");
+            prefs.savePosition(moved, 7, 1.0, 0, 1);
+            prefs.movePosition(book, moved);
+            require(prefs.positionFor(moved).value(QStringLiteral("page")).toInt() == 7, "A place of its own is not replaced.");
+            require(prefs.bookView(), "A book is shown as it asks to be, unless the reader says otherwise.");
+            prefs.setBookView(false);
+
             for (int i = 0; i < 30; ++i) prefs.addRecentFile(QStringLiteral("C:/Books/%1.pdf").arg(i));
             prefs.setPinned(QStringLiteral("C:/Books/25.pdf"), true);
             for (int i = 30; i < 60; ++i) prefs.addRecentFile(QStringLiteral("C:/Books/%1.pdf").arg(i));
@@ -71,6 +80,7 @@ int main(int argc, char** argv) {
                         && reread.value(QStringLiteral("zoom")).typeId() == QMetaType::Double,
                     "A reopened position has numbers, not text.");
             require(prefs.pinnedFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")}, "Pins must persist.");
+            require(!prefs.bookView(), "The choice about the book's own view persists.");
             require(prefs.recentLimit() == 10 && !prefs.recentDate(QStringLiteral("C:/Books/newer.pdf")).isEmpty(),
                     "The length of the list and its dates are kept.");
             prefs.clearHistory();

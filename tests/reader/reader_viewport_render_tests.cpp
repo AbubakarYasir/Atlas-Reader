@@ -296,6 +296,36 @@ int main(int argc, char** argv) {
         require(viewport->currentPage() == 23, "Down: the page before, once.");
         viewport->setPageDisplay(1);
         viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Width);
+        // A quick pull goes on after the button is up; a click, or a page held still first, stops it.
+        const auto pull = [&](int rest) {
+            const auto send = [&](QEvent::Type type, qreal y, Qt::MouseButtons buttons) {
+                const QPointF at{400, y};
+                QMouseEvent event{type, at, at, window.mapToGlobal(at), Qt::LeftButton, buttons, Qt::NoModifier};
+                QGuiApplication::sendEvent(&window, &event);
+            };
+            viewport->goToPage(20);
+            settle(60);
+            send(QEvent::MouseButtonPress, 400, Qt::LeftButton);
+            for (int i = 1; i <= 8; ++i) { settle(8); send(QEvent::MouseMove, 400 - 20 * i, Qt::LeftButton); }
+            settle(rest);
+            send(QEvent::MouseButtonRelease, 240, Qt::NoButton);
+            const qreal let = viewport->contentY();
+            settle(200);
+            return viewport->contentY() - let;
+        };
+        require(pull(0) > 40, "The page glides on.");
+        const qreal gliding = viewport->contentY();
+        wheel(-120);
+        const qreal stopped = viewport->contentY();
+        settle(150);
+        require(stopped > gliding && viewport->contentY() == stopped, "The wheel ends the glide.");
+        settle(260);
+        require(pull(150) == 0, "Held still before it is let go, it stays.");
+        viewport->setProperty("glides", false);
+        settle(260);
+        require(pull(0) == 0, "Without animations nothing glides.");
+        viewport->setProperty("glides", true);
+        settle(260);
 
         // N4.5 text: info, search (incl. whole words), selection, word count.
         require(waitFor([&] { return viewport->textReady(); }), "Document text information must arrive.");

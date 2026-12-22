@@ -504,6 +504,21 @@ void checkCopiesAndDamage() {
     write(database, std::string(8192, 'x'));
     require(replaceDamaged(database, std::nullopt, "2026-12-22-110000") && folders() == before, "Or a new library begins.");
 
+    // A damaged part that opening does not meet: the daily copy finds it, and the next start asks.
+    for (int i = 0; i < 200; ++i) SqliteLibraryIndex{database}.registerRoot({"r" + std::to_string(i), temporary.path() / std::to_string(i), LibraryRootAvailability::available, 0, std::nullopt, 0});
+    require(!foundDamaged(database) && keepDailyCopy(database, "2026-12-23") && !foundDamaged(database), "A sound file.");
+    const auto size = std::filesystem::file_size(database);
+    {
+        std::fstream file{database, std::ios::binary | std::ios::in | std::ios::out};
+        file.seekp(static_cast<std::streamoff>(size - 4096));
+        file << std::string(4096, 'x');
+    }
+    require(!foundDamaged(database), "Nobody has looked yet.");
+    require(!keepDailyCopy(database, "2026-12-24") && foundDamaged(database) && !foundDamaged(database), "Found once, asked once.");
+    require(newestCopy(database)->day == "2026-12-23" && replaceDamaged(database, newestCopy(database), "2026-12-24-100000")
+                && folders() == before + 200, "The copy brings all back.");
+    require(replaceDamaged(database, std::nullopt, "2026-12-24-110000") && folders() == before, "Empty again.");
+
     sqlite3* other = openRaw(database);
     executeRaw(other, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE held (value TEXT);");
     require(problemOf(database) == ProfileProblem::busy, "Another program holds the file.");

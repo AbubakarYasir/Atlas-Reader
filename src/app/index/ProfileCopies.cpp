@@ -3,6 +3,7 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <fstream>
 #include <memory>
 #include <system_error>
 #include <utility>
@@ -18,6 +19,8 @@ constexpr std::string_view prefix = "library-";
 constexpr std::string_view suffix = ".sqlite3";
 
 fs::path copiesFolder(const fs::path& database) { return database.parent_path() / "library-copies"; }
+
+fs::path damageMark(const fs::path& database) { return copiesFolder(database) / "damage-found"; }
 
 std::string utf8(const fs::path& path) {
     const auto text = path.u8string();
@@ -78,6 +81,7 @@ bool keepDailyCopy(const fs::path& database, std::string_view today) {
     fs::remove(part, error);
     if (!copyInto(database, part) || !isSound(part)) {
         fs::remove(part, error);
+        if (!isSound(database)) std::ofstream{damageMark(database)}; // for the next start
         return false; // the earlier copies stay
     }
     fs::rename(part, target, error);
@@ -85,6 +89,11 @@ bool keepDailyCopy(const fs::path& database, std::string_view today) {
     const auto all = copies(database);
     for (std::size_t i = keptCopies; i < all.size(); ++i) fs::remove(all[i].path, error);
     return true;
+}
+
+bool foundDamaged(const fs::path& database) {
+    std::error_code error;
+    return fs::remove(damageMark(database), error) && !isSound(database);
 }
 
 std::optional<ProfileCopy> newestCopy(const fs::path& database) {

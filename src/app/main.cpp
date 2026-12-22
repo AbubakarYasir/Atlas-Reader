@@ -366,6 +366,11 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
         if (!singleInstance.listen()) qCInfo(atlas::logging::startup) << "Another start could not reach this window";
     }
     const auto database = filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3")));
+    if (!qaRun && atlas::index::foundDamaged(database) && atlas::index::newestCopy(database)) {
+        const atlas::app::AppPreferences saved{QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini"))};
+        // Without the copy Atlas goes on with what can still be read.
+        settleProfile(database, {atlas::index::ProfileProblem::damaged, "A part of the library file is damaged."}, saved.language());
+    }
     std::optional<atlas::app::LibraryController> library;
     while (!library) {
         try {

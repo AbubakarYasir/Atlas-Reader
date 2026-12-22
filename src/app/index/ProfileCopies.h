@@ -12,6 +12,9 @@ namespace atlas::index {
 
 // `today` and `stamp` go into file names: "2026-12-22", "2026-12-22-153000".
 bool keepDailyCopy(const std::filesystem::path& database, std::string_view today);
+// The file opens, but the last daily copy could not be made because a part of it is damaged.
+// Looked at once: the next failed copy brings it up again.
+[[nodiscard]] bool foundDamaged(const std::filesystem::path& database);
 struct ProfileCopy final {
     std::filesystem::path path;
     std::string day;

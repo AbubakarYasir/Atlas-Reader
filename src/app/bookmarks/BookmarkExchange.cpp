@@ -1,17 +1,16 @@
 #include "app/bookmarks/BookmarkExchange.h"
 
+#include "app/storage/ExportFile.h"
+
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 
-#include <filesystem>
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
@@ -172,13 +171,7 @@ QString writeExport(const std::vector<ExportItem>& selection, const QString& for
                     const QString& target, const std::atomic_bool* cancelled) {
     if (selection.empty()) return QStringLiteral("nothing");
     const auto stopped = [cancelled] { return cancelled != nullptr && cancelled->load(); };
-    std::error_code identityError;
-    if (target.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) ||
-        std::filesystem::equivalent(std::filesystem::path{target.toStdU16String()},
-                                    std::filesystem::path{sourcePdf.toStdU16String()}, identityError))
-        return QStringLiteral("isPdf");
-    if (QFile existing{target}; existing.open(QIODevice::ReadOnly) && existing.read(1024).contains("%PDF-"))
-        return QStringLiteral("isPdf"); // a PDF under another name
+    if (isPdfTarget(target, sourcePdf)) return QStringLiteral("isPdf");
     QByteArray bytes;
     if (format == QStringLiteral("markdown")) bytes = exportMarkdown(selection, hints, pageLabels);
     else if (format == QStringLiteral("csv")) bytes = exportCsv(selection, pageLabels);
@@ -187,14 +180,7 @@ QString writeExport(const std::vector<ExportItem>& selection, const QString& for
                            QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
         if (bytes.size() > kMaxImportBytes) return QStringLiteral("tooLargeExport");
     }
-    if (stopped()) return {};
-    QSaveFile file{target};
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return QStringLiteral("writeFailed");
-    if (stopped()) {
-        file.cancelWriting();
-        return {};
-    }
-    return file.commit() ? QString{} : QStringLiteral("writeFailed");
+    return stopped() ? QString{} : writeExportFile(target, sourcePdf, bytes, cancelled);
 }
 
 ImportResult importJson(const QByteArray& bytes) {

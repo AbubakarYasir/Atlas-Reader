@@ -1,11 +1,13 @@
 #include "app/settings/AppPreferences.h"
 
 #include <QGuiApplication>
+#include <QColor>
 #include <QCryptographicHash>
 #include <QSettings>
 #include <QStyleHints>
 
 #include <algorithm>
+#include <cmath>
 
 namespace atlas::app {
 namespace {
@@ -18,8 +20,53 @@ namespace {
 // Navigation pane panels (Foxit left rail); anything else means "closed".
 QString knownNavPanel(const QString& panel) {
     return panel == QStringLiteral("pages") || panel == QStringLiteral("bookmarks") || panel == QStringLiteral("signatures")
+                   || panel == QStringLiteral("comments")
                ? panel
                : QString{};
+}
+
+QString knownRightPanel(const QString& panel) {
+    return panel == QStringLiteral("search") || panel == QStringLiteral("format") ? panel : QString{};
+}
+
+// Foxit's own colours for each tool, so files made in both look alike. A marker
+// is see-through by nature: at full opacity it would hide the words.
+struct ToolDefault final {
+    const char* tool;
+    const char* color;
+    double width;
+    double opacity;
+    double fontSize;
+};
+constexpr ToolDefault toolDefaults[] = {
+    {"pencil", "#ff0000", 1.5, 1.0, 0.0},
+    {"marker", "#ffed00", 12.0, 0.6, 0.0},
+    {"highlight", "#ffed00", 1.0, 1.0, 0.0},
+    {"underline", "#33cc00", 1.0, 1.0, 0.0},
+    {"strikeout", "#ff0000", 1.0, 1.0, 0.0},
+    {"squiggly", "#33cc00", 1.0, 1.0, 0.0},
+    {"areaHighlight", "#ffed00", 1.0, 1.0, 0.0},
+    {"line", "#ff0000", 1.5, 1.0, 0.0},
+    {"arrow", "#ff0000", 1.5, 1.0, 0.0},
+    {"rectangle", "#ff0000", 1.5, 1.0, 0.0},
+    {"ellipse", "#ff0000", 1.5, 1.0, 0.0},
+    {"note", "#ffed00", 1.0, 1.0, 0.0},
+    {"typewriter", "#0000ff", 1.0, 1.0, 9.0},
+};
+
+// `changes` over `style`; what is missing or makes no sense is left as it was.
+QVariantMap changedStyle(const QString& tool, QVariantMap style, const QVariantMap& changes) {
+    const QColor color = changes.value(QStringLiteral("color")).value<QColor>();
+    if (color.isValid()) style.insert(QStringLiteral("color"), QColor{color.red(), color.green(), color.blue()});
+    const auto number = [&](const QString& key, double least, double most) {
+        bool ok = false;
+        const double value = changes.value(key).toDouble(&ok);
+        if (ok && std::isfinite(value)) style.insert(key, std::clamp(value, least, most));
+    };
+    number(QStringLiteral("width"), 0.25, 72.0);
+    number(QStringLiteral("opacity"), 0.1, tool == QStringLiteral("marker") ? 0.9 : 1.0);
+    if (tool == QStringLiteral("typewriter")) number(QStringLiteral("fontSize"), 4.0, 144.0);
+    return style;
 }
 } // namespace
 
@@ -47,7 +94,28 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     {
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
     }
-    rightPanel_ = settings.value(QStringLiteral("rightPanel")).toString() == QStringLiteral("search") ? QStringLiteral("search") : QString{};
+    rightPanel_ = knownRightPanel(settings.value(QStringLiteral("rightPanel")).toString());
+    for (const ToolDefault& tool : toolDefaults) {
+        const QString name = QString::fromLatin1(tool.tool);
+        const QVariantMap start{{QStringLiteral("color"), QColor{QString::fromLatin1(tool.color)}},
+                                {QStringLiteral("width"), tool.width},
+                                {QStringLiteral("opacity"), tool.opacity},
+                                {QStringLiteral("fontSize"), tool.fontSize}};
+        QVariantMap chosen;
+        for (const auto& key : start.keys()) {
+            const QVariant value = settings.value(QStringLiteral("tools/%1/%2").arg(name, key));
+            if (!value.isValid()) continue;
+            chosen.insert(key, key == QStringLiteral("color") ? QVariant{QColor{value.toString()}} : value);
+        }
+        toolStyles_.insert(name, changedStyle(name, start, chosen));
+    }
+    keepTool_ = settings.value(QStringLiteral("keepTool"), true).toBool();
+    eraserSize_ = std::clamp(settings.value(QStringLiteral("eraserSize"), 12.0).toDouble(), 2.0, 72.0);
+    eraserPartial_ = settings.value(QStringLiteral("eraserPartial"), true).toBool();
+    joinStrokesMs_ = std::clamp(settings.value(QStringLiteral("joinStrokesMs"), 2000).toInt(), 0, 10000);
+    penPressure_ = settings.value(QStringLiteral("penPressure"), true).toBool();
+    pressureResponse_ = std::clamp(settings.value(QStringLiteral("pressureResponse"), 1).toInt(), 0, 2);
+    steadyPen_ = settings.value(QStringLiteral("steadyPen"), false).toBool();
     defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
     defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 2);
     defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
@@ -194,12 +262,31 @@ void AppPreferences::setNavPanelWidth(int width) {
 }
 
 void AppPreferences::setRightPanel(const QString& panel) {
-    const QString normalized = panel == QStringLiteral("search") ? panel : QString{};
+    const QString normalized = knownRightPanel(panel);
     if (normalized == rightPanel_) return;
     rightPanel_ = normalized;
     save();
     emit rightPanelChanged();
 }
+
+void AppPreferences::setToolStyle(const QString& tool, const QVariantMap& changes) {
+    const auto known = toolStyles_.constFind(tool);
+    if (known == toolStyles_.cend()) return;
+    const QVariantMap before = known->toMap();
+    const QVariantMap after = changedStyle(tool, before, changes);
+    if (after == before) return;
+    toolStyles_.insert(tool, after);
+    save();
+    emit toolStylesChanged();
+}
+
+void AppPreferences::setEraserSize(qreal points) {
+    if (std::isfinite(points)) setCommenting(eraserSize_, std::clamp<qreal>(points, 2.0, 72.0));
+}
+
+void AppPreferences::setJoinStrokesMs(int milliseconds) { setCommenting(joinStrokesMs_, std::clamp(milliseconds, 0, 10000)); }
+
+void AppPreferences::setPressureResponse(int response) { setCommenting(pressureResponse_, std::clamp(response, 0, 2)); }
 
 void AppPreferences::setWelcomeShown(bool value) {
     if (value == welcomeShown_) return;
@@ -443,6 +530,21 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);
     settings.setValue(QStringLiteral("rightPanel"), rightPanel_);
+    for (auto tool = toolStyles_.cbegin(); tool != toolStyles_.cend(); ++tool) {
+        const QVariantMap style = tool->toMap();
+        for (auto part = style.cbegin(); part != style.cend(); ++part) {
+            const bool color = part->typeId() == QMetaType::QColor;
+            settings.setValue(QStringLiteral("tools/%1/%2").arg(tool.key(), part.key()),
+                              color ? QVariant{part->value<QColor>().name()} : *part);
+        }
+    }
+    settings.setValue(QStringLiteral("keepTool"), keepTool_);
+    settings.setValue(QStringLiteral("eraserSize"), eraserSize_);
+    settings.setValue(QStringLiteral("eraserPartial"), eraserPartial_);
+    settings.setValue(QStringLiteral("joinStrokesMs"), joinStrokesMs_);
+    settings.setValue(QStringLiteral("penPressure"), penPressure_);
+    settings.setValue(QStringLiteral("pressureResponse"), pressureResponse_);
+    settings.setValue(QStringLiteral("steadyPen"), steadyPen_);
     settings.setValue(QStringLiteral("defaultPageDisplay"), defaultPageDisplay_);
     settings.setValue(QStringLiteral("defaultZoom"), defaultZoom_);
     settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);

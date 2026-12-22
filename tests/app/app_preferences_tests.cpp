@@ -2,6 +2,7 @@
 // pinned recent files and Clear History. Uses a temporary settings file.
 #include "app/settings/AppPreferences.h"
 
+#include <QColor>
 #include <QGuiApplication>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -143,6 +144,41 @@ int main(int argc, char** argv) {
             require(reread.positionFor(QStringLiteral("C:/books/cover.pdf")).value(QStringLiteral("coverPage")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("coverPage")).toBool(),
                     "Each book remembers whether its cover stands alone.");
+        }
+        {
+            // Comment tools: each keeps its own style, within what can be drawn.
+            const QString ini = dir.filePath(QStringLiteral("tools.ini"));
+            const auto style = [](const atlas::app::AppPreferences& prefs, const char* tool) {
+                return prefs.toolStyles().value(QString::fromLatin1(tool)).toMap();
+            };
+            {
+                atlas::app::AppPreferences prefs{ini};
+                require(prefs.keepTool() && prefs.joinStrokesMs() == 2000, "Tools stay chosen and quick strokes join, as in Foxit.");
+                require(style(prefs, "typewriter").value(QStringLiteral("fontSize")).toDouble() == 9.0
+                            && style(prefs, "typewriter").value(QStringLiteral("color")).value<QColor>() == QColor(0, 0, 255),
+                        "Typed text starts blue, 9 pt.");
+                prefs.setToolStyle(QStringLiteral("pencil"), {{QStringLiteral("color"), QColor(1, 2, 3)}, {QStringLiteral("width"), 500.0}});
+                prefs.setToolStyle(QStringLiteral("marker"), {{QStringLiteral("opacity"), 1.0}});
+                prefs.setToolStyle(QStringLiteral("line"), {{QStringLiteral("color"), QStringLiteral("not a colour")}, {QStringLiteral("width"), QStringLiteral("x")}});
+                prefs.setToolStyle(QStringLiteral("stapler"), {{QStringLiteral("width"), 3.0}});
+                prefs.setRightPanel(QStringLiteral("format"));
+                prefs.setNavPanel(QStringLiteral("comments"));
+                prefs.setEraserSize(1000);
+                prefs.setKeepTool(false);
+            }
+            const atlas::app::AppPreferences prefs{ini};
+            require(style(prefs, "pencil").value(QStringLiteral("color")).value<QColor>() == QColor(1, 2, 3)
+                        && style(prefs, "pencil").value(QStringLiteral("width")).toDouble() == 72.0
+                        && style(prefs, "highlight").value(QStringLiteral("color")).value<QColor>() != QColor(1, 2, 3),
+                    "One tool's style is kept and leaves the others alone.");
+            require(style(prefs, "marker").value(QStringLiteral("opacity")).toDouble() < 1.0, "A marker never hides the words.");
+            require(style(prefs, "line").value(QStringLiteral("width")).toDouble() == 1.5
+                        && style(prefs, "line").value(QStringLiteral("color")).value<QColor>() == QColor(255, 0, 0),
+                    "A style that makes no sense changes nothing.");
+            require(!prefs.toolStyles().contains(QStringLiteral("stapler")), "Only tools that exist have a style.");
+            require(prefs.rightPanel() == QStringLiteral("format") && prefs.navPanel() == QStringLiteral("comments")
+                        && prefs.eraserSize() == 72.0 && !prefs.keepTool(),
+                    "The Comments and Format panels and the eraser are remembered.");
         }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

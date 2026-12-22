@@ -45,6 +45,16 @@ class AppPreferences final : public QObject {
     // N5.3 Preferences → Security.
     Q_PROPERTY(bool recheckOnReturn READ recheckOnReturn WRITE setRecheckOnReturn NOTIFY securityChanged)
     Q_PROPERTY(bool showDocumentStatus READ showDocumentStatus WRITE setShowDocumentStatus NOTIFY securityChanged)
+    // Comment tools (N6.4). Each tool keeps its own style: toolStyles.<tool> has color,
+    // opacity, width (points) and fontSize (points). setToolStyle changes some of them.
+    Q_PROPERTY(QVariantMap toolStyles READ toolStyles NOTIFY toolStylesChanged)
+    Q_PROPERTY(bool keepTool READ keepTool WRITE setKeepTool NOTIFY commentingChanged)
+    Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
+    Q_PROPERTY(bool eraserPartial READ eraserPartial WRITE setEraserPartial NOTIFY commentingChanged)
+    Q_PROPERTY(int joinStrokesMs READ joinStrokesMs WRITE setJoinStrokesMs NOTIFY commentingChanged) // 0: never
+    Q_PROPERTY(bool penPressure READ penPressure WRITE setPenPressure NOTIFY commentingChanged)
+    Q_PROPERTY(int pressureResponse READ pressureResponse WRITE setPressureResponse NOTIFY commentingChanged) // 0 soft, 1 medium, 2 hard
+    Q_PROPERTY(bool steadyPen READ steadyPen WRITE setSteadyPen NOTIFY commentingChanged)
     Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     // ADR-0011: the welcome dialog was shown once; updates are checked only
     // when asked unless the user turned on automatic checks (off by default).
@@ -130,6 +140,22 @@ public:
     // A version the user chose to skip; newer ones are still offered.
     [[nodiscard]] QString skippedUpdate() const { return skippedUpdate_; }
     void setSkippedUpdate(const QString& version);
+    [[nodiscard]] QVariantMap toolStyles() const { return toolStyles_; }
+    Q_INVOKABLE void setToolStyle(const QString& tool, const QVariantMap& changes);
+    [[nodiscard]] bool keepTool() const { return keepTool_; }
+    void setKeepTool(bool keep) { setCommenting(keepTool_, keep); }
+    [[nodiscard]] qreal eraserSize() const { return eraserSize_; }
+    void setEraserSize(qreal points);
+    [[nodiscard]] bool eraserPartial() const { return eraserPartial_; }
+    void setEraserPartial(bool partial) { setCommenting(eraserPartial_, partial); }
+    [[nodiscard]] int joinStrokesMs() const { return joinStrokesMs_; }
+    void setJoinStrokesMs(int milliseconds);
+    [[nodiscard]] bool penPressure() const { return penPressure_; }
+    void setPenPressure(bool on) { setCommenting(penPressure_, on); }
+    [[nodiscard]] int pressureResponse() const { return pressureResponse_; }
+    void setPressureResponse(int response);
+    [[nodiscard]] bool steadyPen() const { return steadyPen_; }
+    void setSteadyPen(bool on) { setCommenting(steadyPen_, on); }
     [[nodiscard]] QStringList pinnedFiles() const { return pinnedFiles_; }
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
     // Last reading position per file (History): page, zoom, fit, display.
@@ -174,9 +200,17 @@ signals:
     void rightPanelChanged();
     void readingDefaultsChanged();
     void searchOptionsChanged();
+    void toolStylesChanged();
+    void commentingChanged();
 
 private:
     void trimRecentFiles(QStringList& files) const;
+    template <typename T> void setCommenting(T& value, T next) {
+        if (value == next) return;
+        value = next;
+        save();
+        emit commentingChanged();
+    }
     void save() const;
     void applyLayoutDirection() const;
 
@@ -206,6 +240,14 @@ private:
     QString identityEmail_;
     bool recheckOnReturn_{true};
     bool showDocumentStatus_{true};
+    QVariantMap toolStyles_;
+    bool keepTool_{true};
+    qreal eraserSize_{12.0};
+    bool eraserPartial_{true};
+    int joinStrokesMs_{2000};
+    bool penPressure_{true};
+    int pressureResponse_{1};
+    bool steadyPen_{};
     QStringList pinnedFiles_;
     bool welcomeShown_{};
     int updateCheckDays_{3};

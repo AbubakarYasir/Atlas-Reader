@@ -48,6 +48,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A saved style can have a name and be moved among the others.
 - A pop-up note keeps its place and size after the book is closed, stays in view while its page is, and can have its own font. A second double click closes it.
 - The small bar at a comment has Delete, and two buttons for the size of typed words.
+- One book can be taken out of the Library, from its menu or with Del. Its file, bookmarks and comments stay, and it is listed again when you open it or add its folder again.
+- A missing book can be pointed to its file.
+- Recently Opened in the Library and the File page show the same files, so Clear History clears both.
+- Home, End, Page Up and Page Down work in the Library, the Pages panel and the Signatures panel.
+- Page colours: Invert Colors, High Contrast as black on white, and pages that take the colours of a Windows contrast theme.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

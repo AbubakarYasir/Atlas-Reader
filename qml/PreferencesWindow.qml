@@ -138,6 +138,7 @@ ApplicationWindow {
         property string skin
         property int themeColor
         property int readingColors
+        property bool contrastPages
         property color ownPaper
         property color ownInk
         property bool pageGaps
@@ -189,7 +190,7 @@ ApplicationWindow {
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
         "doubleClickClosesTab", "askBeforeCloseAll", "textCursor", "defaultZoomPercent", "openingPanel",
-        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses", "textBar"
+        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses", "textBar", "contrastPages"
     ]
     readonly property var questions: ["askBeforeSave", "askBeforeClose", "askBeforeCloseAll"]
     function load() {
@@ -732,12 +733,12 @@ ApplicationWindow {
                                 SettingsGroup {
                                     title: I18n.t("prefs.readingColorsGroup")
                                     Repeater {
-                                        model: Theme.readingPaper.length
+                                        model: Theme.readingChoices
                                         delegate: AtlasRadioButton {
-                                            required property int index
-                                            text: I18n.t("view.colors." + index)
-                                            checked: draft.readingColors === index
-                                            onClicked: draft.readingColors = index
+                                            required property int modelData
+                                            text: I18n.t("view.colors." + modelData)
+                                            checked: draft.readingColors === modelData
+                                            onClicked: draft.readingColors = modelData
                                         }
                                     }
                                     RowLayout {
@@ -777,6 +778,11 @@ ApplicationWindow {
                                         property string part
                                         title: part.length > 0 ? I18n.t("prefs." + part) : ""
                                         onAccepted: draft[part] = selectedColor
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.contrastPages")
+                                        checked: draft.contrastPages
+                                        onToggled: draft.contrastPages = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.readingColorsHint") }
                                 }

@@ -84,11 +84,20 @@ QtObject {
     readonly property color themeColorTick: "#ffffff" // on every theme colour, all of them dark
 
     // Reading colours (rendering only, never written to the PDF).
-    property color ownPaper: "#ffffff" // the reader's own page background
-    readonly property var readingPaper: ["#ffffff", "#f4ecd8", "#1b1b1d", "#000000", "#cce8cf", ownPaper]
+    property int readingColors: 0
+    property color ownPaper: "#ffffff" // the reader's own pair
+    property color ownInk: "#000000"
+    property bool contrastPages: true  // pages follow a Windows contrast theme
+    readonly property bool followsContrast: highContrast && contrastPages
+    // What pages are drawn in: under a contrast theme its pair, in place of the reader's own.
+    readonly property int pageColors: followsContrast ? 5 : readingColors
+    readonly property color pagePaper: followsContrast ? contrastPalette.base : ownPaper
+    readonly property color pageInk: followsContrast ? contrastPalette.text : ownInk
+    readonly property var readingPaper: ["#ffffff", "#f4ecd8", "#1b1b1d", "#000000", "#cce8cf", pagePaper, "#000000", "#ffffff"]
+    readonly property var readingChoices: [0, 1, 4, 2, 6, 3, 7, 5] // in the order they are offered
     // The frame of what is chosen on a page in each of these: at least 3:1 on its paper.
-    readonly property var pageSelection: highContrast ? [accent, accent, accent, accent, accent, accent]
-        : ["#0b4fae", "#0b4fae", "#7ab0ff", "#7ab0ff", "#0b4fae", 0.299 * ownPaper.r + 0.587 * ownPaper.g + 0.114 * ownPaper.b < 0.5 ? "#7ab0ff" : "#0b4fae"]
+    readonly property var pageSelection: highContrast ? readingPaper.map(() => accent)
+        : ["#0b4fae", "#0b4fae", "#7ab0ff", "#7ab0ff", "#0b4fae", 0.299 * pagePaper.r + 0.587 * pagePaper.g + 0.114 * pagePaper.b < 0.5 ? "#7ab0ff" : "#0b4fae", "#7ab0ff", "#0b4fae"]
 
     // A colour a PDF gives to words Atlas writes on its own background, such as a bookmark's
     // title: as it is where it can be read, else nearer to the ink until it can (WCAG 4.5).

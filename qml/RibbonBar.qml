@@ -864,14 +864,24 @@ Rectangle {
     AtlasMenu {
         id: colorsMenu
         Repeater {
-            model: Theme.readingPaper.length
+            model: Theme.readingChoices
             delegate: AtlasMenuItem {
-                required property int index
-                text: I18n.t("view.colors." + index)
+                required property int modelData
+                text: I18n.t("view.colors." + modelData)
                 choice: true
-                on: preferences.readingColors === index
-                onTriggered: preferences.readingColors = index
+                on: !Theme.followsContrast && preferences.readingColors === modelData
+                onTriggered: {
+                    if (Theme.followsContrast) preferences.contrastPages = false
+                    preferences.readingColors = modelData
+                }
             }
+        }
+        AtlasMenuItem {
+            applies: Theme.highContrast
+            text: I18n.t("view.contrastPages")
+            choice: true
+            on: preferences.contrastPages
+            onTriggered: preferences.contrastPages = true
         }
         AtlasMenuSeparator {}
         AtlasMenuItem { text: I18n.t("view.chooseColors"); onTriggered: ribbon.preferencesRequested("accessibility") }

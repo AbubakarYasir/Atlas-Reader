@@ -112,7 +112,7 @@ Item {
 
     function showColors() { selectionBar.showColors = true }   // visual QA
     // --------------------------------------------------------- the selection
-    readonly property color edge: Theme.pageSelection[preferences.readingColors]
+    readonly property color edge: Theme.pageSelection[Theme.pageColors]
     component Handle: Rectangle {
         width: Theme.touch ? 12 : 8
         height: width
@@ -487,7 +487,7 @@ Item {
         opacity: look.opacity === undefined ? 1 : look.opacity
         horizontalAlignment: look.align === "center" ? TextEdit.AlignHCenter : look.align === "justify" ? TextEdit.AlignJustify
                            : look.align === "right" || rtl && look.align !== "left" ? TextEdit.AlignRight : TextEdit.AlignLeft
-        color: overlay.view.shownColor(look.color || "#000000", preferences.readingColors)
+        color: overlay.view.shownColor(look.color || "#000000", Theme.pageColors)
         font.family: look.family || "Segoe UI"
         font.bold: look.bold === true
         font.italic: look.italic === true
@@ -499,7 +499,7 @@ Item {
         Accessible.name: I18n.t(framed ? "comment." + tool : "comment.typedText")
         // White under words that are being changed: the old ones are still on the page.
         background: Rectangle {
-            color: typing.look.fill !== undefined && typing.look.fill.a > 0 ? overlay.view.shownColor(typing.look.fill, preferences.readingColors) : typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
+            color: typing.look.fill !== undefined && typing.look.fill.a > 0 ? overlay.view.shownColor(typing.look.fill, Theme.pageColors) : typing.target.length > 0 ? Theme.readingPaper[Theme.pageColors] : "transparent"
             border.width: 1
             border.color: overlay.edge
         }

@@ -1124,10 +1124,10 @@ Rectangle {
                     // The PDF's own permission; unknown (not checked yet) does not block reading.
                     copyAllowed: !!tab.capability && tab.capability.checked === true && tab.capability.canCopyText === true
                     annotations: hub.annotations
-                    ownColors: [preferences.ownPaper, preferences.ownInk]
+                    ownColors: [Theme.pagePaper, Theme.pageInk]
                     pageGap: preferences.pageGaps ? 12 : 0
-                    readingColors: preferences.readingColors
-                    pageColor: Theme.readingPaper[preferences.readingColors]
+                    readingColors: Theme.pageColors
+                    pageColor: Theme.readingPaper[Theme.pageColors]
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
                     glides: !Theme.reducedMotion

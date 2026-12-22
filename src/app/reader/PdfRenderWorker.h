@@ -57,6 +57,8 @@ private:
 void applyReadingColors(QImage& image, int readingColors);
 // The reader's own pair of colours (kOwnColors), for every page drawn from now on.
 inline constexpr int kOwnColors = 5;
+inline constexpr int kInverted = 6;
+inline constexpr int kLastReadingColors = 7;
 void setOwnReadingColors(QRgb paper, QRgb ink);
 [[nodiscard]] bool isDarkPaper(int readingColors);
 [[nodiscard]] QColor readingColor(const QColor& color, int readingColors); // the same for one
@@ -92,7 +94,8 @@ public slots:
     void open(const QString& sourcePath, const QString& password, quint64 documentRevision);
     // `rotationQuarterTurns` is the user view rotation (0-3) applied on top of
     // the page's own /Rotate. `pixelSize` already reflects that rotation.
-    // `readingColors`: 0 Paper (unchanged), 1 Sepia, 2 Night, 3 High contrast, 4 Green, 5 the reader's own.
+    // `readingColors`: 0 Paper (unchanged), 1 Sepia, 2 Night, 3 High contrast, 4 Green, 5 the reader's own,
+    // 6 Inverted, 7 High contrast, black on white.
     // Applied to the rendered image only; the PDF is never modified.
     // `paint`: the annotations Atlas draws on this page, or null for none.
     void render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,

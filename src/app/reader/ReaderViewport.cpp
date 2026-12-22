@@ -537,7 +537,7 @@ void ReaderViewport::setOwnColors(const QVariantList& colors) {
 }
 
 void ReaderViewport::setReadingColors(int colors) {
-    colors = std::clamp(colors, 0, kOwnColors);
+    colors = std::clamp(colors, 0, kLastReadingColors);
     if (colors == readingColors_) return;
     readingColors_ = colors;
     emit readingColorsChanged();

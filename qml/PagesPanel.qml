@@ -107,7 +107,7 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 3
-                        color: Theme.readingPaper[preferences.readingColors]
+                        color: Theme.readingPaper[Theme.pageColors]
                         border.color: Theme.line
                         Image {
                             readonly property bool sideways: cell.turn % 180 !== 0
@@ -121,8 +121,8 @@ Rectangle {
                             fillMode: Image.PreserveAspectFit
                             sourceSize.width: grid.thumbWidth * 2
                             source: panel.sessionId > 0 && cell.GridView.isCurrentItem !== undefined
-                                ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + preferences.readingColors + "/" + cell.picture
-                                  + (preferences.readingColors === 5 ? "/" + (preferences.ownPaper + preferences.ownInk).replace(/#/g, "") : "") // drawn anew for other colours
+                                ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + Theme.pageColors + "/" + cell.picture
+                                  + (Theme.pageColors === 5 ? "/" + ("" + Theme.pagePaper + Theme.pageInk).replace(/#/g, "") : "") // drawn anew for other colours
                                 : ""
                         }
                     }

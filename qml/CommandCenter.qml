@@ -98,6 +98,8 @@ Item {
         { id: "colors3", key: "view.colors.3", keys: "", icon: "accessibility", doc: true },
         { id: "colors4", key: "view.colors.4", keys: "", icon: "weather_sunny", doc: true },
         { id: "colors5", key: "view.colors.5", keys: "", icon: "color", doc: true },
+        { id: "colors6", key: "view.colors.6", keys: "", icon: "weather_moon", doc: true },
+        { id: "colors7", key: "view.colors.7", keys: "", icon: "accessibility", doc: true },
         { id: "pageGaps", key: "cmd.pageGaps", keys: "", icon: "document_one_page", doc: false },
         { id: "copyJoined", key: "action.copyJoined", keys: "", icon: "copy", doc: true },
         { id: "copy", key: "action.copy", keys: "Ctrl+C", icon: "copy", doc: true },

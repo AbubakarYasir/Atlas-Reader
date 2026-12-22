@@ -44,12 +44,15 @@ struct PaperAndInk final {
 std::atomic<quint64> ownColors{0xFFFFFFull << 24}; // paper, then ink, 24 bits each
 
 PaperAndInk paperAndInk(int readingColors) {
-    static constexpr std::array<PaperAndInk, 5> known{{{{255, 255, 255}, {0, 0, 0}},
+    static constexpr std::array<PaperAndInk, 8> known{{{{255, 255, 255}, {0, 0, 0}},
                                                        {{244, 236, 216}, {67, 52, 34}},
                                                        {{27, 27, 29}, {222, 220, 214}},
                                                        {{0, 0, 0}, {255, 255, 255}},
-                                                       {{204, 232, 207}, {30, 50, 36}}}};
-    if (readingColors != kOwnColors) return known[static_cast<std::size_t>(std::clamp(readingColors, 0, 4))];
+                                                       {{204, 232, 207}, {30, 50, 36}},
+                                                       {}, // kOwnColors
+                                                       {{0, 0, 0}, {255, 255, 255}},
+                                                       {{255, 255, 255}, {0, 0, 0}}}};
+    if (readingColors != kOwnColors) return known[static_cast<std::size_t>(std::clamp(readingColors, 0, kLastReadingColors))];
     const quint64 own = ownColors.load();
     const auto part = [own](int shift) { return static_cast<int>(own >> shift & 0xFF); };
     return {{part(40), part(32), part(24)}, {part(16), part(8), part(0)}};
@@ -68,19 +71,31 @@ bool isDarkPaper(int readingColors) {
 // text, line art and images stay legible (Foxit's "replace document colours"
 // concept). Rendering only.
 void applyReadingColors(QImage& image, int readingColors) {
-    if (readingColors <= 0 || readingColors > kOwnColors) return;
+    if (readingColors <= 0 || readingColors > kLastReadingColors) return;
+    if (readingColors == kInverted) { // every colour turned to its opposite, pictures too
+        for (int y = 0; y < image.height(); ++y) {
+            auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const int alpha = qAlpha(line[x]);
+                line[x] = qRgba(alpha - qRed(line[x]), alpha - qGreen(line[x]), alpha - qBlue(line[x]), alpha);
+            }
+        }
+        return;
+    }
     const auto [bg, fg] = paperAndInk(readingColors);
-    const bool contrast = readingColors == 3;
+    const bool blackOnWhite = readingColors == 7;
+    const bool contrast = readingColors == 3 || blackOnWhite;
     for (int y = 0; y < image.height(); ++y) {
         auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
         for (int x = 0; x < image.width(); ++x) {
             const QRgb px = line[x];
             const int alpha = qAlpha(px);
             int lum = (qRed(px) * 299 + qGreen(px) * 587 + qBlue(px) * 114) / 1000;
-            if (contrast && lum > 96) {
-                // Coloured paper, a highlight above all, keeps its colour, dark enough for the white letters on it.
+            if (contrast && lum > (blackOnWhite ? 160 : 96)) {
+                // Coloured paper, a highlight above all, keeps its colour, dark enough for white letters on it.
                 const int most = std::max({qRed(px), qGreen(px), qBlue(px)});
                 if (most - std::min({qRed(px), qGreen(px), qBlue(px)}) > 60) {
+                    if (blackOnWhite) continue; // light enough for black ones
                     line[x] = qRgba(qRed(px) * 110 / most * alpha / 255, qGreen(px) * 110 / most * alpha / 255, qBlue(px) * 110 / most * alpha / 255, alpha);
                     continue;
                 }

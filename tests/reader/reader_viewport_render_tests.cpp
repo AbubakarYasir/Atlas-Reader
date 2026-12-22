@@ -308,6 +308,10 @@ int main(int argc, char** argv) {
         atlas::app::setOwnReadingColors(qRgb(10, 20, 30), qRgb(200, 210, 220));
         require(atlas::app::readingColor(Qt::white, atlas::app::kOwnColors) == QColor(10, 20, 30) && atlas::app::readingColor(Qt::black, atlas::app::kOwnColors) == QColor(200, 210, 220)
                     && atlas::app::isDarkPaper(atlas::app::kOwnColors) && !atlas::app::isDarkPaper(4) && atlas::app::isDarkPaper(2), "Own colours.");
+        // Inverted turns every colour to its opposite. Black on white drops greys and keeps the yellow of a highlight.
+        require(atlas::app::readingColor(QColor(255, 200, 0), atlas::app::kInverted) == QColor(0, 55, 255) && atlas::app::isDarkPaper(atlas::app::kInverted), "Inverted.");
+        require(atlas::app::readingColor(QColor(90, 90, 90), 7) == QColor(Qt::black) && atlas::app::readingColor(QColor(240, 235, 225), 7) == QColor(Qt::white)
+                    && atlas::app::readingColor(QColor(255, 237, 0), 7) == QColor(255, 237, 0) && !atlas::app::isDarkPaper(7), "Black on white.");
         // A quick pull goes on after the button is up; a click, or a page held still first, stops it.
         const auto pull = [&](int rest) {
             const auto send = [&](QEvent::Type type, qreal y, Qt::MouseButtons buttons) {

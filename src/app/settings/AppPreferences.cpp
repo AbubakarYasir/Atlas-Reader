@@ -124,7 +124,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     language_ = languageChoice_ == QStringLiteral("system") ? windowsLanguage() : languageChoice_;
     themeMode_ = normalizedThemeMode(settings.value(QStringLiteral("theme"), themeMode_).toString());
     touchMode_ = settings.value(QStringLiteral("touchMode"), false).toBool();
-    readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 5);
+    readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 7);
     for (const auto& [key, color] : {std::pair{QStringLiteral("ownPaper"), &ownPaper_}, std::pair{QStringLiteral("ownInk"), &ownInk_}}) {
         if (const QColor saved{settings.value(key).toString()}; saved.isValid()) *color = saved.name();
     }
@@ -213,6 +213,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     handSelectsText_ = settings.value(QStringLiteral("handSelectsText"), true).toBool();
     scrollLock_ = settings.value(QStringLiteral("scrollLock"), false).toBool();
     textBar_ = settings.value(QStringLiteral("textBar"), true).toBool();
+    contrastPages_ = settings.value(QStringLiteral("contrastPages"), true).toBool();
     webAddresses_ = settings.value(QStringLiteral("webAddresses"), true).toBool();
     defaultReadingDirection_ = numberIn(settings, QStringLiteral("defaultReadingDirection"), 0, 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
@@ -345,7 +346,7 @@ void AppPreferences::setPageGaps(bool value) {
 }
 
 void AppPreferences::setReadingColors(int colors) {
-    colors = std::clamp(colors, 0, 5);
+    colors = std::clamp(colors, 0, 7);
     if (colors == readingColors_) return;
     readingColors_ = colors;
     save();
@@ -1170,6 +1171,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("scrollLock"), scrollLock_);
     settings.setValue(QStringLiteral("webAddresses"), webAddresses_);
     settings.setValue(QStringLiteral("textBar"), textBar_);
+    settings.setValue(QStringLiteral("contrastPages"), contrastPages_);
     settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);

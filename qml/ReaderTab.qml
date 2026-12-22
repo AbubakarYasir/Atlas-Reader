@@ -71,6 +71,7 @@ Rectangle {
         if (action === "format") preferences.rightPanel = "format"
         else if (action === "colors") overlay.showColors()
         else if (action === "note") overlay.openNote(first)
+        else if (action === "flatten") saveCopy(true)
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
         else if (action === "filter") commentsPanel.openFilter()
@@ -155,19 +156,39 @@ Rectangle {
     // ---- N5.4 Save into the PDF (Ctrl+S, Quick Access Save, ADR-0009)
     property bool saveAsked: false          // the preview was shown for this book
     property bool saveRemovesHidden: false
+    property bool copyRemovesHidden: false  // the answer given for a copy says nothing about the book itself
     // The answer about bookmarks deleted in Atlas holds for exactly the ones it
     // was given for; deleting another PDF bookmark asks again.
     property string answeredHidden: ""
     readonly property bool hiddenToAnswer: bookmarkModel.hiddenKey.length > 0 && bookmarkModel.hiddenKey !== answeredHidden
-    readonly property bool canSaveBookmarks: !bookmarkModel.saving && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer)
+    readonly property bool canSave: !bookmarkModel.saving && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer || hub.annotations.unsavedCount > 0)
+    // Closing the tab or Atlas waits for a running save; after a failed one it stays.
+    property bool saveOk: true
+    readonly property bool saveRunning: bookmarkModel.saving
+    onSaveRunningChanged: {
+        const id = tab.sessionId
+        if (saveRunning) {
+            saveOk = false
+            readerController.holdOpen(id)
+        } else {
+            Qt.callLater(() => readerController.letClose(id, tab.saveOk))
+        }
+    }
     property string qaSave: ""              // visual QA: save after Auto Create ("ask" or "confirm")
     SaveBookmarksDialog {
         id: saveDialog
         bookmarks: bookmarkModel
-        onAccepted: (removeHidden, copy) => {
+        comments: hub.annotations
+        onAccepted: (removeHidden, mode) => {
+            if (mode !== "save") {
+                tab.copyRemovesHidden = removeHidden
+                tab.chooseCopy(mode === "flatten")
+                return
+            }
             tab.saveRemovesHidden = removeHidden
             tab.answeredHidden = bookmarkModel.hiddenKey
-            if (copy) tab.chooseCopy()
+            // Only deleted bookmarks were waiting, and they stay in the PDF.
+            if (saveDialog.nothingToWrite) tab.saveAsked = true
             else tab.runSave(removeHidden)
         }
     }
@@ -185,62 +206,86 @@ Rectangle {
             qpdfUnavailable: I18n.t("save.reason.engine"),
             replaceUnverified: I18n.t("save.reason.restored"),
             recoveryRequired: I18n.t("save.reason.recoveryRequired"),
-            overlayChanged: I18n.t("save.reason.edited")
+            overlayChanged: I18n.t("save.reason.edited"),
+            annotationMismatch: I18n.t("save.reason.comments"),
+            pdfUnread: I18n.t("save.reason.comments"),
+            differentDocument: I18n.t("comment.refused.differentDocument"),
+            notStored: I18n.t("comment.refused.notStored"),
+            nothingToFlatten: I18n.t("save.reason.noComments")
         }
         return messages[reason] || I18n.t("save.reason.unsafe")
     }
-    function saveBookmarks() {
+    function save() {
         if (!tab.ready || bookmarkModel.saving) return
         if (!bookmarkModel.editable) {
             tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
-        if (tab.capability && tab.capability.checked && !tab.capability.canEmbedOutline) {
+        overlay.finishWriting()
+        const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
+        const counts = hub.annotations.saveCounts()
+        const commentWork = counts.added + counts.changed + counts.removed > 0
+        const bookmarkWork = !preview.refusal || tab.hiddenToAnswer
+        if (preview.refusal && (preview.refusal !== "nothingToSave" || !(commentWork || bookmarkWork))) {
+            tab.toastRequested(tab.saveMessage(preview.refusal))
+            return
+        }
+        if (hub.annotations.conflictCount > 0) {
+            tab.toastRequested(tab.saveMessage("resolveFirst"))
+            return
+        }
+        const can = tab.capability
+        if (can && can.checked && ((bookmarkWork && !can.canEmbedOutline) || (commentWork && !can.canEmbedAnnotations))) {
             // A damaged or unchecked PDF gets its own reason; "protected, signed,
             // read-only or in use" would be untrue for it.
-            const reasons = tab.capability.reasons || []
+            const reasons = can.reasons || []
             const own = ["malformed", "unreadable", "notInspected"].find(r => reasons.indexOf(r) >= 0)
             tab.toastRequested(own ? I18n.t("capability.reason." + own) + " " + I18n.t("capability.local")
                                    : I18n.t("save.reason.notPermitted"))
             return
         }
-        const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
-        if (preview.refusal && !(preview.refusal === "nothingToSave" && tab.hiddenToAnswer)) {
-            tab.toastRequested(tab.saveMessage(preview.refusal))
-            return
-        }
-        if (!tab.saveAsked || tab.hiddenToAnswer) saveDialog.ask(false)
+        if (!tab.saveAsked || tab.hiddenToAnswer) saveDialog.ask("save")
         else tab.runSave(tab.saveRemovesHidden)
     }
-    // Save a Copy (Ctrl+Shift+S): the bookmarks into a new PDF; works for
-    // read-only, in-use, signed and certified books too.
+    // Save a Copy (Ctrl+Shift+S): bookmarks and comments into a new PDF; works for
+    // read-only, in-use, signed and certified books too. Flattened, the comments
+    // become part of the new PDF's pages.
     FileDialog {
         id: copyDialog
-        title: I18n.t("save.copyTitle")
+        property bool flatten: false
+        title: I18n.t(flatten ? "save.flatTitle" : "save.copyTitle")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "pdf"
         nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
-        onAccepted: bookmarkModel.saveCopy(selectedFile, tab.saveRemovesHidden)
+        onAccepted: bookmarkModel.saveCopy(selectedFile, tab.copyRemovesHidden, hub.annotations, flatten)
     }
-    function saveCopy() {
+    function saveCopy(flatten) {
         if (!tab.ready || bookmarkModel.saving) return
         if (bookmarkModel.status !== "editable") {
             tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
-        if (tab.hiddenToAnswer) saveDialog.ask(true)
-        else tab.chooseCopy()
+        overlay.finishWriting()
+        if (flatten && hub.annotations.count === 0) tab.toastRequested(tab.saveMessage("nothingToFlatten"))
+        else if (flatten) saveDialog.ask("flatten")
+        else if (tab.hiddenToAnswer) saveDialog.ask("copy")
+        else {
+            tab.copyRemovesHidden = tab.saveRemovesHidden
+            tab.chooseCopy(false)
+        }
     }
-    function chooseCopy() {
+    function chooseCopy(flatten) {
+        copyDialog.flatten = flatten
         const folder = tab.sourcePath.replace(/[\\/][^\\/]*$/, "")
         const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
         copyDialog.currentFolder = "file:///" + folder.replace(/^\/+/, "")
-        copyDialog.selectedFile = "file:///" + (folder + "/" + name + I18n.t("save.copySuffix") + ".pdf").replace(/^\/+/, "")
+        copyDialog.selectedFile = "file:///" + (folder + "/" + name + I18n.t(flatten ? "save.flatSuffix" : "save.copySuffix") + ".pdf").replace(/^\/+/, "")
         copyDialog.open()
     }
     Connections {
         target: bookmarkModel
         function onCopySaved(ok, reason, path) {
+            tab.saveOk = ok
             tab.toastRequested(ok ? I18n.t("save.copyDone", path.split(/[\\/]/).pop()) : tab.saveMessage(reason))
         }
     }
@@ -248,11 +293,12 @@ Rectangle {
         tab.saveAsked = true
         tab.saveRemovesHidden = removeHidden
         tab.toastRequested(I18n.t("save.saving"))
-        bookmarkModel.save(removeHidden)
+        bookmarkModel.save(removeHidden, hub.annotations)
     }
     Connections {
         target: bookmarkModel
         function onSaveFinished(ok, reason, pdfChanged, added, changed, removed) {
+            tab.saveOk = ok
             if (pdfChanged) readerController.acceptSavedFile(tab.sourcePath)
             tab.toastRequested(ok ? I18n.t("save.done") : tab.saveMessage(reason))
         }
@@ -394,7 +440,7 @@ Rectangle {
         onCreated: (count) => {
             preferences.navPanel = "bookmarks"
             tab.toastRequested(I18n.t("autoBookmarks.done", count))
-            if (tab.qaSave === "ask") Qt.callLater(tab.saveBookmarks)
+            if (tab.qaSave === "ask") Qt.callLater(tab.save)
             else if (tab.qaSave === "confirm") Qt.callLater(() => tab.runSave(false))
             tab.qaSave = ""
         }
@@ -436,7 +482,7 @@ Rectangle {
         else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanel.openMenu(1, 40, 60, null) }
         else if (action === "add") bookmarksPanel.addHere(false)
         else if (action === "autocreate") { autoBookmarks.qaCreate = true; openAutoBookmarks() }
-        else if (action === "save") saveBookmarks()
+        else if (action === "save") save()
         else if (action === "export") exportBookmarks()
         else if (action === "recovery" && bookmarkModel.statusReason === "recoveryRequired") recoveryDialog.open()
         else if (action.indexOf("import:") === 0) { preferences.navPanel = "bookmarks"; previewImport("file://" + action.slice(7)) }
@@ -548,7 +594,7 @@ Rectangle {
         function onZoomChanged() { if (tab.restored) saveTimer.restart() }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onExternalLinkRequested(url) { tab.linkConfirmRequested(url) }
-        function onCopyRefused() { tab.toastRequested(I18n.t("toast.copyNotAllowed")) }
+        function onCopyRefused() { tab.toastRequested(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
             // "#12" is a link inside the book; anything else is an address.
@@ -681,7 +727,7 @@ Rectangle {
                     sessionId: tab.sessionId
                     active: tab.visible && tab.ready
                     // The PDF's own permission; unknown (not checked yet) does not block reading.
-                    copyAllowed: !(tab.capability && tab.capability.checked && tab.capability.inspected && tab.capability.canCopyText === false)
+                    copyAllowed: !!tab.capability && tab.capability.checked === true && tab.capability.canCopyText === true
                     annotations: hub.annotations
                     readingColors: preferences.readingColors
                     pageColor: Theme.readingPaper[preferences.readingColors]
@@ -864,7 +910,7 @@ Rectangle {
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "search" && !AppState.chromeHidden
                 view: view
-                canMark: hub.annotations.editable
+                canMark: hub.annotations.canEdit
                 onMarkRequested: hub.markHits()
                 onCloseRequested: tab.closeSearch()
             }
@@ -1295,13 +1341,13 @@ Rectangle {
         }
         AtlasMenuItem {
             text: I18n.t("comment.paste") + "\tCtrl+V"
-            enabled: hub.annotations.editable && pageMenu.canPaste
+            enabled: hub.annotations.canEdit && pageMenu.canPaste
             onTriggered: hub.annotations.paste(view.currentPage - 1)
         }
         AtlasMenuItem { text: I18n.t("action.selectAll") + "\tCtrl+A"; enabled: view.hasText; onTriggered: view.selectAllOnPage() }
         AtlasMenu {
             title: I18n.t("comment.mark")
-            enabled: view.selectedText.length > 0 && hub.annotations.editable
+            enabled: view.selectedText.length > 0 && hub.annotations.canEdit
             Repeater {
                 model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
                 delegate: AtlasMenuItem {
@@ -1311,7 +1357,7 @@ Rectangle {
                 }
             }
         }
-        AtlasMenuItem { text: I18n.t("comment.addNoteHere"); enabled: hub.annotations.editable; onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
+        AtlasMenuItem { text: I18n.t("comment.addNoteHere"); enabled: hub.annotations.canEdit; onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
         AtlasMenuItem { text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
         MenuSeparator {}
         AtlasMenuItem { text: I18n.t("cmd.hand") + "\tAlt+3"; checkable: true; checked: view.tool === ReaderViewport.HandTool; onTriggered: view.tool = ReaderViewport.HandTool }

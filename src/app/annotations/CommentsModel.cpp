@@ -325,7 +325,7 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
         return a != nullptr && std::find(selected.begin(), selected.end(), row.id) != selected.end();
     }
     case EditableRole:
-        return a != nullptr && document_->editable() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict;
+        return a != nullptr && document_->canEdit() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict;
     case ConflictRole: return a != nullptr && a->state == StorageState::conflict;
     case SavedRole: return a != nullptr && a->state == StorageState::embedded;
     default: return {};

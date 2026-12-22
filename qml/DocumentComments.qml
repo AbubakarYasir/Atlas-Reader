@@ -27,6 +27,7 @@ Item {
         service: annotationService
         author: preferences.identityName.trim()
         onRefused: (reason) => hub.say(CommentTools.refusal(reason))
+        onAboutToSave: hub.overlay.finishWriting()
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
         onPdfFollowed: (added, updated, removed, conflicts) => {
@@ -76,7 +77,7 @@ Item {
 
     // Marks the selected text at once; without one, the tool is chosen.
     function useTool(tool) {
-        if (!annotations.editable && CommentTools.styleOf(tool).length > 0) { say(CommentTools.refusal(annotations.status)); return }
+        if (!annotations.canEdit && CommentTools.styleOf(tool).length > 0) { say(CommentTools.refusal(annotations.status)); return }
         if (CommentTools.marksText(tool) && view.selectedText.length > 0) { mark(tool); return }
         view.tool = view.tool === tool ? ReaderViewport.HandTool : tool
         view.forceActiveFocus()
@@ -181,7 +182,7 @@ Item {
         }
         AtlasMenuItem {
             text: I18n.t("comment.reply")
-            enabled: annotations.editable
+            enabled: annotations.canEdit
             onTriggered: { preferences.navPanel = "comments"; hub.panel.reply(menu.about.id) }
         }
         AtlasMenuItem {

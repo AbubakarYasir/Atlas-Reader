@@ -19,6 +19,7 @@ namespace atlas::app {
 
 class ReaderController final : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(bool held READ held NOTIFY released)
     Q_PROPERTY(int activeIndex READ activeIndex WRITE setActiveIndex NOTIFY activeIndexChanged)
     Q_PROPERTY(bool hasSessions READ hasSessions NOTIFY countChanged)
     Q_PROPERTY(bool restoreEnabled READ restoreEnabled WRITE setRestoreEnabled NOTIFY restoreEnabledChanged)
@@ -55,6 +56,10 @@ public:
     Q_INVOKABLE void submitPassword(int index, const QString& password);
     Q_INVOKABLE void closeActive();
     Q_INVOKABLE void closeAll();
+    // A book being saved closes when its save is done, or stays when that failed.
+    Q_INVOKABLE void holdOpen(quint64 sessionId);
+    Q_INVOKABLE void letClose(quint64 sessionId, bool saved);
+    [[nodiscard]] bool held() const { return !held_.empty(); }
     // Foxit tab context menu.
     Q_INVOKABLE void closeOthers(int index);
     Q_INVOKABLE void closeLeft(int index);
@@ -81,10 +86,12 @@ public:
         QString path;
         QString password;
         quint64 revision{};
+        quint64 opening{}; // the same for every revision Atlas saved since it was opened
     };
     [[nodiscard]] std::optional<RenderSource> renderSource(qulonglong sessionId) const;
 
 signals:
+    void released(bool saved);
     void activeIndexChanged();
     void countChanged();
     void restoreEnabledChanged();
@@ -124,6 +131,7 @@ private:
     std::filesystem::path profileDirectory_;
     std::unordered_map<std::uint64_t, std::unique_ptr<PendingOpen>> pending_;
     std::vector<std::unique_ptr<PendingOpen>> retired_;
+    std::unordered_map<std::uint64_t, bool> held_; // being saved: was closing asked for meanwhile?
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};
     bool libraryVisible_{true};

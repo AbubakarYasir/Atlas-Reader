@@ -54,6 +54,11 @@ Item {
         for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.keep()
         openNotes.clear()
     }
+    // Everything written so far goes into the comments (before a save).
+    function finishWriting() {
+        typing.finish()
+        for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.keep()
+    }
     function resetNote(id) {
         const at = noteAt(id)
         if (at >= 0 && noteItems.itemAt(at).item) noteItems.itemAt(at).item.moved = Qt.point(0, 0)
@@ -203,7 +208,7 @@ Item {
             delegate: BarButton {
                 required property int modelData
                 readonly property var entry: CommentTools.entry(modelData)
-                enabled: overlay.annotations.editable
+                enabled: overlay.annotations.canEdit
                 iconName: entry.icon
                 text: I18n.t(entry.key)
                 shortcutHint: entry.keys

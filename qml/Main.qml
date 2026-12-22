@@ -57,6 +57,21 @@ ApplicationWindow {
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
 
+    // Atlas closes once a running save is done; a failed save keeps it open to say why.
+    property bool closeAfterSave: false
+    onClosing: (close) => {
+        if (!readerController.held) return
+        close.accepted = false
+        closeAfterSave = true
+    }
+    Connections {
+        target: readerController
+        function onReleased(saved) {
+            if (!saved) root.closeAfterSave = false
+            else if (root.closeAfterSave && !readerController.held) root.close()
+        }
+    }
+
     readonly property bool inReader: readerController.activeIndex >= 0
     // The open book's bookmark model: target of Undo/Redo and Command Center.
     readonly property var currentBookmarks: inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab.bookmarks : null
@@ -98,8 +113,9 @@ ApplicationWindow {
         case "togglePanels": preferences.navPanel = preferences.navPanel === "" ? "bookmarks" : ""; break
         case "find": tab.openFind(); return
         case "search": tab.openSearch(); return
-        case "save": tab.saveBookmarks(); return
-        case "saveCopy": tab.saveCopy(); return
+        case "save": tab.save(); return
+        case "saveCopy": tab.saveCopy(false); return
+        case "saveFlat": tab.saveCopy(true); return
         case "exportBookmarks": tab.exportBookmarks(); return
         case "importBookmarks": tab.importBookmarks(); return
         case "undo": root.currentHistory.undo(); break
@@ -151,8 +167,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
     Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
-    Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveBookmarks() }
-    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy() }
+    Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
+    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
     Shortcut { sequence: "Alt+Q"; enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: root.activeViewport.findNext() }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: root.activeViewport.findPrevious() }
@@ -371,8 +387,8 @@ ApplicationWindow {
             customFrame: root.customFrame
             placeTitle: root.inReader && reader.currentTab ? reader.currentTab.title : ""
             onOpenPdfRequested: pdfDialog.open()
-            canSave: root.currentBookmarks !== null && !!reader.currentTab && reader.currentTab.canSaveBookmarks
-            onSaveRequested: if (reader.currentTab) reader.currentTab.saveBookmarks()
+            canSave: root.currentBookmarks !== null && !!reader.currentTab && reader.currentTab.canSave
+            onSaveRequested: if (reader.currentTab) reader.currentTab.save()
             canUndo: root.currentHistory !== null && root.currentHistory.canUndo
             canRedo: root.currentHistory !== null && root.currentHistory.canRedo
             onUndoRequested: root.currentHistory.undo()

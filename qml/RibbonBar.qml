@@ -14,7 +14,7 @@ Rectangle {
     property var viewport: null          // active ReaderViewport or null
     property int currentTab: 1           // 0 File, 1 Home, 2 Edit, 3 Comment, 4 View, 5 Accessibility, 6 Help
     property var hub: null                // the open book's DocumentComments or null
-    readonly property bool canComment: hub !== null && hub.annotations.editable
+    readonly property bool canComment: hub !== null && hub.annotations.canEdit
     property bool backstageOpen: false
     property bool peek: false            // collapsed ribbon shown temporarily
     readonly property bool hasDocument: viewport !== null

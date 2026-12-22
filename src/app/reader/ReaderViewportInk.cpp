@@ -72,10 +72,18 @@ void ReaderViewport::setAnnotations(AnnotationDocument* annotations) {
     if (annotations_) disconnect(annotations_, nullptr, this, nullptr);
     endGesture(false);
     annotations_ = annotations;
+    awaitComments_ = false;
     if (annotations_) {
         connect(annotations_, &AnnotationDocument::pagesChanged, this, &ReaderViewport::onAnnotationPages);
         connect(annotations_, &AnnotationDocument::selectionChanged, this, &ReaderViewport::selectionFrameChanged);
-        connect(annotations_, &AnnotationDocument::statusChanged, this, &ReaderViewport::redrawAnnotations);
+        connect(annotations_, &AnnotationDocument::statusChanged, this, [this] {
+            redrawAnnotations();
+            if (awaitComments_ && annotations_->status() != QStringLiteral("saving")) {
+                awaitComments_ = false;
+                scheduleRender();
+            }
+        });
+        connect(annotations_, &AnnotationDocument::aboutToSave, this, [this] { endGesture(true); });
         connect(annotations_, &AnnotationDocument::showAllChanged, this, &ReaderViewport::redrawAnnotations);
     }
     emit annotationsChanged();
@@ -119,7 +127,7 @@ void ReaderViewport::onAnnotationPages(const QSet<int>& pages) {
         const auto before = std::exchange(known->second, nullptr);
         const auto after = paintFor(page);
         for (auto& [key, raster] : rasters_) {
-            if (key.page != static_cast<std::uint32_t>(page)) continue;
+            if (key.page != static_cast<std::uint32_t>(page) || key.documentRevision != documentRevision_) continue;
             if (!before->samePage(*after) || raster.base.isNull()) {
                 raster.stale = true;
                 renderAgain = true;
@@ -277,7 +285,7 @@ QRectF ReaderViewport::textSelectionFrame() const {
 }
 
 bool ReaderViewport::selectionResizable() const {
-    if (!annotations_ || !annotations_->editable() || annotations_->selected().empty()) return false;
+    if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty()) return false;
     return std::all_of(annotations_->selected().begin(), annotations_->selected().end(), [this](const std::string& id) {
         const Annotation* a = annotations_->editor().find(id);
         return a != nullptr && a->editable && a->state != StorageState::conflict && !isTextMarkup(a->kind) && a->kind != Kind::note;

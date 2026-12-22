@@ -616,6 +616,11 @@ target_compile_definitions(atlas_annotation_tools_tests PRIVATE
 atlas_enable_warnings(atlas_annotation_tools_tests)
 add_test(NAME atlas_annotation_tools COMMAND atlas_annotation_tools_tests)
 
+add_executable(atlas_save_in_app_tests tests/annotations/save_in_app_tests.cpp)
+target_link_libraries(atlas_save_in_app_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)
+atlas_enable_warnings(atlas_save_in_app_tests)
+add_test(NAME atlas_save_in_app COMMAND atlas_save_in_app_tests)
+
 add_executable(atlas_annotation_paint_tests tests/annotations/annotation_paint_tests.cpp)
 target_link_libraries(atlas_annotation_paint_tests PRIVATE atlas_reader_ui)
 target_compile_definitions(atlas_annotation_paint_tests PRIVATE

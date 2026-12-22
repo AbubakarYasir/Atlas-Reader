@@ -6,22 +6,27 @@ import QtQuick.Layouts
 // Save into the PDF (N5.4, ADR-0009): shown before the first save of a book in
 // this session. Says what will happen in plain words and offers the one real
 // choice (also remove the PDF bookmarks deleted in Atlas). Later saves of the
-// same book go straight ahead with the same choice.
+// same book go straight ahead with the same choice. A flattened copy always asks.
 DialogWindow {
     id: dialog
-    title: I18n.t(copy ? "save.copyTitle" : "save.title")
+    title: I18n.t(mode === "flatten" ? "save.flatTitle" : mode === "copy" ? "save.copyTitle" : "save.title")
 
     required property var bookmarks     // BookmarkModel
-    property bool copy: false           // asked before Save a Copy instead
-    signal accepted(bool removeHidden, bool copy)
+    required property var comments      // AnnotationDocument
+    property string mode: "save"        // "save", "copy" or "flatten"
+    signal accepted(bool removeHidden, string mode)
 
     property var preview: ({})
-    function ask(forCopy) {
-        copy = forCopy
+    property var counts: ({ added: 0, changed: 0, removed: 0 })
+    readonly property bool commentWork: counts.added + counts.changed + counts.removed > 0
+    function ask(forMode) {
+        mode = forMode
+        counts = comments.saveCounts()
         removeHidden.checked = false
         preview = bookmarks.savePreview(false)
         open()
     }
+    readonly property bool nothingToWrite: mode === "save" && !commentWork && current.refusal === "nothingToSave"
     readonly property var current: removeHidden.checked ? bookmarks.savePreview(true) : preview
 
     bodyWidth: 412
@@ -63,7 +68,18 @@ DialogWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
+                    visible: dialog.mode !== "flatten"
                     text: I18n.t("save.summary", dialog.current.added || 0, dialog.current.changed || 0, dialog.current.kept || 0)
+                    color: Theme.ink
+                    font.family: I18n.uiFamily
+                }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                    visible: dialog.mode === "flatten" || dialog.commentWork
+                    text: dialog.mode === "flatten" ? I18n.t("save.flatExplain")
+                          : I18n.t("save.comments", dialog.counts.added, dialog.counts.changed, dialog.counts.removed)
                     color: Theme.ink
                     font.family: I18n.uiFamily
                 }
@@ -77,7 +93,7 @@ DialogWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
-                    text: I18n.t(dialog.copy ? "save.copySafety" : "save.safety")
+                    text: I18n.t(dialog.mode === "save" ? "save.safety" : "save.copySafety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
                     font.pixelSize: Theme.fontCaption
@@ -93,9 +109,9 @@ DialogWindow {
                 id: defaultButton
                 kind: "primary"
                 iconName: "save"
-                text: I18n.t(dialog.copy ? "save.copyNext" : "save.action")
-                enabled: !dialog.current.refusal || (dialog.copy && dialog.current.refusal === "nothingToSave")
-                onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.copy) }
+                text: I18n.t(dialog.mode === "save" ? "save.action" : "save.copyNext")
+                enabled: !dialog.current.refusal || (dialog.current.refusal === "nothingToSave" && (dialog.mode !== "save" || dialog.commentWork || dialog.bookmarks.hiddenCount > 0))
+                onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.mode) }
             }
         }
     }

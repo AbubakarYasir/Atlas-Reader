@@ -72,6 +72,7 @@ struct BookmarkService::Storage final {
     std::filesystem::path databasePath;
     std::unique_ptr<index::SqliteLibraryIndex> library;
     std::unique_ptr<bookmarks::SqliteBookmarkOverlay> overlay;
+    std::unique_ptr<annotations::SqliteAnnotationStore> comments; // for saving them with the bookmarks
 
     // Opened on first use, on the worker thread. The library index opens first
     // so the profile is migrated before the overlay checks its schema.
@@ -95,6 +96,7 @@ BookmarkService::~BookmarkService() {
     // Let queued writes finish (research is never dropped on exit), then close
     // the database on the thread that opened it.
     post([](Storage& storage) {
+        storage.comments.reset();
         storage.overlay.reset();
         storage.library.reset();
     });
@@ -205,6 +207,10 @@ void BookmarkService::save(SafeSaveInput input, QObject* receiver, std::function
         try {
             storage.ensureOpen();
             request.backupRoot = storage.databasePath.parent_path() / "backups";
+            if (request.comments) {
+                if (!storage.comments) storage.comments = std::make_unique<annotations::SqliteAnnotationStore>(storage.databasePath);
+                request.comments->store = storage.comments.get();
+            }
             outcome = saveOutlineSafely(*storage.overlay, request);
         } catch (const std::exception&) {
             outcome.reason = QStringLiteral("storageError");

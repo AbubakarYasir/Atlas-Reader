@@ -93,9 +93,9 @@ void ReaderViewport::onTextInfo(quint64 revision, const QVariantList& outline, c
     if (revision != documentRevision_) return;
     outline_ = outline;
     pageLabels_ = labels;
-    hasText_ = hasText;
-    textReady_ = true;
-    emit textInfoChanged();
+    const bool known = std::exchange(textReady_, true); // the same book, saved by Atlas
+    hasText_ = hasText || (known && hasText_);
+    if (!known) emit textInfoChanged();
     requestVisibleLinks();
     requestPageText();
 }

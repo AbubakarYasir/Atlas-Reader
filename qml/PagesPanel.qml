@@ -9,7 +9,7 @@ Rectangle {
 
     required property var view          // ReaderViewport
     required property var sessionId
-    property int revision: 0
+    readonly property var revision: view ? view.documentRevision : 0
 
     color: Theme.panel
 
@@ -77,6 +77,7 @@ Rectangle {
                             anchors.margins: 1
                             asynchronous: true
                             cache: true
+                            retainWhileLoading: true   // the old picture stays while a saved file is read
                             fillMode: Image.PreserveAspectFit
                             sourceSize.width: grid.thumbWidth * 2
                             source: panel.sessionId > 0 && cell.GridView.isCurrentItem !== undefined

@@ -75,6 +75,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool rightToLeft READ rightToLeft WRITE setRightToLeft NOTIFY pageDisplayChanged)
     // N4.5: text, outline, search, selection, links and tools.
     Q_PROPERTY(QVariantList outline READ outline NOTIFY textInfoChanged)
+    Q_PROPERTY(qulonglong documentRevision READ documentRevision NOTIFY documentRevisionChanged)
     Q_PROPERTY(QStringList pageLabels READ pageLabels NOTIFY textInfoChanged)
     Q_PROPERTY(bool hasText READ hasText NOTIFY textInfoChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
@@ -196,6 +197,7 @@ public:
     Q_ENUM(Tool)
 
     [[nodiscard]] QVariantList outline() const { return outline_; }
+    [[nodiscard]] qulonglong documentRevision() const { return documentRevision_; }
     [[nodiscard]] QStringList pageLabels() const { return pageLabels_; }
     [[nodiscard]] bool hasText() const { return hasText_; }
     [[nodiscard]] bool textReady() const { return textReady_; }
@@ -280,6 +282,7 @@ public:
     [[nodiscard]] int rotation() const { return static_cast<int>(layout_.settings().viewRotation) * 90; }
 
 signals:
+    void documentRevisionChanged();
     void controllerChanged();
     void sessionIdChanged();
     void activeChanged();
@@ -388,6 +391,7 @@ private:
     void ensureWorker();
     void stopWorker();
     void openDocument();
+    void refreshDocument(quint64 revision);
     void onOpened(quint64 revision, int error, const QList<QSizeF>& pageSizes);
     void onRendered(quint64 ticket, quint64 revision, int page, const QImage& image, const QImage& base);
     void onRenderFailed(quint64 ticket, quint64 revision, int page);
@@ -492,6 +496,10 @@ private:
     qreal contentY_{};
     int currentPage_{};
     quint64 documentRevision_{};
+    quint64 opening_{};          // the opening documentRevision_ belongs to
+    quint64 previousRevision_{}; // its pages stay on screen until the saved file's are drawn
+    bool refreshing_{false};     // the saved file is being read
+    bool awaitComments_{false};  // and its comments
     bool documentReady_{};
     bool scheduleQueued_{};
 

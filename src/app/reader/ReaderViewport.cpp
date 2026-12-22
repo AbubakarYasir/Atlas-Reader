@@ -466,6 +466,13 @@ void ReaderViewport::openDocument() {
     const auto source = controller_->renderSource(sessionId_);
     if (!source) return; // not ready (loading, password, error): the status view handles it
     if (documentRevision_ == source->revision && (documentReady_ || loading_)) return;
+    if (documentReady_ && documentRevision_ != 0 && opening_ == source->opening) {
+        refreshDocument(source->revision);
+        QMetaObject::invokeMethod(worker_, "open", Qt::QueuedConnection,
+                                  Q_ARG(QString, source->path), Q_ARG(QString, source->password),
+                                  Q_ARG(quint64, source->revision));
+        return;
+    }
 
     ensureWorker();
     outline_.clear();
@@ -480,6 +487,11 @@ void ReaderViewport::openDocument() {
     history_.clear();
     emit historyChanged();
     documentRevision_ = source->revision;
+    opening_ = source->opening;
+    previousRevision_ = 0;
+    refreshing_ = false;
+    awaitComments_ = false;
+    emit documentRevisionChanged();
     documentReady_ = false;
     loading_ = true;
     errorKey_.clear();
@@ -497,8 +509,29 @@ void ReaderViewport::openDocument() {
                               Q_ARG(quint64, source->revision));
 }
 
+// Atlas saved the open file. Its pages, their text and the reader's place are the
+// same, so everything stays; only the page images are made again.
+void ReaderViewport::refreshDocument(quint64 revision) {
+    endGesture(false);
+    previousRevision_ = documentRevision_;
+    documentRevision_ = revision;
+    refreshing_ = true;
+    awaitComments_ = annotations_ && annotations_->status() == QStringLiteral("saving");
+    cancellation_->clear();
+    ticketKeys_.clear();
+    scheduler_.reset();
+    ticketPaints_.clear();
+    paints_.clear();
+    emit documentRevisionChanged();
+}
+
 void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& pageSizes) {
     if (revision != documentRevision_) return;
+    if (std::exchange(refreshing_, false) && error == static_cast<int>(PdfRenderWorker::OpenError::none)
+        && static_cast<std::size_t>(pageSizes.size()) == layout_.pageCount()) {
+        scheduleRender();
+        return;
+    }
     loading_ = false;
     if (error != static_cast<int>(PdfRenderWorker::OpenError::none)) {
         documentReady_ = false;
@@ -594,7 +627,7 @@ void ReaderViewport::scheduleRender() {
 }
 
 void ReaderViewport::runSchedule() {
-    if (!documentReady_ || !active_ || !worker_ || height() <= 0.0) return;
+    if (!documentReady_ || !active_ || !worker_ || height() <= 0.0 || refreshing_ || awaitComments_) return;
 
     atlas::reader::ViewportState state;
     state.scrollTop = contentY_;
@@ -1045,9 +1078,12 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         auto* paper = new QSGSimpleRectNode(rect, pageColor_);
         root->appendChildNode(paper);
 
-        const auto best = cache_.bestAvailable(documentRevision_, static_cast<std::uint32_t>(i),
-                                               layout_.effectiveRotation(i),
-                                               static_cast<std::uint8_t>(readingColors_), wanted);
+        const auto drawn = [&](quint64 revision) {
+            return cache_.bestAvailable(revision, static_cast<std::uint32_t>(i), layout_.effectiveRotation(i),
+                                        static_cast<std::uint8_t>(readingColors_), wanted);
+        };
+        auto best = drawn(documentRevision_);
+        if (!best && previousRevision_ != 0) best = drawn(previousRevision_);
         if (!best) continue;
         const auto texture = textures_.find(*best);
         if (texture == textures_.end()) continue;

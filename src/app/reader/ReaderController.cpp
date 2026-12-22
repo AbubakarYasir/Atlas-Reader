@@ -167,6 +167,10 @@ void ReaderController::closeAt(int index) {
     const int previousActive = activeIndex();
     const int previousCount = rowCount();
     const auto id = model_.sessions().at(static_cast<std::size_t>(index)).id;
+    if (const auto held = held_.find(id); held != held_.end()) {
+        held->second = true;
+        return;
+    }
     cancelPending(id);
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
@@ -177,6 +181,21 @@ void ReaderController::closeAt(int index) {
     if (model_.sessions().empty()) libraryVisible_ = true;
     refreshModel(previousActive, previousCount);
     saveSessions();
+}
+
+void ReaderController::holdOpen(quint64 sessionId) { held_.try_emplace(sessionId, false); }
+
+void ReaderController::letClose(quint64 sessionId, bool saved) {
+    const auto held = held_.find(sessionId);
+    if (held == held_.end()) return;
+    const bool close = held->second && saved;
+    held_.erase(held);
+    if (close) {
+        const auto& sessions = model_.sessions();
+        const auto at = std::ranges::find(sessions, sessionId, &atlas::reader::Session::id);
+        if (at != sessions.end()) closeAt(static_cast<int>(at - sessions.begin()));
+    }
+    emit released(saved);
 }
 
 void ReaderController::closeOthers(int index) {
@@ -270,6 +289,7 @@ std::optional<ReaderController::RenderSource> ReaderController::renderSource(qul
         RenderSource source;
         source.path = pathToQString(session.source);
         source.revision = session.revision;
+        source.opening = session.revision - session.saves;
         if (const auto it = sessionPasswords_.find(sessionId); it != sessionPasswords_.end()) {
             source.password = it->second;
         }
@@ -387,10 +407,14 @@ void ReaderController::recheckCapabilities(int index) {
 
 void ReaderController::acceptSavedFile(const QString& path) {
     const QString key = normalizedSourceKey(path);
-    for (const auto& session : model_.sessions()) {
+    for (std::size_t row = 0; row < model_.sessions().size(); ++row) {
+        const auto& session = model_.sessions().at(row);
         if (normalizedSourceKey(pathToQString(session.source)) != key) continue;
         capabilities_[session.id].baseline = {}; // the next check records the saved revision
-        if (session.state == atlas::reader::OpenState::ready) startCapabilityCheck(session.id);
+        if (!model_.markSaved(session.id)) continue;
+        startCapabilityCheck(session.id);
+        const QModelIndex changed = index(static_cast<int>(row));
+        emit dataChanged(changed, changed); // the page view and thumbnails read the new file
     }
 }
 

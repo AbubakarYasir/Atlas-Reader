@@ -18,6 +18,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -29,10 +30,11 @@ namespace atlas::app {
 class AnnotationDocument : public QObject {
     Q_OBJECT
     Q_PROPERTY(atlas::app::AnnotationService* service READ service WRITE setService NOTIFY serviceChanged)
-    // "none", "loading", "ready", "pdfUnread", "differentDocument" or "storageError"
+    // "none", "loading", "ready", "saving", "pdfUnread", "differentDocument" or "storageError"
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString statusReason READ statusReason NOTIFY statusChanged)
     Q_PROPERTY(bool editable READ editable NOTIFY statusChanged)
+    Q_PROPERTY(bool canEdit READ canEdit NOTIFY statusChanged) // stays true during a save, so buttons do not blink
     Q_PROPERTY(bool notStored READ notStored NOTIFY storedChanged) // the last write failed; it is tried again
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -56,6 +58,7 @@ public:
     [[nodiscard]] QString status() const { return status_; }
     [[nodiscard]] QString statusReason() const { return statusReason_; }
     [[nodiscard]] bool editable() const { return status_ == QStringLiteral("ready") || status_ == QStringLiteral("pdfUnread"); }
+    [[nodiscard]] bool canEdit() const { return editable() || status_ == QStringLiteral("saving"); }
     [[nodiscard]] bool notStored() const { return notStored_; }
     [[nodiscard]] bool canUndo() const { return editable() && editor_.canUndo(); }
     [[nodiscard]] bool canRedo() const { return editable() && editor_.canRedo(); }
@@ -88,6 +91,15 @@ public:
     Q_INVOKABLE QString reply(const QString& id, const QString& text); // the reply's ID, or ""
     Q_INVOKABLE bool remove(const QString& id);
     Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
+    // What a save would write now: {added, changed, removed}.
+    Q_INVOKABLE QVariantMap saveCounts() const;
+
+    // A save asks for the comments, gets them once everything drawn is stored, and
+    // says when it is done. Until then nothing can be changed. It gets nothing when
+    // there is nothing of Atlas's to save and the PDF's comments are not known.
+    using SaveReady = std::function<void(std::optional<annotations::SaveSnapshot>)>;
+    void beginSave(SaveReady ready);
+    void endSave(bool pdfChanged);
 
     // For the page view (UI thread).
     [[nodiscard]] const annotations::AnnotationEditor& editor() const { return editor_; }
@@ -124,6 +136,7 @@ signals:
     void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
     void refused(const QString& reason);
+    void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.
     void pdfFollowed(int added, int updated, int removed, int conflicts);
 
@@ -135,6 +148,8 @@ private:
     [[nodiscard]] QSet<int> pagesOf(const std::vector<std::string>& ids) const;
     void store();
     void flush();
+    void continueSave();
+    bool allowed(); // says so when a save is why not
     void drag(const std::function<annotations::EditResult()>& edit);
 
     QPointer<AnnotationService> service_;
@@ -154,6 +169,8 @@ private:
     bool notStored_{false};
     bool showAll_{true};
     QTimer retry_;
+    SaveReady saveReady_; // waits for the last changes to be stored
+    bool afterSave_{false}; // the PDF changed because Atlas saved it
 };
 
 } // namespace atlas::app

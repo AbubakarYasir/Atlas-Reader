@@ -443,7 +443,7 @@ int BookmarkModel::applyImport(const QString& mode, int row) {
     return first;
 }
 
-void BookmarkModel::saveCopy(const QUrl& target, bool removeHidden) {
+void BookmarkModel::saveCopy(const QUrl& target, bool removeHidden, AnnotationDocument* comments, bool flatten) {
     if (!editor_ || !service_ || !editable()) {
         emit refused(QStringLiteral("readOnly"));
         return;
@@ -454,64 +454,117 @@ void BookmarkModel::saveCopy(const QUrl& target, bool removeHidden) {
     for (const auto* node : editor_->inOrder()) input.nodes.push_back(*node);
     input.base = editor_->base();
     input.options.removeHidden = removeHidden;
+    input.flatten = flatten;
     const QString path = target.isLocalFile() ? target.toLocalFile() : target.toString();
     saving_ = true;
     emit statusChanged();
-    const auto generation = generation_;
-    service_->saveCopy(std::move(input), path, this, [this, generation, path](SafeSaveOutcome outcome) {
-        if (generation != generation_) return;
+    const auto finish = [this, asked = attached_, path](bool ok, const QString& reason) {
+        if (asked != attached_) return;
         saving_ = false;
         emit statusChanged();
-        emit copySaved(outcome.ok, outcome.reason, path);
+        emit copySaved(ok, reason, path);
+    };
+    if (comments == nullptr) {
+        service_->saveCopy(std::move(input), path, this, [finish](SafeSaveOutcome outcome) { finish(outcome.ok, outcome.reason); });
+        return;
+    }
+    comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = attached_, comments = QPointer<AnnotationDocument>{comments},
+                         input = std::move(input), path, finish](std::optional<annotations::SaveSnapshot> work) {
+        if (comments) comments->endSave(false); // the copy has its own list: editing goes on
+        if (!self || asked != self->attached_ || !self->service_) return;
+        if (work && !work->refusal.empty()) {
+            finish(false, QString::fromStdString(work->refusal));
+            return;
+        }
+        SafeSaveInput with = input;
+        if (work) with.comments = SaveComments{std::move(*work), nullptr};
+        self->service_->saveCopy(std::move(with), path, self,
+                                 [finish](SafeSaveOutcome outcome) { finish(outcome.ok, outcome.reason); });
     });
 }
 
-void BookmarkModel::save(bool removeHidden) {
+void BookmarkModel::save(bool removeHidden, AnnotationDocument* comments) {
     if (!editable() || !editor_ || !service_ || documentId_.empty()) {
         emit refused(QStringLiteral("readOnly"));
         return;
     }
-    if (writing_ || !writes_.empty()) {
-        // Edits are still on their way to storage: the save goes after the last one.
-        saveQueued_ = removeHidden;
-        emit statusChanged();
-        emit historyChanged();
+    queuedSave_ = QueuedSave{removeHidden, comments, std::nullopt, comments == nullptr};
+    emit statusChanged();
+    emit historyChanged();
+    if (comments == nullptr) {
+        startQueuedSave();
         return;
     }
-    startSave(removeHidden);
+    comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = generation_,
+                         comments = QPointer<AnnotationDocument>{comments}](std::optional<annotations::SaveSnapshot> work) {
+        if (!self || asked != self->generation_ || !self->queuedSave_) {
+            if (comments) comments->endSave(false);
+            return;
+        }
+        self->queuedSave_->work = std::move(work);
+        self->queuedSave_->ready = true;
+        self->startQueuedSave();
+    });
 }
 
-void BookmarkModel::startSave(bool removeHidden) {
-    saveQueued_.reset();
+// Bookmark edits still on their way to storage go first.
+void BookmarkModel::startQueuedSave() {
+    if (!queuedSave_ || !queuedSave_->ready || writing_ || !writes_.empty()) return;
+    QueuedSave save = std::move(*queuedSave_);
+    queuedSave_.reset();
+    if (save.work && !save.work->refusal.empty()) {
+        dropSave(save, QString::fromStdString(save.work->refusal));
+        return;
+    }
+    startSave(std::move(save));
+}
+
+void BookmarkModel::dropSave(const QueuedSave& save, const QString& reason) {
+    emit statusChanged();
+    emit historyChanged();
+    emit saveFinished(false, reason, false, 0, 0, 0);
+    if (save.comments) save.comments->endSave(false);
+}
+
+void BookmarkModel::startSave(QueuedSave save) {
     SafeSaveInput input;
     input.path = path_;
     input.documentId = documentId_;
     input.overlayRevision = editor_->revision();
     for (const auto* node : editor_->inOrder()) input.nodes.push_back(*node);
     input.base = editor_->base();
-    input.options.removeHidden = removeHidden;
+    input.options.removeHidden = save.removeHidden;
+    if (save.work) input.comments = SaveComments{std::move(*save.work), nullptr};
     saving_ = true;
     emit statusChanged();
     emit historyChanged();
     const auto generation = generation_;
-    service_->save(std::move(input), this, [this, generation](SafeSaveOutcome outcome) {
-        if (generation != generation_) return;
-        const auto finish = [this, outcome] {
+    service_->save(std::move(input), this, [this, generation, comments = save.comments](SafeSaveOutcome outcome) {
+        if (generation != generation_) {
+            if (comments) comments->endSave(outcome.pdfChanged);
+            return;
+        }
+        const auto finish = [this, outcome, comments] {
             saving_ = false;
             if (outcome.reason == QStringLiteral("recoveryRequired"))
                 setStatus(QStringLiteral("readOnly"), QStringLiteral("recoveryRequired"));
             emit statusChanged();
             emit historyChanged();
+            // The page view starts on the new file first, then the comments follow.
             emit saveFinished(outcome.ok, outcome.reason, outcome.pdfChanged, static_cast<int>(outcome.plan.added),
                               static_cast<int>(outcome.plan.changed), static_cast<int>(outcome.plan.removed));
+            if (comments) comments->endSave(outcome.pdfChanged);
         };
         if (!outcome.ok && !outcome.pdfChanged) {
             finish();
             return;
         }
         // The PDF changed: show exactly what is stored now (undo history starts over).
-        service_->reload(documentId_, this, [this, generation, finish](std::optional<bookmarks::OverlaySnapshot> snapshot) {
-            if (generation != generation_) return;
+        service_->reload(documentId_, this, [this, generation, finish, comments](std::optional<bookmarks::OverlaySnapshot> snapshot) {
+            if (generation != generation_) {
+                if (comments) comments->endSave(true);
+                return;
+            }
             if (snapshot) adoptSnapshot(std::move(snapshot->nodes), std::move(snapshot->base), snapshot->revision);
             finish();
         });
@@ -676,8 +729,11 @@ void BookmarkModel::detach() {
     libraryId_.clear();
     path_.clear();
     writes_.clear();
-    saveQueued_.reset();
+    if (const auto dropped = std::exchange(queuedSave_, std::nullopt); dropped && dropped->comments) dropped->comments->endSave(false);
+    saving_ = false;
     writing_ = false;
+    recovering_ = false;
+    ++attached_;
     outlineChangedOutside_ = false;
     reconcileInfo_.clear();
     hiddenCount_ = 0;
@@ -993,25 +1049,23 @@ void BookmarkModel::writeNext() {
                         }
                         writeNext();
                         emit historyChanged();
-                        if (saveQueued_ && !writing_) startSave(*saveQueued_);
+                        startQueuedSave();
                     });
 }
 
 void BookmarkModel::recoverFromFailedWrite(const QString& reason) {
     // Drop the queued changes and show exactly what is stored.
     writes_.clear();
-    if (saveQueued_) {
-        saveQueued_.reset();
-        emit statusChanged();
-        emit saveFinished(false, QStringLiteral("overlayChanged"), false, 0, 0, 0);
-    }
+    if (const auto dropped = std::exchange(queuedSave_, std::nullopt)) dropSave(*dropped, QStringLiteral("overlayChanged"));
     const auto generation = ++generation_;
-    writing_ = true;
+    recovering_ = true; // an edit made now would be lost when the stored list arrives
+    emit statusChanged();
     emit historyChanged();
     service_->reload(documentId_, this,
                      [this, generation, reason](std::optional<bookmarks::OverlaySnapshot> snapshot) {
                          if (generation != generation_) return;
-                         writing_ = false;
+                         recovering_ = false;
+                         emit statusChanged();
                          if (!snapshot) {
                              setStatus(QStringLiteral("readOnly"), QStringLiteral("storageError"));
                              return;

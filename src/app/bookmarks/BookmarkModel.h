@@ -8,6 +8,7 @@
 // the PDF's own outline read-only: research is never attached to a guess.
 // Qt Core only; presentation stays in QML.
 
+#include "app/annotations/AnnotationDocument.h"
 #include "app/bookmarks/BookmarkExchange.h"
 #include "app/bookmarks/BookmarkService.h"
 #include "core/bookmarks/BookmarkEditor.h"
@@ -103,10 +104,10 @@ public:
     [[nodiscard]] QVariantMap reconcileInfo() const { return reconcileInfo_; }
     [[nodiscard]] int conflictCount() const;
     // Not while a save into the PDF runs: its result must match what was saved.
-    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("editable") && !saving() && !exchanging_; }
+    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("editable") && !saving() && !exchanging_ && !recovering_; }
     [[nodiscard]] bool exchanging() const { return exchanging_; }
     [[nodiscard]] bool busy() const;
-    [[nodiscard]] bool saving() const { return saving_ || saveQueued_.has_value(); }
+    [[nodiscard]] bool saving() const { return saving_ || queuedSave_.has_value(); }
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] QString documentId() const { return QString::fromStdString(libraryId_); }
     [[nodiscard]] bool canUndo() const;
@@ -185,8 +186,9 @@ public:
     Q_INVOKABLE int setHidden(int row, bool hidden);
     // What Save would do now: {added, changed, kept, removed, refusal}.
     Q_INVOKABLE QVariantMap savePreview(bool removeHidden) const;
-    // Saves into the PDF on the bookmark worker; saveFinished reports.
-    Q_INVOKABLE void save(bool removeHidden);
+    // Saves into the PDF on the bookmark worker, with the book's comments when
+    // given; saveFinished reports.
+    Q_INVOKABLE void save(bool removeHidden, atlas::app::AnnotationDocument* comments = nullptr);
     // N5.5 export: format "json" (lossless .atlas-bookmarks.json), "markdown" or
     // "csv"; scope "all", "subtree" (row and below) or "local" (Atlas's own work).
     // hints: {title, pageCount, pageLabels}. Returns "" or an error name.
@@ -203,8 +205,10 @@ public:
     // Step 2: mode "end", "under" (the row), "merge" (skip what is already
     // here) or "replace"; one undo step. Returns the first new row or -1.
     int applyImport(const QString& mode, int row);
-    // Save a Copy: writes the bookmarks into a new PDF at `target`; copySaved reports.
-    Q_INVOKABLE void saveCopy(const QUrl& target, bool removeHidden);
+    // Save a Copy: writes bookmarks and comments into a new PDF at `target`; with
+    // `flatten` the comments become part of its pages. copySaved reports.
+    Q_INVOKABLE void saveCopy(const QUrl& target, bool removeHidden, atlas::app::AnnotationDocument* comments = nullptr,
+                              bool flatten = false);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
@@ -246,7 +250,15 @@ private:
     [[nodiscard]] bool isVisibleNode(const bookmarks::BookmarkNode& node) const;
     int run(bookmarks::EditResult result, const std::string& focusId);
     void persist(const bookmarks::EditResult& result);
-    void startSave(bool removeHidden);
+    struct QueuedSave final {
+        bool removeHidden{};
+        QPointer<AnnotationDocument> comments;
+        std::optional<annotations::SaveSnapshot> work;
+        bool ready{}; // the comments have answered
+    };
+    void startQueuedSave();
+    void startSave(QueuedSave save);
+    void dropSave(const QueuedSave& save, const QString& reason);
     void writeNext();
     void flushWrites();
     void recoverFromFailedWrite(const QString& reason);
@@ -284,7 +296,9 @@ private:
     };
     std::vector<PendingWrite> writes_;
     bool saving_{false};
-    std::optional<bool> saveQueued_; // a save waiting for the writes above (its removeHidden)
+    bool recovering_{false}; // reading back what is stored after a failed write
+    quint64 attached_{0};    // counts books, so a copy still answers after a failed write
+    std::optional<QueuedSave> queuedSave_; // waits for the writes above and the comments
     bool exchanging_{false};
     quint64 exchangeGeneration_{};
     std::shared_ptr<std::atomic_bool> exchangeCancelled_;

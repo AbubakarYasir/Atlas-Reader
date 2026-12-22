@@ -151,7 +151,7 @@ Item {
                 rightPadding: Theme.sm
                 topPadding: Theme.xs
                 bottomPadding: Theme.sm
-                readOnly: !note.info.editable
+                readOnly: !note.info.editable || note.annotations.status === "saving"
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 color: Theme.ink

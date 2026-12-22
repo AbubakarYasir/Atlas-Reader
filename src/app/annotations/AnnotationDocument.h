@@ -88,6 +88,7 @@ public:
     Q_INVOKABLE void detach();
     Q_INVOKABLE bool undo();
     Q_INVOKABLE bool redo();
+    bool backToPdf(); // everything as the PDF has it, one step to undo
     Q_INVOKABLE void clearSelection() { select({}); }
     [[nodiscard]] bool selectionMoves() const; // false: only marks that belong to words
     Q_INVOKABLE bool removeSelected();

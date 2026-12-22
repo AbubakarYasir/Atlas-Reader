@@ -110,6 +110,8 @@ public:
     Q_INVOKABLE bool openExternalLink(const QString& url) const;
     Q_INVOKABLE void showInFolderAt(int index) const;
     Q_INVOKABLE void showLibrary();
+    // Ctrl+Tab in the order of last use, the Library among the tabs. The walk ends when Ctrl is let go.
+    Q_INVOKABLE void recentTab(int step);
     // N5.1: re-run the capability check (also detects a change made outside Atlas).
     Q_INVOKABLE void recheckCapabilities(int index);
     // Looks whether another program changed the file; only then is it checked again.
@@ -151,6 +153,9 @@ private:
         std::unique_ptr<QFutureWatcher<atlas::reader::OpenResult>> watcher;
     };
 
+    bool eventFilter(QObject* watched, QEvent* event) override; // only while Ctrl+Tab goes through the tabs
+    [[nodiscard]] std::uint64_t frontTab() const;               // 0 is the Library
+    void endWalk();
     void beginOpen(const QString& sourcePath);
     void askFor(QVariantMap start); // for the tab in front
     void wake();                    // reads the book in front when it only had its tab
@@ -190,6 +195,9 @@ private:
     std::unordered_set<std::uint64_t> restored_;
     std::unordered_set<std::uint64_t> unsaved_;
     QStringList closed_;
+    std::vector<std::uint64_t> used_; // tabs, the last one shown first
+    std::vector<std::uint64_t> walk_; // the same while Ctrl is held
+    std::size_t walked_{};
     std::unordered_map<std::uint64_t, bool> held_; // being saved: was closing asked for meanwhile?
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};

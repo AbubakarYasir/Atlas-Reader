@@ -526,6 +526,22 @@ void check(const QString& folder) {
     waitFor([&] { return bookmarks.canUndo(); }, "storing it");
     require(!history.canRedo(), "After something new there is nothing to redo.");
 
+    // Back to the last saved version: comments and bookmarks together, one step.
+    const int before = document.count();
+    const int marks = bookmarks.totalCount();
+    require(history.undoKind() == QStringLiteral("bookmark.create"), "Undo names what it takes back.");
+    require(history.backToPdf(), "There is work to give up.");
+    waitFor([&] { return bookmarks.totalCount() == 0 && bookmarks.canUndo(); }, "giving up the bookmarks");
+    require(document.unsavedCount() == 0 && document.count() != before, "The comments are the PDF's again.");
+    history.undo();
+    waitFor([&] { return bookmarks.totalCount() == marks && bookmarks.canRedo(); }, "bringing the bookmarks back");
+    require(document.count() == before, "One Undo brings back both.");
+    history.redo();
+    waitFor([&] { return bookmarks.totalCount() == 0 && bookmarks.canUndo(); }, "and away again");
+    require(document.unsavedCount() == 0, "One Redo takes both.");
+    history.undo();
+    waitFor([&] { return bookmarks.totalCount() == marks && !document.editor().hasUnstored(); }, "and back");
+
     require(document.remove(note) && document.info(answer).isEmpty(), "Replies go with their note.");
     waitFor([&] { return !document.editor().hasUnstored(); }, "storing");
     document.detach();

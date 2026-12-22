@@ -42,13 +42,44 @@ DocumentHistory::Source DocumentHistory::next(bool undo) const {
     return bookmarkRedo < annotationRedo ? Source::bookmarks : Source::annotations;
 }
 
+QString DocumentHistory::kindOf(bool undo) const {
+    const Source source = next(undo);
+    if (source == Source::bookmarks) return QStringLiteral("bookmark.") + (undo ? bookmarks_->undoKind() : bookmarks_->redoKind());
+    if (source == Source::none) return {};
+    const auto kind = undo ? annotations_->editor().undoKind() : annotations_->editor().redoKind();
+    const auto name = kind ? annotations::editKindName(*kind) : std::string_view{};
+    return QStringLiteral("comment.") + QString::fromLatin1(name.data(), static_cast<qsizetype>(name.size()));
+}
+
+bool DocumentHistory::joined(std::uint64_t annotationStamp, std::uint64_t bookmarkStamp) const {
+    return reverted_ != 0 && annotationStamp == reverted_ && bookmarkStamp == reverted_ + 1;
+}
+
+bool DocumentHistory::backToPdf() {
+    const bool comments = annotations_ && annotations_->backToPdf();
+    reverted_ = comments ? annotations_->editor().undoStamp() : 0;
+    const bool bookmarks = bookmarks_ && bookmarks_->backToPdf();
+    return comments || bookmarks;
+}
+
 void DocumentHistory::undo() {
+    if (bookmarks_ && annotations_ && joined(annotations_->editor().undoStamp(), bookmarks_->undoStamp())) {
+        bookmarks_->undo();
+        annotations_->undo();
+        return;
+    }
     const Source source = next(true);
     if (source == Source::bookmarks) bookmarks_->undo();
     else if (source == Source::annotations) annotations_->undo();
 }
 
 void DocumentHistory::redo() {
+    if (bookmarks_ && annotations_ && next(false) != Source::none
+        && joined(annotations_->editor().redoStamp(), bookmarks_->redoStamp())) {
+        annotations_->redo();
+        bookmarks_->redo();
+        return;
+    }
     const Source source = next(false);
     if (source == Source::bookmarks) bookmarks_->redo();
     else if (source == Source::annotations) annotations_->redo();

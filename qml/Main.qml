@@ -15,8 +15,9 @@ ApplicationWindow {
     y: firstPlace.y
     width: firstPlace.width
     height: firstPlace.height
-    minimumWidth: 760
-    minimumHeight: 560
+    // On a small screen at a large scale it can be as small as the screen.
+    minimumWidth: Math.min(760, Screen.desktopAvailableWidth)
+    minimumHeight: Math.min(560, Screen.desktopAvailableHeight)
     visibility: preferences.windowMaximized ? Window.Maximized : Window.Windowed
     function savePlace() {
         if (visibility === Window.Windowed) preferences.saveWindowPlace(Qt.rect(x, y, width, height), false)
@@ -132,8 +133,26 @@ ApplicationWindow {
 
     // Atlas closes once a running save is done; a failed save keeps it open to say why.
     property bool closeAfterSave: false
+    property bool leaving: false // closing every tab was agreed to
+    function asksToCloseAll() { return preferences.askBeforeCloseAll && readerController.rowCount() > 1 }
+    function closeAllTabs() {
+        if (asksToCloseAll()) readerDialogs.askCloseAll(false)
+        else readerController.closeAll()
+    }
+    Connections {
+        target: readerDialogs
+        function onCloseAllAgreed(leaving) {
+            if (leaving) { root.leaving = true; root.close() } else readerController.closeAll()
+        }
+    }
     onClosing: (close) => {
         savePlace()
+        // Tabs that come back at the next start are not lost, so nothing is asked then.
+        if (!leaving && !readerController.restoreEnabled && !readerController.sessionEnding && asksToCloseAll()) {
+            close.accepted = false
+            readerDialogs.askCloseAll(true)
+            return
+        }
         if (!readerController.held) return
         close.accepted = false
         closeAfterSave = true
@@ -145,7 +164,7 @@ ApplicationWindow {
             if (!saved) root.closeAfterSave = false
             else if (root.closeAfterSave && !readerController.held) root.close()
         }
-        function onCloseCancelled() { root.closeAfterSave = false; updates.stayOpen() }
+        function onCloseCancelled() { root.closeAfterSave = false; root.leaving = false; updates.stayOpen() }
     }
 
     readonly property bool inReader: readerController.activeIndex >= 0
@@ -164,13 +183,13 @@ ApplicationWindow {
         case "open": pdfDialog.open(); return
         case "addFolder": folderDialog.open(); return
         case "library": readerController.showLibrary(); return
-        case "preferences": preferencesDialog.openPage("general"); return
+        case "preferences": preferencesDialog.openPage(""); return
         case "skins": backstage.page = "skins"; backstage.visible = true; return
         case "about": aboutDialog.open(); return
         case "checkUpdates": updateDialog.checkNow(); return
         case "fullScreen": AppState.fullScreen = !AppState.fullScreen; return
         case "exit": root.close(); return
-        case "closeAll": readerController.closeAll(); return
+        case "closeAll": root.closeAllTabs(); return
         case "reopenTab": readerController.reopenClosed(); return
         case "pageGaps": preferences.pageGaps = !preferences.pageGaps; return
         case "rescan": readerController.showLibrary(); libraryController.rescan(); return
@@ -199,7 +218,9 @@ ApplicationWindow {
         case "find": tab.openFind(); return
         case "search": tab.openSearch(); return
         case "save": tab.save(); return
+        case "saveAs": tab.saveAs(); return
         case "saveCopy": tab.saveCopy(false); return
+        case "revert": if (tab.canRevert) readerDialogs.askRevert(tab); return
         case "saveFlat": tab.saveCopy(true); return
         case "exportBookmarks": tab.exportBookmarks(); return
         case "importBookmarks": tab.importBookmarks(); return
@@ -255,7 +276,7 @@ ApplicationWindow {
     function keys(sequence) { atlasSystem.keyboard; return atlasSystem.keys(sequence) }
     Shortcut { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
     Shortcut { sequence: "Ctrl+Shift+O"; onActivated: folderDialog.open() }
-    Shortcut { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("general") }
+    Shortcut { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("") }
     Shortcut { sequence: "Ctrl+F"; enabled: !root.inReader; onActivated: libraryView.searchField.forceActiveFocus() }
     // Reader text (N4.5, FOXIT_PARITY §4)
     Shortcut { sequence: "Ctrl+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
@@ -299,7 +320,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
-    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
+    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveAs() }
     Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.readMode = false; AppState.fullScreen = false; titleBar.openSearch() } }
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
@@ -330,11 +351,14 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }
-    Shortcut { sequence: "Ctrl+Shift+W"; enabled: readerController.hasSessions; onActivated: readerController.closeAll() }
+    Shortcut { sequence: "Ctrl+Shift+W"; enabled: readerController.hasSessions; onActivated: root.closeAllTabs() }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: readerController.canReopen; onActivated: readerController.reopenClosed() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: root.close() }
-    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+Shift+Page Down"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(1) }
-    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Page Up"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
+    function nextTab(step) { if (preferences.recentTabOrder) readerController.recentTab(step); else reader.cycleTab(step) }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: readerController.hasSessions; onActivated: root.nextTab(1) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: readerController.hasSessions; onActivated: root.nextTab(-1) }
+    Shortcut { sequence: "Ctrl+Shift+Page Down"; enabled: readerController.hasSessions; onActivated: reader.cycleTab(1) }
+    Shortcut { sequence: "Ctrl+Shift+Page Up"; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
     Shortcut { sequence: "Ctrl+G"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
     Shortcut { sequence: "Ctrl+F11"; onActivated: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false } }
@@ -428,7 +452,10 @@ ApplicationWindow {
             else if (qaShow === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
             else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
             else if (qaShow === "skins") { backstage.page = "skins"; backstage.visible = true }
-            else if (qaShow.indexOf("preferences") === 0) preferencesDialog.openPage(qaShow.split(":")[1] || "general")
+            else if (qaShow.indexOf("preferences") === 0) {
+                preferencesDialog.openPage(qaShow.split(":")[1] || "general")
+                if (qaShow.split(":")[2]) preferencesDialog.item.setQuery(qaShow.split(":")[2])
+            }
             else if (qaShow === "about") aboutDialog.open()
             else if (qaShow === "shortcuts") shortcutsDialog.open()
             else if (qaShow === "changed" && reader.currentTab) reader.currentTab.changedQa = true
@@ -469,6 +496,8 @@ ApplicationWindow {
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
             else if (qaShow === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
             else if (qaShow === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
+            else if (qaShow === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
+            else if (qaShow === "close-all") readerDialogs.askCloseAll(false)
             else if (qaShow === "gone" && reader.currentTab) reader.currentTab.goneQa = true
             else if (qaShow === "email") readerDialogs.confirmLink("mailto:reader@example.org")
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
@@ -674,6 +703,8 @@ ApplicationWindow {
                 }
                 DocumentTabBar {
                     id: documentTabs
+                    onOpenPdfRequested: pdfDialog.open()
+                    onCloseAllRequested: root.closeAllTabs()
                     Layout.fillWidth: true
                     visible: !(AppState.chromeHidden && root.inReader)
                 }
@@ -711,9 +742,11 @@ ApplicationWindow {
                 onCloseRequested: visible = false
                 onOpenFileRequested: { visible = false; pdfDialog.open() }
                 onOpenFolderRequested: (folder) => { visible = false; pdfDialog.currentFolder = readerController.fileUrl(folder); pdfDialog.open() }
-                onPreferencesRequested: { visible = false; preferencesDialog.openPage("general") }
+                onPreferencesRequested: { visible = false; preferencesDialog.openPage("") }
                 onCommandRequested: (command) => { visible = false; root.runCommand(command) }
                 onExitRequested: root.close()
+                onCloseAllRequested: root.closeAllTabs()
+                book: root.inReader ? reader.currentTab : null
             }
 
             // Clicking outside a temporarily shown (collapsed) ribbon hides it.

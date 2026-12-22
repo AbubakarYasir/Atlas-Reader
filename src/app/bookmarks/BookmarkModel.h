@@ -224,6 +224,7 @@ public:
     Q_INVOKABLE int remove(int row);
     Q_INVOKABLE int removeKeepingChildren(int row); // one bookmark; those inside it take its place
     Q_INVOKABLE void sortByPage();
+    bool backToPdf(); // everything as the PDF has it, one step to undo
     // What the move commands can do with this row now: {up, down, indent, outdent}.
     Q_INVOKABLE QVariantMap moveOptions(int row) const;
     Q_INVOKABLE int moveUp(int row);

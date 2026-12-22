@@ -58,7 +58,10 @@ enum class EditKind : std::uint8_t {
     duplicate,
     paste,
     importFile,
+    revert,
 };
+
+[[nodiscard]] std::string_view editKindName(EditKind kind);
 
 struct EditResult final {
     bool ok{false};
@@ -161,6 +164,8 @@ public:
     EditResult remove(std::span<const std::string> ids); // with every reply to them
     // Brings back annotations of the PDF that wait to be removed from it.
     EditResult restore(std::span<const std::string> ids);
+    // Everything as the PDF has it: Atlas's own comments go, the PDF's are as they were. One undo step.
+    EditResult revert();
     EditResult translate(std::span<const std::string> ids, double dx, double dy);
     EditResult scale(std::span<const std::string> ids, const Rect& from, const Rect& to);
     // Turned together round the middle of them all, in degrees clockwise, and kept on the page.

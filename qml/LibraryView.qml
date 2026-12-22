@@ -189,10 +189,10 @@ Item {
                         text: modelData.name
                         detail: modelData.availability === "available" ? "" : I18n.t("library.folder." + modelData.availability)
                         selected: libraryController.selectedRootId === modelData.id
-                        Accessible.description: modelData.path
+                        Accessible.description: I18n.path(modelData.path)
                         ToolTip.visible: hovered && !folderMenu.visible
                         ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: I18n.ltr(modelData.path)
+                        ToolTip.text: I18n.path(modelData.path)
                         onClicked: libraryController.selectedRootId = modelData.id
                         Keys.onDeletePressed: library.askRemoveFolder(modelData)
                         Keys.onMenuPressed: folderMenu.openFor(this)
@@ -215,7 +215,7 @@ Item {
                             popup(row, point ? point.x : Theme.sm, point ? point.y : row.height)
                         }
                         AtlasMenuItem { iconName: "folder_open"; text: I18n.t("library.openFolder"); onTriggered: readerController.showPathInFolder(folderMenu.folder.path) }
-                        AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(folderMenu.folder.path) }
+                        AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(folderMenu.folder.path)) }
                         AtlasMenuItem {
                             text: I18n.t("library.locateFolder")
                             onTriggered: { locateDialog.rootId = folderMenu.folder.id; locateDialog.open() }
@@ -402,7 +402,7 @@ Item {
                         onTriggered: libraryController.setFavorite(bookMenu.book.documentId, !bookMenu.book.favorite)
                     }
                     AtlasMenuSeparator {}
-                    AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(bookMenu.book.sourcePath) }
+                    AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(bookMenu.book.sourcePath)) }
                     AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(bookMenu.book.sourcePath) }
                 }
 
@@ -511,7 +511,7 @@ Item {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
+                                    text: I18n.path(bookCell.sourcePath)
                                     color: Theme.muted
                                     font.family: I18n.systemFamily
                                     font.pixelSize: Theme.fontCaption
@@ -589,7 +589,7 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: bookCell.detailLine.length > 0 ? I18n.content(bookCell.detailLine) : I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
+                                text: bookCell.detailLine.length > 0 ? I18n.content(bookCell.detailLine) : I18n.path(bookCell.sourcePath)
                                 color: Theme.muted
                                 font.family: bookCell.detailLine.length > 0 ? I18n.contentFamily(text) : I18n.systemFamily
                                 font.pixelSize: Theme.fontCaption

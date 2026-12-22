@@ -1579,6 +1579,14 @@ void BookmarkModel::sortByPage() {
     run(editor_->sortBy(place), {});
 }
 
+bool BookmarkModel::backToPdf() {
+    if (!editable()) return false;
+    const auto result = editor_->revert();
+    if (!result.ok) return false;
+    run(result, {});
+    return true;
+}
+
 QVariantMap BookmarkModel::moveOptions(int row) const {
     bool before = false;
     bool after = false;

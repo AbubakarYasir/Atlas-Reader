@@ -120,6 +120,27 @@ std::string validate(const Annotation& annotation) {
     return {};
 }
 
+std::string_view editKindName(EditKind kind) {
+    switch (kind) {
+    case EditKind::add: return "add";
+    case EditKind::remove: return "remove";
+    case EditKind::restore: return "restore";
+    case EditKind::move: return "move";
+    case EditKind::resize: return "resize";
+    case EditKind::rotate: return "rotate";
+    case EditKind::style: return "style";
+    case EditKind::contents: return "contents";
+    case EditKind::hide: return "hide";
+    case EditKind::show: return "show";
+    case EditKind::erase: return "erase";
+    case EditKind::duplicate: return "duplicate";
+    case EditKind::paste: return "paste";
+    case EditKind::importFile: return "importFile";
+    case EditKind::revert: return "revert";
+    }
+    return "unknown";
+}
+
 LoadResult AnnotationEditor::load(StoredAnnotations stored) {
     LoadResult result;
     const auto reject = [&result](std::size_t index, bool inPdfVersions, const std::string& id, std::string reason) {
@@ -569,6 +590,26 @@ EditResult AnnotationEditor::restore(std::span<const std::string> ids) {
         Annotation back = a;
         back.state = StorageState::localOverride; // Embedded again if it equals the PDF's version
         edit(entry, a, std::move(back));
+    }
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::revert() {
+    if (gesture_) return refuse("busy");
+    Entry entry{EditKind::revert, {}};
+    for (const auto& [key, a] : items_) {
+        if (a.state != StorageState::embedded) entry.items.emplace_back(a.id, Snapshot{a, std::nullopt});
+    }
+    for (const auto& [id, snapshot] : entry.items) {
+        const Annotation* saved = pdfVersion(id);
+        if (saved == nullptr) {
+            drop(id);
+            continue;
+        }
+        Annotation back = *saved;
+        back.state = StorageState::embedded;
+        back.order = snapshot.before->order;
+        put(std::move(back));
     }
     return commit(std::move(entry));
 }

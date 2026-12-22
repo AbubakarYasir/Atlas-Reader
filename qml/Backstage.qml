@@ -24,9 +24,8 @@ Rectangle {
             stage.missing = gone
         }
     }
-    // The folders of the recent files, the latest first.
-    readonly property var folders: preferences.recentFiles.map(path => path.replace(/[\\/][^\\/]*$/, ""))
-        .filter((folder, at, all) => folder.length > 0 && all.indexOf(folder) === at).slice(0, 6)
+    property var book: null                     // the ReaderTab in front, or null in the Library
+    signal closeAllRequested()
     signal preferencesRequested()
     signal exitRequested()
     signal commandRequested(string command)   // one of the window's commands (Main.runCommand)
@@ -63,6 +62,14 @@ Rectangle {
         focusPolicy: Qt.StrongFocus
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
+        Keys.onUpPressed: step(false)
+        Keys.onDownPressed: step(true)
+        // Up and Down go round the list the item is in.
+        function step(forward) {
+            let next = stageItem.nextItemInFocusChain(forward)
+            while (next && next !== stageItem && next.parent !== stageItem.parent) next = next.nextItemInFocusChain(forward)
+            if (next) next.forceActiveFocus(Qt.TabFocusReason)
+        }
         Accessible.role: Accessible.MenuItem
         Accessible.name: text
         background: Rectangle {
@@ -109,8 +116,10 @@ Rectangle {
                 spacing: 7   // Foxit: 31 px items on a 38 px pitch
                 StageItem { id: openItem; text: I18n.t("backstage.open"); selected: stage.page === "open"; onClicked: stage.page = "open" }
                 StageDivider {}
-                StageItem { text: I18n.t("save.qat"); enabled: readerController.activeIndex >= 0; onClicked: stage.commandRequested("save") }
-                StageItem { text: I18n.t("save.copyNext"); enabled: readerController.activeIndex >= 0; onClicked: stage.commandRequested("saveCopy") }
+                StageItem { text: I18n.t("save.qat"); enabled: stage.book !== null && stage.book.canSave; onClicked: stage.commandRequested("save") }
+                StageItem { text: I18n.t("save.copyNext"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveAs") }
+                StageItem { text: I18n.t("save.copy"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveCopy") }
+                StageItem { text: I18n.t("save.revert"); enabled: stage.book !== null && stage.book.canRevert; onClicked: stage.commandRequested("revert") }
                 StageDivider {}
                 StageItem {
                     text: I18n.t("backstage.close")
@@ -120,7 +129,7 @@ Rectangle {
                 StageItem {
                     text: I18n.t("backstage.closeAll")
                     enabled: readerController.hasSessions
-                    onClicked: { readerController.closeAll(); stage.closeRequested() }
+                    onClicked: { stage.closeRequested(); stage.closeAllRequested() }
                 }
                 StageDivider {}
                 StageItem { text: I18n.t("backstage.skins"); selected: stage.page === "skins"; onClicked: stage.page = "skins" }
@@ -161,7 +170,7 @@ Rectangle {
                     text: I18n.t("backstage.recent")
                     Accessible.selected: true
                     background: Rectangle { radius: Theme.radiusSmall; color: Theme.hover; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.focusRing }
-                    onClicked: if (recentList.count > 0) { recentList.currentIndex = 0; recentList.itemAtIndex(0).forceActiveFocus(Qt.TabFocusReason) }
+                    onClicked: recentList.enter()
                 }
                 StageItem {
                     Layout.leftMargin: 14
@@ -172,22 +181,60 @@ Rectangle {
                 Label {
                     Layout.leftMargin: 24
                     Layout.topMargin: 14
-                    visible: stage.folders.length > 0
+                    visible: preferences.recentFolders.length > 0
                     text: I18n.t("backstage.folders")
                     color: Theme.muted
                     font.pixelSize: Theme.fontCaption
                 }
                 Repeater {
-                    model: stage.folders
+                    model: preferences.recentFolders
                     delegate: StageItem {
+                        id: folderItem
                         required property string modelData
+                        readonly property bool pinned: preferences.pinnedFolders.indexOf(modelData) >= 0
                         Layout.leftMargin: 14
                         Layout.rightMargin: 14
                         text: I18n.content(modelData.split(/[\\/]/).pop() || modelData)
                         ToolTip.visible: hovered
                         ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: I18n.ltr(modelData)
+                        ToolTip.text: I18n.path(modelData)
+                        Accessible.description: I18n.path(modelData)
                         onClicked: stage.openFolderRequested(modelData)
+                        IconImage {
+                            visible: folderItem.pinned
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: Theme.icon("pin")
+                            sourceSize.width: 14
+                            sourceSize.height: 14
+                            color: Theme.accent
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (point) => folderMenu.popup(folderItem, point.position.x, point.position.y)
+                        }
+                        HoldTap { onHeld: (point) => folderMenu.popup(folderItem, point.x, point.y) }
+                        Keys.onDeletePressed: preferences.removeRecentFolder(modelData)
+                        Keys.onPressed: event => {
+                            if (!AppState.isMenuKey(event)) return
+                            folderMenu.popup(folderItem, 0, folderItem.height)
+                            event.accepted = true
+                        }
+                        AtlasMenu {
+                            id: folderMenu
+                            AtlasMenuItem { iconName: "open"; text: I18n.t("action.open"); onTriggered: stage.openFolderRequested(folderItem.modelData) }
+                            AtlasMenuItem {
+                                iconName: "pin"
+                                text: folderItem.pinned ? I18n.t("backstage.unpin") : I18n.t("backstage.pin")
+                                onTriggered: preferences.setFolderPinned(folderItem.modelData, !folderItem.pinned)
+                            }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(folderItem.modelData)) }
+                            AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(folderItem.modelData) }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { iconName: "dismiss"; text: I18n.t("backstage.removeRecent"); onTriggered: preferences.removeRecentFolder(folderItem.modelData) }
+                        }
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -201,15 +248,29 @@ Rectangle {
                 Label {
                     Layout.topMargin: 22
                     Layout.leftMargin: 28
-                    Layout.bottomMargin: 16
+                    Layout.bottomMargin: 12
                     text: I18n.t("backstage.recent")
                     color: Theme.ink
                     font.pixelSize: Theme.fontTitle
                 }
-                Label {
+                AtlasSearchField {
+                    id: recentSearch
                     Layout.leftMargin: 28
+                    Layout.bottomMargin: 12
+                    Layout.preferredWidth: 320
+                    visible: preferences.recentFiles.length > 0
+                    placeholderText: I18n.t("backstage.findRecent")
+                    Accessible.name: placeholderText
+                    Keys.onDownPressed: recentList.enter()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 28
+                    Layout.rightMargin: 28
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
                     visible: recentList.count === 0
-                    text: I18n.t("backstage.noRecent")
+                    text: I18n.t(preferences.recentFiles.length > 0 ? "backstage.noMatch" : "backstage.noRecent")
                     color: Theme.muted
                 }
                 ListView {
@@ -222,8 +283,33 @@ Rectangle {
                     Layout.rightMargin: 28
                     clip: true
                     // Pinned files first (Foxit: pin to the Recent list).
-                    model: preferences.recentFiles.filter(f => preferences.pinnedFiles.indexOf(f) >= 0)
-                        .concat(preferences.recentFiles.filter(f => preferences.pinnedFiles.indexOf(f) < 0))
+                    readonly property string words: I18n.fold(recentSearch.text.trim())
+                    readonly property var found: preferences.recentFiles.filter(f => words.length === 0 || I18n.fold(f).indexOf(words) >= 0)
+                    model: found.filter(f => preferences.pinnedFiles.indexOf(f) >= 0)
+                        .concat(found.filter(f => preferences.pinnedFiles.indexOf(f) < 0))
+                    // One stop for Tab; Up, Down, Home and End move in it.
+                    activeFocusOnTab: count > 0
+                    keyNavigationEnabled: true
+                    currentIndex: -1
+                    function enter() {
+                        if (count === 0) return
+                        currentIndex = 0
+                        forceActiveFocus(Qt.TabFocusReason)
+                    }
+                    function drop(path) {
+                        const at = currentIndex
+                        const here = activeFocus
+                        preferences.removeRecentFile(path)
+                        currentIndex = Math.min(at, count - 1)
+                        if (here && count > 0) forceActiveFocus(Qt.TabFocusReason)
+                    }
+                    onActiveFocusChanged: if (activeFocus && currentIndex < 0) currentIndex = 0
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Home) currentIndex = 0
+                        else if (event.key === Qt.Key_End) currentIndex = count - 1
+                        else return
+                        event.accepted = true
+                    }
                     ScrollBar.vertical: AtlasScrollBar {}
                     delegate: AbstractButton {
                         id: row
@@ -234,7 +320,7 @@ Rectangle {
                         width: ListView.view.width - Theme.scrollBar
                         height: 54 + Theme.scriptExtra
                         hoverEnabled: true
-                        focusPolicy: Qt.StrongFocus
+                        focusPolicy: Qt.NoFocus
                         Accessible.role: Accessible.ListItem
                         Accessible.name: fileName
                         Accessible.description: whenOpened.text
@@ -246,6 +332,7 @@ Rectangle {
                         HoldTap { onHeld: (point) => recentMenu.popup(row, point.x, point.y) }
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
+                        Keys.onDeletePressed: recentList.drop(modelData)
                         Keys.onPressed: event => {
                             if (!AppState.isMenuKey(event)) return
                             recentMenu.popup(row, 0, row.height)
@@ -260,14 +347,14 @@ Rectangle {
                                 onTriggered: preferences.setPinned(row.modelData, !row.pinned)
                             }
                             AtlasMenuSeparator {}
-                            AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(row.modelData) }
+                            AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(row.modelData)) }
                             AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(row.modelData) }
                             AtlasMenuSeparator {}
-                            AtlasMenuItem { iconName: "dismiss"; text: I18n.t("backstage.removeRecent"); onTriggered: preferences.removeRecentFile(row.modelData) }
+                            AtlasMenuItem { iconName: "dismiss"; text: I18n.t("backstage.removeRecent"); onTriggered: recentList.drop(row.modelData) }
                         }
                         background: Rectangle {
                             color: row.down ? Theme.pressed : row.hovered ? Theme.hover : "transparent"
-                            border.width: row.visualFocus ? 2 : 0
+                            border.width: row.activeFocus ? 2 : 0
                             border.color: Theme.focusRing
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hover }
                         }
@@ -295,7 +382,7 @@ Rectangle {
                                 Label {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignLeft
-                                    text: I18n.ltr(I18n.contentIn(row.modelData, I18n.systemFamily))
+                                    text: I18n.path(row.modelData)
                                     color: Theme.muted
                                     elide: Text.ElideMiddle
                                     font.family: I18n.systemFamily
@@ -310,7 +397,8 @@ Rectangle {
                                 font.pixelSize: Theme.fontCaption
                             }
                             AtlasToolButton {
-                                visible: row.pinned || row.hovered || activeFocus
+                                visible: row.pinned || row.hovered || row.activeFocus
+                                focusPolicy: Qt.NoFocus
                                 iconSize: 14
                                 iconName: "pin"
                                 iconColor: row.pinned ? Theme.accent : Theme.muted
@@ -320,11 +408,12 @@ Rectangle {
                                 onClicked: preferences.setPinned(row.modelData, !row.pinned)
                             }
                             AtlasToolButton {
-                                visible: row.hovered || activeFocus
+                                visible: row.hovered || row.activeFocus
+                                focusPolicy: Qt.NoFocus
                                 iconSize: 14
                                 iconName: "dismiss"
                                 text: I18n.t("backstage.removeRecent")
-                                onClicked: preferences.removeRecentFile(row.modelData)
+                                onClicked: recentList.drop(row.modelData)
                             }
                         }
                     }

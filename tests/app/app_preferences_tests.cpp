@@ -58,6 +58,23 @@ int main(int argc, char** argv) {
                 require(shelf.positionFor(now).value(QStringLiteral("page")).toInt() == 12 && shelf.positionFor(now).value(QStringLiteral("pages")).toInt() == 300,
                         "And the place in the book.");
             }
+            {
+                atlas::app::AppPreferences shelf{dir.filePath(QStringLiteral("folders.ini"))};
+                const QStringList drives{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")};
+                for (const QString& name : drives) shelf.addRecentFile(QStringLiteral("D:/%1/book.pdf").arg(name));
+                shelf.addRecentFile(QStringLiteral("D:/a/second.pdf"));
+                require(shelf.recentFolders() == QStringList{QStringLiteral("D:/a"), QStringLiteral("D:/c"), QStringLiteral("D:/b")}, "The folder used last comes first, once.");
+                shelf.setFolderPinned(QStringLiteral("D:/b"), true);
+                shelf.removeRecentFolder(QStringLiteral("D:/c"));
+                require(shelf.recentFolders() == QStringList{QStringLiteral("D:/b"), QStringLiteral("D:/a")}, "A pinned one leads, a removed one is gone.");
+                require(shelf.recentFiles().size() == 4, "Its files stay in their list.");
+                shelf.addRecentFile(QStringLiteral("D:/c/book.pdf"));
+                require(shelf.recentFolders().contains(QStringLiteral("D:/c")), "It is back once a file in it is opened.");
+                shelf.removeRecentFolder(QStringLiteral("D:/c"));
+                shelf.moveFolder(QStringLiteral("D:/b"), QStringLiteral("E:/b"), {}, {});
+                require(atlas::app::AppPreferences{dir.filePath(QStringLiteral("folders.ini"))}.recentFolders()
+                            == QStringList{QStringLiteral("E:/b"), QStringLiteral("D:/a")}, "Kept for the next start, and moved with its folder.");
+            }
             require(prefs.bookView(), "A book is shown as it asks to be, unless the reader says otherwise.");
             prefs.setBookView(false);
 
@@ -123,6 +140,15 @@ int main(int argc, char** argv) {
             prefs.setInstallUpdates(false);
             prefs.setAskBeforeSave(false);
             prefs.setAskBeforeClose(false);
+            require(prefs.recentTabOrder() && prefs.wheelSwitchesTabs() && !prefs.doubleClickClosesTab() && prefs.askBeforeCloseAll(), "Tabs begin as in Foxit.");
+            prefs.setRecentTabOrder(false);
+            prefs.setWheelSwitchesTabs(false);
+            prefs.setDoubleClickClosesTab(true);
+            prefs.setAskBeforeCloseAll(false);
+            const QVariantMap usual = atlas::app::AppPreferences::defaults();
+            require(usual.value(QStringLiteral("askBeforeClose")).toBool() && usual.value(QStringLiteral("recentTabOrder")).toBool()
+                        && usual.value(QStringLiteral("recentLimit")).toInt() == 20 && !usual.value(QStringLiteral("doubleClickClosesTab")).toBool(),
+                    "The usual settings are those of a new profile.");
             require(prefs.commentBar() && !prefs.openNewNotes(), "Comments begin as they always did.");
             prefs.setCommentBar(false);
             prefs.setOpenNewNotes(true);
@@ -151,6 +177,7 @@ int main(int argc, char** argv) {
                         prefs.identityEmail() == QStringLiteral("reader@example.org"),
                     "Identity persists exactly as typed.");
             require(!prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options persist.");
+            require(!prefs.recentTabOrder() && !prefs.wheelSwitchesTabs() && prefs.doubleClickClosesTab() && !prefs.askBeforeCloseAll(), "Tab choices persist.");
             require(prefs.navPanel() == QStringLiteral("signatures"), "The Signatures panel stays open across restarts.");
             require(!prefs.installUpdates() && !prefs.askBeforeSave() && !prefs.askBeforeClose() && !prefs.commentBar() && prefs.openNewNotes() && prefs.trustsLink(QStringLiteral("https://shamela.ws/x")), "What is not asked again stays so.");
             require(prefs.welcomeShown() && prefs.updateCheckDays() == 7 && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")

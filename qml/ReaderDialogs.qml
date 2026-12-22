@@ -38,6 +38,13 @@ Item {
         if (saveQuestion.tabs.indexOf(tab) < 0) saveQuestion.tabs = saveQuestion.tabs.concat([tab])
         saveQuestion.open()
     }
+    // Several books: every tab, or (leaving) Atlas itself.
+    function askCloseAll(leaving) {
+        closeAllQuestion.leaving = leaving
+        closeAllQuestion.tabs = readerController.rowCount()
+        closeAllQuestion.open()
+    }
+    signal closeAllAgreed(bool leaving)
     function showToast(text) { notices.say(text) }
     // Why something did not happen, and what to do. It stays until it is closed.
     function showProblem(text) { notices.report(text) }
@@ -292,6 +299,44 @@ Item {
         AtlasButton { id: saveFirst; kind: "primary"; text: I18n.t("save.action"); onClicked: saveQuestion.finish(true) }
         AtlasButton { text: I18n.t("close.dontSave"); onClicked: saveQuestion.finish(false) }
         AtlasButton { text: I18n.t("prefs.cancel"); onClicked: saveQuestion.close() }
+    }
+
+    function askRevert(tab) { revertQuestion.tab = tab; revertQuestion.open() }
+    MessageWindow {
+        id: revertQuestion
+        property var tab: null
+        warning: true
+        title: I18n.t("save.revertTitle")
+        text: I18n.t("save.revertQuestion")
+        detail: I18n.t("save.revertDetail")
+        onOpened: revertCancel.forceActiveFocus(Qt.TabFocusReason)
+        onClosed: tab = null
+        AtlasButton {
+            text: I18n.t("save.revert")
+            onClicked: { const book = revertQuestion.tab; revertQuestion.close(); if (book) book.revert() }
+        }
+        AtlasButton { id: revertCancel; kind: "primary"; text: I18n.t("prefs.cancel"); onClicked: revertQuestion.close() }
+    }
+
+    MessageWindow {
+        id: closeAllQuestion
+        property bool leaving: false
+        property int tabs: 0
+        title: I18n.t(leaving ? "app.name" : "tab.closeAll")
+        text: I18n.t("closeAll.question", tabs)
+        extra: AtlasCheckBox { id: closeAllNotAgain; Layout.fillWidth: true; text: I18n.t("question.notAgain") }
+        onOpened: { closeAllNotAgain.checked = false; closeAllYes.forceActiveFocus(Qt.TabFocusReason) }
+        AtlasButton {
+            id: closeAllYes
+            kind: "primary"
+            text: I18n.t("tab.closeAll")
+            onClicked: {
+                if (closeAllNotAgain.checked) preferences.askBeforeCloseAll = false
+                closeAllQuestion.close()
+                dialogs.closeAllAgreed(closeAllQuestion.leaving)
+            }
+        }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: closeAllQuestion.close() }
     }
 
     Notices { id: notices }

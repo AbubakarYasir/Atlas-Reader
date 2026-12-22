@@ -9,11 +9,11 @@ import QtQuick.Layouts
 // same book go straight ahead with the same choice. A flattened copy always asks.
 DialogWindow {
     id: dialog
-    title: I18n.t(mode === "flatten" ? "save.flatTitle" : mode === "copy" ? "save.copyTitle" : "save.title")
+    title: I18n.t(mode === "flatten" ? "save.flatTitle" : mode === "copy" ? "save.copyTitle" : mode === "as" ? "save.asTitle" : "save.title")
 
     required property var bookmarks     // BookmarkModel
     required property var comments      // AnnotationDocument
-    property string mode: "save"        // "save", "copy" or "flatten"
+    property string mode: "save"        // "save", "as", "copy" or "flatten"
     signal accepted(bool removeHidden, string mode)
 
     property var preview: ({})
@@ -82,7 +82,7 @@ DialogWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
-                    text: I18n.t(dialog.mode === "save" ? "save.safety" : "save.copySafety")
+                    text: I18n.t(dialog.mode === "save" ? "save.safety" : dialog.mode === "as" ? "save.asSafety" : "save.copySafety")
                     color: Theme.muted
                     font.family: I18n.uiFamily
                 }

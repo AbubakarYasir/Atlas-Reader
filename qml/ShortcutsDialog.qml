@@ -29,7 +29,7 @@ DialogWindow {
         { id: "leave", key: "shortcuts.leave", keys: "Esc" }
     ]
     readonly property var groups: [
-        { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveCopy", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "preferences", "exit"] },
+        { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveAs", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "preferences", "exit"] },
         { key: "shortcuts.pages", ids: ["goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "previousView", "nextView", "autoScroll"] },
         { key: "ribbon.view", ids: ["zoomIn", "zoomOut", "zoomTo", "actualSize", "fitPage", "fitWidth", "fitVisible", "rotateClockwise", "rotateCounterclockwise", "readMode", "fullScreen", "togglePanels", "rightPanel", "ribbon"] },
         { key: "ribbon.edit", ids: ["undo", "redo", "copy", "cut", "paste", "pasteInPlace", "selectAll", "deselect", "find", "search", "nextResult", "previousResult", "bookmark"] },

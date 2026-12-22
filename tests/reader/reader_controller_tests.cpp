@@ -1,5 +1,6 @@
 #include "app/reader/ReaderController.h"
 
+#include <QKeyEvent>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -304,6 +305,26 @@ int main(int argc, char* argv[]) {
             tabs.openLocalFile(QUrl::fromLocalFile(simplePdf));
             tabs.reopenClosed();
             require(tabs.rowCount() == 2 && !tabs.canReopen(), "A book opened by hand is no longer among the closed ones.");
+            // Ctrl+Tab: the order of last use, the Library among the tabs, until Ctrl is let go.
+            tabs.setActiveIndex(0);
+            tabs.setActiveIndex(1);
+            const auto letGo = [] {
+                QKeyEvent up{QEvent::KeyRelease, Qt::Key_Control, Qt::NoModifier};
+                QCoreApplication::sendEvent(qApp, &up);
+            };
+            tabs.recentTab(1);
+            require(tabs.activeIndex() == 0, "The tab before this one comes first.");
+            letGo();
+            tabs.recentTab(1);
+            require(tabs.activeIndex() == 1, "Pressed again, it goes back.");
+            tabs.recentTab(1);
+            require(tabs.activeIndex() == -1, "Held down, it goes on to the ones used longer ago.");
+            tabs.recentTab(1);
+            require(tabs.activeIndex() == 0, "And round again.");
+            tabs.recentTab(-1);
+            letGo();
+            require(tabs.activeIndex() == -1, "With Shift it goes the other way.");
+            tabs.setActiveIndex(1);
             tabs.closeAll();
             tabs.forgetClosed();
             tabs.reopenClosed();

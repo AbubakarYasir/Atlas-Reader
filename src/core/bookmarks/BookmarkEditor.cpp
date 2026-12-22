@@ -53,6 +53,7 @@ std::string_view editKindName(EditKind kind) {
     case EditKind::autoCreate: return "autoCreate";
     case EditKind::resolve: return "resolve";
     case EditKind::setLook: return "setLook";
+    case EditKind::revert: return "revert";
     }
     return "unknown";
 }
@@ -684,6 +685,37 @@ EditResult BookmarkEditor::resolveConflict(std::string_view id, bool keepMine) {
     nodes_.at(nodeId).state = S::localOverride;
     settleSourceState(nodes_.at(nodeId)); // Embedded when it now equals the PDF's bookmark
     return finish(EditKind::resolve, touched, nodeId);
+}
+
+EditResult BookmarkEditor::revert() {
+    if (pending_) return refuse("busy");
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    std::unordered_map<std::string, std::string> idOf; // by the PDF's key
+    for (const auto& [id, node] : nodes_) {
+        remember(touched, id);
+        if (source(node) != nullptr) idOf.emplace(*node.baseKey, id);
+    }
+    std::erase_if(nodes_, [this](const auto& entry) { return source(entry.second) == nullptr; });
+    for (auto& [id, node] : nodes_) {
+        const BaseNode& saved = *source(node);
+        node.title = saved.title;
+        node.location = saved.location;
+        node.look = saved.look;
+        node.position = saved.position;
+        node.conflict.reset();
+        node.state = S::embedded;
+        node.parentId.reset();
+        if (saved.parentKey) {
+            if (const auto parent = idOf.find(*saved.parentKey); parent != idOf.end()) node.parentId = parent->second;
+        }
+    }
+    rebuildIndex();
+    std::vector<std::string> groups;
+    for (const auto& [group, ids] : children_) groups.push_back(group);
+    for (const auto& group : groups) renumber(group, touched);
+    for (auto& [id, node] : nodes_) settleSourceState(node);
+    EditResult result = finish(EditKind::revert, touched, {});
+    return result.change.empty() ? refuse("unchanged") : result;
 }
 
 EditResult BookmarkEditor::createBatch(std::vector<NewBookmark> items, BatchPlacement placement,

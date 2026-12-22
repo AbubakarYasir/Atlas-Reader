@@ -20,6 +20,12 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A bookmark that opens a web page, an email address or another PDF now does so when clicked. Programs, scripts and files on other computers are never opened.
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
+- The File page has Save As and Revert. Save As makes a new PDF that takes the place of the open book, and Ctrl+Shift+S does the same; Save a Copy leaves the book open as before. Revert asks first, and one Undo brings your changes back.
+- Recent documents can be searched and walked through with the arrow keys, and Delete takes one off the list. Recent folders can be pinned, removed or shown in File Explorer.
+- File and folder addresses are written the Windows way, on the screen and when copied.
+- Ctrl+Tab goes through the tabs in the order you last used them, and the mouse wheel over the tabs switches them. Preferences → General can turn both off, and can let a double-click close a tab. Tabs show the whole file name while there is room.
+- Closing several tabs at once asks first, unless you tell it not to. Closing Atlas does not ask when the same tabs come back at the next start.
+- Preferences finds every setting on every page and marks it, also by its Arabic or Urdu words in any spelling. Restore Defaults brings back the settings of a new installation; nothing changes until you press OK.
 - When a book ends Atlas while it opens, its tab comes back at the next start but the book stays closed, so Atlas can always be started again.
 - A problem message stays until you close it; the next message stands above it. "Saving…" stays for as long as the save takes, also when Atlas is waiting to close.
 - Atlas starts in the language of Windows when that is English, Arabic or Urdu, and the Welcome window offers all three.

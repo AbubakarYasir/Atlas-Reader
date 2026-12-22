@@ -53,6 +53,7 @@ enum class EditKind : std::uint8_t {
     autoCreate,
     resolve,
     setLook,
+    revert,
 };
 
 // The parts of a look to change; the rest stays as each bookmark has it.
@@ -131,6 +132,9 @@ public:
     // bookmark if the PDF still has it, else as the reader's own). Otherwise
     // the PDF's version: title, destination and place as in the PDF.
     EditResult resolveConflict(std::string_view id, bool keepMine);
+    // Everything as the PDF has it: the reader's own bookmarks go, the PDF's stand as they
+    // were. Notes and tags on those stay, since a PDF cannot hold them.
+    EditResult revert();
     // Adds a whole tree in one step (one undo). Refused if empty or too large.
     // `under`: add the tree's top items as children of this bookmark instead
     // of at the top level (after/before its existing children; replace is top-level only).

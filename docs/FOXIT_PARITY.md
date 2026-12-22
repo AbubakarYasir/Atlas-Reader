@@ -113,7 +113,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Notifications bell | Title bar | Track J (local notices only before that) |
 | Ribbon collapse / pin (Ctrl+F11), double-click a tab | Ribbon | Done (N4.3) |
 | Classic menu bar (File, Edit, View, Tools, Help) as an option | View → Menu Bar | N7 (keyboard Alt menus) |
-| Document tabs: Ctrl+Tab, middle-click close, overflow list | Tab bar | Done (N4.3) |
+| Document tabs: Ctrl+Tab, middle-click close, overflow list | Tab bar | Done (N4.3); N6.R: order of last use, mouse wheel, double-click to close (off), full names while there is room |
 | Tab context menu: Close, Close Others, Close Left, Close Right, Close All, Copy Path, Open Containing Folder, Print Current/All Tabs | Right-click tab | Done (N4.4) · Print items N7 |
 | Tab groups: New Horizontal/Vertical Tab Group, move tabs between groups | Right-click tab | Track A (C17 side-by-side) |
 | Start page with recent files and tool wizard | Start tab | Done as the Library tab; tool wizard Track H |
@@ -132,7 +132,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Open → Recent Documents (pin, open a copy, copy path, remove), Computer, cloud places | Done: recent, Computer, remove · pin, copy path, open containing folder Done (N4.4) · open a copy N7 · cloud places Track J |
 | Create (blank, from file, scanner, clipboard, web page, template, portfolio, binder) | Track C (portfolio/binder Track H) |
 | Properties (Ctrl+D): description, security, fonts, initial view, custom, advanced, XMP | N7 (view and permitted edits) |
-| Save (Ctrl+S), Save As (Ctrl+Shift+S), Revert | Save Done (N5.4: bookmarks, safe save with backup) · Save a Copy Done (N5.4, Ctrl+Shift+S) · Revert: the recovery backup is kept in the profile; a Revert command is Track D |
+| Save (Ctrl+S), Save As (Ctrl+Shift+S), Revert | Done (N5.4, N6.R): a safe save with a backup · Save As opens the new PDF in place of the book · Save a Copy leaves the book open · Revert asks first and is one step to undo |
 | Print (Ctrl+P), Print preview, Batch Print, print current/all tabs | N7 (batch print Track H) |
 | Share: e-mail current/all tabs (Ctrl+Shift+L / K) | Track I |
 | Export (to images, Office, HTML, text) | Track C |

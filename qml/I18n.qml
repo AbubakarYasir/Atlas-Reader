@@ -106,6 +106,10 @@ QtObject {
         return "\u202A" + text + "\u202C"
     }
 
+    // A file's address as Windows writes it, and the same in the font for any script.
+    function nativePath(path) { return String(path).replace(/\//g, "\\") }
+    function path(path) { return ltr(contentIn(nativePath(path), systemFamily)) }
+
     // In the text's own direction: its first Arabic-script or Hebrew letter
     // makes it right to left; numbers and Latin text stay left to right.
     function isolate(text) {

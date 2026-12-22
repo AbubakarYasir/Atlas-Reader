@@ -379,7 +379,7 @@ Rectangle {
                 function a11yToggle() { panel.show(index) }
                 ToolTip.visible: book && hovered
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: book ? modelData.path : ""
+                ToolTip.text: book ? I18n.path(modelData.path) : ""
                 onClicked: panel.show(index)
                 IconImage {
                     id: sourceIcon

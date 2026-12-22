@@ -290,6 +290,14 @@ bool AnnotationDocument::allowed() {
 bool AnnotationDocument::undo() { return allowed() && step(editor_.undo()); }
 bool AnnotationDocument::redo() { return allowed() && step(editor_.redo()); }
 
+bool AnnotationDocument::backToPdf() {
+    if (!allowed()) return false;
+    const EditResult result = editor_.revert();
+    if (result.reason == "noChange") return false;
+    select({});
+    return finish(result);
+}
+
 bool AnnotationDocument::step(const EditResult& result) {
     if (!finish(result)) return false;
     if (const QSet<int> pages = pagesOf(result.ids); !pages.isEmpty()) emit stepped(*std::min_element(pages.begin(), pages.end()));

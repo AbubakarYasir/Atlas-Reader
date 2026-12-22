@@ -12,6 +12,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QProcess>
 #include <QFileInfo>
 #include <QPdfDocument>
@@ -21,6 +22,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 namespace atlas::app {
@@ -92,6 +94,11 @@ namespace {
 
 ReaderController::ReaderController(std::filesystem::path profileDirectory, QObject* parent)
     : QAbstractListModel{parent}, profileDirectory_{std::move(profileDirectory)} {
+    connect(this, &ReaderController::activeIndexChanged, this, [this] {
+        if (!walk_.empty()) return;
+        std::erase(used_, frontTab());
+        used_.insert(used_.begin(), frontTab());
+    });
     restoreSessions();
 }
 
@@ -491,6 +498,44 @@ void ReaderController::showLibrary() {
         emit activeIndexChanged();
         saveSessions();
     }
+}
+
+std::uint64_t ReaderController::frontTab() const {
+    return activeIndex() < 0 ? 0 : model_.sessions().at(static_cast<std::size_t>(activeIndex())).id;
+}
+
+void ReaderController::recentTab(int step) {
+    const auto& sessions = model_.sessions();
+    const auto open = [&](std::uint64_t id) { return id == 0 || std::ranges::contains(sessions, id, &atlas::reader::Session::id); };
+    if (walk_.empty() || !std::ranges::all_of(walk_, open)) {
+        endWalk();
+        std::erase_if(used_, [&](std::uint64_t id) { return !open(id); });
+        // Tabs that were never in front come last, as they stand.
+        for (const auto& session : sessions) if (!std::ranges::contains(used_, session.id)) used_.push_back(session.id);
+        if (!std::ranges::contains(used_, std::uint64_t{0})) used_.push_back(0);
+        walk_ = used_;
+        walked_ = 0;
+        qGuiApp->installEventFilter(this);
+    }
+    const auto count = static_cast<std::ptrdiff_t>(walk_.size());
+    walked_ = static_cast<std::size_t>(((static_cast<std::ptrdiff_t>(walked_) + step) % count + count) % count);
+    const auto id = walk_[walked_];
+    if (id == 0) showLibrary();
+    else setActiveIndex(static_cast<int>(std::ranges::find(sessions, id, &atlas::reader::Session::id) - sessions.begin()));
+}
+
+void ReaderController::endWalk() {
+    if (walk_.empty()) return;
+    qGuiApp->removeEventFilter(this);
+    walk_.clear();
+    std::erase(used_, frontTab());
+    used_.insert(used_.begin(), frontTab());
+}
+
+bool ReaderController::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::ApplicationDeactivate
+        || (event->type() == QEvent::KeyRelease && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control)) endWalk();
+    return QAbstractListModel::eventFilter(watched, event);
 }
 
 void ReaderController::beginOpen(const QString& sourcePath) {

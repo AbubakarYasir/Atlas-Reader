@@ -95,6 +95,8 @@ class AppPreferences final : public QObject {
     // The button on the side of the pen: 0 right-click, 1 eraser, 2 lasso.
     Q_PROPERTY(int penButton READ penButton WRITE setPenButton NOTIFY commentingChanged)
     Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
+    Q_PROPERTY(QStringList recentFolders READ recentFolders NOTIFY recentFilesChanged)
+    Q_PROPERTY(QStringList pinnedFolders READ pinnedFolders NOTIFY recentFilesChanged)
     Q_PROPERTY(int recentLimit READ recentLimit WRITE setRecentLimit NOTIFY recentFilesChanged)
     // ADR-0011: the welcome dialog was shown once; updates are checked only
     // when asked unless the user turned on automatic checks (off by default).
@@ -107,6 +109,10 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool installUpdates READ installUpdates WRITE setInstallUpdates NOTIFY updatesChanged)
     Q_PROPERTY(bool welcomeAgain READ welcomeAgain WRITE setWelcomeAgain NOTIFY welcomeChanged) // also at the next start
     // Questions the reader does not want again.
+    Q_PROPERTY(bool recentTabOrder READ recentTabOrder WRITE setRecentTabOrder NOTIFY tabsChanged) // Ctrl+Tab goes to the tab used last
+    Q_PROPERTY(bool wheelSwitchesTabs READ wheelSwitchesTabs WRITE setWheelSwitchesTabs NOTIFY tabsChanged)
+    Q_PROPERTY(bool doubleClickClosesTab READ doubleClickClosesTab WRITE setDoubleClickClosesTab NOTIFY tabsChanged)
+    Q_PROPERTY(bool askBeforeCloseAll READ askBeforeCloseAll WRITE setAskBeforeCloseAll NOTIFY tabsChanged)
     Q_PROPERTY(bool askBeforeClose READ askBeforeClose WRITE setAskBeforeClose NOTIFY questionsChanged)
     Q_PROPERTY(bool askBeforeSave READ askBeforeSave WRITE setAskBeforeSave NOTIFY questionsChanged)
     Q_PROPERTY(QStringList trustedSites READ trustedSites WRITE setTrustedSites NOTIFY questionsChanged)
@@ -121,6 +127,8 @@ public:
     // The first of the reader's Windows languages that Atlas speaks.
     [[nodiscard]] static QString firstKnownLanguage(const QStringList& windowsLanguages);
     [[nodiscard]] static QString windowsLanguage();
+    // What every setting is in a new profile, by name.
+    Q_INVOKABLE static QVariantMap defaults();
     [[nodiscard]] QString themeMode() const { return themeMode_; }
     void setThemeMode(const QString& mode);
     [[nodiscard]] bool dark() const;
@@ -228,6 +236,14 @@ public:
     void setInstallUpdates(bool value);
     [[nodiscard]] bool welcomeAgain() const { return welcomeAgain_; }
     void setWelcomeAgain(bool value);
+    [[nodiscard]] bool recentTabOrder() const { return recentTabOrder_; }
+    void setRecentTabOrder(bool on) { setAnd(recentTabOrder_, on, &AppPreferences::tabsChanged); }
+    [[nodiscard]] bool wheelSwitchesTabs() const { return wheelSwitchesTabs_; }
+    void setWheelSwitchesTabs(bool on) { setAnd(wheelSwitchesTabs_, on, &AppPreferences::tabsChanged); }
+    [[nodiscard]] bool doubleClickClosesTab() const { return doubleClickClosesTab_; }
+    void setDoubleClickClosesTab(bool on) { setAnd(doubleClickClosesTab_, on, &AppPreferences::tabsChanged); }
+    [[nodiscard]] bool askBeforeCloseAll() const { return askBeforeCloseAll_; }
+    void setAskBeforeCloseAll(bool on) { setAnd(askBeforeCloseAll_, on, &AppPreferences::tabsChanged); }
     [[nodiscard]] bool askBeforeClose() const { return askBeforeClose_; }
     void setAskBeforeClose(bool value);
     [[nodiscard]] bool askBeforeSave() const { return askBeforeSave_; }
@@ -300,6 +316,11 @@ public:
     Q_INVOKABLE void addRecentFile(const QString& path);
     Q_INVOKABLE void removeRecentFile(const QString& path);
     Q_INVOKABLE QString recentDate(const QString& path) const { return recentDates_.value(path); } // when it was opened last
+    // The pinned folders, then up to six more that hold the files opened last.
+    [[nodiscard]] QStringList recentFolders() const;
+    [[nodiscard]] QStringList pinnedFolders() const { return pinnedFolders_; }
+    Q_INVOKABLE void setFolderPinned(const QString& folder, bool pinned);
+    Q_INVOKABLE void removeRecentFolder(const QString& folder); // until a file in it is opened again
     [[nodiscard]] int recentLimit() const { return recentLimit_; }
     void setRecentLimit(int limit);
     // Preferences → History: forget unpinned recent files and saved reading positions.
@@ -324,6 +345,7 @@ signals:
     void welcomeChanged();
     void updatesChanged();
     void questionsChanged();
+    void tabsChanged();
     void securityChanged();
     void languageChanged();
     void themeChanged();
@@ -350,12 +372,13 @@ signals:
 
 private:
     void trimRecentFiles(QStringList& files) const;
-    template <typename T> void setCommenting(T& value, T next) {
+    template <typename T> void setAnd(T& value, T next, void (AppPreferences::*changed)()) {
         if (value == next) return;
         value = next;
         save();
-        emit commentingChanged();
+        emit (this->*changed)();
     }
+    template <typename T> void setCommenting(T& value, T next) { setAnd(value, std::move(next), &AppPreferences::commentingChanged); }
     void save() const;
     void applyLayoutDirection() const;
 
@@ -425,6 +448,8 @@ private:
     bool steadyPen_{};
     int penButton_{};
     QStringList pinnedFiles_;
+    QStringList pinnedFolders_;
+    QStringList removedFolders_;
     bool welcomeShown_{};
     int updateCheckDays_{3};
     QDateTime lastUpdateCheck_;
@@ -435,6 +460,10 @@ private:
     bool welcomeAgain_{};
     bool askBeforeSave_{true};
     bool askBeforeClose_{true};
+    bool recentTabOrder_{true};
+    bool wheelSwitchesTabs_{true};
+    bool doubleClickClosesTab_{false};
+    bool askBeforeCloseAll_{true};
     QStringList trustedSites_;
     bool persist_{true};
     // The user's own choice while a command line one is in use.

@@ -180,6 +180,7 @@ Rectangle {
     property string answeredHidden: ""
     readonly property bool hiddenToAnswer: bookmarkModel.hiddenKey.length > 0 && bookmarkModel.hiddenKey !== answeredHidden
     readonly property bool canSave: !saveRunning && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer || hub.annotations.unsavedCount > 0)
+    readonly property bool canRevert: !saveRunning && bookmarkModel.editable && (unsaved || bookmarkModel.hiddenCount > 0)
     readonly property bool unsaved: bookmarkModel.unsavedCount > 0 || hub.annotations.unsavedCount > 0
     onUnsavedChanged: readerController.setUnsaved(tab.sessionId, unsaved)
     // Closing the tab or Atlas waits for a running save; after a failed one it stays.
@@ -188,7 +189,8 @@ Rectangle {
     // The last changes could not be stored on this PC; they are only in memory.
     readonly property bool unstored: hub.annotations.notStored || bookmarkModel.notStored
     // Closing asks whether to save, when the PDF can take it.
-    readonly property bool asksToSave: preferences.askBeforeClose && !readerController.sessionEnding && unsaved && bookmarkModel.editable && hub.annotations.conflictCount === 0
+    property bool replaced: false // Save As opened its new file; what was not saved stays with this one
+    readonly property bool asksToSave: !replaced && preferences.askBeforeClose && !readerController.sessionEnding && unsaved && bookmarkModel.editable && hub.annotations.conflictCount === 0
         && !!capability && capability.checked === true && !fileGone && !changedOutside
         && (bookmarkModel.unsavedCount === 0 || capability.canEmbedOutline === true)
         && (hub.annotations.unsavedCount === 0 || capability.canEmbedAnnotations === true)
@@ -327,14 +329,26 @@ Rectangle {
     FileDialog {
         id: copyDialog
         property bool flatten: false
-        title: I18n.t(flatten ? "save.flatTitle" : "save.copyTitle")
+        title: I18n.t(flatten ? "save.flatTitle" : tab.savingAs ? "save.asTitle" : "save.copyTitle")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "pdf"
         nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
-        onAccepted: bookmarkModel.saveCopy(selectedFile, tab.copyRemovesHidden, hub.annotations, flatten)
+        onAccepted: {
+            if (tab.savingAs && readerController.localPath(selectedFile).toLowerCase() === tab.sourcePath.replace(/\\/g, "/").toLowerCase()) tab.save(false)
+            else bookmarkModel.saveCopy(selectedFile, tab.copyRemovesHidden, hub.annotations, flatten)
+        }
     }
-    function saveCopy(flatten) {
+    // Save As: a new PDF, which takes the place of the open book. The book itself stays as it is.
+    property bool savingAs: false
+    function saveAs() { saveCopy(false, true) }
+    function revert() {
+        overlay.finishWriting(true)
+        hub.annotations.finishDrawing()
+        if (hub.history.backToPdf()) tab.toastRequested(I18n.t("save.reverted"))
+    }
+    function saveCopy(flatten, asBook) {
         if (!tab.ready || tab.saveRunning) return
+        tab.savingAs = asBook === true
         if (bookmarkModel.status !== "editable") {
             tab.problemReported(bookmarksPanel.readOnlyMessage())
             return
@@ -343,7 +357,7 @@ Rectangle {
         overlay.finishWriting(true)
         if (flatten && hub.annotations.count === 0) tab.problemReported(tab.saveMessage("nothingToFlatten"))
         else if (flatten) saveDialog.ask("flatten")
-        else if (tab.hiddenToAnswer) saveDialog.ask("copy")
+        else if (tab.hiddenToAnswer) saveDialog.ask(tab.savingAs ? "as" : "copy")
         else {
             tab.copyRemovesHidden = tab.saveRemovesHidden
             tab.chooseCopy(false)
@@ -354,13 +368,19 @@ Rectangle {
         const folder = tab.sourcePath.replace(/[\\/][^\\/]*$/, "")
         const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
         copyDialog.currentFolder = readerController.fileUrl(folder)
-        copyDialog.selectedFile = readerController.fileUrl(folder + "/" + name + I18n.t(flatten ? "save.flatSuffix" : "save.copySuffix") + ".pdf")
+        copyDialog.selectedFile = readerController.fileUrl(folder + "/" + name + (tab.savingAs ? "" : I18n.t(flatten ? "save.flatSuffix" : "save.copySuffix")) + ".pdf")
         copyDialog.open()
     }
     Connections {
         target: bookmarkModel
         function onCopySaved(ok, reason, path) {
-            tab.savedAs(ok, reason, I18n.t("save.copyDone", path.split(/[\\/]/).pop()))
+            const name = path.split(/[\\/]/).pop()
+            tab.savedAs(ok, reason, I18n.t(tab.savingAs ? "save.asDone" : "save.copyDone", I18n.isolate(name)))
+            if (!ok || !tab.savingAs) return
+            const row = tab.index
+            tab.replaced = true
+            readerController.openLocalPathAt(path, view.currentPage)
+            readerController.closeAt(row)
         }
     }
     property string saveProblem: ""
@@ -1684,7 +1704,7 @@ Rectangle {
         }
         Label {
             Layout.fillWidth: true
-            text: I18n.ltr(I18n.contentIn(tab.sourcePath, I18n.systemFamily))
+            text: I18n.path(tab.sourcePath)
             color: Theme.muted
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideMiddle

@@ -152,6 +152,7 @@ QtObject {
     readonly property int ribbonTabHeight: (touch ? 36 : 28) + scriptExtra
     readonly property int ribbonHeight: (touch ? 80 : 72) + scriptExtra
     readonly property int docTabWidth: 124
+    readonly property int docTabWidest: 360
     readonly property int railWidth: touch ? 48 : 40
     readonly property int backstageListWidth: 210
     readonly property int tabBarHeight: (touch ? 36 : 28) + scriptExtra

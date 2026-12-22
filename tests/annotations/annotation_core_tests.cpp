@@ -703,6 +703,22 @@ void checkRestoreDeleted() {
             "With it, it is.");
 }
 
+void checkRevert() {
+    Annotation note = fromPdf(inkLine("n", 0, {0.1, 0.1}, {0.2, 0.2}), "1 0 R");
+    Annotation other = fromPdf(inkLine("m", 1, {0.1, 0.1}, {0.2, 0.2}), "2 0 R");
+    AnnotationEditor editor = editorWith({note, other});
+    const Annotation first = *editor.find("n");
+    const Annotation second = *editor.find("m");
+    require(editor.revert().reason == "noChange", "Nothing to go back from.");
+    require(editor.translate(Ids{"n"}, 0.1, 0.1).ok && editor.remove(Ids{"m"}).ok && editor.add(inkLine("own", 0, {0.3, 0.3}, {0.4, 0.4})).ok, "One of each.");
+    const EditResult back = editor.revert();
+    require(back.ok && back.change.upserts.size() == 2 && back.change.removals == Ids{"own"}, "Everything that differs from the PDF is stored as one change.");
+    require(*editor.find("n") == first && *editor.find("m") == second && editor.find("own") == nullptr, "All as the PDF has it.");
+    require(editor.undo().ok && editor.find("own") && editor.find("n")->state == StorageState::localOverride
+                && editor.find("m")->state == StorageState::locallyHidden, "One step brings the work back.");
+    require(editor.redo().ok && *editor.find("n") == first && editor.find("own") == nullptr, "And away again.");
+}
+
 void checkEraserGesture() {
     const PageSize page{600, 800};
     Annotation pdfInk = fromPdf(inkLine("pdf", 0, {0.1, 0.6}, {0.9, 0.6}), "1 0 R");
@@ -1041,6 +1057,7 @@ int main() {
         checkLassoAndQuads();
         checkStoring();
         checkRestoreDeleted();
+        checkRevert();
         checkEraserGesture();
         checkPaste();
         checkSaveSnapshot();

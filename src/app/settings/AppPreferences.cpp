@@ -6,8 +6,10 @@
 #include <QScreen>
 #include <QColor>
 #include <QCryptographicHash>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaProperty>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QUrl>
@@ -129,7 +131,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     hideBookmarksAfterUse_ = settings.value(QStringLiteral("hideBookmarksAfterUse"), false).toBool();
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
-    recentLimit_ = numberIn(settings, QStringLiteral("recentLimit"), 20, 10, 100);
+    recentLimit_ = numberIn(settings, QStringLiteral("recentLimit"), 20, 0, 100);
     const QStringList dates = settings.value(QStringLiteral("recentDates")).toStringList();
     for (qsizetype i = 0; i < std::min(dates.size(), recentFiles_.size()); ++i) recentDates_.insert(recentFiles_[i], dates[i]);
     {
@@ -196,6 +198,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     recheckOnReturn_ = settings.value(QStringLiteral("recheckOnReturn"), true).toBool();
     showDocumentStatus_ = settings.value(QStringLiteral("showDocumentStatus"), true).toBool();
     pinnedFiles_ = settings.value(QStringLiteral("pinnedFiles")).toStringList();
+    pinnedFolders_ = settings.value(QStringLiteral("pinnedFolders")).toStringList();
+    removedFolders_ = settings.value(QStringLiteral("removedFolders")).toStringList();
     welcomeShown_ = settings.value(QStringLiteral("welcomeShown"), false).toBool();
     // Earlier builds stored an on/off switch that started off; "on" meant daily.
     updateCheckDays_ = settings.contains(QStringLiteral("updateCheckDays"))
@@ -207,6 +211,10 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     triedUpdate_ = settings.value(QStringLiteral("triedUpdate")).toString();
     installUpdates_ = settings.value(QStringLiteral("installUpdates"), true).toBool();
     welcomeAgain_ = settings.value(QStringLiteral("welcomeAgain"), false).toBool();
+    recentTabOrder_ = settings.value(QStringLiteral("recentTabOrder"), recentTabOrder_).toBool();
+    wheelSwitchesTabs_ = settings.value(QStringLiteral("wheelSwitchesTabs"), wheelSwitchesTabs_).toBool();
+    doubleClickClosesTab_ = settings.value(QStringLiteral("doubleClickClosesTab"), doubleClickClosesTab_).toBool();
+    askBeforeCloseAll_ = settings.value(QStringLiteral("askBeforeCloseAll"), askBeforeCloseAll_).toBool();
     askBeforeClose_ = settings.value(QStringLiteral("askBeforeClose"), true).toBool();
     askBeforeSave_ = settings.value(QStringLiteral("askBeforeSave"), true).toBool();
     trustedSites_ = settings.value(QStringLiteral("trustedSites")).toStringList();
@@ -475,6 +483,14 @@ void AppPreferences::setTriedUpdate(const QString& version) {
     save();
 }
 
+QVariantMap AppPreferences::defaults() {
+    const AppPreferences fresh{QString{}};
+    QVariantMap values;
+    const QMetaObject* meta = fresh.metaObject();
+    for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i) values.insert(QString::fromLatin1(meta->property(i).name()), meta->property(i).read(&fresh));
+    return values;
+}
+
 void AppPreferences::setAskBeforeClose(bool value) {
     if (value == askBeforeClose_) return;
     askBeforeClose_ = value;
@@ -706,6 +722,35 @@ void AppPreferences::setPinned(const QString& path, bool pinned) {
     emit recentFilesChanged();
 }
 
+static QString folderOf(const QString& path) {
+    return QFileInfo{path}.path();
+}
+
+QStringList AppPreferences::recentFolders() const {
+    QStringList folders = pinnedFolders_;
+    for (const QString& path : recentFiles_) {
+        if (folders.size() >= pinnedFolders_.size() + 6) break;
+        const QString folder = folderOf(path);
+        if (!folders.contains(folder, Qt::CaseInsensitive) && !removedFolders_.contains(folder, Qt::CaseInsensitive)) folders.append(folder);
+    }
+    return folders;
+}
+
+void AppPreferences::setFolderPinned(const QString& folder, bool pinned) {
+    if (pinned == pinnedFolders_.contains(folder, Qt::CaseInsensitive)) return;
+    if (pinned) pinnedFolders_.prepend(folder);
+    else pinnedFolders_.removeIf([&](const QString& other) { return other.compare(folder, Qt::CaseInsensitive) == 0; });
+    save();
+    emit recentFilesChanged();
+}
+
+void AppPreferences::removeRecentFolder(const QString& folder) {
+    pinnedFolders_.removeIf([&](const QString& other) { return other.compare(folder, Qt::CaseInsensitive) == 0; });
+    if (!removedFolders_.contains(folder, Qt::CaseInsensitive)) removedFolders_.append(folder);
+    save();
+    emit recentFilesChanged();
+}
+
 static QString positionKey(const QString& path) {
     return QStringLiteral("positions/") + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
@@ -769,6 +814,10 @@ void AppPreferences::moveFolder(const QString& from, const QString& to, const QS
         }
         list->removeDuplicates();
     }
+    for (QString& folder : pinnedFolders_) {
+        if (folder.compare(before.chopped(1), Qt::CaseInsensitive) == 0) folder = after.chopped(1);
+        else folder = moved(folder);
+    }
     if (rememberPosition_ && persist_) {
         QSettings settings{settingsFile_, QSettings::IniFormat};
         for (qsizetype i = 0; i < std::min(oldPaths.size(), newPaths.size()); ++i) {
@@ -787,6 +836,7 @@ void AppPreferences::addRecentFile(const QString& path) {
     next.prepend(path);
     trimRecentFiles(next);
     recentFiles_ = next;
+    removedFolders_.removeIf([folder = folderOf(path)](const QString& other) { return other.compare(folder, Qt::CaseInsensitive) == 0; });
     recentDates_.insert(path, QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     save();
     emit recentFilesChanged();
@@ -800,7 +850,7 @@ void AppPreferences::trimRecentFiles(QStringList& files) const {
 }
 
 void AppPreferences::setRecentLimit(int limit) {
-    limit = std::clamp(limit, 10, 100);
+    limit = std::clamp(limit, 0, 100); // 0 keeps none but the pinned ones
     if (limit == recentLimit_) return;
     recentLimit_ = limit;
     trimRecentFiles(recentFiles_);
@@ -821,6 +871,7 @@ void AppPreferences::clearHistory() {
         if (pinnedFiles_.contains(path)) kept.append(path);
     }
     recentFiles_ = kept;
+    removedFolders_.clear();
     if (persist_) {
         QSettings settings{settingsFile_, QSettings::IniFormat};
         settings.remove(QStringLiteral("positions"));
@@ -965,6 +1016,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("recheckOnReturn"), recheckOnReturn_);
     settings.setValue(QStringLiteral("showDocumentStatus"), showDocumentStatus_);
     settings.setValue(QStringLiteral("pinnedFiles"), pinnedFiles_);
+    settings.setValue(QStringLiteral("pinnedFolders"), pinnedFolders_);
+    settings.setValue(QStringLiteral("removedFolders"), removedFolders_);
     settings.setValue(QStringLiteral("welcomeShown"), welcomeShown_);
     settings.setValue(QStringLiteral("updateCheckDays"), updateCheckDays_);
     settings.remove(QStringLiteral("autoCheckUpdates"));
@@ -976,6 +1029,10 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("welcomeAgain"), welcomeAgain_);
     settings.setValue(QStringLiteral("askBeforeSave"), askBeforeSave_);
     settings.setValue(QStringLiteral("askBeforeClose"), askBeforeClose_);
+    settings.setValue(QStringLiteral("recentTabOrder"), recentTabOrder_);
+    settings.setValue(QStringLiteral("wheelSwitchesTabs"), wheelSwitchesTabs_);
+    settings.setValue(QStringLiteral("doubleClickClosesTab"), doubleClickClosesTab_);
+    settings.setValue(QStringLiteral("askBeforeCloseAll"), askBeforeCloseAll_);
     settings.setValue(QStringLiteral("trustedSites"), trustedSites_);
 }
 

@@ -25,10 +25,11 @@ ApplicationWindow {
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.ApplicationModal
     readonly property bool compact: true // small controls and text, as in DialogWindow
-    width: 780
-    height: 560
-    minimumWidth: 620
-    minimumHeight: 420
+    // On a small screen at a large scale it is no larger than the screen.
+    width: Math.min(780, Screen.desktopAvailableWidth - 16)
+    height: Math.min(560, Screen.desktopAvailableHeight - 40)
+    minimumWidth: Math.min(620, width)
+    minimumHeight: Math.min(420, height)
     color: Theme.raised
 
     font.family: I18n.uiFamily
@@ -48,32 +49,19 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     readonly property var categories: [
-        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader snapshot picture resolution dpi single key shortcuts letters",
-          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode", "prefs.singleKeys", "prefs.snapshot"] },
-        { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen",
-          settings: ["prefs.openSetting", "prefs.rememberPosition"] },
-        { id: "history", key: "prefs.history", words: "recent history clear",
-          settings: ["prefs.recentFiles", "prefs.recentLimit", "prefs.clearHistory"] },
-        { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
-          settings: ["prefs.languageGroup"] },
-        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
-          settings: ["prefs.bookView", "cmd.pageGaps", "prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
-        { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
-          settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
-        { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
-          settings: ["prefs.commenting.keepTool", "prefs.commenting.tidyShapes", "prefs.commenting.wordsInNote", "prefs.commenting.openNewNotes", "prefs.commenting.bar", "prefs.commenting.noteTextSize", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
-        { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
-          settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
-        { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
-          settings: ["skins.mode", "skins.lightTheme", "skins.themeColor"] },
-        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night",
-          settings: ["prefs.readingColorsGroup", "prefs.ownPaper", "prefs.ownInk"] },
-        { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author",
-          settings: ["prefs.identity.name", "prefs.identity.organization", "prefs.identity.email"] },
-        { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check",
-          settings: ["prefs.security.recheck", "prefs.security.showStatus", "prefs.webLinks"] },
-        { id: "updates", key: "prefs.updates", words: "update updater version check github new",
-          settings: ["updates.auto", "updates.wait", "updates.howOften", "updates.check"] }
+        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader snapshot picture resolution dpi single key shortcuts letters" },
+        { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen" },
+        { id: "history", key: "prefs.history", words: "recent history clear" },
+        { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو" },
+        { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse" },
+        { id: "search", key: "prefs.search.title", words: "search find case whole words arabic" },
+        { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words" },
+        { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface" },
+        { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
+        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night" },
+        { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author" },
+        { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check" },
+        { id: "updates", key: "prefs.updates", words: "update updater version check github new" }
     ]
     // Foxit lists categories alphabetically, in the interface language.
     readonly property var sortedCategories: {
@@ -81,10 +69,41 @@ ApplicationWindow {
         return categories.slice().sort((a, b) => I18n.t(a.key).localeCompare(I18n.t(b.key), language))
     }
     readonly property var shownCategories: {
-        const q = searchField.text.trim().toLowerCase()
-        return sortedCategories.filter(c => q.length === 0
-            || I18n.t(c.key).toLowerCase().indexOf(q) >= 0 || c.words.indexOf(q) >= 0
-            || c.settings.some(key => I18n.t(key).toLowerCase().indexOf(q) >= 0))
+        const q = I18n.fold(searchField.text.trim())
+        return sortedCategories.filter(c => q.length === 0 || holds(I18n.t(c.key), q) || holds(c.words, q) || found(c.id, q).length > 0)
+    }
+    function holds(text, folded) { return I18n.fold(text).indexOf(folded) >= 0 }
+    readonly property var pageIds: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
+                                    "accessibility", "identity", "security", "updates", "commenting", "tablet"]
+    // The parts of a page that say what was looked for: each group, box, button and line of words.
+    function found(id, folded) {
+        const hits = []
+        const look = item => {
+            if (item.cursorPosition !== undefined) return // what the reader typed is no setting
+            const group = item.title !== undefined
+            const words = group ? item.title : item.text
+            if (typeof words === "string" && words.length > 0 && holds(words, folded)) hits.push(group ? item.label : item)
+            if (group || !words) for (const child of item.children) if (!group || child !== item.label) look(child)
+        }
+        look(pages.itemAt(pageIds.indexOf(id)))
+        return hits
+    }
+    function showSetting(item) {
+        if (!item) return
+        const view = pageScroll.contentItem
+        const top = item.mapToItem(view.contentItem, 0, 0).y
+        if (top < view.contentY || top + item.height > view.contentY + view.height)
+            view.contentY = Math.max(0, Math.min(top - Theme.xl, view.contentHeight - view.height))
+    }
+    // For the search in the title bar: the settings that hold these words, with their page.
+    function setQuery(text) { searchField.text = text } // visual QA (--show preferences::<text>)
+    function settingsWith(words, most) {
+        const q = I18n.fold(words.trim())
+        const rows = []
+        for (const c of q.length > 1 ? sortedCategories : [])
+            for (const item of found(c.id, q))
+                if (rows.length < most && item.text && (item.checkable || item.down !== undefined)) rows.push({ page: c.id, title: item.text, detail: I18n.t(c.key) })
+        return rows
     }
     readonly property string pageTitle: {
         const found = categories.find(c => c.id === win.page)
@@ -119,8 +138,13 @@ ApplicationWindow {
         property bool showDocumentStatus
         property int updateCheckDays
         property bool installUpdates
+        property bool welcomeAgain
         property bool askBeforeSave
         property bool askBeforeClose
+        property bool recentTabOrder
+        property bool wheelSwitchesTabs
+        property bool doubleClickClosesTab
+        property bool askBeforeCloseAll
         property var trustedSites: []
         property string identityName
         property string identityOrganization
@@ -142,153 +166,64 @@ ApplicationWindow {
         property bool hasHistory
         property bool historyCleared
     }
+    // Settings that are one plain value; the others are named in each function.
+    readonly property var plain: [
+        "touchMode", "rememberPosition", "defaultPageDisplay", "defaultZoom", "defaultReadingDirection",
+        "searchMatchCase", "searchWholeWords", "searchDiacritics", "keepZoom", "bookView",
+        "snapshotDpi", "recentLimit", "themeMode", "skin", "themeColor",
+        "pageGaps", "recheckOnReturn", "showDocumentStatus", "updateCheckDays", "installUpdates",
+        "askBeforeSave", "welcomeAgain", "askBeforeClose", "identityName", "identityOrganization", "identityEmail",
+        "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes",
+        "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
+        "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
+        "doubleClickClosesTab", "askBeforeCloseAll"
+    ]
     function load() {
+        for (const name of plain) draft[name] = preferences[name]
         draft.restoreSession = readerController.restoreEnabled
-        draft.touchMode = preferences.touchMode
-        draft.rememberPosition = preferences.rememberPosition
-        draft.defaultPageDisplay = preferences.defaultPageDisplay
-        draft.defaultZoom = preferences.defaultZoom
-        draft.defaultReadingDirection = preferences.defaultReadingDirection
-        draft.searchMatchCase = preferences.searchMatchCase
-        draft.searchWholeWords = preferences.searchWholeWords
-        draft.searchDiacritics = preferences.searchDiacritics
-        draft.keepZoom = preferences.keepZoom
-        draft.bookView = preferences.bookView
-        draft.snapshotDpi = preferences.snapshotDpi
-        draft.recentLimit = preferences.recentLimit
         draft.language = preferences.languageChoice
-        draft.themeMode = preferences.themeMode
-        draft.skin = preferences.skin
-        draft.themeColor = preferences.themeColor
         draft.readingColors = preferences.readingColors
         draft.ownPaper = preferences.ownPaper
         draft.ownInk = preferences.ownInk
-        draft.pageGaps = preferences.pageGaps
-        draft.recheckOnReturn = preferences.recheckOnReturn
-        draft.showDocumentStatus = preferences.showDocumentStatus
-        draft.updateCheckDays = preferences.updateCheckDays
-        draft.installUpdates = preferences.installUpdates
-        draft.askBeforeSave = preferences.askBeforeSave
-        draft.askBeforeClose = preferences.askBeforeClose
         draft.trustedSites = preferences.trustedSites.slice()
-        draft.identityName = preferences.identityName
-        draft.identityOrganization = preferences.identityOrganization
-        draft.identityEmail = preferences.identityEmail
-        draft.keepTool = preferences.keepTool
-        draft.wordsInNote = preferences.wordsInNote
-        draft.commentBar = preferences.commentBar
-        draft.openNewNotes = preferences.openNewNotes
-        draft.tidyShapes = preferences.tidyShapes
-        draft.noteTextSize = preferences.noteTextSize
         draft.colorNames = Object.assign({}, preferences.colorNames)
-        draft.singleKeys = preferences.singleKeys
-        draft.eraserPartial = preferences.eraserPartial
-        draft.joinStrokesMs = preferences.joinStrokesMs
-        draft.penPressure = preferences.penPressure
-        draft.pressureResponse = preferences.pressureResponse
-        draft.steadyPen = preferences.steadyPen
-        draft.penButton = preferences.penButton
         draft.historyCleared = false
         draft.hasHistory = preferences.hasHistory()
+        restored = false
+    }
+    // The usual settings on every page. What the reader wrote (names, sites) and the language stay.
+    property bool restored: false
+    function restoreDefaults() {
+        const usual = preferences.defaults()
+        for (const name of plain.concat(["readingColors", "ownPaper", "ownInk"]))
+            if (!name.startsWith("identity")) draft[name] = usual[name]
+        draft.restoreSession = true
+        restored = true
     }
     function namesDiffer(one, other) {
         return Object.keys(Object.assign({}, one, other)).some(color => (one[color] || "").trim() !== (other[color] || ""))
     }
-    readonly property bool dirty: draft.restoreSession !== readerController.restoreEnabled
-        || draft.touchMode !== preferences.touchMode
-        || draft.rememberPosition !== preferences.rememberPosition
-        || draft.defaultPageDisplay !== preferences.defaultPageDisplay
-        || draft.defaultZoom !== preferences.defaultZoom
-        || draft.defaultReadingDirection !== preferences.defaultReadingDirection
-        || draft.searchMatchCase !== preferences.searchMatchCase
-        || draft.searchWholeWords !== preferences.searchWholeWords
-        || draft.searchDiacritics !== preferences.searchDiacritics
-        || draft.keepZoom !== preferences.keepZoom
-        || draft.bookView !== preferences.bookView
-        || draft.snapshotDpi !== preferences.snapshotDpi
-        || draft.recentLimit !== preferences.recentLimit
+    readonly property bool dirty: plain.some(name => draft[name] !== preferences[name])
+        || draft.restoreSession !== readerController.restoreEnabled
         || draft.language !== preferences.languageChoice
-        || draft.themeMode !== preferences.themeMode
-        || draft.skin !== preferences.skin
-        || draft.themeColor !== preferences.themeColor
         || draft.readingColors !== preferences.readingColors
         || !Qt.colorEqual(draft.ownPaper, preferences.ownPaper) || !Qt.colorEqual(draft.ownInk, preferences.ownInk)
-        || draft.pageGaps !== preferences.pageGaps
-        || draft.recheckOnReturn !== preferences.recheckOnReturn
-        || draft.showDocumentStatus !== preferences.showDocumentStatus
-        || draft.updateCheckDays !== preferences.updateCheckDays
-        || draft.installUpdates !== preferences.installUpdates
-        || draft.askBeforeSave !== preferences.askBeforeSave
-        || draft.askBeforeClose !== preferences.askBeforeClose
         || draft.trustedSites.length !== preferences.trustedSites.length
-        || draft.identityName !== preferences.identityName
-        || draft.identityOrganization !== preferences.identityOrganization
-        || draft.identityEmail !== preferences.identityEmail
-        || draft.keepTool !== preferences.keepTool
-        || draft.wordsInNote !== preferences.wordsInNote
-        || draft.commentBar !== preferences.commentBar
-        || draft.openNewNotes !== preferences.openNewNotes
-        || draft.tidyShapes !== preferences.tidyShapes
-        || draft.noteTextSize !== preferences.noteTextSize
         || namesDiffer(draft.colorNames, preferences.colorNames)
-        || draft.singleKeys !== preferences.singleKeys
-        || draft.eraserPartial !== preferences.eraserPartial
-        || draft.joinStrokesMs !== preferences.joinStrokesMs
-        || draft.penPressure !== preferences.penPressure
-        || draft.pressureResponse !== preferences.pressureResponse
-        || draft.steadyPen !== preferences.steadyPen
-        || draft.penButton !== preferences.penButton
     function apply() {
+        for (const name of plain) preferences[name] = draft[name]
         readerController.restoreEnabled = draft.restoreSession
-        preferences.touchMode = draft.touchMode
-        preferences.rememberPosition = draft.rememberPosition
-        preferences.defaultPageDisplay = draft.defaultPageDisplay
-        preferences.defaultZoom = draft.defaultZoom
-        preferences.defaultReadingDirection = draft.defaultReadingDirection
-        preferences.searchMatchCase = draft.searchMatchCase
-        preferences.searchWholeWords = draft.searchWholeWords
-        preferences.searchDiacritics = draft.searchDiacritics
-        preferences.keepZoom = draft.keepZoom
-        preferences.bookView = draft.bookView
-        preferences.snapshotDpi = draft.snapshotDpi
-        preferences.recentLimit = draft.recentLimit
-        preferences.themeMode = draft.themeMode
-        preferences.skin = draft.skin
-        preferences.themeColor = draft.themeColor
         preferences.setOwnColors(draft.ownPaper, draft.ownInk)
         preferences.readingColors = draft.readingColors
-        preferences.pageGaps = draft.pageGaps
-        preferences.recheckOnReturn = draft.recheckOnReturn
-        preferences.showDocumentStatus = draft.showDocumentStatus
-        preferences.updateCheckDays = draft.updateCheckDays
-        preferences.installUpdates = draft.installUpdates
-        preferences.askBeforeSave = draft.askBeforeSave
-        preferences.askBeforeClose = draft.askBeforeClose
         preferences.trustedSites = draft.trustedSites
-        preferences.identityName = draft.identityName
-        preferences.identityOrganization = draft.identityOrganization
-        preferences.identityEmail = draft.identityEmail
-        preferences.keepTool = draft.keepTool
-        preferences.wordsInNote = draft.wordsInNote
-        preferences.commentBar = draft.commentBar
-        preferences.openNewNotes = draft.openNewNotes
-        preferences.tidyShapes = draft.tidyShapes
-        preferences.noteTextSize = draft.noteTextSize
         preferences.colorNames = draft.colorNames
-        preferences.singleKeys = draft.singleKeys
-        preferences.eraserPartial = draft.eraserPartial
-        preferences.joinStrokesMs = draft.joinStrokesMs
-        preferences.penPressure = draft.penPressure
-        preferences.pressureResponse = draft.pressureResponse
-        preferences.steadyPen = draft.steadyPen
-        preferences.penButton = draft.penButton
         preferences.language = draft.language   // last: the window redraws in the new language
         load()
     }
 
     function openPage(name) {
-        // An unknown name opens General rather than an empty page.
-        page = categories.some(c => c.id === name) ? name : "general"
+        // Without a name it opens where the reader was.
+        if (categories.some(c => c.id === name)) page = name
         load()
         searchField.text = ""
         atlasSystem.refresh()
@@ -429,15 +364,30 @@ ApplicationWindow {
                         spacing: 0
 
                         StackLayout {
+                            id: pages
                             Layout.fillWidth: true
                             Layout.margins: Theme.md
                             Layout.preferredHeight: itemAt(currentIndex)?.implicitHeight ?? 0 // of this page, not of the longest one
                             Accessible.role: Accessible.PageTab
                             Accessible.name: win.pageTitle
                             onCurrentIndexChanged: pageScroll.contentItem.contentY = 0
-                            currentIndex: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
-                                           "accessibility", "identity", "security", "updates", "commenting", "tablet"].indexOf(win.page)
-
+                            // What was looked for has a quiet fill behind it, and comes into view.
+                            Repeater {
+                                parent: pageScroll
+                                model: searchField.text.trim().length > 1 ? win.found(win.page, I18n.fold(searchField.text.trim())) : []
+                                onItemAdded: (index, mark) => { if (index === 0) Qt.callLater(win.showSetting, mark) }
+                                delegate: Rectangle {
+                                    required property Item modelData
+                                    parent: modelData
+                                    anchors.fill: parent
+                                    anchors.margins: -2
+                                    z: -1
+                                    radius: Theme.radiusSmall
+                                    color: Theme.selectedRow
+                                    Accessible.ignored: true
+                                }
+                            }
+                            currentIndex: win.pageIds.indexOf(win.page)
                             // General
                             SettingsPage {
                                 SettingsGroup {
@@ -446,6 +396,11 @@ ApplicationWindow {
                                         text: I18n.t("prefs.restoreSession")
                                         checked: draft.restoreSession
                                         onToggled: draft.restoreSession = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.welcomeAgain")
+                                        checked: draft.welcomeAgain
+                                        onToggled: draft.welcomeAgain = checked
                                     }
                                 }
                                 SettingsGroup {
@@ -466,6 +421,29 @@ ApplicationWindow {
                                         onToggled: draft.singleKeys = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.singleKeysHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.tabBar")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.recentTabOrder")
+                                        checked: draft.recentTabOrder
+                                        onToggled: draft.recentTabOrder = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.wheelSwitchesTabs")
+                                        checked: draft.wheelSwitchesTabs
+                                        onToggled: draft.wheelSwitchesTabs = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.doubleClickClosesTab")
+                                        checked: draft.doubleClickClosesTab
+                                        onToggled: draft.doubleClickClosesTab = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.askBeforeCloseAll")
+                                        checked: draft.askBeforeCloseAll
+                                        onToggled: draft.askBeforeCloseAll = checked
+                                    }
                                 }
                                 SettingsGroup {
                                     title: I18n.t("prefs.snapshot")
@@ -517,7 +495,7 @@ ApplicationWindow {
                                         AtlasComboBox {
                                             Layout.preferredWidth: 80
                                             name: I18n.t("prefs.recentLimit")
-                                            model: [10, 20, 50, 100].map(count => ({ value: count, label: count.toLocaleString(I18n.locale, "f", 0) }))
+                                            model: [0, 10, 20, 50, 100].map(count => ({ value: count, label: count === 0 ? I18n.t("prefs.none") : count.toLocaleString(I18n.locale, "f", 0) }))
                                             value: draft.recentLimit
                                             onChosen: (count) => draft.recentLimit = count
                                         }
@@ -982,7 +960,11 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.margins: Theme.md
             spacing: Theme.sm
-            Item { Layout.fillWidth: true }
+            AtlasButton {
+                text: I18n.t("prefs.restoreDefaults")
+                onClicked: { win.restoreDefaults(); Accessible.announce(I18n.t("prefs.defaultsHint")) }
+            }
+            SettingsHint { text: win.restored ? I18n.t("prefs.defaultsHint") : "" }
             AtlasButton {
                 kind: "primary"
                 text: I18n.t("prefs.ok")

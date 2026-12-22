@@ -49,7 +49,7 @@ The full measured layout is in [FOXIT_PARITY.md §1](FOXIT_PARITY.md#1-window-an
 
 - **Title bar (custom; `WindowFrame` keeps the shadow, round corners, movement, snap layouts and window menu of Windows):** app mark; Quick Access Toolbar (Open, Save, Undo, Redo, Mouse/Touch mode; Print from N7; customize from N7); file name; Command Center magnifier (Alt+Q) that opens into a search field with commands, books and bookmarks; minimize, maximize, close. Colourful skin tints it with the theme colour; Classic keeps it neutral.
 - **Ribbon:** *File* opens the File page (backstage). Task tabs follow Foxit's order and appear only with working commands: **Home · View · Accessibility · Help** in N4.3, **Comment** in N6, others after 2.0. Commands are grouped with 1 px separators; large buttons (24 px icon over a 12 px label, ▾ for menus) and small buttons (16 px icon, 2–3 per column). Ctrl+F11 or the ⌃ button collapses the ribbon to its tab row; clicking a tab then shows it as a temporary overlay.
-- **Document tabs:** the **Library** is the first, pinned tab (Foxit's *Start* tab). Book tabs are 124 px wide, filename-first with ellipsis, close ✕ on the active or hovered tab, Ctrl+Tab cycling, middle-click closes, overflow ▾ lists all tabs.
+- **Document tabs:** the **Library** is the first, pinned tab (Foxit's *Start* tab). Book tabs are 124 px wide, up to 360 px while there is room for the name, filename-first with ellipsis, close ✕ on the active or hovered tab, Ctrl+Tab cycling, middle-click closes, overflow ▾ lists all tabs.
 - **Navigation rail:** 40 px, icon buttons for panels (Bookmarks = document outline and Pages, done in N4; editable Atlas bookmarks N5, Comments N6; Search opens on the right); a panel opens beside the rail, resizable (200–480 px), F4 toggles; icons appear only when their panel works.
 - **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, percentage menu and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
 - **File page:** left list (Open, Close, Close All, Skins, Preferences, About, Exit; Save/Print/Properties as their stages land); Open shows *Recent Documents* (from the Library's history) and *Computer* (file dialog).
@@ -204,7 +204,7 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Close tab / all tabs / exit | `Ctrl+W` or `Ctrl+F4` / `Ctrl+Shift+W` / `Ctrl+Q` |
 | Preferences | `Ctrl+K` |
 | Collapse or pin the ribbon | `Ctrl+F11` |
-| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` (the Library is one of them) |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` in the order of last use, `Ctrl+Shift+Page Down` / `Page Up` in the order shown (the Library is one of them) |
 | Next / previous part of the window | `F6` / `Shift+F6`: title bar, ribbon, tabs, side panel, page |
 | Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it |
 | Side panel width | `←` / `→` on its edge |
@@ -225,7 +225,7 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Add bookmark | `Ctrl+B` (N5.3: opens the Bookmarks panel and names the new bookmark at once) |
 | Move bookmark / nest under the one above / move out | `Alt+Shift+↑` `Alt+Shift+↓` / `Alt+Shift+→` / `Alt+Shift+←` (Bookmarks panel, the keys of Word's outline; nest/move-out mirrored in RTL). `Alt+←` alone is always Back |
 | Save bookmarks into the PDF | `Ctrl+S` (N5.4; first save of a book shows what will change) |
-| Save a copy with bookmarks | `Ctrl+Shift+S` (N5.4; for read-only, in-use, signed or certified books) |
+| Save As | `Ctrl+Shift+S` (a new PDF takes the place of the open book; also for read-only, in-use, signed or certified books) |
 | Print | `Ctrl+P` (N7) |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` (N5.3: bookmark edits in the open book; text fields keep their own) |
 | Rename / delete / activate | `F2` / `Delete` / `Enter` |

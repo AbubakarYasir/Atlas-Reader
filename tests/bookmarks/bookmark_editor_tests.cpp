@@ -557,6 +557,17 @@ void checkSeveral() {
         ++steps;
     }
     require(steps == 5, "Each is one step to undo.");
+    require(f.editor->revert().reason == "unchanged", "As the PDF has it already.");
+    while (f.editor->canRedo()) f.persist(f.editor->redo());
+    const auto extra = f.persist(f.editor->create(std::nullopt, 0, "Own", at(1))).nodeId;
+    f.persist(f.editor->revert());
+    f.requireInSync("reverted");
+    for (const auto* node : f.editor->inOrder()) require(node->state == StorageState::embedded, "Every bookmark is the PDF's.");
+    require(f.editor->find(extra) == nullptr, "The reader's own are gone.");
+    f.persist(f.editor->undo());
+    f.requireInSync("work brought back");
+    require(f.editor->find(extra) != nullptr, "One step brings the work back.");
+    while (f.editor->canUndo()) f.persist(f.editor->undo());
     f.requireInSync("undone");
     for (const auto& node : initial.nodes) {
         const auto* now = f.editor->find(node.id);

@@ -109,10 +109,8 @@ PageRaster ReaderViewport::rasterFor(const TextureKey& key, QSize pixels) const 
 std::shared_ptr<const PagePaint> ReaderViewport::paintFor(int page) {
     auto& paint = paints_[page];
     if (!paint) {
-        // Nothing is drawn over a file that may be another book.
-        const bool show = annotations_ && annotations_->status() != QStringLiteral("differentDocument");
         paint = std::make_shared<const PagePaint>(
-            show ? planPagePaint(annotations_->editor(), static_cast<std::uint32_t>(page), pageSize(static_cast<std::size_t>(page)),
+            annotations_ ? planPagePaint(annotations_->editor(), static_cast<std::uint32_t>(page), pageSize(static_cast<std::size_t>(page)),
                                  annotations_->showAll())
                  : PagePaint{});
     }

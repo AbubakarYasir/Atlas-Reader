@@ -79,7 +79,17 @@ FileIdentityResult NativeFileIdentityProvider::inspect(
             handle.get(), FileIdInfo, &information, sizeof(information))) {
         return {stateForWindowsError(GetLastError()), {}};
     }
-    return {FileIdentityState::available, windowsIdentity(information)};
+    FileIdentityResult result{FileIdentityState::available, windowsIdentity(information)};
+    FILE_BASIC_INFO basic{};
+    FILE_STANDARD_INFO standard{};
+    if (GetFileInformationByHandleEx(handle.get(), FileBasicInfo, &basic, sizeof(basic))
+        && GetFileInformationByHandleEx(handle.get(), FileStandardInfo, &standard, sizeof(standard))) {
+        constexpr std::int64_t unixEpoch = 116444736000000000; // in 100 ns steps since 1601
+        result.sizeBytes = standard.EndOfFile.QuadPart;
+        result.modifiedUtcMs = (basic.LastWriteTime.QuadPart - unixEpoch) / 10000;
+        result.cloudOnly = (basic.FileAttributes & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_OFFLINE)) != 0;
+    }
+    return result;
 #else
     struct stat information {};
     if (::stat(source.c_str(), &information) != 0) {
@@ -91,6 +101,8 @@ FileIdentityResult NativeFileIdentityProvider::inspect(
         FileIdentityState::available,
         "posix:" + std::to_string(static_cast<std::uintmax_t>(information.st_dev))
             + ':' + std::to_string(static_cast<std::uintmax_t>(information.st_ino)),
+        static_cast<std::int64_t>(information.st_size),
+        static_cast<std::int64_t>(information.st_mtime) * 1000,
     };
 #endif
 }

@@ -1,5 +1,7 @@
 #include "app/annotations/AnnotationDocument.h"
 
+#include "app/document/FileRevision.h"
+
 #include <QRectF>
 #include <QDateTime>
 #include <QUuid>
@@ -87,7 +89,10 @@ void AnnotationDocument::setStatus(const QString& status, const QString& reason)
 
 void AnnotationDocument::attach(const QString& path, const QString& documentId) {
     const std::string id = documentId.toStdString();
-    if (path == path_ && id == documentId_ && (reopen_ || status_ != QStringLiteral("storageError"))) return;
+    if (path == path_ && id == documentId_ && (reopen_ || status_ != QStringLiteral("storageError"))) {
+        // Another program may have saved the file while it was open here.
+        if (status_ != QStringLiteral("ready") || editor_.sourceRevision() == fileRevision(path)) return;
+    }
     detach();
     if (!service_ || id.empty()) return;
     path_ = path;
@@ -96,14 +101,6 @@ void AnnotationDocument::attach(const QString& path, const QString& documentId) 
     service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
         if (asked == generation_) opened(std::move(result));
     });
-}
-
-void AnnotationDocument::followPdf() {
-    if (!service_ || status_ != QStringLiteral("differentDocument")) return;
-    setStatus(QStringLiteral("loading"));
-    service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
-        if (asked == generation_) opened(std::move(result));
-    }, true);
 }
 
 void AnnotationDocument::detach() {
@@ -173,7 +170,6 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
     switch (result.status) {
     case Status::ready: setStatus(QStringLiteral("ready")); break;
     case Status::pdfUnread: setStatus(QStringLiteral("pdfUnread"), result.error); break;
-    case Status::differentDocument: setStatus(QStringLiteral("differentDocument")); break;
     case Status::storageError: break;
     }
     emit pagesChanged(pages);

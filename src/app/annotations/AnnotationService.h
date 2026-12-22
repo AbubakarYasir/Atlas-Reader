@@ -24,7 +24,6 @@ struct AnnotationOpenResult final {
     enum class Status : std::uint8_t {
         ready,             // everything is known and may be edited
         pdfUnread,         // the PDF's own annotations could not be read; Atlas's are here
-        differentDocument, // another book took this one's place: the reader decides
         storageError,      // the profile could not be read: nothing may be edited
     };
     Status status{Status::storageError};
@@ -49,10 +48,10 @@ public:
     AnnotationService& operator=(const AnnotationService&) = delete;
 
     // Each callback runs on this object's thread, and only while `receiver` exists.
-    // Reads the PDF only when it changed since the last time. `followPdf` is the
-    // reader's go-ahead after differentDocument.
+    // Reads the PDF only when it changed since the last time. BookmarkService::open
+    // has already settled which book the file is.
     void open(const QString& path, const std::string& documentId, QObject* receiver,
-              std::function<void(AnnotationOpenResult)> done, bool followPdf = false);
+              std::function<void(AnnotationOpenResult)> done);
     void write(const std::string& documentId, std::int64_t expectedRevision, annotations::AnnotationChange change,
                QObject* receiver, std::function<void(AnnotationWriteResult)> done);
     // The last write of a closing book: nobody waits for the answer. One earlier

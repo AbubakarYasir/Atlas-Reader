@@ -153,20 +153,8 @@ void checkBook() {
     document.detach();
     require(document.status() == QStringLiteral("none") && document.count() == 0, "Closed.");
 
-    book.put("A001_simple_text.pdf"); // another book under the same name
+    book.put("A001_simple_text.pdf"); // the reader said it is the same book
     open(document, book);
-    require(document.status() == QStringLiteral("differentDocument") && !document.editable(), "Another book is not touched.");
-    require(document.add(stroke(0.2)).empty(), "Nothing can be drawn before the reader decides.");
-    document.detach();
-    book.put("A020_annotations.pdf");
-    open(document, book);
-    require(document.status() == QStringLiteral("ready") && document.count() == 60, "The right book has everything.");
-    document.detach();
-
-    book.put("A001_simple_text.pdf");
-    open(document, book);
-    document.followPdf();
-    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "following");
     require(document.status() == QStringLiteral("ready") && document.conflictCount() == 1 && document.count() == 42,
             "The reader's work stays, and the changed one asks: " + std::to_string(document.count()));
     document.resolve(QString::fromStdString(highlight), false);
@@ -190,8 +178,6 @@ void checkConflictKept() {
     document.detach();
     book.put("A001_simple_text.pdf");
     open(document, book);
-    if (document.status() == QStringLiteral("differentDocument")) document.followPdf();
-    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "following");
     require(document.conflictCount() == 1, "One conflict.");
     document.resolve(QString::fromStdString(note), true);
     waitFor([&] { return document.status() != QStringLiteral("loading"); }, "resolving");

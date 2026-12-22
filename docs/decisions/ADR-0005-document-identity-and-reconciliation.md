@@ -34,12 +34,29 @@ The remaining cases follow these rules:
   identity can propose a relationship but cannot authorize automatic relinking;
 - an offline root or incomplete/cancelled/partial scan makes the relationship
   ambiguous, never missing or new by proof;
-- a different filesystem object at the same path is ambiguous and cannot take
-  the preceding document's identity;
+- a different filesystem object at the same path keeps the document's identity,
+  unless that object is another known document or the document's own object was
+  found elsewhere in the same scan; those stay ambiguous (changed 2026-12-22, see
+  below);
 - unavailable, locked, unreadable and unsupported documents keep explicit
   states instead of being silently removed;
 - ambiguous decisions remain visible for owner review and preserve both the
   prior record and candidate evidence until resolved.
+
+## Amendment (2026-12-22): saving replaces the file
+
+The first rule for a different object at the same path marked every book saved by
+another program, or by Atlas, as missing. Most programs save by writing a new file
+and putting it in the old one's place, so the object changes with every save.
+
+The scan now accepts such a file. Whether it is still the same book is decided when
+it opens, from its content: PDF file ID, page count and outline (see
+[DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md)). If it looks like another book and the
+reader has work there, Atlas asks, and keeps the work out of sight and out of any
+save until the answer. The earlier record is never deleted.
+
+A book opened directly is also found by its object identity when no file is left at
+its old place, so research follows a rename without a scan.
 
 ## Alternatives considered
 

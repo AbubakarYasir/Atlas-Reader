@@ -172,6 +172,7 @@ public:
     [[nodiscard]] std::optional<EditKind> undoKind() const;
     [[nodiscard]] std::optional<EditKind> redoKind() const;
     // When the next step to undo or redo was made (core/EditStamp.h); 0 without one.
+    [[nodiscard]] const std::string& sourceRevision() const { return sourceRevision_; }
     [[nodiscard]] std::uint64_t undoStamp() const noexcept { return canUndo() ? undo_.back().stamp : 0; }
     [[nodiscard]] std::uint64_t redoStamp() const noexcept { return canRedo() ? redo_.back().stamp : 0; }
     // Every reply to it, and to those, deleted ones left out.

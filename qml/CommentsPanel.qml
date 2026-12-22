@@ -17,6 +17,8 @@ Rectangle {
     signal menuRequested(string id, Item from, real x, real y)
     signal exportRequested()
     signal identityRequested()
+    property bool differentBook: false // the reader has to say first which book this is
+    signal differentBookRequested()
 
     readonly property bool mirrored: LayoutMirroring.enabled
     property string editingId: ""
@@ -177,7 +179,7 @@ Rectangle {
                     color: Theme.ink
                     font.family: I18n.uiFamily
                     font.pixelSize: Theme.fontCaption
-                    text: panel.annotations.status === "differentDocument" ? I18n.t("comments.differentDocument")
+                    text: panel.differentBook ? I18n.t("bookmarks.readOnly.differentBook")
                         : panel.annotations.status === "storageError" ? I18n.t("comment.refused.storageError")
                         : panel.annotations.status === "pdfUnread" ? I18n.t("comments.pdfUnread")
                         : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
@@ -185,9 +187,9 @@ Rectangle {
                         : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
                 }
                 AtlasButton {
-                    visible: panel.annotations.status === "differentDocument"
-                    text: I18n.t("comments.followPdf")
-                    onClicked: panel.annotations.followPdf()
+                    visible: panel.differentBook
+                    text: I18n.t("different.choose")
+                    onClicked: panel.differentBookRequested()
                 }
             }
         }

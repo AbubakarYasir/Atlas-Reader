@@ -74,7 +74,7 @@ QtObject {
 
     // Why something was refused, for the reader; "" when there is nothing to say.
     function refusal(reason) {
-        const known = ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading", "saving", "differentDocument", "storageError"]
+        const known = ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading", "saving", "storageError"]
         const quiet = ["busy", "noChange", "nothingToUndo", "nothingToRedo", "nothingSelected", "empty", "notErasing", "none"]
         if (quiet.indexOf(reason) >= 0) return ""
         return I18n.t("comment.refused." + (known.indexOf(reason) >= 0 ? reason : "other"))

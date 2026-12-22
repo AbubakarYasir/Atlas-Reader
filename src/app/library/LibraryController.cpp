@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QFuture>
@@ -340,13 +341,7 @@ void LibraryController::requestRefresh() {
 
         try {
             if (!query.isEmpty()) {
-                snapshot.records = index_.search(toUtf8(query));
-                if (!selectedRootId.isEmpty()) {
-                    const auto rootRecords = index_.recordsForRoot(toUtf8(selectedRootId));
-                    std::set<std::string> allowed;
-                    for (const auto& record : rootRecords) allowed.insert(record.id);
-                    std::erase_if(snapshot.records, [&](const auto& record) { return !allowed.contains(record.id); });
-                }
+                snapshot.records = index_.searchInRoot(toUtf8(query), toUtf8(selectedRootId));
             } else if (viewMode == Favorites) snapshot.records = index_.favorites();
             else if (viewMode == Recent) snapshot.records = index_.recentlyOpened();
             else if (!selectedRootId.isEmpty()) snapshot.records = index_.recordsForRoot(toUtf8(selectedRootId));
@@ -447,7 +442,14 @@ void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roo
     }
     cancelled_.store(false);
     scanWatcher_.setFuture(QtConcurrent::run([this, roots = std::move(roots)] {
-        return ingestionService_.ingest(roots, cancelled_, QDateTime::currentMSecsSinceEpoch());
+        QElapsedTimer sinceShown;
+        sinceShown.start();
+        return ingestionService_.ingest(roots, cancelled_, QDateTime::currentMSecsSinceEpoch(), [this, &sinceShown] {
+            // Books show while the scan still runs, but the list is not rebuilt for every one.
+            if (sinceShown.elapsed() < 1000) return;
+            sinceShown.restart();
+            QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
+        });
     }));
     emit scanningChanged();
 }

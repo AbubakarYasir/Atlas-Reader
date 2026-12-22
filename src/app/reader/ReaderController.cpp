@@ -1,6 +1,7 @@
 #include "app/reader/ReaderController.h"
 
 #include "app/index/LibraryMetadataPolicy.h"
+#include "app/storage/ReplaceFile.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
@@ -45,6 +46,8 @@ namespace {
     using atlas::reader::OpenResult;
     using atlas::reader::OpenState;
     const QFileInfo fileInfo{sourcePath};
+    // The PC may have stopped while a save was putting the new file in place.
+    if (!fileInfo.exists()) returnSetAsideFile(sourcePath);
     if (!fileInfo.exists() || !fileInfo.isFile()) {
         return {OpenState::missing, {}, 0, "The file is no longer available."};
     }

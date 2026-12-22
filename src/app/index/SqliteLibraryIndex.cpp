@@ -17,7 +17,7 @@ namespace {
 
 constexpr int applicationId = 0x41544C53; // "ATLS"
 constexpr int currentSchemaVersion = 6;
-constexpr int maxSearchResults = 100;
+constexpr int maxSearchResults = 1000;
 
 [[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path) {
     const auto utf8 = path.generic_u8string();
@@ -64,6 +64,13 @@ constexpr int maxSearchResults = 100;
     "WHEN EXISTS (SELECT 1 FROM document_locations x JOIN library_roots xr ON xr.root_id = x.root_id " \
     "  WHERE x.document_id = d.document_id AND xr.availability IN ('offline', 'permission_denied')) THEN 'offline' " \
     "ELSE 'missing' END"
+
+// A location in the folder bound to parameter N, or in a folder inside it: a file under
+// two library folders is stored once.
+#define ATLAS_INSIDE_ROOT(parameter) \
+    "(l.root_id = ?" #parameter " OR (l.root_id <> 'atlas:replaced-files' AND EXISTS (SELECT 1 FROM library_roots inside " \
+    "WHERE inside.root_id = ?" #parameter " AND substr(l.source_path, 1, length(rtrim(inside.source_path, '/')) + 1) " \
+    "= rtrim(inside.source_path, '/') || '/')))"
 
 [[nodiscard]] const char* availabilityName(document::Availability value) {
     switch (value) {
@@ -211,6 +218,33 @@ private:
     const int result = sqlite3_step(statement.get());
     if (result != SQLITE_ROW) fail(db, "Reading the library database", result);
     return sqlite3_column_int64(statement.get(), 0);
+}
+
+template <typename Work>
+void transaction(sqlite3* db, Work&& work) {
+    execute(db, "BEGIN IMMEDIATE");
+    try {
+        work();
+        execute(db, "COMMIT");
+    } catch (...) {
+        sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+        throw;
+    }
+}
+
+// Two places that are no folder: books opened on their own, and books whose file was
+// replaced by another book. The second counts as scanned without finding them.
+void ensureBuiltInRoots(sqlite3* db) {
+    // A place under "replaced files" was last seen in scan 1 and never again: its book shows as missing.
+    execute(db, "INSERT INTO library_roots(root_id, source_path, availability, scan_generation, last_completed_scan_generation) "
+                "VALUES('atlas:opened-files', ':opened-files', 'available', 0, 0), "
+                "('atlas:replaced-files', ':replaced-files', 'available', 2, 2) ON CONFLICT(root_id) DO NOTHING");
+}
+
+void withdrawProposals(sqlite3* db, const std::string& documentId) {
+    Statement statement{db, "UPDATE reconciliation_proposals SET state = 'dismissed' WHERE document_id = ?1 AND state = 'pending'"};
+    statement.bindText(1, documentId);
+    statement.run();
 }
 
 void applyMigration(sqlite3* db, int nextVersion, const char* sql) {
@@ -414,7 +448,10 @@ CREATE TABLE bookmark_node_tags (
         // `annotation_pdf_versions` keeps the PDF's own version of one that was
         // changed or deleted in Atlas, so it can be put back. The repository
         // (app/annotations/SqliteAnnotationStore) owns all access.
+        // The bookmarks' base also learns which PDF it was read from.
         constexpr const char* migration6 = R"sql(
+ALTER TABLE bookmark_base_snapshots ADD COLUMN file_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookmark_base_snapshots ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0 CHECK (page_count >= 0);
 CREATE TABLE annotation_sets (
     document_id TEXT PRIMARY KEY NOT NULL REFERENCES documents(document_id) ON DELETE RESTRICT,
     revision INTEGER NOT NULL CHECK (revision >= 0),
@@ -566,7 +603,7 @@ std::vector<LibraryRootRecord> SqliteLibraryIndex::roots() const {
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
         "SELECT root_id, source_path, availability, scan_generation, last_completed_scan_utc_ms, last_completed_scan_generation "
-        "FROM library_roots WHERE root_id <> 'atlas:opened-files' ORDER BY root_id"};
+        "FROM library_roots WHERE root_id NOT LIKE 'atlas:%' ORDER BY root_id"};
     std::vector<LibraryRootRecord> result;
     for (;;) {
         const int step = sqlite3_step(statement.get());
@@ -793,7 +830,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::recordsForRoot(std::string rootId
     Statement statement{impl_->db,
         "SELECT DISTINCT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", l.source_path "
         "FROM documents d JOIN document_locations l ON l.document_id = d.document_id "
-        "WHERE l.root_id = ?1 ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
+        "WHERE " ATLAS_INSIDE_ROOT(1) " ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     statement.bindText(1, rootId);
     std::vector<LibraryRecord> result;
     for (;;) {
@@ -1070,6 +1107,7 @@ void SqliteLibraryIndex::applyReconciliation(std::string proposalId) {
         applied.bindText(1, proposalId);
         applied.run();
         if (sqlite3_changes(impl_->db) != 1) throw std::runtime_error("The reconciliation proposal changed concurrently.");
+        withdrawProposals(impl_->db, documentId); // the others were about the place it left
         execute(impl_->db, "COMMIT");
     } catch (...) {
         sqlite3_exec(impl_->db, "ROLLBACK", nullptr, nullptr, nullptr);
@@ -1126,16 +1164,23 @@ std::vector<LibraryRecord> SqliteLibraryIndex::searchPrefix(std::string query) c
     return searchWith(std::move(query), true);
 }
 
-std::vector<LibraryRecord> SqliteLibraryIndex::searchWith(std::string query, bool prefix) const {
+std::vector<LibraryRecord> SqliteLibraryIndex::searchInRoot(std::string query, std::string rootId) const {
+    return searchWith(std::move(query), false, std::move(rootId));
+}
+
+std::vector<LibraryRecord> SqliteLibraryIndex::searchWith(std::string query, bool prefix, std::string rootId) const {
     if (query.empty()) return {};
     std::scoped_lock lock{impl_->mutex};
     Statement statement{impl_->db,
         "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
         "FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
-        "WHERE documents_fts MATCH ?1 ORDER BY rank LIMIT 100"};
+        "WHERE documents_fts MATCH ?1 AND (?2 = '' OR EXISTS (SELECT 1 FROM document_locations l "
+        " WHERE l.document_id = d.document_id AND " ATLAS_INSIDE_ROOT(2) ")) ORDER BY rank LIMIT ?3"};
     // A quoted phrase, optionally with a prefix on its last word (FTS5 `"…"*`).
     statement.bindText(1, safeFtsPhrase(query) + (prefix ? "*" : ""));
+    statement.bindText(2, rootId);
+    statement.bindInteger(3, maxSearchResults);
 
     std::vector<LibraryRecord> result;
     for (;;) {
@@ -1164,9 +1209,9 @@ std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesyst
     const auto key = pathToUtf8(source);
     std::vector<std::string> result;
     for (const char* sql : {"SELECT DISTINCT document_id FROM document_locations WHERE source_path = ?1 "
-                            "ORDER BY document_id",
-                            "SELECT DISTINCT document_id FROM document_locations "
-                            "WHERE source_path = ?1 COLLATE NOCASE ORDER BY document_id"}) {
+                            "AND root_id <> 'atlas:replaced-files' ORDER BY document_id",
+                            "SELECT DISTINCT document_id FROM document_locations WHERE source_path = ?1 COLLATE NOCASE "
+                            "AND root_id <> 'atlas:replaced-files' ORDER BY document_id"}) {
         Statement statement{impl_->db, sql};
         statement.bindText(1, key);
         for (;;) {
@@ -1180,32 +1225,216 @@ std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesyst
     return result;
 }
 
-void SqliteLibraryIndex::registerOpenedFile(std::string documentId, const std::filesystem::path& source) {
+void SqliteLibraryIndex::registerOpenedFile(std::string documentId, const std::filesystem::path& source,
+                                            const std::string& filesystemIdentity) {
     {
         std::scoped_lock lock{impl_->mutex};
-        Statement root{impl_->db,
-            "INSERT INTO library_roots(root_id, source_path, availability) "
-            "VALUES('atlas:opened-files', ':opened-files', 'available') ON CONFLICT(root_id) DO NOTHING"};
-        root.run();
+        ensureBuiltInRoots(impl_->db);
     }
-    upsertRecord({std::move(documentId), source, {}, {}, atlas::document::Availability::available},
+    upsertRecord({documentId, source, {}, {}, atlas::document::Availability::available},
                  std::string{openedFilesRootId});
+    if (!filesystemIdentity.empty()) noteFileIdentity(documentId, source, filesystemIdentity);
 }
 
-bool SqliteLibraryIndex::adoptOpenedFile(
+void SqliteLibraryIndex::noteFileIdentity(const std::string& documentId, const std::filesystem::path& source,
+                                          const std::string& filesystemIdentity) {
+    if (filesystemIdentity.empty()) return;
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "UPDATE document_locations SET filesystem_identity = ?3 WHERE document_id = ?1 "
+        "AND source_path = ?2 COLLATE NOCASE AND filesystem_identity IS NOT ?3"};
+    statement.bindText(1, documentId);
+    statement.bindText(2, pathToUtf8(source));
+    statement.bindText(3, filesystemIdentity);
+    statement.run();
+}
+
+void SqliteLibraryIndex::moveBook(const std::string& documentId, const std::filesystem::path& source,
+                                  const std::string& filesystemIdentity) {
+    std::scoped_lock lock{impl_->mutex};
+    transaction(impl_->db, [&] {
+        ensureBuiltInRoots(impl_->db);
+        // The next scan of its folder takes it in from there.
+        Statement forget{impl_->db, "DELETE FROM document_locations WHERE document_id = ?1"};
+        forget.bindText(1, documentId);
+        forget.run();
+        Statement place{impl_->db,
+            "INSERT INTO document_locations(document_id, root_id, source_path, filesystem_identity) "
+            "VALUES(?1, 'atlas:opened-files', ?2, ?3)"};
+        place.bindText(1, documentId);
+        place.bindText(2, pathToUtf8(source));
+        place.bindText(3, filesystemIdentity);
+        place.run();
+        Statement document{impl_->db, "UPDATE documents SET file_name = ?2, availability = 'available' WHERE document_id = ?1"};
+        document.bindText(1, documentId);
+        document.bindText(2, pathToUtf8(source.filename()));
+        document.run();
+        withdrawProposals(impl_->db, documentId);
+    });
+}
+
+void SqliteLibraryIndex::separateBook(const std::string& documentId, const std::filesystem::path& source,
+                                      const std::string& newDocumentId, const std::string& filesystemIdentity) {
+    std::scoped_lock lock{impl_->mutex};
+    transaction(impl_->db, [&] {
+        ensureBuiltInRoots(impl_->db);
+        const auto path = pathToUtf8(source);
+        Statement created{impl_->db, "INSERT INTO documents(document_id, file_name) VALUES(?1, ?2)"};
+        created.bindText(1, newDocumentId);
+        created.bindText(2, pathToUtf8(source.filename()));
+        created.run();
+        // A copy of the place for the earlier book, then the place itself for the new one.
+        Statement kept{impl_->db,
+            "INSERT INTO document_locations(document_id, root_id, last_seen_scan_generation, source_path) "
+            "SELECT document_id, 'atlas:replaced-files', 1, source_path || CASE WHEN EXISTS (SELECT 1 FROM document_locations other "
+            " WHERE other.root_id = 'atlas:replaced-files' AND other.source_path = document_locations.source_path) "
+            " THEN ' (' || location_id || ')' ELSE '' END "
+            "FROM document_locations WHERE document_id = ?1 AND source_path = ?2 COLLATE NOCASE ORDER BY location_id LIMIT 1"};
+        kept.bindText(1, documentId);
+        kept.bindText(2, path);
+        kept.run();
+        if (sqlite3_changes(impl_->db) != 1) throw std::invalid_argument("The book is not at this place.");
+        Statement taken{impl_->db,
+            "UPDATE document_locations SET document_id = ?3, filesystem_identity = ?4 "
+            "WHERE document_id = ?1 AND source_path = ?2 COLLATE NOCASE AND root_id <> 'atlas:replaced-files'"};
+        taken.bindText(1, documentId);
+        taken.bindText(2, path);
+        taken.bindText(3, newDocumentId);
+        if (filesystemIdentity.empty()) taken.bindNull(4);
+        else taken.bindText(4, filesystemIdentity);
+        taken.run();
+        withdrawProposals(impl_->db, documentId);
+    });
+}
+
+void SqliteLibraryIndex::keepOneRecord(const std::string& keepId, const std::filesystem::path& source) {
+    std::scoped_lock lock{impl_->mutex};
+    const auto path = pathToUtf8(source);
+    std::vector<std::string> others;
+    {
+        Statement statement{impl_->db,
+            "SELECT DISTINCT document_id FROM document_locations WHERE source_path = ?1 COLLATE NOCASE "
+            "AND root_id <> 'atlas:replaced-files' AND document_id <> ?2"};
+        statement.bindText(1, path);
+        statement.bindText(2, keepId);
+        while (sqlite3_step(statement.get()) == SQLITE_ROW)
+            others.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(statement.get(), 0)));
+    }
+    transaction(impl_->db, [&] {
+        for (const auto& other : others) {
+            Statement facts{impl_->db,
+                "UPDATE documents SET is_favorite = max(is_favorite, (SELECT is_favorite FROM documents WHERE document_id = ?2)), "
+                "last_opened_utc_ms = max(coalesce(last_opened_utc_ms, 0), (SELECT coalesce(last_opened_utc_ms, 0) FROM documents "
+                "WHERE document_id = ?2)) WHERE document_id = ?1"};
+            facts.bindText(1, keepId);
+            facts.bindText(2, other);
+            facts.run();
+            Statement never{impl_->db, "UPDATE documents SET last_opened_utc_ms = NULL WHERE document_id = ?1 AND last_opened_utc_ms = 0"};
+            never.bindText(1, keepId);
+            never.run();
+            for (const char* sql : {"DELETE FROM document_locations WHERE document_id = ?1",
+                                    "DELETE FROM reconciliation_proposals WHERE document_id = ?1",
+                                    "DELETE FROM annotations WHERE document_id = ?1",
+                                    "DELETE FROM annotation_sets WHERE document_id = ?1",
+                                    "DELETE FROM bookmark_base_snapshots WHERE document_id = ?1",
+                                    "UPDATE bookmark_nodes SET parent_id = NULL WHERE document_id = ?1",
+                                    "DELETE FROM bookmark_nodes WHERE document_id = ?1",
+                                    "DELETE FROM bookmark_overlays WHERE document_id = ?1",
+                                    "DELETE FROM documents WHERE document_id = ?1"}) {
+                Statement gone{impl_->db, sql};
+                gone.bindText(1, other);
+                gone.run();
+            }
+        }
+    });
+}
+
+void SqliteLibraryIndex::acceptReplacement(const std::string& rootId, const std::filesystem::path& source,
+                                           std::int64_t scanGeneration, const std::string& filesystemIdentity) {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "UPDATE document_locations SET filesystem_identity = ?4, last_seen_scan_generation = ?3 "
+        "WHERE root_id = ?1 AND source_path = ?2 RETURNING document_id"};
+    statement.bindText(1, rootId);
+    statement.bindText(2, pathToUtf8(source));
+    statement.bindInteger(3, scanGeneration);
+    statement.bindText(4, filesystemIdentity);
+    if (sqlite3_step(statement.get()) != SQLITE_ROW) return;
+    const std::string documentId{reinterpret_cast<const char*>(sqlite3_column_text(statement.get(), 0))};
+    statement.run();
+    withdrawProposals(impl_->db, documentId);
+}
+
+bool SqliteLibraryIndex::needsInspection(const std::string& documentId, std::int64_t sizeBytes, std::int64_t modifiedUtcMs) const {
+    if (sizeBytes < 0 || modifiedUtcMs < 0) return false;
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "SELECT file_size_bytes IS NOT ?2 OR modified_utc_ms IS NOT ?3 FROM documents WHERE document_id = ?1"};
+    statement.bindText(1, documentId);
+    statement.bindInteger(2, sizeBytes);
+    statement.bindInteger(3, modifiedUtcMs);
+    return sqlite3_step(statement.get()) == SQLITE_ROW && sqlite3_column_int(statement.get(), 0) != 0;
+}
+
+void SqliteLibraryIndex::recordInspection(const std::string& documentId, const std::string& title, const std::string& author,
+                                          atlas::document::Availability availability, std::int64_t sizeBytes,
+                                          std::int64_t modifiedUtcMs) {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "UPDATE documents SET title = ?2, author = ?3, availability = ?4, file_size_bytes = ?5, modified_utc_ms = ?6 "
+        "WHERE document_id = ?1"};
+    statement.bindText(1, documentId);
+    statement.bindText(2, title);
+    statement.bindText(3, author);
+    statement.bindText(4, availabilityName(availability));
+    if (sizeBytes < 0 || modifiedUtcMs < 0) {
+        statement.bindNull(5);
+        statement.bindNull(6);
+    } else {
+        statement.bindInteger(5, sizeBytes);
+        statement.bindInteger(6, modifiedUtcMs);
+    }
+    statement.run();
+}
+
+bool SqliteLibraryIndex::refreshProposal(const std::string& rootId, const std::filesystem::path& source,
+                                         const std::string& filesystemIdentity, std::int64_t scanGeneration) {
+    std::scoped_lock lock{impl_->mutex};
+    const auto run = [&](const char* sql) {
+        Statement statement{impl_->db, sql};
+        statement.bindText(1, rootId);
+        statement.bindText(2, pathToUtf8(source));
+        statement.bindText(3, filesystemIdentity);
+        statement.bindInteger(4, scanGeneration);
+        statement.run();
+        return sqlite3_changes(impl_->db);
+    };
+    if (run("UPDATE reconciliation_proposals SET candidate_scan_generation = ?4 WHERE state = 'pending' "
+            "AND candidate_root_id = ?1 AND candidate_source_path = ?2 AND candidate_filesystem_identity = ?3") > 0) return true;
+    run("UPDATE reconciliation_proposals SET state = 'dismissed' WHERE state = 'pending' "
+        "AND candidate_root_id = ?1 AND candidate_source_path = ?2 AND candidate_filesystem_identity <> ?3 AND ?4 > 0");
+    return false;
+}
+
+std::string SqliteLibraryIndex::adoptOpenedFile(
     std::string rootId, const std::filesystem::path& source, std::int64_t scanGeneration) {
-    if (rootId.empty() || source.empty() || scanGeneration <= 0) return false;
+    if (rootId.empty() || source.empty() || scanGeneration <= 0) return {};
     std::scoped_lock lock{impl_->mutex};
     const auto sourceText = pathToUtf8(source);
     Statement statement{impl_->db,
         "UPDATE document_locations SET root_id = ?1, source_path = ?2, last_seen_scan_generation = ?3 "
         "WHERE location_id = (SELECT location_id FROM document_locations "
-        " WHERE root_id = 'atlas:opened-files' AND source_path = ?2 COLLATE NOCASE ORDER BY location_id LIMIT 1)"};
+        " WHERE root_id = 'atlas:opened-files' AND source_path = ?2 COLLATE NOCASE ORDER BY location_id LIMIT 1) "
+        "RETURNING document_id"};
     statement.bindText(1, rootId);
     statement.bindText(2, sourceText);
     statement.bindInteger(3, scanGeneration);
-    statement.run();
-    return sqlite3_changes(impl_->db) == 1;
+    const int step = sqlite3_step(statement.get());
+    if (step == SQLITE_DONE) return {};
+    if (step != SQLITE_ROW) fail(impl_->db, "Taking an opened file into its folder", step);
+    std::string documentId{reinterpret_cast<const char*>(sqlite3_column_text(statement.get(), 0))};
+    if (const int end = sqlite3_step(statement.get()); end != SQLITE_DONE) fail(impl_->db, "Taking an opened file into its folder", end);
+    return documentId;
 }
 
 std::vector<IndexedLocationRecord> SqliteLibraryIndex::openedFiles() const {

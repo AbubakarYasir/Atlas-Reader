@@ -24,6 +24,7 @@ Rectangle {
     signal exportRequested()
     signal importRequested()
     signal recoveryRequested()
+    signal differentBookRequested()
     readonly property int currentRow: list.currentIndex
 
     color: Theme.panel
@@ -365,6 +366,14 @@ Rectangle {
             enabled: !panel.bookmarks.saving
             text: I18n.t("recovery.review")
             onClicked: panel.recoveryRequested()
+        }
+        AtlasButton {
+            Layout.leftMargin: Theme.sm
+            Layout.rightMargin: Theme.sm
+            Layout.bottomMargin: Theme.sm
+            visible: panel.bookmarks.statusReason === "differentBook"
+            text: I18n.t("different.choose")
+            onClicked: panel.differentBookRequested()
         }
 
         Label {

@@ -30,7 +30,7 @@ namespace atlas::app {
 class AnnotationDocument : public QObject {
     Q_OBJECT
     Q_PROPERTY(atlas::app::AnnotationService* service READ service WRITE setService NOTIFY serviceChanged)
-    // "none", "loading", "ready", "saving", "pdfUnread", "differentDocument" or "storageError"
+    // "none", "loading", "ready", "saving", "pdfUnread" or "storageError"
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString statusReason READ statusReason NOTIFY statusChanged)
     Q_PROPERTY(bool editable READ editable NOTIFY statusChanged)
@@ -78,7 +78,6 @@ public:
     // `documentId` is the library's ID for the open file.
     Q_INVOKABLE void attach(const QString& path, const QString& documentId);
     Q_INVOKABLE void detach();
-    Q_INVOKABLE void followPdf(); // after differentDocument
     Q_INVOKABLE bool undo();
     Q_INVOKABLE bool redo();
     Q_INVOKABLE void clearSelection() { select({}); }

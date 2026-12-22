@@ -21,7 +21,7 @@ DYNAMIC = {
                       "unsupported", "readOnly", "unavailable"],
     "view.colors.": ["0", "1", "2", "3"],
     "bookmarks.state.": ["embedded", "local_only", "pending_embed", "local_override", "locally_hidden", "conflict"],
-    "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "storageError", "recoveryRequired", "recoveredReopen"],
+    "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "storageError", "recoveryRequired", "recoveredReopen", "differentBook"],
     "recovery.failed.": ["busy", "backupMissing", "notSafe", "copyFailed", "replaceFailed", "noJournal", "other"],
     "exchange.error.": ["notJson", "wrongFormat", "newerVersion", "badVersion", "tooLarge", "tooMany", "tooDeep",
                         "badItem", "unreadable", "writeFailed", "nothing", "noSelection"],
@@ -32,7 +32,7 @@ DYNAMIC = {
               "textbox", "pencil", "marker", "eraser", "rectangle", "oval", "arrow", "line", "select", "lasso")]
              + ["cmd." + layout for layout in ("singlePage", "continuous", "facing", "continuousFacing")],
     "comment.refused.": ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading",
-                         "differentDocument", "storageError", "other"],
+                         "storageError", "other"],
     "comments.exportError.": ["nothing", "noHighlights", "isPdf", "writeFailed"],
     "prefs.commenting.join.": ["0", "1", "2", "5"],
     "prefs.tablet.response.": ["0", "1", "2"],

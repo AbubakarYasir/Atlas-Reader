@@ -2,8 +2,8 @@
 #include "app/index/LibraryPathKey.h"
 
 #include <algorithm>
-#include <cctype>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -11,11 +11,13 @@ namespace atlas::index {
 namespace {
 
 [[nodiscard]] bool isPdf(const std::filesystem::path& path) {
-    auto extension = path.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
+    // Compared as the system stores it: a name can end in letters its code page does not have.
+    const auto extension = path.extension();
+    const auto& text = extension.native();
+    constexpr std::string_view pdf{".pdf"};
+    return std::equal(text.begin(), text.end(), pdf.begin(), pdf.end(), [](auto a, char b) {
+        return a == static_cast<decltype(a)>(b) || (b != '.' && a == static_cast<decltype(a)>(b - 'a' + 'A'));
     });
-    return extension == ".pdf";
 }
 
 } // namespace

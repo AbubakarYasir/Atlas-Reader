@@ -304,6 +304,24 @@ OverlaySnapshot SqliteBookmarkOverlay::load(std::string_view documentId) const {
     }
 }
 
+SqliteBookmarkOverlay::SourceFacts SqliteBookmarkOverlay::sourceFacts(std::string_view documentId) const {
+    std::lock_guard lock{impl_->mutex};
+    Statement statement{impl_->db, "SELECT file_id, page_count FROM bookmark_base_snapshots WHERE document_id = ?1"};
+    statement.text(1, documentId);
+    if (!statement.row()) return {};
+    return {statement.string(0), static_cast<int>(statement.int64(1))};
+}
+
+void SqliteBookmarkOverlay::noteSourceFacts(std::string_view documentId, const SourceFacts& facts) {
+    std::lock_guard lock{impl_->mutex};
+    Statement statement{impl_->db, "UPDATE bookmark_base_snapshots SET file_id = ?2, page_count = ?3 WHERE document_id = ?1 "
+                                   "AND (file_id <> ?2 OR page_count <> ?3)"};
+    statement.text(1, documentId);
+    statement.text(2, facts.fileId);
+    statement.integer(3, facts.pageCount);
+    statement.run();
+}
+
 BaseAdoption SqliteBookmarkOverlay::adoptBase(std::string_view documentId, const BaseSnapshot& base) {
     if (auto problem = validateBase(base); !problem.empty()) throw OverlayRuleViolation{problem};
     std::lock_guard lock{impl_->mutex};

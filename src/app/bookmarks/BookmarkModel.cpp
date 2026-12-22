@@ -597,7 +597,7 @@ void BookmarkModel::setStatus(const QString& status, const QString& reason) {
     emit historyChanged();
 }
 
-void BookmarkModel::attach(const QString& path, const QVariantList& outline) {
+void BookmarkModel::attach(const QString& path, const QVariantList& outline, int pageCount) {
     detach();
     path_ = path;
     ++generation_;
@@ -612,14 +612,24 @@ void BookmarkModel::attach(const QString& path, const QVariantList& outline) {
         return;
     }
     lastOutline_ = outline;
-    open(false);
+    pageCount_ = pageCount;
+    open(BookmarkService::OpenChoice::ask);
 }
 
 void BookmarkModel::followPdf() {
     if (path_.isEmpty() || !service_ || busy() || saving() || recovering_) return;
     ++generation_;
     setStatus(QStringLiteral("loading"), {});
-    open(true);
+    open(BookmarkService::OpenChoice::followPdf);
+}
+
+void BookmarkModel::answerDifferentBook(const QString& answer) {
+    if (statusReason_ != QStringLiteral("differentBook") || !service_) return;
+    const bool same = answer == QStringLiteral("same");
+    if (!same && answer != QStringLiteral("another")) return;
+    ++generation_;
+    setStatus(QStringLiteral("loading"), {});
+    open(same ? BookmarkService::OpenChoice::followPdf : BookmarkService::OpenChoice::anotherBook);
 }
 
 void BookmarkModel::resolveRecovery(const QString& choice) {
@@ -647,9 +657,9 @@ bool BookmarkModel::showBackups() const {
     return QDir{folder}.exists() && QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
-void BookmarkModel::open(bool followPdf) {
+void BookmarkModel::open(BookmarkService::OpenChoice choice) {
     const auto generation = generation_;
-    service_->open(path_, lastOutline_, this, [this, generation](BookmarkOpenResult result) {
+    service_->open(path_, lastOutline_, pageCount_, this, [this, generation](BookmarkOpenResult result) {
         if (generation != generation_) return;
         using Status = BookmarkOpenResult::Status;
         libraryId_ = result.documentId;
@@ -683,11 +693,12 @@ void BookmarkModel::open(bool followPdf) {
         adoptSnapshot(std::move(nodes), result.base, 0);
         const QString reason = result.status == Status::notInLibrary ? QStringLiteral("notInLibrary")
                                : result.status == Status::ambiguous  ? QStringLiteral("ambiguous")
+                               : result.status == Status::differentBook ? QStringLiteral("differentBook")
                                : result.status == Status::outlineUnsupported
                                    ? QStringLiteral("outlineUnsupported")
                                    : QStringLiteral("storageError");
         setStatus(QStringLiteral("readOnly"), reason);
-    }, followPdf);
+    }, choice);
 }
 
 int BookmarkModel::conflictCount() const {

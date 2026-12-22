@@ -20,6 +20,22 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A bookmark that opens a web page, an email address or another PDF now does so when clicked. Programs, scripts and files on other computers are never opened.
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
+- A save can no longer leave a book without its file: the old one is set aside until the new one is in place.
+- A book you renamed or moved keeps its bookmarks and comments when you open it, without a scan first.
+- When a different book is put under the name of an old one, Atlas asks before using your bookmarks and comments there.
+- Books saved by Atlas or another program no longer show as missing after the next scan.
+- A bookmark that is already in the PDF is not added a second time.
+- An interrupted save can be repaired after the book was moved.
+
+**Library**
+
+- A folder inside another library folder no longer doubles its books, and doubled ones become one again.
+- Books appear in the list while a folder is still being read.
+- A file name ending in Arabic or Urdu letters after its last dot no longer stops the scan.
+- Books that change are read again at the next scan, so titles stay right and a half-finished download becomes readable.
+- Files kept only in the cloud are listed without being downloaded.
+- A library folder may be a link to another folder. Searching inside a folder finds every match.
+
 **Reading**
 
 - Search starts from the page you are on, turns to the right page in Single Page view, finds text in books whose first pages are scans, and matches more Arabic letter forms. Clearing the box clears the results.

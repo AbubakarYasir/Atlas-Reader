@@ -117,15 +117,23 @@ void checkNewMoveCopyAndReplacementFlow() {
     std::filesystem::remove(renamed);
     std::filesystem::rename(replacement, renamed);
     summary = ingestion.ingest({{"root", library}}, cancelled, 4000);
-    require(summary.reconciliationProposalsAdded == 1,
-        "A different object at the same path must create a reconciliation proposal.");
-    const auto proposals = index.reconciliationProposals();
-    const auto& replacementProposal = proposals.back();
-    require(replacementProposal.decision == IdentityDecision::ambiguous
-            && !replacementProposal.mayRelinkAutomatically,
-        "A same-path replacement must remain ambiguous and never auto-relink.");
-    require(index.allRecords().size() == 2,
-        "A replacement candidate must not overwrite or duplicate an indexed book automatically.");
+    // Most programs save by putting a new file in the old one's place.
+    require(summary.reconciliationProposalsAdded == 0 && index.allRecords().size() == 2,
+        "A saved book stays the same book, with nothing to answer.");
+    for (const auto& record : index.allRecords())
+        require(record.availability == atlas::document::Availability::available, "And it is not missing.");
+
+    // Two known books that changed places: which is which is the reader's answer.
+    const auto aside = library / "aside.tmp";
+    std::filesystem::rename(renamed, aside);
+    std::filesystem::rename(copied, renamed);
+    std::filesystem::rename(aside, copied);
+    summary = ingestion.ingest({{"root", library}}, cancelled, 5000);
+    require(summary.reconciliationProposalsAdded == 2, "Each asks.");
+    for (const auto& proposal : index.reconciliationProposals())
+        if (proposal.state == ReconciliationProposalState::pending)
+            require(!proposal.mayRelinkAutomatically, "A swap is never settled by itself.");
+    require(index.allRecords().size() == 2, "Nothing is overwritten or doubled.");
 }
 
 } // namespace

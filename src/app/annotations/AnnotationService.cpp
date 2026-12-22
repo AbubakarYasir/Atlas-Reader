@@ -35,12 +35,10 @@ struct AnnotationService::Storage final {
 
 namespace {
 
-bool isLocalWork(const Annotation& a) { return a.state != StorageState::embedded; }
-
 std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
 
 AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path, const std::string& documentId,
-                              const QString& password, bool followPdf) {
+                              const QString& password) {
     using Status = AnnotationOpenResult::Status;
     AnnotationOpenResult result;
     StoreSnapshot snapshot = store.load(documentId);
@@ -58,18 +56,6 @@ AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path,
         return result;
     }
     ReconcileResult merged = reconcile(snapshot.stored, pdf.annotations, newId);
-    const auto& before = snapshot.stored.annotations;
-    const bool localWork = std::any_of(before.begin(), before.end(), isLocalWork);
-    const bool hadPdfOnes = std::any_of(before.begin(), before.end(), [](const auto& a) { return isFromPdf(a); });
-    const bool otherId = !snapshot.source.fileId.empty() && !pdf.fileId.empty() && snapshot.source.fileId != pdf.fileId;
-    // Programs that write a new file ID on every save are common, so the ID alone
-    // is not enough: nothing else may fit either.
-    if (!followPdf && localWork && otherId
-        && (snapshot.source.pageCount != pdf.pageCount || (hadPdfOnes && merged.matched == 0))) {
-        result.stored = std::move(snapshot.stored);
-        result.status = Status::differentDocument;
-        return result;
-    }
     const auto stored = store.replace(documentId, snapshot.stored.revision,
                                       {merged.annotations, merged.pdfVersions, {revision, pdf.fileId, pdf.pageCount}, {}});
     result.stored = {std::move(merged.annotations), std::move(merged.pdfVersions), revision, stored};
@@ -161,13 +147,13 @@ void AnnotationService::answer(const QPointer<QObject>& receiver, std::function<
 }
 
 void AnnotationService::open(const QString& path, const std::string& documentId, QObject* receiver,
-                             std::function<void(AnnotationOpenResult)> done, bool followPdf) {
+                             std::function<void(AnnotationOpenResult)> done) {
     QString password = passwordSource_ ? passwordSource_(path) : QString{};
-    post([this, path, documentId, password, followPdf, target = QPointer<QObject>{receiver},
+    post([this, path, documentId, password, target = QPointer<QObject>{receiver},
           callback = std::move(done)](Storage& storage) mutable {
         AnnotationOpenResult result;
         try {
-            result = openBook(storage.open(), path, documentId, password, followPdf);
+            result = openBook(storage.open(), path, documentId, password);
         } catch (const std::exception&) {
             result = {};
         }

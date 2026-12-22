@@ -3,6 +3,7 @@
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <map>
 #include <optional>
@@ -17,6 +18,19 @@ int pageOf(const std::string& location) {
     if (location.empty()) return -1;
     const auto decoded = decodeLocation(location);
     return decoded.status == LocationDecodeStatus::ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -2;
+}
+
+// Whether both point to the same spot. A PDF rounds what Atlas wrote, and some
+// destinations have no height at all.
+bool samePlace(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    if (a.empty() || b.empty()) return false;
+    const auto first = decodeLocation(a);
+    const auto second = decodeLocation(b);
+    if (first.status != LocationDecodeStatus::ok || second.status != LocationDecodeStatus::ok) return false;
+    const auto& x = first.envelope->pdf;
+    const auto& y = second.envelope->pdf;
+    return x.pageIndex == y.pageIndex && (!x.top || !y.top || std::abs(*x.top - *y.top) < 0.01);
 }
 
 // Base nodes in reading order (depth first).
@@ -109,6 +123,32 @@ std::unordered_map<std::string, std::string> matchOutlines(const std::vector<con
 
 } // namespace
 
+bool looksLikeAnotherBook(const PdfFacts& before, const PdfFacts& now) {
+    const bool idsKnown = !before.fileId.empty() && !now.fileId.empty();
+    if (idsKnown && before.fileId == now.fileId) return false;
+    const bool pagesDiffer = before.pageCount > 0 && now.pageCount > 0 && before.pageCount != now.pageCount;
+    const std::size_t had = before.outline ? before.outline->nodes.size() : 0;
+    const std::size_t has = now.outline ? now.outline->nodes.size() : 0;
+    // A title such as "Introduction" is in many books: a third of the shorter outline has to fit.
+    bool outlinesFit = false;
+    if (had > 0 && has > 0) {
+        std::unordered_map<std::string_view, std::size_t> titles;
+        for (const auto& node : before.outline->nodes) ++titles[node.title];
+        std::size_t common = 0;
+        for (const auto& node : now.outline->nodes) {
+            const auto found = titles.find(node.title);
+            if (found == titles.end() || found->second == 0) continue;
+            --found->second;
+            ++common;
+        }
+        outlinesFit = common * 3 >= std::min(had, has);
+    }
+    if (outlinesFit) return false;
+    if (pagesDiffer) return true;
+    // Gaining an outline is how a program improves a book; losing all of a known one is not.
+    return idsKnown && had > 0;
+}
+
 ReconcileResult reconcile(std::string_view documentId, const std::vector<BookmarkNode>& overlay,
                           const BaseSnapshot& oldBase, const BaseSnapshot& newBase) {
     ReconcileResult result;
@@ -156,6 +196,17 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
         }
     }
 
+    // The reader's own bookmarks and changes that the PDF may already hold: a copy
+    // saved by Atlas was put in this file's place, or a save was cut off.
+    std::unordered_map<std::string, std::vector<const BookmarkNode*>> mineByTitle;
+    for (const auto& node : overlay) {
+        const bool own = !node.baseKey && (node.state == StorageState::localOnly || node.state == StorageState::pendingEmbed);
+        const bool changed = node.baseKey && node.state == StorageState::localOverride && !oldToNew.contains(*node.baseKey);
+        if (own || changed) mineByTitle[node.title].push_back(&node);
+    }
+    for (auto& [_, list] : mineByTitle)
+        std::sort(list.begin(), list.end(), [&](auto* a, auto* b) { return oldOrder.at(a->id) < oldOrder.at(b->id); });
+
     std::unordered_map<std::string, BookmarkNode> next;       // by id
     std::unordered_map<std::string, std::string> idForNewKey; // new base key → node id
     std::unordered_set<std::string> followsPdf;               // placed where the PDF puts them
@@ -166,7 +217,29 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
         const BookmarkNode* mine =
             oldKey == newToOld.end() ? nullptr
                                      : (byOldKey.contains(oldKey->second) ? byOldKey.at(oldKey->second) : nullptr);
+        const std::optional<std::string> parentId =
+            source->parentKey ? std::optional{idForNewKey.at(*source->parentKey)} : std::nullopt;
+        const auto nowInPdf = [&](BookmarkNode node) {
+            node.title = source->title;
+            node.location = source->location;
+            node.state = StorageState::embedded;
+            node.baseKey = source->key;
+            node.conflict.reset();
+            idForNewKey.emplace(source->key, node.id);
+            followsPdf.insert(node.id);
+            next.emplace(node.id, std::move(node));
+        };
         if (mine == nullptr) {
+            if (const auto same = mineByTitle.find(source->title); same != mineByTitle.end()) {
+                const auto found = std::find_if(same->second.begin(), same->second.end(), [&](const BookmarkNode* node) {
+                    return node->parentId == parentId && samePlace(node->location, source->location);
+                });
+                if (found != same->second.end()) {
+                    nowInPdf(**found);
+                    same->second.erase(found);
+                    continue;
+                }
+            }
             BookmarkNode node;
             node.id = newBookmarkId();
             while (byId.contains(node.id) || next.contains(node.id)) node.id = newBookmarkId();
@@ -196,6 +269,10 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
             followsPdf.insert(node.id);
             break;
         case StorageState::localOverride:
+            if (pdfChanged && node.title == source->title && node.parentId == parentId && samePlace(node.location, source->location)) {
+                nowInPdf(std::move(node)); // the PDF now says what the reader said
+                continue;
+            }
             if (pdfChanged) {
                 node.state = StorageState::conflict;
                 node.conflict = ConflictInfo{ConflictReason::sourceChanged, StorageState::localOverride, newBase.sourceRevision};

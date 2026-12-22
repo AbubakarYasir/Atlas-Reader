@@ -131,6 +131,17 @@ Rectangle {
             tab.toastRequested(tab.recoveryMessage(result))
         }
     }
+    DifferentBookDialog {
+        id: differentBook
+        fileName: decodeURIComponent(tab.sourcePath.split(/[\\/]/).pop())
+        onAnswered: (answer) => bookmarkModel.answerDifferentBook(answer)
+    }
+    Connections {
+        target: bookmarkModel
+        function onStatusChanged() {
+            if (bookmarkModel.statusReason === "differentBook" && tab.visible) differentBook.open()
+        }
+    }
     function recoveryMessage(result) {
         if (result === "kept" || result === "restored") return I18n.t("bookmarks.readOnly.recoveredReopen")
         const known = ["busy", "backupMissing", "notSafe", "copyFailed", "replaceFailed", "noJournal"]
@@ -239,7 +250,6 @@ Rectangle {
             overlayChanged: I18n.t("save.reason.edited"),
             annotationMismatch: I18n.t("save.reason.comments"),
             pdfUnread: I18n.t("save.reason.comments"),
-            differentDocument: I18n.t("comment.refused.differentDocument"),
             notStored: I18n.t("comment.refused.notStored"),
             nothingToFlatten: I18n.t("save.reason.noComments")
         }
@@ -493,12 +503,14 @@ Rectangle {
         view.forceActiveFocus()
     }
     function attachBookmarks() {
-        if (view.textReady && tab.sourcePath.length > 0) bookmarkModel.attach(tab.sourcePath, view.outline)
+        if (view.textReady && tab.sourcePath.length > 0) bookmarkModel.attach(tab.sourcePath, view.outline, view.pageCount)
     }
     Connections {
         target: view
         function onTextInfoChanged() { tab.attachBookmarks() }
     }
+    // Visual QA (--show different-book)
+    function differentBookQa() { differentBook.open() }
     // Visual QA (--show menu:page, menu:percent)
     function menuQa(name) {
         if (name === "percent") percentMenu.popup(tab, tab.width - 260, 40)
@@ -722,6 +734,7 @@ Rectangle {
                 onExportRequested: tab.exportBookmarks()
                 onImportRequested: tab.importBookmarks()
                 onRecoveryRequested: recoveryDialog.open()
+                onDifferentBookRequested: differentBook.open()
             }
             CommentsPanel {
                 id: commentsPanel
@@ -735,6 +748,8 @@ Rectangle {
                 onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                 onExportRequested: hub.exportComments("all", false)
                 onIdentityRequested: tab.preferencesPageRequested("identity")
+                differentBook: bookmarkModel.statusReason === "differentBook"
+                onDifferentBookRequested: differentBook.open()
             }
             Rectangle { // splitter: drag to resize, double-click to hide (Foxit)
                 Layout.preferredWidth: 6

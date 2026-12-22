@@ -541,6 +541,14 @@ void checkReadOnly() {
         index.upsertRecord({"doc-copy", profile.temporary.path() / "books" / "كتاب.pdf", "كتاب", "",
                             atlas::document::Availability::available},
                            "root2");
+        atlas::bookmarks::SqliteBookmarkOverlay overlay{profile.database};
+        atlas::bookmarks::BookmarkNode node;
+        node.title = "work on both";
+        for (const std::string id : {"doc", "doc-copy"}) {
+            node.id = "node-of-" + id;
+            node.documentId = id;
+            overlay.apply(id, 0, {{node}, {}, {}});
+        }
     }
     BookmarkModel twice;
     twice.setService(&service);

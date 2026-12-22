@@ -1,9 +1,10 @@
 #include "app/bookmarks/BookmarkService.h"
 
 #include "app/bookmarks/OutlineSafeSave.h"
-#include "core/bookmarks/Reconcile.h"
-
+#include "app/document/PdfFileId.h"
+#include "app/index/NativeFileIdentityProvider.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/bookmarks/Reconcile.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <QDateTime>
@@ -25,6 +26,8 @@ namespace {
     const QByteArray bytes = text.toUtf8();
     return {bytes.constData(), static_cast<std::size_t>(bytes.size())};
 }
+
+[[nodiscard]] std::string newDocumentId() { return QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString(); }
 
 [[nodiscard]] std::filesystem::path toPath(const QString& path) {
     return std::filesystem::path{reinterpret_cast<const char16_t*>(path.utf16()),
@@ -79,7 +82,54 @@ struct BookmarkService::Storage final {
     void ensureOpen() {
         if (!library) library = std::make_unique<index::SqliteLibraryIndex>(databasePath);
         if (!overlay) overlay = std::make_unique<bookmarks::SqliteBookmarkOverlay>(databasePath);
+        if (!comments) comments = std::make_unique<annotations::SqliteAnnotationStore>(databasePath);
     }
+
+    // The one book this very file was, when no file is left at its old place.
+    [[nodiscard]] std::string movedBook(const std::string& identity) const {
+        std::string found;
+        for (const auto& location : library->locationsByFilesystemIdentity(identity)) {
+            std::error_code error;
+            if (std::filesystem::exists(location.source, error)) return {};
+            if (!found.empty() && found != location.documentId) return {};
+            found = location.documentId;
+        }
+        return found;
+    }
+
+    [[nodiscard]] bool hasLocalWork(const std::string& documentId) const {
+        const auto nodes = overlay->load(documentId).nodes;
+        if (std::any_of(nodes.begin(), nodes.end(), [](const bookmarks::BookmarkNode& node) {
+                return node.state != bookmarks::StorageState::embedded || !node.description.empty() || !node.tags.empty();
+            })) return true;
+        const auto stored = comments->load(documentId).stored.annotations;
+        return std::any_of(stored.begin(), stored.end(), [](const annotations::Annotation& a) {
+            return a.state != annotations::StorageState::embedded;
+        });
+    }
+
+    [[nodiscard]] bool anotherBook(const std::string& documentId, const std::string& revision,
+                                   const bookmarks::SqliteBookmarkOverlay::SourceFacts& facts,
+                                   const std::optional<bookmarks::BaseSnapshot>& now) const {
+        const auto before = overlay->load(documentId).base;
+        if (!before || before->sourceRevision == revision) return false;
+        const auto known = overlay->sourceFacts(documentId);
+        return bookmarks::looksLikeAnotherBook({known.fileId, known.pageCount, &*before},
+                                               {facts.fileId, facts.pageCount, now ? &*now : nullptr});
+    }
+
+    // Two folders, one inside the other, once made two records of one file. The one
+    // with the reader's work stays; with work in both, neither may be dropped.
+    void keepOneRecord(std::vector<std::string>& documents, const std::filesystem::path& source) const {
+        std::vector<std::string> worked;
+        for (const auto& id : documents) if (hasLocalWork(id)) worked.push_back(id);
+        if (worked.size() > 1) return;
+        const std::string keep = worked.empty() ? documents.front() : worked.front();
+        library->keepOneRecord(keep, source);
+        documents = {keep};
+    }
+
+    [[nodiscard]] BookmarkOpenResult openBook(const QString& path, const QVariantList& outline, int pageCount, OpenChoice choice);
 };
 
 BookmarkService::BookmarkService(std::filesystem::path databasePath, QObject* parent)
@@ -120,74 +170,19 @@ void BookmarkService::waitForIdle() {
     done.acquire();
 }
 
-void BookmarkService::open(const QString& path, const QVariantList& outline, QObject* receiver,
-                           std::function<void(BookmarkOpenResult)> done, bool followPdf) {
+void BookmarkService::open(const QString& path, const QVariantList& outline, int pageCount, QObject* receiver,
+                           std::function<void(BookmarkOpenResult)> done, OpenChoice choice) {
     QPointer<QObject> target{receiver};
     QPointer<BookmarkService> self{this};
-    post([path, outline, target, self, followPdf, callback = std::move(done)](Storage& storage) mutable {
+    post([path, outline, pageCount, target, self, choice, callback = std::move(done)](Storage& storage) mutable {
         BookmarkOpenResult result;
-        result.base = baseFromOutline(outline, fileRevision(path));
         try {
             storage.ensureOpen();
-            auto documents = storage.library->documentsAtPath(toPath(path));
-            if (documents.empty() && QFileInfo{path}.isFile()) {
-                // Any PDF the reader opens is a book: it is remembered by itself,
-                // without asking for its folder, so bookmarks work straight away.
-                storage.library->registerOpenedFile(
-                    QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString(), toPath(path));
-                documents = storage.library->documentsAtPath(toPath(path));
-            }
-            if (documents.size() == 1) {
-                storage.library->recordOpened(documents.front(), QDateTime::currentMSecsSinceEpoch());
-            }
-            if (documents.empty()) {
-                result.status = BookmarkOpenResult::Status::notInLibrary;
-            } else if (documents.size() > 1) {
-                result.status = BookmarkOpenResult::Status::ambiguous;
-            } else if (!outline.isEmpty() && !result.base) {
-                result.status = BookmarkOpenResult::Status::outlineUnsupported;
-                result.documentId = documents.front();
-            } else {
-                result.documentId = documents.front();
-                const auto recovery = recoverOutlineSave(*storage.overlay, path, result.documentId,
-                                                         storage.databasePath.parent_path() / "backups");
-                if (recovery == SaveRecovery::required || recovery == SaveRecovery::restored) {
-                    result.snapshot = storage.overlay->load(result.documentId);
-                    result.status = recovery == SaveRecovery::required ? BookmarkOpenResult::Status::recoveryRequired
-                                                                       : BookmarkOpenResult::Status::recoveredReopen;
-                } else {
-                if (result.base && !result.base->sourceRevision.empty()) {
-                    result.adoption = storage.overlay->adoptBase(result.documentId, *result.base);
-                }
-                result.snapshot = storage.overlay->load(result.documentId);
-                if (result.adoption == bookmarks::BaseAdoption::needsReconcile && result.snapshot.base) {
-                    auto merged = bookmarks::reconcile(result.documentId, result.snapshot.nodes,
-                                                       *result.snapshot.base, *result.base);
-                    std::size_t embedded = 0;
-                    for (const auto& node : result.snapshot.nodes)
-                        embedded += node.state == bookmarks::StorageState::embedded ? 1 : 0;
-                    // Dropping most of the PDF's bookmarks may be a reading
-                    // problem, not an edit: wait for the reader's go-ahead.
-                    const bool large = merged.removedFromPdf > 0 && merged.removedFromPdf * 2 > embedded;
-                    if (!merged.refusal.empty()) {
-                        result.reconciled.held = "cannotMerge";
-                    } else if (large && !followPdf) {
-                        result.reconciled.held = "largeRemoval";
-                        result.reconciled.removed = static_cast<int>(merged.removedFromPdf);
-                    } else {
-                        storage.overlay->commitReconcile(result.documentId, result.snapshot.revision,
-                                                         {*result.base, std::move(merged.nodes), std::move(merged.removed)});
-                        result.reconciled = {true, static_cast<int>(merged.added), static_cast<int>(merged.updated),
-                                             static_cast<int>(merged.removedFromPdf), static_cast<int>(merged.conflicts), {}};
-                        result.adoption = bookmarks::BaseAdoption::unchanged;
-                        result.snapshot = storage.overlay->load(result.documentId);
-                    }
-                }
-                result.status = BookmarkOpenResult::Status::editable;
-                }
-            }
+            result = storage.openBook(path, outline, pageCount, choice);
         } catch (const std::exception&) {
+            result = {};
             result.status = BookmarkOpenResult::Status::storageError;
+            result.base = baseFromOutline(outline, fileRevision(path));
         }
         QMetaObject::invokeMethod(
             self.data(),
@@ -196,6 +191,95 @@ void BookmarkService::open(const QString& path, const QVariantList& outline, QOb
             },
             Qt::QueuedConnection);
     });
+}
+
+BookmarkOpenResult BookmarkService::Storage::openBook(const QString& path, const QVariantList& outline, int pageCount,
+                                                      OpenChoice choice) {
+    using Status = BookmarkOpenResult::Status;
+    BookmarkOpenResult result;
+    const std::string revision = fileRevision(path);
+    result.base = baseFromOutline(outline, revision);
+
+    // Which book is it?
+    const auto source = toPath(path);
+    const auto identity = index::NativeFileIdentityProvider{}.inspect(source).identity;
+    auto documents = library->documentsAtPath(source);
+    if (documents.empty() && QFileInfo{path}.isFile()) {
+        if (const auto moved = movedBook(identity); !moved.empty()) {
+            library->moveBook(moved, source, identity);
+            documents = {moved};
+        } else {
+            // Any PDF the reader opens is a book: it is remembered by itself,
+            // without asking for its folder, so bookmarks work straight away.
+            documents = {newDocumentId()};
+            library->registerOpenedFile(documents.front(), source, identity);
+        }
+    }
+    if (documents.size() > 1) keepOneRecord(documents, source);
+    if (documents.size() != 1) {
+        result.status = documents.empty() ? Status::notInLibrary : Status::ambiguous;
+        return result;
+    }
+    result.documentId = documents.front();
+
+    const auto recovery = recoverOutlineSave(*overlay, path, result.documentId, databasePath.parent_path() / "backups");
+    if (recovery == SaveRecovery::required || recovery == SaveRecovery::restored) {
+        result.snapshot = overlay->load(result.documentId);
+        result.status = recovery == SaveRecovery::required ? Status::recoveryRequired : Status::recoveredReopen;
+        return result;
+    }
+
+    // Is it still that book?
+    const bookmarks::SqliteBookmarkOverlay::SourceFacts facts{pdfFileId(path), pageCount};
+    bool followPdf = choice == OpenChoice::followPdf;
+    if (!followPdf && anotherBook(result.documentId, revision, facts, result.base)) {
+        if (choice == OpenChoice::anotherBook) {
+            const std::string fresh = newDocumentId();
+            library->separateBook(result.documentId, source, fresh, identity);
+            result.documentId = fresh;
+        } else if (hasLocalWork(result.documentId)) {
+            result.status = Status::differentBook;
+            result.documentId.clear();
+            return result;
+        } else {
+            followPdf = true; // nothing of the reader's could be lost
+        }
+    }
+    library->noteFileIdentity(result.documentId, source, identity);
+    library->recordOpened(result.documentId, QDateTime::currentMSecsSinceEpoch());
+    if (!outline.isEmpty() && !result.base) {
+        result.status = Status::outlineUnsupported;
+        return result;
+    }
+
+    // What changed in the PDF's own bookmarks since?
+    if (result.base && !result.base->sourceRevision.empty()) {
+        result.adoption = overlay->adoptBase(result.documentId, *result.base);
+    }
+    result.snapshot = overlay->load(result.documentId);
+    if (result.adoption == bookmarks::BaseAdoption::needsReconcile && result.snapshot.base) {
+        auto merged = bookmarks::reconcile(result.documentId, result.snapshot.nodes, *result.snapshot.base, *result.base);
+        const auto embedded = std::ranges::count(result.snapshot.nodes, bookmarks::StorageState::embedded, &bookmarks::BookmarkNode::state);
+        // Dropping most of the PDF's bookmarks may be a reading
+        // problem, not an edit: wait for the reader's go-ahead.
+        const bool large = merged.removedFromPdf > 0 && static_cast<std::ptrdiff_t>(merged.removedFromPdf * 2) > embedded;
+        if (!merged.refusal.empty()) {
+            result.reconciled.held = "cannotMerge";
+        } else if (large && !followPdf) {
+            result.reconciled.held = "largeRemoval";
+            result.reconciled.removed = static_cast<int>(merged.removedFromPdf);
+        } else {
+            overlay->commitReconcile(result.documentId, result.snapshot.revision,
+                                     {*result.base, std::move(merged.nodes), std::move(merged.removed)});
+            result.reconciled = {true, static_cast<int>(merged.added), static_cast<int>(merged.updated),
+                                 static_cast<int>(merged.removedFromPdf), static_cast<int>(merged.conflicts), {}};
+            result.adoption = bookmarks::BaseAdoption::unchanged;
+            result.snapshot = overlay->load(result.documentId);
+        }
+    }
+    overlay->noteSourceFacts(result.documentId, facts);
+    result.status = Status::editable;
+    return result;
 }
 
 void BookmarkService::save(SafeSaveInput input, QObject* receiver, std::function<void(SafeSaveOutcome)> done) {
@@ -208,10 +292,14 @@ void BookmarkService::save(SafeSaveInput input, QObject* receiver, std::function
             storage.ensureOpen();
             request.backupRoot = storage.databasePath.parent_path() / "backups";
             if (request.comments) {
-                if (!storage.comments) storage.comments = std::make_unique<annotations::SqliteAnnotationStore>(storage.databasePath);
                 request.comments->store = storage.comments.get();
             }
             outcome = saveOutlineSafely(*storage.overlay, request);
+            if (outcome.pdfChanged) {
+                // The saved PDF is a new file to Windows; the library must still know it.
+                const auto source = toPath(request.path);
+                storage.library->noteFileIdentity(request.documentId, source, index::NativeFileIdentityProvider{}.inspect(source).identity);
+            }
         } catch (const std::exception&) {
             outcome.reason = QStringLiteral("storageError");
             const auto journal = request.backupRoot / request.documentId / "pending-save.json";

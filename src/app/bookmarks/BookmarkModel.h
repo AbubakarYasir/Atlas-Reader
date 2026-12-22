@@ -141,9 +141,12 @@ public:
     [[nodiscard]] QString currentId() const { return currentId_; }
 
     // The book shown in this tab: its file and the outline the reader read.
-    Q_INVOKABLE void attach(const QString& path, const QVariantList& outline);
+    Q_INVOKABLE void attach(const QString& path, const QVariantList& outline, int pageCount = 0);
     // After "most of the PDF's bookmarks are gone": follow the PDF anyway.
     Q_INVOKABLE void followPdf();
+    // The reader's answer when another book seems to be in this file: "same" keeps the
+    // bookmarks and comments with this file, "another" starts a new record for it.
+    Q_INVOKABLE void answerDifferentBook(const QString& answer);
     // After an interrupted save Atlas could not settle (status readOnly,
     // reason recoveryRequired): "keep" the PDF as it is now, or "restore" the
     // original from the recovery backup. Answer in recoveryResolved().
@@ -299,7 +302,8 @@ private:
     QVariantMap reconcileInfo_;
     std::vector<ImportedBookmark> pendingImport_;
     QVariantList lastOutline_;
-    void open(bool followPdf);
+    int pageCount_{};
+    void open(BookmarkService::OpenChoice choice);
     bool showHidden_{false};
     // Saves in order. Each change expects the revision the one before it makes
     // (the store adds exactly one per change), so editing never waits for disk.

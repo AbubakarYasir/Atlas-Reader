@@ -52,13 +52,23 @@ IntegratedLibraryScanSummary LibraryScanService::scan(
                 }
                 const auto observation = index_.observeLocation(
                     root.id, path, rootResult.generation, std::move(availableIdentity));
+                std::string known;
                 if (observation.state == IndexedLocationObservationState::unchanged
                     || observation.state == IndexedLocationObservationState::identityInitialized) {
-                    ++rootResult.knownLocationsSeen;
-                } else if (observation.state == IndexedLocationObservationState::unlinked
-                           && index_.adoptOpenedFile(root.id, path, rootResult.generation)) {
+                    known = observation.documentId;
+                } else if (observation.state == IndexedLocationObservationState::unlinked) {
                     // Opened on its own earlier: the same book, now under this folder.
+                    known = index_.adoptOpenedFile(root.id, path, rootResult.generation);
+                }
+                if (!known.empty()) {
                     ++rootResult.knownLocationsSeen;
+                    if (index_.needsInspection(known, identity.sizeBytes, identity.modifiedUtcMs))
+                        newFiles.push_back({path, std::move(identity), DiscoveredLibraryFileKind::changedAtKnownPath, known});
+                } else if (observation.state == IndexedLocationObservationState::unlinked
+                           && !index_.documentsAtPath(path).empty()) {
+                    // Another library folder that holds this one already has it.
+                    ++rootResult.duplicateNewFilesSkipped;
+                    ++result.duplicateNewFilesSkipped;
                 } else if (newPathsPublished.insert(libraryPathKey(path)).second) {
                     const bool replacement = observation.state == IndexedLocationObservationState::replaced;
                     newFiles.push_back({

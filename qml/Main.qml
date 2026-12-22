@@ -304,6 +304,7 @@ ApplicationWindow {
             else if (qaShow.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(qaShow.slice(10))
             else if (qaShow.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(qaShow.slice(9)) }
             else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
+            else if (qaShow === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
             else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
             else if (qaShow.indexOf("menu:") === 0) {
                 const name = qaShow.slice(5)

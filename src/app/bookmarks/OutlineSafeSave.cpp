@@ -6,6 +6,7 @@
 #include "app/document/QpdfAnnotationWriter.h"
 #include "app/document/QpdfOutlineWriter.h"
 #include "app/reader/DocumentTextWorker.h"
+#include "app/storage/ReplaceFile.h"
 #include "core/annotations/AnnotationReconcile.h"
 #include "core/document/CapabilityPolicy.h"
 #include "core/bookmarks/LocationEnvelope.h"
@@ -92,22 +93,6 @@ bool sameAsPlan(const QVariantList& outline, const SavePlan& plan, const std::ve
         }
     }
     return true;
-}
-
-// Replaces `target` with `replacement` in one step; on Windows keeps the
-// original's attributes and security (ReplaceFileW), elsewhere its permissions.
-bool replaceFile(const QString& target, const QString& replacement) {
-#ifdef Q_OS_WIN
-    const std::wstring to = QDir::toNativeSeparators(target).toStdWString();
-    const std::wstring from = QDir::toNativeSeparators(replacement).toStdWString();
-    return ReplaceFileW(to.c_str(), from.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) != 0;
-#else
-    QFile::setPermissions(replacement, QFileInfo{target}.permissions());
-    std::error_code error;
-    std::filesystem::rename(std::filesystem::path{replacement.toStdU16String()},
-                            std::filesystem::path{target.toStdU16String()}, error);
-    return !error;
-#endif
 }
 
 // A recovery copy of the original in the profile; the newest three are kept.
@@ -215,8 +200,8 @@ SaveRecovery recoverOutlineSave(SqliteBookmarkOverlay& store, const QString& pat
     if (!file.open(QIODevice::ReadOnly) || file.size() > 16384) return SaveRecovery::required;
     const auto record = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
-    if (record.value("schema").toInt() != 1 || record.value("document").toString() != utf8(documentId) ||
-        record.value("path").toString() != QFileInfo{path}.absoluteFilePath()) return SaveRecovery::required;
+    // The book may have been moved since: its record and the fingerprints say which file this is, not the path.
+    if (record.value("schema").toInt() != 1 || record.value("document").toString() != utf8(documentId)) return SaveRecovery::required;
     const QByteArray original = QByteArray::fromHex(record.value("original").toString().toLatin1());
     const QByteArray replacement = QByteArray::fromHex(record.value("replacement").toString().toLatin1());
     if (original.size() != 32) return SaveRecovery::required;
@@ -277,7 +262,6 @@ QString resolveSaveRecovery(SqliteBookmarkOverlay& store, const QString& path, c
     bool validRevision = false;
     const auto revision = record.value("revision").toString().toLongLong(&validRevision);
     if (record.value("schema").toInt() != 1 ||
-        record.value("path").toString() != QFileInfo{path}.absoluteFilePath() ||
         record.value("document").toString() != utf8(documentId) || original.size() != 32 || name.isEmpty() ||
         QFileInfo{name}.fileName() != name)
         return QStringLiteral("backupMissing");
@@ -315,8 +299,7 @@ bool keepCurrentAfterRecovery(const QString& path, const QString& password,
     journal.close();
     const QString name = record.value("backup").toString();
     const QByteArray original = QByteArray::fromHex(record.value("original").toString().toLatin1());
-    if (record.value("schema").toInt() != 1 || record.value("document").toString() != utf8(documentId) ||
-        record.value("path").toString() != QFileInfo{path}.absoluteFilePath() || original.size() != 32 ||
+    if (record.value("schema").toInt() != 1 || record.value("document").toString() != utf8(documentId) || original.size() != 32 ||
         name.isEmpty() || QFileInfo{name}.fileName() != name)
         return false;
     // A lost or damaged backup can't be put back, but it must not block saving for ever.

@@ -8,6 +8,7 @@ Menu {
     id: menu
     property bool applies: true // false leaves the row of a submenu out
     property string iconName: ""
+    signal ran() // one of its rows was chosen
     // Room for icons and check marks, only when a row has one.
     readonly property bool hasGutter: rows().some(row => row.choice === true || (row.iconName || "").length > 0)
 

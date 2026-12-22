@@ -56,6 +56,28 @@ Rectangle {
         for (let up = next; up; up = up.parent) if (up === row) { next.forceActiveFocus(right !== I18n.rtl ? Qt.TabFocusReason : Qt.BacktabFocusReason); return }
         event.accepted = from !== null // at the end it stays there
     }
+    // Tab passes a row in one step; the arrows go through it.
+    readonly property Item keyboardAt: Window.activeFocusItem
+    function isIn(row, item) { for (let up = item; up; up = up.parent) if (up === row) return true; return false }
+    function leaveRow(forward) {
+        const row = isIn(commands, keyboardAt) ? commands : tabRow
+        if (row === commands && !forward) { firstStop().forceActiveFocus(Qt.BacktabFocusReason); return }
+        let next = keyboardAt
+        for (let n = 0; n < 200 && next && isIn(row, next); ++n) next = next.nextItemInFocusChain(forward)
+        if (next) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
+    function firstStop() { return tabButtons.itemAt(backstageOpen ? 0 : currentTab) }
+    Shortcut { sequence: "Tab"; enabled: ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt); onActivated: ribbon.leaveRow(true) }
+    Shortcut { sequence: "Shift+Tab"; enabled: ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt); onActivated: ribbon.leaveRow(false) }
+
+    // A collapsed ribbon that was opened for one command closes when it has run (Office).
+    signal pageRequested()
+    function commandRun() {
+        if (!peek) return
+        const byKey = isIn(commands, keyboardAt)
+        peek = false
+        if (byKey) pageRequested()
+    }
 
     // ---- tab row
     Row {
@@ -66,6 +88,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: 0
         Repeater {
+            id: tabButtons
             model: ribbon.tabs
             delegate: AbstractButton {
                 id: tabButton
@@ -145,469 +168,476 @@ Rectangle {
             color: Theme.spacing
         }
 
-        // Home
-        RowLayout {
-            visible: ribbon.currentTab === 1
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-            RibbonButton {
-                iconName: "hand_left"
-                text: I18n.t("cmd.hand")
-                help: I18n.t("help.hand")
-                shortcutHint: "Alt+3"
-                choice: true
-                on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.HandTool)
+        RibbonStrip {
+            id: strip
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: 32 } // beside the chevron
+            current: ribbon.currentTab - 1
+            rtl: I18n.rtl
+
+            // Home
+            RowLayout {
+                visible: ribbon.currentTab === 1
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+                RibbonButton {
+                    iconName: "hand_left"
+                    text: I18n.t("cmd.hand")
+                    help: I18n.t("help.hand")
+                    shortcutHint: "Alt+3"
+                    choice: true
+                    on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.HandTool)
+                }
+                RibbonButton {
+                    iconName: "cursor"
+                    text: I18n.t("cmd.selectText")
+                    help: I18n.t("help.selectText")
+                    shortcutHint: "Alt+6"
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.SelectTool)
+                }
+                RibbonButton {
+                    iconName: "screenshot"
+                    text: I18n.t("cmd.snapshot")
+                    help: I18n.t("help.snapshot")
+                    shortcutHint: "Alt+7"
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SnapshotTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.SnapshotTool)
+                }
+                RibbonButton {
+                    iconName: "clipboard"
+                    text: I18n.t("cmd.clipboard")
+                    help: I18n.t("help.clipboard")
+                    enabled: ribbon.hasDocument
+                    menu: clipboardMenu
+                }
+                RibbonButton {
+                    iconName: "bookmark"
+                    text: I18n.t("cmd.bookmark")
+                    help: I18n.t("help.bookmark")
+                    shortcutHint: "Ctrl+B"
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.bookmarkRequested()
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "zoom_in"
+                    text: I18n.t("cmd.zoom")
+                    enabled: ribbon.hasDocument
+                    menu: zoomMenu
+                    split: true
+                    help: I18n.t("help.zoomIn")
+                    helpTitle: I18n.t("zoom.in")
+                    helpKeys: "Ctrl++"
+                    onRun: ribbon.viewport.zoomStep(1)
+                }
+                RibbonButton {
+                    iconName: "page_fit"
+                    text: I18n.t("cmd.pageFit")
+                    enabled: ribbon.hasDocument
+                    menu: fitMenu
+                    split: true
+                    help: I18n.t("help.fitPage")
+                    helpTitle: I18n.t("zoom.fitPage")
+                    helpKeys: "Ctrl+0"
+                    onRun: ribbon.viewport.fitMode = ReaderViewport.Page
+                }
+                RibbonButton {
+                    iconName: "arrow_rotate_clockwise"
+                    text: I18n.t("cmd.rotateView")
+                    enabled: ribbon.hasDocument
+                    menu: rotateMenu
+                    split: true
+                    help: I18n.t("help.rotateClockwise")
+                    helpTitle: I18n.t("cmd.rotateClockwise")
+                    helpKeys: "Ctrl+Shift++"
+                    onRun: ribbon.viewport.rotateView(1)
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "search"
+                    text: I18n.t("find.title")
+                    help: I18n.t("help.find")
+                    shortcutHint: "Ctrl+F"
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.findRequested()
+                }
+                RibbonButton {
+                    iconName: "search_square"
+                    text: I18n.t("panel.search")
+                    help: I18n.t("help.search")
+                    shortcutHint: "Ctrl+Shift+F"
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.searchRequested()
+                }
+                Separator { visible: ribbon.width >= 960 }
+                Repeater {   // Foxit has these on Home too; a narrow window finds them on Comment
+                    model: [ReaderViewport.SelectAnnotationTool, ReaderViewport.TypewriterTool, ReaderViewport.HighlightTool]
+                    delegate: RibbonButton {
+                        required property int modelData
+                        readonly property var entry: CommentTools.entry(modelData)
+                        visible: ribbon.width >= 960
+                        iconName: entry.icon
+                        text: I18n.t(entry.key)
+                        help: I18n.t("help." + entry.key)
+                        shortcutHint: entry.keys
+                        enabled: ribbon.canComment
+                        choice: true
+                        on: ribbon.hasDocument && ribbon.viewport.tool === modelData
+                        onClicked: ribbon.hub.useTool(modelData)
+                    }
+                }
             }
-            RibbonButton {
-                iconName: "cursor"
-                text: I18n.t("cmd.selectText")
-                help: I18n.t("help.selectText")
-                shortcutHint: "Alt+6"
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.SelectTool)
+
+            // Edit (Foxit: Hand, Select | Content | Add | Links: …, Bookmark, Auto Create
+            // Bookmarks | Insert). Only the commands Atlas can do today are shown.
+            RowLayout {
+                visible: ribbon.currentTab === 2
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+                RibbonButton {
+                    iconName: "hand_left"
+                    text: I18n.t("cmd.hand")
+                    help: I18n.t("help.hand")
+                    shortcutHint: "Alt+3"
+                    choice: true
+                    on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.HandTool)
+                }
+                RibbonButton {
+                    iconName: "cursor"
+                    text: I18n.t("cmd.selectText")
+                    help: I18n.t("help.selectText")
+                    shortcutHint: "Alt+6"
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.SelectTool)
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "bookmark"
+                    text: I18n.t("cmd.bookmark")
+                    help: I18n.t("help.bookmark")
+                    shortcutHint: "Ctrl+B"
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.bookmarkRequested()
+                }
+                RibbonButton {
+                    iconName: "text_bullet_list_tree"
+                    text: I18n.t("cmd.autoBookmarks")
+                    help: I18n.t("help.autoBookmarks")
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.autoBookmarksRequested()
+                }
             }
-            RibbonButton {
-                iconName: "screenshot"
-                text: I18n.t("cmd.snapshot")
-                help: I18n.t("help.snapshot")
-                shortcutHint: "Alt+7"
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SnapshotTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.SnapshotTool)
-            }
-            RibbonButton {
-                iconName: "clipboard"
-                text: I18n.t("cmd.clipboard")
-                help: I18n.t("help.clipboard")
-                enabled: ribbon.hasDocument
-                menu: clipboardMenu
-            }
-            RibbonButton {
-                iconName: "bookmark"
-                text: I18n.t("cmd.bookmark")
-                help: I18n.t("help.bookmark")
-                shortcutHint: "Ctrl+B"
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.bookmarkRequested()
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "zoom_in"
-                text: I18n.t("cmd.zoom")
-                enabled: ribbon.hasDocument
-                menu: zoomMenu
-                split: true
-                help: I18n.t("help.zoomIn")
-                helpTitle: I18n.t("zoom.in")
-                helpKeys: "Ctrl++"
-                onRun: ribbon.viewport.zoomStep(1)
-            }
-            RibbonButton {
-                iconName: "page_fit"
-                text: I18n.t("cmd.pageFit")
-                enabled: ribbon.hasDocument
-                menu: fitMenu
-                split: true
-                help: I18n.t("help.fitPage")
-                helpTitle: I18n.t("zoom.fitPage")
-                helpKeys: "Ctrl+0"
-                onRun: ribbon.viewport.fitMode = ReaderViewport.Page
-            }
-            RibbonButton {
-                iconName: "arrow_rotate_clockwise"
-                text: I18n.t("cmd.rotateView")
-                enabled: ribbon.hasDocument
-                menu: rotateMenu
-                split: true
-                help: I18n.t("help.rotateClockwise")
-                helpTitle: I18n.t("cmd.rotateClockwise")
-                helpKeys: "Ctrl+Shift++"
-                onRun: ribbon.viewport.rotateView(1)
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "search"
-                text: I18n.t("find.title")
-                help: I18n.t("help.find")
-                shortcutHint: "Ctrl+F"
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.findRequested()
-            }
-            RibbonButton {
-                iconName: "search_square"
-                text: I18n.t("panel.search")
-                help: I18n.t("help.search")
-                shortcutHint: "Ctrl+Shift+F"
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.searchRequested()
-            }
-            Separator { visible: ribbon.width >= 960 }
-            Repeater {   // Foxit has these on Home too; a narrow window finds them on Comment
-                model: [ReaderViewport.SelectAnnotationTool, ReaderViewport.TypewriterTool, ReaderViewport.HighlightTool]
-                delegate: RibbonButton {
-                    required property int modelData
-                    readonly property var entry: CommentTools.entry(modelData)
-                    visible: ribbon.width >= 960
+
+            // Comment (Foxit: Hand, Select | Text Markup | Pin | Typewriter | Drawing | Manage Comments)
+            RowLayout {
+                visible: ribbon.currentTab === 3
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+
+                component ToolButton: RibbonButton {
+                    required property int tool
+                    readonly property var entry: CommentTools.entry(tool)
                     iconName: entry.icon
                     text: I18n.t(entry.key)
                     help: I18n.t("help." + entry.key)
                     shortcutHint: entry.keys
                     enabled: ribbon.canComment
                     choice: true
-                    on: ribbon.hasDocument && ribbon.viewport.tool === modelData
-                    onClicked: ribbon.hub.useTool(modelData)
+                    on: ribbon.hasDocument && ribbon.viewport.tool === tool
+                    onClicked: ribbon.hub.useTool(tool)
                 }
-            }
-        }
-
-        // Edit (Foxit: Hand, Select | Content | Add | Links: …, Bookmark, Auto Create
-        // Bookmarks | Insert). Only the commands Atlas can do today are shown.
-        RowLayout {
-            visible: ribbon.currentTab === 2
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-            RibbonButton {
-                iconName: "hand_left"
-                text: I18n.t("cmd.hand")
-                help: I18n.t("help.hand")
-                shortcutHint: "Alt+3"
-                choice: true
-                on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.HandTool)
-            }
-            RibbonButton {
-                iconName: "cursor"
-                text: I18n.t("cmd.selectText")
-                help: I18n.t("help.selectText")
-                shortcutHint: "Alt+6"
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.SelectTool)
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "bookmark"
-                text: I18n.t("cmd.bookmark")
-                help: I18n.t("help.bookmark")
-                shortcutHint: "Ctrl+B"
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.bookmarkRequested()
-            }
-            RibbonButton {
-                iconName: "text_bullet_list_tree"
-                text: I18n.t("cmd.autoBookmarks")
-                help: I18n.t("help.autoBookmarks")
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.autoBookmarksRequested()
-            }
-        }
-
-        // Comment (Foxit: Hand, Select | Text Markup | Pin | Typewriter | Drawing | Manage Comments)
-        RowLayout {
-            visible: ribbon.currentTab === 3
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-
-            component ToolButton: RibbonButton {
-                required property int tool
-                readonly property var entry: CommentTools.entry(tool)
-                iconName: entry.icon
-                text: I18n.t(entry.key)
-                help: I18n.t("help." + entry.key)
-                shortcutHint: entry.keys
-                enabled: ribbon.canComment
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === tool
-                onClicked: ribbon.hub.useTool(tool)
-            }
-            component SmallToolButton: RibbonSmallButton {
-                required property int tool
-                readonly property var entry: CommentTools.entry(tool)
-                iconName: entry.icon
-                text: I18n.t(entry.key)
-                help: I18n.t("help." + entry.key)
-                shortcutHint: entry.keys
-                enabled: ribbon.canComment
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === tool
-                onClicked: ribbon.hub.useTool(tool)
-            }
-
-            // Both are on the Home tab too: a narrow window leaves them out here.
-            RibbonButton {
-                visible: ribbon.width >= 960
-                iconName: "hand_left"
-                text: I18n.t("cmd.hand")
-                help: I18n.t("help.hand")
-                shortcutHint: "Alt+3"
-                choice: true
-                on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.HandTool)
-            }
-            RibbonButton {
-                visible: ribbon.width >= 960
-                iconName: "cursor"
-                text: I18n.t("cmd.selectText")
-                help: I18n.t("help.selectText")
-                shortcutHint: "Alt+6"
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.setTool(ReaderViewport.SelectTool)
-            }
-            Separator { visible: ribbon.width >= 960 }
-            ToolButton { tool: ReaderViewport.HighlightTool; swatch: preferences.toolStyles.highlight.color }
-            Grid {
-                Layout.alignment: Qt.AlignVCenter
-                rows: 2
-                flow: Grid.TopToBottom
-                spacing: 4
-                SmallToolButton { tool: ReaderViewport.UnderlineTool }
-                SmallToolButton { tool: ReaderViewport.StrikeoutTool }
-                SmallToolButton { tool: ReaderViewport.SquigglyTool }
-                SmallToolButton { tool: ReaderViewport.AreaHighlightTool }
-                RibbonSmallButton {
-                    iconName: "search_square"
-                    text: I18n.t("comments.searchHighlight")
-                    help: I18n.t("help.searchHighlight")
+                component SmallToolButton: RibbonSmallButton {
+                    required property int tool
+                    readonly property var entry: CommentTools.entry(tool)
+                    iconName: entry.icon
+                    text: I18n.t(entry.key)
+                    help: I18n.t("help." + entry.key)
+                    shortcutHint: entry.keys
                     enabled: ribbon.canComment
-                    onClicked: ribbon.searchRequested()
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.tool === tool
+                    onClicked: ribbon.hub.useTool(tool)
                 }
-            }
-            Separator {}
-            ToolButton { tool: ReaderViewport.NoteTool }
-            Grid {
-                Layout.alignment: Qt.AlignVCenter
-                rows: 2
-                flow: Grid.TopToBottom
-                spacing: 4
-                SmallToolButton { tool: ReaderViewport.TypewriterTool }
-                SmallToolButton { tool: ReaderViewport.TextboxTool }
-                SmallToolButton { tool: ReaderViewport.CalloutTool }
-            }
-            Separator {}
-            ToolButton { tool: ReaderViewport.PencilTool; swatch: preferences.toolStyles.pencil.color }
-            ToolButton { tool: ReaderViewport.MarkerTool; swatch: preferences.toolStyles.marker.color }
-            ToolButton { tool: ReaderViewport.EraserTool }
-            RibbonButton {
-                readonly property var entry: CommentTools.entry(ribbon.shapeTool)
-                iconName: entry.icon
-                text: I18n.t("comment.drawing")
-                enabled: ribbon.canComment
-                on: ribbon.hasDocument && ribbon.viewport.tool === ribbon.shapeTool
-                menu: shapesMenu
-                split: true
-                help: I18n.t("help." + entry.key)
-                helpTitle: I18n.t(entry.key)
-                onRun: ribbon.hub.useTool(ribbon.shapeTool)
-            }
-            Grid {
-                Layout.alignment: Qt.AlignVCenter
-                rows: 2
-                flow: Grid.TopToBottom
-                spacing: 4
-                SmallToolButton { tool: ReaderViewport.SelectAnnotationTool }
-                SmallToolButton { tool: ReaderViewport.LassoTool }
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "comment_multiple"
-                text: I18n.t("comments.manage")
-                help: I18n.t("help.manage")
-                enabled: ribbon.hub !== null
-                menu: manageMenu
-            }
-            RibbonButton {
-                iconName: "arrow_export"
-                text: I18n.t("comments.exportShort")
-                help: I18n.t("help.export")
-                enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
-                menu: exportMenu
-            }
-        }
 
-        // View
-        RowLayout {
-            visible: ribbon.currentTab === 4
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-            RibbonButton {
-                iconName: "book_open"
-                text: I18n.t("cmd.readMode")
-                help: I18n.t("help.readMode")
-                shortcutHint: "Ctrl+H"
-                enabled: ribbon.hasDocument
-                choice: true
-                on: AppState.readMode
-                onClicked: AppState.readMode = !AppState.readMode
-            }
-            RibbonButton {
-                iconName: "full_screen_maximize"
-                text: I18n.t("cmd.fullScreen")
-                help: I18n.t("help.fullScreen")
-                shortcutHint: "F11"
-                choice: true
-                on: AppState.fullScreen
-                onClicked: AppState.fullScreen = !AppState.fullScreen
-            }
-            RibbonButton {
-                iconName: "arrow_bidirectional_left_right"
-                text: I18n.t("cmd.reverseView")
-                help: I18n.t("help.reverseView")
-                enabled: ribbon.hasDocument
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.rightToLeft
-                onClicked: ribbon.viewport.rightToLeft = !ribbon.viewport.rightToLeft
-            }
-            RibbonButton {
-                iconName: "color"
-                text: I18n.t("cmd.visualMode")
-                help: I18n.t("help.visualMode")
-                menu: colorsMenu
-            }
-            Separator {}
-            // Page Display (Foxit: small buttons, two rows)
-            Grid {
-                Layout.alignment: Qt.AlignVCenter
-                rows: 2
-                flow: Grid.TopToBottom
-                spacing: 4
-                Repeater {
-                    model: [
-                        { icon: "document_one_page", key: "cmd.singlePage", mode: 0 },
-                        { icon: "document_page_break", key: "cmd.continuous", mode: 1 },
-                        { icon: "book", key: "cmd.facing", mode: 2 },
-                        { icon: "document_landscape_split", key: "cmd.continuousFacing", mode: 3 }
-                    ]
-                    delegate: RibbonSmallButton {
-                        required property var modelData
-                        iconName: modelData.icon
-                        text: I18n.t(modelData.key)
-                        help: I18n.t("help." + modelData.key)
-                        enabled: ribbon.hasDocument
-                        choice: true
-                        on: ribbon.hasDocument && ribbon.viewport.pageDisplay === modelData.mode
-                        onClicked: ribbon.viewport.pageDisplay = modelData.mode
+                // Both are on the Home tab too: a narrow window leaves them out here.
+                RibbonButton {
+                    visible: ribbon.width >= 960
+                    iconName: "hand_left"
+                    text: I18n.t("cmd.hand")
+                    help: I18n.t("help.hand")
+                    shortcutHint: "Alt+3"
+                    choice: true
+                    on: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.HandTool)
+                }
+                RibbonButton {
+                    visible: ribbon.width >= 960
+                    iconName: "cursor"
+                    text: I18n.t("cmd.selectText")
+                    help: I18n.t("help.selectText")
+                    shortcutHint: "Alt+6"
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.setTool(ReaderViewport.SelectTool)
+                }
+                Separator { visible: ribbon.width >= 960 }
+                ToolButton { tool: ReaderViewport.HighlightTool; swatch: preferences.toolStyles.highlight.color }
+                Grid {
+                    Layout.alignment: Qt.AlignVCenter
+                    rows: 2
+                    flow: Grid.TopToBottom
+                    spacing: 4
+                    SmallToolButton { tool: ReaderViewport.UnderlineTool }
+                    SmallToolButton { tool: ReaderViewport.StrikeoutTool }
+                    SmallToolButton { tool: ReaderViewport.SquigglyTool }
+                    SmallToolButton { tool: ReaderViewport.AreaHighlightTool }
+                    RibbonSmallButton {
+                        iconName: "search_square"
+                        text: I18n.t("comments.searchHighlight")
+                        help: I18n.t("help.searchHighlight")
+                        enabled: ribbon.canComment
+                        onClicked: ribbon.searchRequested()
                     }
                 }
-                RibbonSmallButton {
-                    iconName: "book_open"
-                    text: I18n.t("cmd.coverPage")
-                    help: I18n.t("help.coverPage")
-                    enabled: ribbon.hasDocument && ribbon.viewport.pageDisplay >= 2
-                    choice: true
-                    on: ribbon.hasDocument && ribbon.viewport.coverPage
-                    onClicked: ribbon.viewport.coverPage = !ribbon.viewport.coverPage
+                Separator {}
+                ToolButton { tool: ReaderViewport.NoteTool }
+                Grid {
+                    Layout.alignment: Qt.AlignVCenter
+                    rows: 2
+                    flow: Grid.TopToBottom
+                    spacing: 4
+                    SmallToolButton { tool: ReaderViewport.TypewriterTool }
+                    SmallToolButton { tool: ReaderViewport.TextboxTool }
+                    SmallToolButton { tool: ReaderViewport.CalloutTool }
+                }
+                Separator {}
+                ToolButton { tool: ReaderViewport.PencilTool; swatch: preferences.toolStyles.pencil.color }
+                ToolButton { tool: ReaderViewport.MarkerTool; swatch: preferences.toolStyles.marker.color }
+                ToolButton { tool: ReaderViewport.EraserTool }
+                RibbonButton {
+                    readonly property var entry: CommentTools.entry(ribbon.shapeTool)
+                    iconName: entry.icon
+                    text: I18n.t("comment.drawing")
+                    enabled: ribbon.canComment
+                    on: ribbon.hasDocument && ribbon.viewport.tool === ribbon.shapeTool
+                    menu: shapesMenu
+                    split: true
+                    help: I18n.t("help." + entry.key)
+                    helpTitle: I18n.t(entry.key)
+                    onRun: ribbon.hub.useTool(ribbon.shapeTool)
+                }
+                Grid {
+                    Layout.alignment: Qt.AlignVCenter
+                    rows: 2
+                    flow: Grid.TopToBottom
+                    spacing: 4
+                    SmallToolButton { tool: ReaderViewport.SelectAnnotationTool }
+                    SmallToolButton { tool: ReaderViewport.LassoTool }
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "comment_multiple"
+                    text: I18n.t("comments.manage")
+                    help: I18n.t("help.manage")
+                    enabled: ribbon.hub !== null
+                    menu: manageMenu
+                }
+                RibbonButton {
+                    iconName: "arrow_export"
+                    text: I18n.t("comments.exportShort")
+                    help: I18n.t("help.export")
+                    enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
+                    menu: exportMenu
                 }
             }
-            Separator {}
-            RibbonButton {
-                iconName: "arrow_rotate_clockwise"
-                text: I18n.t("cmd.rotateView")
-                enabled: ribbon.hasDocument
-                menu: rotateMenu
-                split: true
-                help: I18n.t("help.rotateClockwise")
-                helpTitle: I18n.t("cmd.rotateClockwise")
-                helpKeys: "Ctrl+Shift++"
-                onRun: ribbon.viewport.rotateView(1)
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "arrow_autofit_down"
-                text: I18n.t("cmd.autoScroll")
-                help: I18n.t("help.autoScroll")
-                shortcutHint: "Ctrl+Shift+H"
-                enabled: ribbon.hasDocument
-                choice: true
-                on: ribbon.hasDocument && ribbon.viewport.autoScrolling
-                onClicked: ribbon.viewport.toggleAutoScroll()
-            }
-            RibbonButton {
-                iconName: "text_word_count"
-                text: I18n.t("wordCount.title")
-                help: I18n.t("help.wordCount")
-                enabled: ribbon.hasDocument
-                onClicked: ribbon.wordCountRequested()
-            }
-            Separator {}
-            RibbonButton {
-                iconName: "settings"
-                text: I18n.t("cmd.viewSetting")
-                help: I18n.t("help.viewSetting")
-                menu: viewSettingMenu
-            }
-        }
 
-        // Accessibility
-        RowLayout {
-            visible: ribbon.currentTab === 5
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-            RibbonButton {
-                iconName: "accessibility"
-                text: I18n.t("cmd.readingOption")
-                help: I18n.t("help.readingOption")
-                onClicked: ribbon.preferencesRequested("accessibility")
+            // View
+            RowLayout {
+                visible: ribbon.currentTab === 4
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+                RibbonButton {
+                    iconName: "book_open"
+                    text: I18n.t("cmd.readMode")
+                    help: I18n.t("help.readMode")
+                    shortcutHint: "Ctrl+H"
+                    enabled: ribbon.hasDocument
+                    choice: true
+                    on: AppState.readMode
+                    onClicked: AppState.readMode = !AppState.readMode
+                }
+                RibbonButton {
+                    iconName: "full_screen_maximize"
+                    text: I18n.t("cmd.fullScreen")
+                    help: I18n.t("help.fullScreen")
+                    shortcutHint: "F11"
+                    choice: true
+                    on: AppState.fullScreen
+                    onClicked: AppState.fullScreen = !AppState.fullScreen
+                }
+                RibbonButton {
+                    iconName: "arrow_bidirectional_left_right"
+                    text: I18n.t("cmd.reverseView")
+                    help: I18n.t("help.reverseView")
+                    enabled: ribbon.hasDocument
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.rightToLeft
+                    onClicked: ribbon.viewport.rightToLeft = !ribbon.viewport.rightToLeft
+                }
+                RibbonButton {
+                    iconName: "color"
+                    text: I18n.t("cmd.visualMode")
+                    help: I18n.t("help.visualMode")
+                    menu: colorsMenu
+                }
+                Separator {}
+                // Page Display (Foxit: small buttons, two rows)
+                Grid {
+                    Layout.alignment: Qt.AlignVCenter
+                    rows: 2
+                    flow: Grid.TopToBottom
+                    spacing: 4
+                    Repeater {
+                        model: [
+                            { icon: "document_one_page", key: "cmd.singlePage", mode: 0 },
+                            { icon: "document_page_break", key: "cmd.continuous", mode: 1 },
+                            { icon: "book", key: "cmd.facing", mode: 2 },
+                            { icon: "document_landscape_split", key: "cmd.continuousFacing", mode: 3 }
+                        ]
+                        delegate: RibbonSmallButton {
+                            required property var modelData
+                            iconName: modelData.icon
+                            text: I18n.t(modelData.key)
+                            help: I18n.t("help." + modelData.key)
+                            enabled: ribbon.hasDocument
+                            choice: true
+                            on: ribbon.hasDocument && ribbon.viewport.pageDisplay === modelData.mode
+                            onClicked: ribbon.viewport.pageDisplay = modelData.mode
+                        }
+                    }
+                    RibbonSmallButton {
+                        iconName: "book_open"
+                        text: I18n.t("cmd.coverPage")
+                        help: I18n.t("help.coverPage")
+                        enabled: ribbon.hasDocument && ribbon.viewport.pageDisplay >= 2
+                        choice: true
+                        on: ribbon.hasDocument && ribbon.viewport.coverPage
+                        onClicked: ribbon.viewport.coverPage = !ribbon.viewport.coverPage
+                    }
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "arrow_rotate_clockwise"
+                    text: I18n.t("cmd.rotateView")
+                    enabled: ribbon.hasDocument
+                    menu: rotateMenu
+                    split: true
+                    help: I18n.t("help.rotateClockwise")
+                    helpTitle: I18n.t("cmd.rotateClockwise")
+                    helpKeys: "Ctrl+Shift++"
+                    onRun: ribbon.viewport.rotateView(1)
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "arrow_autofit_down"
+                    text: I18n.t("cmd.autoScroll")
+                    help: I18n.t("help.autoScroll")
+                    shortcutHint: "Ctrl+Shift+H"
+                    enabled: ribbon.hasDocument
+                    choice: true
+                    on: ribbon.hasDocument && ribbon.viewport.autoScrolling
+                    onClicked: ribbon.viewport.toggleAutoScroll()
+                }
+                RibbonButton {
+                    iconName: "text_word_count"
+                    text: I18n.t("wordCount.title")
+                    help: I18n.t("help.wordCount")
+                    enabled: ribbon.hasDocument
+                    onClicked: ribbon.wordCountRequested()
+                }
+                Separator {}
+                RibbonButton {
+                    iconName: "settings"
+                    text: I18n.t("cmd.viewSetting")
+                    help: I18n.t("help.viewSetting")
+                    menu: viewSettingMenu
+                }
             }
-            RibbonButton {
-                iconName: "tablet"
-                text: I18n.t("cmd.touchMode")
-                help: I18n.t("help.touchMode")
-                choice: true
-                on: preferences.touchMode
-                onClicked: preferences.touchMode = !preferences.touchMode
-            }
-        }
 
-        // Help
-        RowLayout {
-            visible: ribbon.currentTab === 6
-            anchors.left: parent.left
-            anchors.leftMargin: 4
-            height: parent.height
-            spacing: 2
-            RibbonButton {
-                iconName: "info"
-                text: I18n.t("cmd.about")
-                help: I18n.t("help.about")
-                onClicked: ribbon.aboutRequested()
+            // Accessibility
+            RowLayout {
+                visible: ribbon.currentTab === 5
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+                RibbonButton {
+                    iconName: "accessibility"
+                    text: I18n.t("cmd.readingOption")
+                    help: I18n.t("help.readingOption")
+                    onClicked: ribbon.preferencesRequested("accessibility")
+                }
+                RibbonButton {
+                    iconName: "tablet"
+                    text: I18n.t("cmd.touchMode")
+                    help: I18n.t("help.touchMode")
+                    choice: true
+                    on: preferences.touchMode
+                    onClicked: preferences.touchMode = !preferences.touchMode
+                }
             }
-            RibbonButton {
-                iconName: "arrow_sync"
-                text: I18n.t("updates.check")
-                help: I18n.t("help.checkUpdates")
-                onClicked: ribbon.checkUpdatesRequested()
-            }
-            RibbonButton {
-                iconName: "keyboard"
-                text: I18n.t("shortcuts.title")
-                help: I18n.t("help.shortcuts")
-                onClicked: ribbon.shortcutsRequested()
-            }
-            RibbonButton {
-                iconName: "open"
-                text: I18n.t("cmd.dereksol")
-                help: I18n.t("help.dereksol")
-                onClicked: readerController.openExternalLink("https://dereksol.com")
+
+            // Help
+            RowLayout {
+                visible: ribbon.currentTab === 6
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                height: parent.height
+                spacing: 2
+                RibbonButton {
+                    iconName: "info"
+                    text: I18n.t("cmd.about")
+                    help: I18n.t("help.about")
+                    onClicked: ribbon.aboutRequested()
+                }
+                RibbonButton {
+                    iconName: "arrow_sync"
+                    text: I18n.t("updates.check")
+                    help: I18n.t("help.checkUpdates")
+                    onClicked: ribbon.checkUpdatesRequested()
+                }
+                RibbonButton {
+                    iconName: "keyboard"
+                    text: I18n.t("shortcuts.title")
+                    help: I18n.t("help.shortcuts")
+                    onClicked: ribbon.shortcutsRequested()
+                }
+                RibbonButton {
+                    iconName: "open"
+                    text: I18n.t("cmd.dereksol")
+                    help: I18n.t("help.dereksol")
+                    onClicked: readerController.openExternalLink("https://dereksol.com")
+                }
             }
         }
 

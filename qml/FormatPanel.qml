@@ -232,6 +232,7 @@ Rectangle {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: (point) => styleMenu.show(kept, kept.index, point.position.x, point.position.y)
                             }
+                            HoldTap { onHeld: (point) => styleMenu.show(kept, kept.index, point.x, point.y) }
                         }
                     }
                     OptionButton {

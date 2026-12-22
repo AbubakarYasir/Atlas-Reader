@@ -21,6 +21,9 @@ AbstractButton {
     implicitHeight: 30 + (Theme.touch ? 8 : 0)
     hoverEnabled: true
     focusPolicy: Qt.TabFocus // a click leaves the keyboard on the page
+    // A bar that wants to know when one of its commands has run has commandRun().
+    function told() { for (let up = parent; up; up = up.parent) if (up.commandRun) { up.commandRun(); return } }
+    onClicked: told()
     function press(event) { if (!event.isAutoRepeat) clicked() }
     Keys.onReturnPressed: event => press(event)
     Keys.onEnterPressed: event => press(event)

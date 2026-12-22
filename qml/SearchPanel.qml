@@ -86,6 +86,30 @@ Rectangle {
         else commentChosen(one.id)
     }
 
+    function lineAt(index) { return several ? booksSearch.data(booksSearch.index(index, 0), 256 /* Qt.UserRole */) : view.searchResults[index] }
+    function openMenu(index, item, x, y) {
+        const line = index >= 0 ? lineAt(index) : null
+        if (!line) return
+        resultMenu.index = index
+        resultMenu.line = line
+        resultMenu.popup(item, x, y)
+    }
+    AtlasMenu {
+        id: resultMenu
+        property int index: -1
+        property var line: ({})
+        readonly property bool book: line.kind === "book"
+        AtlasMenuItem { applies: resultMenu.book; iconName: "open"; text: I18n.t("action.open"); onTriggered: readerController.openLocalPath(resultMenu.line.path) }
+        AtlasMenuItem { applies: !resultMenu.book; text: I18n.t("find.goToResult"); onTriggered: panel.show(resultMenu.index) }
+        AtlasMenuItem {
+            applies: !resultMenu.book
+            iconName: "copy"
+            text: I18n.t("comment.copyText")
+            onTriggered: readerController.copyText((resultMenu.line.before + resultMenu.line.match + resultMenu.line.after).trim())
+        }
+        AtlasMenuItem { applies: panel.several; iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(resultMenu.line.path) }
+    }
+
     // In a low window the options give way to the results until the reader asks for them.
     property var optionsAsked
     readonly property bool optionsShown: optionsAsked !== undefined ? optionsAsked
@@ -351,6 +375,11 @@ Rectangle {
             Keys.onEnterPressed: panel.show(currentIndex)
             // As in Foxit: Alt+Shift+Left and Right go from book to book.
             Keys.onPressed: (event) => {
+                if (AppState.isMenuKey(event) && currentItem) {
+                    panel.openMenu(currentIndex, currentItem, currentItem.width / 3, currentItem.height)
+                    event.accepted = true
+                    return
+                }
                 if (!panel.several || event.modifiers !== (Qt.AltModifier | Qt.ShiftModifier) || (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right)) return
                 const next = booksSearch.bookFrom(currentIndex, (event.key === Qt.Key_Right) !== I18n.rtl ? 1 : -1)
                 if (next >= 0) { panel.row = next; currentIndex = Qt.binding(() => panel.several ? panel.row : panel.shown) }
@@ -381,6 +410,11 @@ Rectangle {
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: book ? I18n.path(modelData.path) : ""
                 onClicked: panel.show(index)
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: (point) => panel.openMenu(hitRow.index, hitRow, point.position.x, point.position.y)
+                }
+                HoldTap { onHeld: (point) => panel.openMenu(hitRow.index, hitRow, point.x, point.y) }
                 IconImage {
                     id: sourceIcon
                     readonly property string where: hitRow.source === "bookmark" ? I18n.t("find.inBookmark") : I18n.t("find.inComment")

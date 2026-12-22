@@ -27,6 +27,15 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Atlas checks for free memory before it opens a book or draws a page, and says so when there is too little. Before, the PDF engine could end the whole program. A PDF over 4 GB is named as too large.
 - Files held over the window say what will happen. A dropped folder can be taken back with Undo.
 - The password box can show the password and says when Caps Lock is on. A slow opening can be cancelled.
+- Comments can be grouped, and then move, change and delete as one. Several can be lined up, spaced evenly, made the same size or centred on the page. The group is kept in the PDF.
+- Comments that have a note show a small sign, with the note's first words when the mouse is over it. Tab goes from comment to comment on the page.
+- While a drawing tool is on, a click on a comment of its own kind chooses it, and holding Space moves the page.
+- The Hand selects words when it is over them, and a small toolbar comes with them. Both can be turned off.
+- A phrase that goes on over the end of a page is found, and a web address in the text works as a link over its whole length.
+- Page Display settings say how a new book opens: its layout, zoom and side panel. Scroll lock keeps the page from sliding sideways or up and down.
+- Word Count shows characters with and without spaces, and lines, for the selection, the page and the book.
+- When a window is too narrow for the ribbon, arrows at its edges bring the other commands into view. A collapsed ribbon closes again when a command has run, and Tab passes it in one step.
+- A search result has a menu: go to it, copy its words, or open the folder of its book.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

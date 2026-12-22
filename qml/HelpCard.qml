@@ -45,7 +45,7 @@ Item {
         if (wanted === target) return
         dismissed = false
         // Going along the bar with a card open shows the next one sooner.
-        wait.interval = card.visible ? 150 : 600
+        wait.interval = card.visible ? 150 : Theme.tipDelay
         target = null
         wait.restart()
     }

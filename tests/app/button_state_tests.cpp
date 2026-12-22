@@ -30,12 +30,12 @@ void prepareModule(const QDir& dir) {
     const QDir source(QStringLiteral(ATLAS_QML_DIR));
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\n";
     require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
-    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar")}) {
+    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
     write(dir.filePath(QStringLiteral("I18n.qml")),
-          "pragma Singleton\nimport QtQuick\nQtObject { property bool rtl: false; readonly property string uiFamily: Qt.application.font.family }\n");
+          "pragma Singleton\nimport QtQuick\nQtObject { property bool rtl: false; readonly property string uiFamily: Qt.application.font.family; function t(key) { return key } }\n");
     write(dir.filePath(QStringLiteral("qmldir")), module);
 }
 
@@ -53,6 +53,10 @@ ApplicationWindow {
     property alias paper: paper
     property alias list: list
     property alias bar: bar
+    property alias strip: strip
+    property alias last: last
+    property int told: 0
+    property int runs: 0
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
@@ -70,6 +74,17 @@ ApplicationWindow {
             ScrollBar.vertical: AtlasScrollBar { id: bar }
         }
         RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+    }
+    Item {
+        y: 220; width: 200; height: 70
+        function commandRun() { ++root.told }
+        RibbonStrip {
+            id: strip
+            anchors.fill: parent
+            Row { height: 70; Repeater { model: 5; RibbonButton { required property int index; width: 80; text: "Tool " + index } }
+                  RibbonButton { id: last; width: 80; text: "Zoom"; split: true; onRun: ++root.runs } }
+            Row { visible: false; height: 70; RibbonButton { text: "Short" } }
+        }
     }
 }
 )";
@@ -142,6 +157,25 @@ int main(int argc, char** argv) {
         require(at() > 1500 && at() < 1801, "Held, it goes on until the thumb is there: " + std::to_string(at()));
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, beside(0.5));
         require(std::abs(at() - 900) < 60, "With Shift it goes straight there: " + std::to_string(at()));
+
+        // A row of commands wider than the window: arrows at the edges, and the keyboard brings its button into view.
+        auto* strip = object->property("strip").value<QQuickItem*>();
+        auto* last = object->property("last").value<QQuickItem*>();
+        auto* right = strip->findChild<QQuickItem*>(QStringLiteral("ribbonRight"));
+        auto* left = strip->findChild<QQuickItem*>(QStringLiteral("ribbonLeft"));
+        require(left && right && right->isVisible() && !left->isVisible(), "More to the right only.");
+        last->forceActiveFocus(Qt::TabFocusReason);
+        const double lastAt = last->mapToItem(strip, {0, 0}).x();
+        require(lastAt >= 0 && lastAt + last->width() <= strip->width() + 0.5, "The button with the keyboard is in view: " + std::to_string(lastAt));
+        require(QTest::qWaitFor([&] { return left->isVisible() && !right->isVisible(); }), "More to the left only.");
+        QTest::keyClick(window, Qt::Key_Return);
+        require(object->property("runs").toInt() == 1 && object->property("told").toInt() == 1, "Its command runs once, and the bar is told once.");
+        QTest::mouseClick(window, Qt::LeftButton, {}, left->mapToScene({left->width() / 2, 30}).toPoint());
+        QTest::mouseClick(window, Qt::LeftButton, {}, left->mapToScene({left->width() / 2, 30}).toPoint());
+        require(QTest::qWaitFor([&] { return right->isVisible(); }), "The arrow goes back.");
+        require(object->property("told").toInt() == 1, "An arrow is no command.");
+        strip->setProperty("current", 1);
+        require(!right->isVisible() && !left->isVisible(), "A row that fits has no arrows.");
 
         std::cout << "Button state tests passed\n";
         return 0;

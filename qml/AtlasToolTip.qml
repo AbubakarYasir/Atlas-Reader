@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 ToolTip {
     id: tip
     property int wide: 320
-    delay: 600
+    delay: Theme.tipDelay
     padding: Theme.sm
     contentWidth: Math.min(Math.ceil(contentItem.implicitWidth), wide)
     contentItem: Text {

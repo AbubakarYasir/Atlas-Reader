@@ -24,6 +24,8 @@ MenuItem {
     readonly property int arrowColumn: subMenu ? 12 + Theme.sm : 0
     readonly property color rowColor: Theme.ink
 
+    onTriggered: if (!subMenu && menu && menu.ran) menu.ran()
+
     font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
     visible: applies
     height: applies ? implicitHeight : 0

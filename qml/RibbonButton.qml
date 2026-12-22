@@ -45,11 +45,15 @@ AbstractButton {
     property string helpKeys: shortcutHint
     readonly property string helpText: open || overWords ? "" : help
 
+    // A bar that wants to know when one of its commands has run has commandRun().
+    function told() { for (let up = parent; up; up = up.parent) if (up.commandRun) { up.commandRun(); return } }
     function press(event) {
         if (event.isAutoRepeat) return
-        if (split) run()
-        else clicked()
+        if (!split) { clicked(); return }
+        told()
+        run()
     }
+    Connections { target: control.menu; function onRan() { if (control.menu.parent === control) control.told() } }
     function openMenu() {
         if (open) { menu.close(); return }
         // Pressing the button again must close the menu, not close it and open it anew.
@@ -66,7 +70,7 @@ AbstractButton {
     Accessible.checked: on
     Accessible.role: split ? Accessible.ButtonDropDown : hasMenu ? Accessible.ButtonMenu : Accessible.Button
     Accessible.name: text
-    Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
+    Accessible.description: [help, shortcutHint, split ? I18n.t("ribbon.menuKey") : ""].filter(words => words.length > 0).join(". ")
 
     HoverHandler { id: mouse }
     Keys.onReturnPressed: event => press(event)
@@ -74,8 +78,9 @@ AbstractButton {
     Keys.onDownPressed: event => { if (hasMenu) openMenu(); else event.accepted = false }
 
     onClicked: {
-        if (hasMenu && (!split || pressY >= splitY)) openMenu()
-        else if (split) run()
+        if (hasMenu && (!split || pressY >= splitY)) { openMenu(); return }
+        told()
+        if (split) run()
     }
 
     background: Item {

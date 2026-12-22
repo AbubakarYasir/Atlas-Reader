@@ -127,7 +127,7 @@ ApplicationWindow {
     function isInside(item, part) { for (let up = item; up; up = up.parent) if (up === part) return true; return false }
     function hasKeyboard(part) { return isInside(root.activeFocusItem, part) }
     function enterPart(part) {
-        const first = part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
+        const first = part.firstStop ? part.firstStop() : part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
         if (!first || !isInside(first, part)) return false
         first.forceActiveFocus(Qt.TabFocusReason)
         return true
@@ -428,7 +428,7 @@ ApplicationWindow {
             if (ribbon.card.shown || titleBar.card.shown) { ribbon.card.dismiss(); titleBar.card.dismiss(); return }
             if (readerDialogs.notices.problemShown) { readerDialogs.notices.closeProblem(); return }
             if (backstage.visible) { backstage.visible = false; return }
-            if (ribbon.peek) { ribbon.peek = false; return }
+            if (ribbon.peek) { ribbon.commandRun(); return }
             // What is going on at the page ends first; the next Esc leaves the mode.
             if (root.activeViewport && (reader.currentTab.closeFind() || root.activeViewport.escape())) return
             AppState.readMode = false; AppState.fullScreen = false
@@ -770,6 +770,7 @@ ApplicationWindow {
                 onFlattenRequested: if (reader.currentTab) reader.currentTab.saveCopy(true)
                 onZoomToRequested: if (root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
                 onWordCountRequested: if (root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
+                onPageRequested: root.enterPage()
                 onCurrentTabChanged: backstage.visible = false
             }
         }

@@ -31,16 +31,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.md
-            Layout.topMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("panel.pages")
-            color: Theme.ink
-            font.pixelSize: Theme.fontBody
-        }
+        PanelTitle { text: I18n.t("panel.pages"); Layout.topMargin: Theme.sm; Layout.bottomMargin: Theme.sm }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
         GridView {

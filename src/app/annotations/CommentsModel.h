@@ -35,6 +35,7 @@ class CommentsModel : public QAbstractListModel {
     Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY viewChanged)
     Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged) // of the comment or of an answer to it
     Q_PROPERTY(bool firstAuthorOnly READ firstAuthorOnly WRITE setFirstAuthorOnly NOTIFY viewChanged) // of the comment itself
+    Q_PROPERTY(int days READ days WRITE setDays NOTIFY viewChanged) // written or answered today (1) or in the last days; 0: any time
     Q_PROPERTY(QStringList colors READ colors WRITE setColors NOTIFY viewChanged) // "#rrggbb"
     Q_PROPERTY(QStringList statuses READ statuses WRITE setStatuses NOTIFY viewChanged) // "none" for without one
     Q_PROPERTY(QStringList checks READ checks WRITE setChecks NOTIFY viewChanged)       // "yes", "no"
@@ -92,6 +93,8 @@ public:
     [[nodiscard]] bool anyClosed() const { return !collapsed_.isEmpty(); }
     [[nodiscard]] bool firstAuthorOnly() const { return firstAuthorOnly_; }
     void setFirstAuthorOnly(bool only);
+    [[nodiscard]] int days() const { return days_; }
+    void setDays(int days);
     [[nodiscard]] QStringList words() const { return words_; }
     void setWords(const QStringList& words);
     [[nodiscard]] QStringList allWords() const { return allWords_; }
@@ -172,6 +175,7 @@ private:
     int sort_{ByPage};
     bool reversed_{false};
     bool firstAuthorOnly_{false};
+    int days_{0};
     QStringList words_;
     QStringList allWords_;
     QString query_;

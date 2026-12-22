@@ -145,18 +145,19 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `RibbonButton`, `RibbonSmallButton` | Every one has a `help` sentence, shown in the `HelpCard` and read by screen readers. `split` gives the picture its own command. |
 | `HelpCard` | One for a whole bar. Name, shortcut and one sentence saying what the command does, never the name again. Opens after 600 ms, at once when the mouse goes along the bar, closes on a press. |
 | `AtlasTextField` | Label above, never placeholder-as-label; `controlBorder`; inline error with icon and text. |
-| `AtlasTabStrip` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
+| `DocumentTabBar` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
 | `PanelSplitter` | The edge of a side panel: drag, arrow keys, double-click to hide the panel. The width is remembered. The small arrow in its middle hides the panel, and brings it back while it is hidden. |
 | Side panels in a narrow window (under 900 px) | One at a time. Search or Format takes the place of the open panel, which comes back when they close. |
 | `ReadingRuler` | A clear strip about three lines high under the pointer, with `readingShade` above and below. Off until it is turned on under Accessibility. |
 | `AtlasToolButton` | The small icon button of panels, bars and tabs: 26 px, 40 px in touch mode. |
-| `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |
-| `AtlasBanner` | Info, warning, error; icon + one sentence + at most two actions. |
-| `AtlasEmptyState` | One explanation + one primary action (for example, *No books yet → Add Folder*). |
+| `BookmarksPanel` | The tree: arrow-key semantics, type-ahead, RTL indentation, accessible expanded/selected states. |
+| `PanelNotice`, `PageBanner` | A notice in a side panel, and one across the top of the page: icon, one sentence, at most two buttons. |
+| `PanelTitle` | The name of a side panel, the same in every panel. |
+| An empty list | One explanation + one primary action (for example, *No books yet → Add Folder*). |
 | `DialogWindow` | A form in a window of its own. The main button comes first, then other choices, Cancel last, as in Windows and Foxit. See §5.1 for its measures. |
 | `MessageWindow` | A question or warning: sign at the start, one plain sentence, the detail in gray, and a filled main button. |
 | `FieldGroup` | Settings that belong together: a thin frame with its name in the line. |
-| `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
+| `Badge` in `LibraryView` | Why a book cannot be opened: icon + text. |
 | `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
 | Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
 | `AtlasScrollBar`, `AtlasScrollView` | Always seen when there is more to see: 5 px thumb, 8 px under the mouse, 16 px in touch mode, never shorter than 28 px. Thumb `controlBorder`, at least 3:1. |

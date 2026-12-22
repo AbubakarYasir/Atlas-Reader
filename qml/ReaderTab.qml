@@ -1291,47 +1291,14 @@ Rectangle {
                     background: TipSurface {}
                 }
                 // ---- banner: the document has no text layer (scanned pages)
-                Rectangle {
+                PageBanner {
                     id: noTextBanner
                     property bool dismissed: preferences.textNoticeClosed(tab.sourcePath)
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: vbar.left
-                    height: visible ? bannerRow.implicitHeight + Theme.xs * 2 : 0
+                    anchors { top: parent.top; left: parent.left; right: vbar.left }
                     visible: view.textReady && !view.hasText && !dismissed && !AppState.chromeHidden
-                    color: Theme.warningSoft
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: I18n.t("find.noText")
-                    RowLayout {
-                        id: bannerRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: Theme.md
-                        anchors.rightMargin: Theme.xs
-                        spacing: Theme.sm
-                        IconImage {
-                            source: Theme.icon("info")
-                            sourceSize.width: 16
-                            sourceSize.height: 16
-                            color: Theme.ink
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: I18n.t("find.noText")
-                            color: Theme.ink
-                            wrapMode: Text.Wrap
-                            horizontalAlignment: Text.AlignLeft
-                            font.pixelSize: Theme.fontCaption
-                        }
-                        AtlasIconButton {
-                            implicitWidth: Theme.touch ? 40 : 24; implicitHeight: implicitWidth; iconSize: 12; cornerRadius: Theme.radiusSmall
-                            iconName: "dismiss"
-                            text: I18n.t("action.close")
-                            onClicked: { noTextBanner.dismissed = true; preferences.closeTextNotice(tab.sourcePath) }
-                        }
-                    }
+                    iconName: "info"
+                    text: I18n.t("find.noText")
+                    onClosed: { dismissed = true; preferences.closeTextNotice(tab.sourcePath) }
                 }
 
                 FindBar {
@@ -1378,35 +1345,15 @@ Rectangle {
                 }
 
                 // ---- the file was changed by another program, or is not there any more
-                Rectangle {
+                PageBanner {
                     anchors { top: parent.top; left: parent.left; right: parent.right }
                     visible: tab.fileGone || tab.changedOutside && !tab.keepOld
-                    height: visible ? changedRow.implicitHeight + Theme.sm * 2 : 0
-                    color: Theme.warningSoft
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: changedText.text
-                    onVisibleChanged: if (visible) Accessible.announce(changedText.text, Accessible.Polite)
-                    RowLayout {
-                        id: changedRow
-                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.md }
-                        spacing: Theme.sm
-                        IconImage {
-                            source: Theme.icon("warning")
-                            sourceSize.width: 16; sourceSize.height: 16
-                            color: Theme.ink
-                        }
-                        Label {
-                            id: changedText
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignLeft
-                            wrapMode: Text.WordWrap
-                            text: I18n.t(tab.fileGone ? "reader.gone" : "reader.changedOutside")
-                            color: Theme.ink
-                        }
-                        AtlasButton { visible: tab.fileGone; text: I18n.t("reader.locate"); onClicked: locateDialog.open() }
-                        AtlasButton { visible: !tab.fileGone; text: I18n.t("action.reload"); enabled: !bookmarkModel.saving; onClicked: tab.reload() }
-                        AtlasIconButton { visible: !tab.fileGone; iconName: "dismiss"; text: I18n.t("action.close"); onClicked: tab.keepOld = true }
-                    }
+                    text: I18n.t(tab.fileGone ? "reader.gone" : "reader.changedOutside")
+                    onVisibleChanged: if (visible) Accessible.announce(text, Accessible.Polite)
+                    closable: !tab.fileGone
+                    onClosed: tab.keepOld = true
+                    AtlasButton { visible: tab.fileGone; text: I18n.t("reader.locate"); onClicked: locateDialog.open() }
+                    AtlasButton { visible: !tab.fileGone; text: I18n.t("action.reload"); enabled: !bookmarkModel.saving; onClicked: tab.reload() }
                 }
 
                 // ---- read mode / full screen mini bar

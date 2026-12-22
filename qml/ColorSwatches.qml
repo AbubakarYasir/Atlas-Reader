@@ -113,7 +113,7 @@ Row {
                     height: 2
                     rotation: -45
                     antialiasing: true
-                    color: "#d13438"
+                    color: Theme.danger
                 }
             }
         }

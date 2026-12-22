@@ -26,7 +26,7 @@ Rectangle {
     property string editingId: ""
     property string replyingTo: ""
     readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0 || comments.colors.length > 0
-                                     || comments.statuses.length > 0 || comments.checks.length > 0 || comments.words.length > 0
+                                     || comments.statuses.length > 0 || comments.checks.length > 0 || comments.words.length > 0 || comments.days > 0
 
     color: Theme.panel
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
@@ -60,7 +60,7 @@ Rectangle {
     function nameColor(color) { colorName.ask(color) }
     function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
     function clearFilters() { findField.text = ""; comments.query = ""; clearChoices() }
-    function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = []; comments.words = []; comments.firstAuthorOnly = false }
+    function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = []; comments.words = []; comments.days = 0; comments.firstAuthorOnly = false }
     // The next or the one before, in the order of the list and in closed groups too.
     function step(by) {
         const chosen = annotations.selection
@@ -113,18 +113,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.md
-            Layout.rightMargin: Theme.md
-            Layout.topMargin: Theme.xs
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("panel.comments")
-            color: Theme.ink
-            elide: Text.ElideRight
-            font.family: I18n.uiFamily
-            font.pixelSize: Theme.fontBody
-        }
+        PanelTitle { text: I18n.t("panel.comments") }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.sm
@@ -211,56 +200,35 @@ Rectangle {
         }
 
         // ---- a notice, when something keeps comments from being shown or changed
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.sm
-            Layout.rightMargin: Theme.sm
+        PanelNotice {
+            id: notice
             Layout.topMargin: findField.visible ? 0 : Theme.sm
-            Layout.bottomMargin: Theme.sm
-            visible: notice.text.length > 0
-            implicitHeight: noticeColumn.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSmall
-            color: Theme.warningSoft
-            ColumnLayout {
-                id: noticeColumn
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.sm
-                Label {
-                    id: notice
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignLeft
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
-                    text: panel.held.length > 0 ? I18n.t("bookmarks.readOnly." + panel.held)
-                        : panel.annotations.status === "storageError" ? I18n.t("comment.refused.storageError")
-                        : panel.annotations.status === "pdfUnread" ? I18n.t("comments.pdfUnread")
-                        : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
-                        : panel.annotations.leftCount > 0 ? I18n.t("comments.left", panel.annotations.leftCount)
-                        : panel.annotations.unplacedCount > 0 ? I18n.t("comments.unplaced", panel.annotations.unplacedCount)
-                        : panel.annotations.damagedCount > 0 ? I18n.t("comments.damaged", panel.annotations.damagedCount)
-                        : panel.annotations.conflictCount > 0 ? I18n.t("comments.conflicts", panel.annotations.conflictCount)
-                        : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
-                }
-                AtlasButton {
-                    visible: panel.held === "differentBook" || panel.held === "recoveryRequired"
-                    text: panel.held === "recoveryRequired" ? I18n.t("recovery.review") : I18n.t("different.choose")
-                    onClicked: panel.held === "recoveryRequired" ? panel.recoveryRequested() : panel.differentBookRequested()
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    visible: panel.held.length === 0 && panel.annotations.leftCount > 0
-                    spacing: Theme.xs
-                    AtlasButton { text: I18n.t("comments.keepAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(true) }
-                    AtlasButton { text: I18n.t("comments.removeAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(false) }
-                }
-                AtlasButton {
-                    visible: panel.held.length === 0 && panel.annotations.leftCount === 0 && panel.annotations.unplacedCount + panel.annotations.damagedCount > 0
-                    text: I18n.t("action.close")
-                    onClicked: if (panel.annotations.unplacedCount > 0) panel.annotations.unplacedCount = 0; else panel.annotations.damagedCount = 0
-                }
+            warns: text !== I18n.t("comments.hidden")
+            text: panel.held.length > 0 ? I18n.t("bookmarks.readOnly." + panel.held)
+                : panel.annotations.status === "storageError" ? I18n.t("comment.refused.storageError")
+                : panel.annotations.status === "pdfUnread" ? I18n.t("comments.pdfUnread")
+                : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
+                : panel.annotations.leftCount > 0 ? I18n.t("comments.left", panel.annotations.leftCount)
+                : panel.annotations.unplacedCount > 0 ? I18n.t("comments.unplaced", panel.annotations.unplacedCount)
+                : panel.annotations.damagedCount > 0 ? I18n.t("comments.damaged", panel.annotations.damagedCount)
+                : panel.annotations.conflictCount > 0 ? I18n.t("comments.conflicts", panel.annotations.conflictCount)
+                : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
+            AtlasButton {
+                visible: panel.held === "differentBook" || panel.held === "recoveryRequired"
+                text: panel.held === "recoveryRequired" ? I18n.t("recovery.review") : I18n.t("different.choose")
+                onClicked: panel.held === "recoveryRequired" ? panel.recoveryRequested() : panel.differentBookRequested()
+            }
+            Flow {
+                Layout.fillWidth: true
+                visible: panel.held.length === 0 && panel.annotations.leftCount > 0
+                spacing: Theme.xs
+                AtlasButton { text: I18n.t("comments.keepAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(true) }
+                AtlasButton { text: I18n.t("comments.removeAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(false) }
+            }
+            AtlasButton {
+                visible: panel.held.length === 0 && panel.annotations.leftCount === 0 && panel.annotations.unplacedCount + panel.annotations.damagedCount > 0
+                text: I18n.t("action.close")
+                onClicked: if (panel.annotations.unplacedCount > 0) panel.annotations.unplacedCount = 0; else panel.annotations.damagedCount = 0
             }
         }
 
@@ -523,11 +491,14 @@ Rectangle {
                                 font.pixelSize: Theme.fontCaption
                                 font.weight: Font.DemiBold
                             }
-                            IconImage {
-                                visible: card.isChecked
-                                source: Theme.icon("checkmark")
-                                sourceSize.width: 14; sourceSize.height: 14
-                                color: Theme.ink
+                            AtlasCheckBox { // ticked with one click, as from the menu
+                                implicitHeight: Theme.touch ? 40 : 20
+                                focusPolicy: Qt.NoFocus
+                                opacity: card.isChecked || hoverCard.hovered || card.isSelected ? 1 : 0
+                                enabled: panel.annotations.editable
+                                checked: card.isChecked
+                                Accessible.name: I18n.t("comment.check")
+                                onToggled: panel.annotations.setCheckmark(checked, card.annotationId)
                             }
                             Tool {
                                 id: more
@@ -765,6 +736,19 @@ Rectangle {
                         text: I18n.t("comments.words." + modelData)
                         checked: panel.comments.words.indexOf(modelData) >= 0
                         onToggled: panel.comments.words = filterPopup.toggled(panel.comments.words, modelData, checked)
+                    }
+                }
+                Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.byDate"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                ButtonGroup { id: dates }
+                Repeater {
+                    model: [{ days: 0, key: "comments.date.any" }, { days: 1, key: "comments.date.today" },
+                            { days: 7, key: "comments.date.week" }, { days: 30, key: "comments.date.month" }]
+                    delegate: AtlasRadioButton {
+                        required property var modelData
+                        ButtonGroup.group: dates
+                        text: I18n.t(modelData.key)
+                        checked: panel.comments.days === modelData.days
+                        onClicked: panel.comments.days = modelData.days
                     }
                 }
                 Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }

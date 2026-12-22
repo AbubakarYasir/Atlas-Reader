@@ -206,18 +206,7 @@ Rectangle {
 
         // ---- header: the title on its own line, the commands under it (Foxit's
         // bookmark pane), so neither is cut short in a narrow panel.
-        Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.md
-            Layout.rightMargin: Theme.md
-            Layout.topMargin: Theme.xs
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("panel.bookmarks")
-            color: Theme.ink
-            elide: Text.ElideRight
-            font.family: I18n.uiFamily
-            font.pixelSize: Theme.fontBody
-        }
+        PanelTitle { text: I18n.t("panel.bookmarks") }
         Flow { // on two lines where the panel is narrow
             Layout.fillWidth: true
             Layout.leftMargin: Theme.xs // all nine on one line at the usual width
@@ -309,100 +298,33 @@ Rectangle {
         }
 
         // ---- notices
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.sm
-            Layout.rightMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
-            visible: notice.text.length > 0
-            implicitHeight: noticeRow.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSmall
-            color: panel.bookmarks.outlineChangedOutside ? Theme.warningSoft : Theme.rail
-            RowLayout {
-                id: noticeRow
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.sm
-                IconImage {
-                    Layout.alignment: Qt.AlignTop
-                    source: Theme.icon(panel.bookmarks.outlineChangedOutside ? "warning" : "info")
-                    sourceSize.width: 16; sourceSize.height: 16
-                    color: panel.bookmarks.outlineChangedOutside ? Theme.warning : Theme.muted
-                }
-                Label {
-                    id: notice
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignLeft
-                    color: Theme.ink
-                    font.family: I18n.uiFamily
-                    font.pixelSize: Theme.fontCaption
-                    text: panel.bookmarks.saving ? I18n.t("save.saving")
-                          : panel.bookmarks.status === "readOnly"
-                          ? panel.readOnlyMessage()
-                          : panel.bookmarks.outlineChangedOutside && !panel.bookmarks.reconcileInfo.held
-                            ? I18n.t("bookmarks.outlineChanged") : ""
-                }
-            }
+        PanelNotice {
+            warns: panel.bookmarks.outlineChangedOutside
+            text: panel.bookmarks.saving ? I18n.t("save.saving")
+                : panel.bookmarks.status === "readOnly" ? panel.readOnlyMessage()
+                : panel.bookmarks.outlineChangedOutside && !panel.bookmarks.reconcileInfo.held ? I18n.t("bookmarks.outlineChanged") : ""
         }
         // N5.4: the PDF's bookmarks changed outside Atlas and were reconciled
         // (or wait for the reader because most of them are gone).
-        Rectangle {
+        PanelNotice {
             id: reconcileNotice
             readonly property var info: panel.bookmarks.reconcileInfo
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.sm
-            Layout.rightMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
             visible: info.done !== undefined
-            implicitHeight: reconcileColumn.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSmall
-            color: info.held || info.conflicts > 0 ? Theme.warningSoft : Theme.rail
-            ColumnLayout {
-                id: reconcileColumn
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.sm
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.sm
-                    IconImage {
-                        Layout.alignment: Qt.AlignTop
-                        source: Theme.icon(reconcileNotice.info.held || reconcileNotice.info.conflicts > 0 ? "warning" : "arrow_sync")
-                        sourceSize.width: 16; sourceSize.height: 16
-                        color: reconcileNotice.info.held || reconcileNotice.info.conflicts > 0 ? Theme.warning : Theme.muted
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignLeft
-                        color: Theme.ink
-                        font.family: I18n.uiFamily
-                        font.pixelSize: Theme.fontCaption
-                        text: {
-                            const info = reconcileNotice.info
-                            if (info.held === "largeRemoval") return I18n.t("reconcile.largeRemoval", info.removed)
-                            if (info.held) return I18n.t("bookmarks.outlineChanged")
-                            let text = I18n.t("reconcile.done", info.added || 0, info.updated || 0, info.removed || 0)
-                            if (info.conflicts > 0) text += " " + I18n.t("reconcile.conflicts", info.conflicts)
-                            return text
-                        }
-                    }
-                    AtlasToolButton {
-                        Layout.alignment: Qt.AlignTop
-                        visible: !reconcileNotice.info.held
-                        iconSize: 12
-                        iconName: "dismiss"
-                        text: I18n.t("action.close")
-                        onClicked: panel.bookmarks.dismissReconcileInfo()
-                    }
-                }
-                AtlasButton {
-                    visible: reconcileNotice.info.held === "largeRemoval"
-                    text: I18n.t("reconcile.follow")
-                    enabled: panel.bookmarks.editable && !panel.bookmarks.busy
-                    onClicked: panel.bookmarks.followPdf()
-                }
+            warns: info.held !== undefined && info.held !== "" || info.conflicts > 0
+            iconName: warns ? "warning" : "arrow_sync"
+            text: {
+                if (info.held === "largeRemoval") return I18n.t("reconcile.largeRemoval", info.removed)
+                if (info.held) return I18n.t("bookmarks.outlineChanged")
+                const text = I18n.t("reconcile.done", info.added || 0, info.updated || 0, info.removed || 0)
+                return info.conflicts > 0 ? text + " " + I18n.t("reconcile.conflicts", info.conflicts) : text
+            }
+            closable: !info.held
+            onClosed: panel.bookmarks.dismissReconcileInfo()
+            AtlasButton {
+                visible: reconcileNotice.info.held === "largeRemoval"
+                text: I18n.t("reconcile.follow")
+                enabled: panel.bookmarks.editable && !panel.bookmarks.busy
+                onClicked: panel.bookmarks.followPdf()
             }
         }
 

@@ -24,46 +24,15 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.md
-            Layout.topMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("panel.signatures")
-            color: Theme.ink
-            font.pixelSize: Theme.fontBody
-        }
+        PanelTitle { text: I18n.t("panel.signatures"); Layout.topMargin: Theme.sm; Layout.bottomMargin: Theme.sm }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
         // Certified: the author locked the document against changes.
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.margins: Theme.sm
+        PanelNotice {
+            Layout.topMargin: Theme.sm
             visible: panel.inspected && panel.capability.certified === true
-            implicitHeight: certifiedRow.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSmall
-            color: Theme.warningSoft
-            RowLayout {
-                id: certifiedRow
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.sm
-                IconImage {
-                    Layout.alignment: Qt.AlignTop
-                    source: Theme.icon("lock_closed")
-                    sourceSize.width: 16; sourceSize.height: 16
-                    color: Theme.ink
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("signatures.certified")
-                    color: Theme.ink
-                    font.pixelSize: Theme.fontCaption
-                }
-            }
+            iconName: "lock_closed"
+            text: I18n.t("signatures.certified")
         }
 
         Label {   // summary, or why there is nothing to list

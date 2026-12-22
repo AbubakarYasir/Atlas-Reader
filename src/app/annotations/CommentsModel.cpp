@@ -39,6 +39,7 @@ QColor qColor(std::uint32_t rgba) {
     return QColor{static_cast<int>(rgba >> 24 & 0xFF), static_cast<int>(rgba >> 16 & 0xFF), static_cast<int>(rgba >> 8 & 0xFF)};
 }
 const std::string& dateOf(const Annotation& a) { return a.modified.empty() ? a.created : a.modified; }
+QDate dayOf(const Annotation& a) { return QDateTime::fromString(qs(dateOf(a)), Qt::ISODate).toLocalTime().date(); }
 
 QString statusName(const Annotation& a) { return a.review.status.empty() ? QStringLiteral("none") : qs(a.review.status); }
 QString wordsName(const Annotation& a) { return a.contents.empty() ? QStringLiteral("no") : QStringLiteral("yes"); }
@@ -89,6 +90,14 @@ void CommentsModel::setReversed(bool reversed) {
 void CommentsModel::setFirstAuthorOnly(bool only) {
     if (firstAuthorOnly_ == only) return;
     firstAuthorOnly_ = only;
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setDays(int days) {
+    days = std::max(days, 0);
+    if (days_ == days) return;
+    days_ = days;
     emit viewChanged();
     rebuild();
 }
@@ -310,10 +319,7 @@ QString CommentsModel::groupOf(const Annotation& a) const {
     switch (sort_) {
     case ByType: return QString::fromLatin1(shownKindName(a));
     case ByAuthor: return qs(a.author);
-    case ByDate: {
-        const QDateTime at = QDateTime::fromString(qs(dateOf(a)), Qt::ISODate);
-        return at.isValid() ? at.toLocalTime().date().toString(Qt::ISODate) : QString{};
-    }
+    case ByDate: return dayOf(a).toString(Qt::ISODate);
     case ByColor: return qColor(a.color).name();
     case ByStatus: return statusName(a);
     case ByCheck: return checkName(a);
@@ -356,6 +362,7 @@ void CommentsModel::rebuild() {
     }
     const int total = static_cast<int>(comments.size());
     const std::u16string needle = folded(query_.trimmed());
+    const QDate since = QDate::currentDate().addDays(1 - days_);
     std::erase_if(comments, [&](const Annotation* a) {
         if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(shownKindName(*a)))) return true;
         if (!colors_.isEmpty() && !colors_.contains(qColor(a->color).name())) return true;
@@ -363,6 +370,8 @@ void CommentsModel::rebuild() {
         if (!checks_.isEmpty() && !checks_.contains(checkName(*a))) return true;
         if (!words_.isEmpty() && !words_.contains(wordsName(*a))) return true;
         const auto talk = talkUnder(a->id, answers);
+        const auto late = [&since](const Annotation& one) { return dayOf(one) >= since; };
+        if (days_ > 0 && !late(*a) && std::ranges::none_of(talk, late, [](const Answer& one) -> const Annotation& { return *one.reply; })) return true;
         const auto wrote = [this](const Annotation& one) { return authors_.contains(qs(one.author)); };
         if (!authors_.isEmpty() && !wrote(*a) && (firstAuthorOnly_ || std::ranges::none_of(talk, wrote, [](const Answer& one) -> const Annotation& { return *one.reply; }))) return true;
         if (needle.empty() || matches(*a, needle)) return false;

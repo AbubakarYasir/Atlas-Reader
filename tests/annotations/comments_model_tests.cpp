@@ -395,6 +395,13 @@ void checkTalk(AnnotationDocument& document, CommentsModel& model, const QString
     model.setWords({QStringLiteral("no")});
     require(written > 0 && model.shown() > 0 && written + model.shown() == all, "With a note and without.");
     model.setWords({});
+    model.setDays(1);
+    const int today = model.shown();
+    require(today > 0 && today < all, "Written or answered today, and none without a date.");
+    model.setDays(100000);
+    require(model.shown() >= today && model.shown() < all, "Every comment with a date.");
+    model.setDays(0);
+    require(model.shown() == all, "Any time shows all, without a date too.");
 
     const QString top = model.data(model.index(0), CommentsModel::GroupRole).toString();
     require(!model.anyClosed(), "Nothing is closed.");

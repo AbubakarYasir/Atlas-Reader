@@ -64,7 +64,7 @@ Button {
             sourceSize.width: control.icon.width
             sourceSize.height: control.icon.height
             color: control.icon.color
-            mirror: control.mirrorIcon && control.mirrored
+            mirror: control.mirrored && (control.mirrorIcon || Theme.turnsRound(control.iconName))
         }
         Text {
             id: label

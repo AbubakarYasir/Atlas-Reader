@@ -534,7 +534,7 @@ atlas_enable_warnings(atlas_core_smoke)
 add_test(NAME atlas_core_smoke COMMAND atlas_core_smoke)
 
 # The real app opens each of these screens and closes again. Any interface error fails the test.
-foreach(screen IN ITEMS library reader menu:page bookmarks-menu comments-menu comments-textbox
+foreach(screen IN ITEMS library library-search:a reader menu:page bookmarks-menu comments-menu comments-textbox
         comments-widths comments-review comments-filter comments-summary comments-format search:a find:page preferences
         backstage pages signatures bookmarks-export bookmarks-properties bookmarks-select:2 autobookmarks)
     string(MAKE_C_IDENTIFIER ${screen} screen_name)
@@ -545,7 +545,7 @@ foreach(screen IN ITEMS library reader menu:page bookmarks-menu comments-menu co
     endif()
     if(screen MATCHES "comments")
         list(APPEND screen_arguments ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated/A020_annotations.pdf)
-    elseif(NOT screen STREQUAL "library")
+    elseif(NOT screen MATCHES "^library")
         list(APPEND screen_arguments ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated/A003_outlines_links.pdf)
     endif()
     add_test(NAME atlas_app_opens_${screen_name} COMMAND atlas_reader ${screen_arguments})

@@ -471,8 +471,9 @@ Rectangle {
                         Layout.alignment: Qt.AlignTop
                         implicitWidth: 16; implicitHeight: 21
                         IconImage {
-                            source: Theme.icon(card.isReply ? "arrow_reply" : CommentTools.kind(card.kind).icon)
-                            mirror: card.isReply && panel.mirrored
+                            readonly property string picture: card.isReply ? "arrow_reply" : CommentTools.kind(card.kind).icon
+                            source: Theme.icon(picture)
+                            mirror: panel.mirrored && Theme.turnsRound(picture)
                             sourceSize.width: 16; sourceSize.height: 16
                             color: Theme.ink
                         }
@@ -545,7 +546,8 @@ Rectangle {
                             Layout.maximumWidth: implicitWidth
                             visible: wordsLabel.visible && (wordsLabel.isLong || panel.whole[card.annotationId] === true)
                             kind: "quiet"
-                            leftPadding: 0
+                            leftPadding: panel.mirrored ? Theme.md : 0
+                            rightPadding: panel.mirrored ? 0 : Theme.md
                             text: I18n.t(wordsLabel.isLong ? "comments.showMore" : "comments.showLess")
                             onClicked: panel.showWhole(card.annotationId, wordsLabel.isLong)
                         }

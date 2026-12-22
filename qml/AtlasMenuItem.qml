@@ -77,6 +77,7 @@ MenuItem {
         IconImage {
             anchors.centerIn: parent
             source: parent.marked ? Theme.icon("checkmark") : control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
+            mirror: control.mirrored && !parent.marked && Theme.turnsRound(control.iconName)
             sourceSize.width: 16
             sourceSize.height: 16
             color: control.rowColor

@@ -21,6 +21,7 @@ Rectangle {
 
     readonly property int found: results ? results.found : 0
     readonly property bool searching: view !== null && view.searching
+    readonly property bool marking: view !== null && view.markingHits // both are off in the Library, which has no page
     // Where to look: "book" is this one; else "open", "library" or "folder" (booksSearch).
     readonly property string scope: view || AppState.searchScope !== "book" ? AppState.searchScope : "library"
     readonly property bool several: scope !== "book"
@@ -311,7 +312,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
-            visible: !panel.several && !panel.view.hasText && panel.view.textReady
+            visible: !panel.several && panel.view !== null && !panel.view.hasText && panel.view.textReady
             text: I18n.t("find.noText")
             color: Theme.warning
             wrapMode: Text.WordWrap
@@ -322,13 +323,13 @@ Rectangle {
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
             Layout.bottomMargin: Theme.xs
-            visible: panel.several ? booksSearch.query.length > 0 : panel.view.searchQuery.length > 0
+            visible: panel.several ? booksSearch.query.length > 0 : panel.view !== null && panel.view.searchQuery.length > 0
             onTextChanged: (text) => { if (visible && !(panel.several ? booksSearch.running : panel.searching)) Accessible.announce(text, Accessible.Polite) }
             text: panel.several ? panel.severalStatus()
-                : panel.view.searching
+                : panel.searching
                 ? I18n.t("find.progress", panel.found, Math.round(panel.view.searchProgress * 100))
                 : panel.found === 0 ? I18n.t("find.noResults")
-                : I18n.t("find.total", panel.found) + (panel.view.searchFull ? "\n" + I18n.t("find.booksFull") : panel.results.stopped ? "\n" + I18n.t("find.stopped") : "")
+                : I18n.t("find.total", panel.found) + (panel.view?.searchFull ? "\n" + I18n.t("find.booksFull") : panel.results.stopped ? "\n" + I18n.t("find.stopped") : "")
             color: Theme.muted
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontCaption
@@ -337,10 +338,10 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
-            visible: panel.several ? booksSearch.running : panel.searching || panel.view.markingHits
+            visible: panel.several ? booksSearch.running : panel.searching || panel.marking
             indeterminate: panel.several && booksSearch.booksTotal === 0
-            value: panel.several ? booksSearch.booksDone / Math.max(1, booksSearch.booksTotal) : panel.view.searchProgress
-            Accessible.name: I18n.t(panel.view.markingHits ? "comments.highlightResults" : "find.searching")
+            value: panel.several ? booksSearch.booksDone / Math.max(1, booksSearch.booksTotal) : panel.view ? panel.view.searchProgress : 0
+            Accessible.name: I18n.t(panel.marking ? "comments.highlightResults" : "find.searching")
         }
         AtlasButton {
             Layout.leftMargin: Theme.sm
@@ -386,8 +387,8 @@ Rectangle {
             readonly property bool done: panel.several ? booksSearch.found > 0 : !panel.searching && panel.found > 0
             visible: done && !panel.ticking
             AtlasButton {
-                visible: panel.canMark && !panel.several && panel.view.searchHits.length > 0
-                enabled: !panel.view.markingHits
+                visible: panel.canMark && !panel.several && panel.view !== null && panel.view.searchHits.length > 0
+                enabled: !panel.marking
                 iconName: "highlight"
                 text: I18n.t("comments.highlightResults")
                 onClicked: { panel.leftOut = []; panel.ticking = true }

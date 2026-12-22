@@ -228,7 +228,6 @@ Rectangle {
             }
             AtlasToolButton {
                 iconName: "text_indent_decrease"
-                mirrorIcon: true
                 text: I18n.t("bookmarks.outdent")
                 shortcutHint: panel.mirrored ? "Alt+Shift+Right" : "Alt+Shift+Left"
                 enabled: panel.moves.outdent === true
@@ -236,7 +235,6 @@ Rectangle {
             }
             AtlasToolButton {
                 iconName: "text_indent_increase"
-                mirrorIcon: true
                 text: I18n.t("bookmarks.indent")
                 shortcutHint: panel.mirrored ? "Alt+Shift+Left" : "Alt+Shift+Right"
                 enabled: panel.moves.indent === true

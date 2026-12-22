@@ -32,6 +32,7 @@ ItemDelegate {
         IconImage {
             visible: control.iconName.length > 0
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
+            mirror: control.mirrored && Theme.turnsRound(control.iconName)
             sourceSize.width: Theme.iconSize
             sourceSize.height: Theme.iconSize
             color: control.selected ? Theme.accent : Theme.muted

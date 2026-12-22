@@ -115,6 +115,7 @@ AbstractButton {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 3   // Fluent icons keep a tenth free all round: 24 px of drawing, 6 px from the top, as in Foxit
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
+            mirror: control.mirrored && Theme.turnsRound(control.iconName)
             sourceSize.width: 30
             sourceSize.height: 30
             color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)

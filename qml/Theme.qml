@@ -184,4 +184,10 @@ QtObject {
     function icon(name) {
         return Qt.resolvedUrl("assets/icons/" + name + ".svg")
     }
+    // The ones that turn round in Arabic and Urdu, as the icon set itself says; not the turning
+    // arrows, since clockwise is the same in every language. A panel stands on the other side.
+    readonly property var turningIcons: ["arrow_export", "arrow_import", "arrow_left", "arrow_right", "arrow_next", "arrow_previous",
+        "arrow_redo", "arrow_reply", "arrow_undo", "comment", "comment_multiple", "folder_open", "panel_left", "send",
+        "text_indent_decrease", "text_indent_increase"]
+    function turnsRound(name) { return turningIcons.indexOf(name) >= 0 }
 }

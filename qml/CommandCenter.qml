@@ -415,8 +415,7 @@ Item {
                         IconImage {
                             Layout.leftMargin: Theme.sm
                             source: Theme.icon(row.modelData.icon)
-                            // Icons that point along the pages turn round with the interface.
-                            mirror: I18n.rtl && ["arrow_previous", "arrow_next", "arrow_left", "arrow_export", "arrow_import", "panel_left"].indexOf(row.modelData.icon) >= 0
+                            mirror: I18n.rtl && Theme.turnsRound(row.modelData.icon)
                             sourceSize.width: 16; sourceSize.height: 16
                             color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
                         }

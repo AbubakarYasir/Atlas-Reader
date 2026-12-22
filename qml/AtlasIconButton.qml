@@ -8,7 +8,7 @@ Button {
     id: control
 
     property string iconName: ""
-    property bool mirrorIcon: false
+    property bool mirrorIcon: false // for one that Theme.turnsRound() does not name
     property string shortcutHint: ""
     // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
     // mark by itself. Qt's checked would, and the mark of an active tool then went out.
@@ -52,7 +52,7 @@ Button {
         fillMode: Image.Pad
         color: !control.enabled ? Qt.alpha(control.iconColor, 0.38)
             : control.on ? Theme.accent : control.iconColor
-        mirror: control.mirrorIcon && control.mirrored
+        mirror: control.mirrored && (control.mirrorIcon || Theme.turnsRound(control.iconName))
     }
 
     background: Rectangle {

@@ -235,7 +235,7 @@ Item {
                 font.family: I18n.uiFamily
                 font.pixelSize: Theme.fontMenu
                 wrapMode: TextEdit.WrapAnywhere
-                horizontalAlignment: TextEdit.AlignLeft
+                horizontalAlignment: I18n.rtl ? TextEdit.AlignRight : TextEdit.AlignLeft // under the question
                 LayoutMirroring.enabled: false
                 Accessible.name: text
             }

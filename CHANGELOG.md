@@ -24,6 +24,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - An update that needs you keeps a sign in the title bar until you install or skip it. A download you asked for can go on while you read. The first start of a new version says so and links to what is new.
 - About Atlas Reader has Check for Updates, License Information and Copy All Info, which copies the versions of Atlas and Windows and the size of the screens for a report.
 - Preferences → General brings back every message you turned off. Clear History asks first. The text cursor on pages (F7) stays on until you turn it off.
+- Atlas checks for free memory before it opens a book or draws a page, and says so when there is too little. Before, the PDF engine could end the whole program. A PDF over 4 GB is named as too large.
+- Files held over the window say what will happen. A dropped folder can be taken back with Undo.
+- The password box can show the password and says when Caps Lock is on. A slow opening can be cancelled.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

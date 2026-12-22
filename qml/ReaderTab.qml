@@ -1139,7 +1139,7 @@ Rectangle {
                     anchors.centerIn: parent
                     width: Math.min(520, parent.width - 48)
                     visible: view.errorKey.length > 0
-                    text: I18n.t("reader.renderError")
+                    text: I18n.t(view.errorKey === "tooLarge" ? "reader.state.tooLarge" : view.errorKey === "noMemory" ? "reader.state.noMemory" : "reader.renderError")
                     color: Theme.ink
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
@@ -1668,7 +1668,7 @@ Rectangle {
                 : tab.status === "missing" ? I18n.t("reader.state.missing")
                 : tab.status === "noAccess" ? I18n.t("reader.state.noAccess")
                 : tab.status === "unsupportedSecurity" ? I18n.t("reader.state.unsupportedSecurity")
-                : I18n.t(tab.detail === "empty-file" ? "reader.state.empty" : tab.detail === "not-pdf" ? "reader.state.notPdf" : "reader.state.malformed")
+                : I18n.t(tab.detail === "too-large" ? "reader.state.tooLarge" : tab.detail === "no-memory" ? "reader.state.noMemory" : tab.detail === "empty-file" ? "reader.state.empty" : tab.detail === "not-pdf" ? "reader.state.notPdf" : "reader.state.malformed")
             color: tab.detail === "incorrect-password" ? Theme.danger : Theme.muted
             font.family: I18n.uiFamily
             font.pixelSize: Theme.fontBody
@@ -1682,13 +1682,30 @@ Rectangle {
             visible: tab.status === "passwordRequired"
             placeholderText: I18n.t("reader.passwordPlaceholder")
             wrong: tab.detail === "incorrect-password" && text.length === 0
-            echoMode: TextInput.Password
+            echoMode: shown ? TextInput.Normal : TextInput.Password
+            property bool shown: false
+            property bool capsLock: false
+            leftPadding: Theme.md + (I18n.rtl ? eye.width : 0)
+            rightPadding: Theme.md + (I18n.rtl ? 0 : eye.width)
+            Keys.onPressed: event => { event.accepted = false; capsLock = atlasSystem.capsLock() }
+            Keys.onReleased: event => { event.accepted = false; capsLock = atlasSystem.capsLock() }
+            onActiveFocusChanged: if (activeFocus) capsLock = atlasSystem.capsLock()
+            AtlasIconButton {
+                id: eye
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 2 }
+                width: height
+                iconSize: 18
+                iconName: passwordField.shown ? "eye_off" : "eye"
+                text: I18n.t(passwordField.shown ? "reader.hidePassword" : "reader.showPassword")
+                onClicked: { passwordField.shown = !passwordField.shown; passwordField.forceActiveFocus() }
+            }
             selectByMouse: true
             Accessible.name: I18n.t("reader.passwordPlaceholder")
             Accessible.description: I18n.t("reader.passwordNotSaved")
             onVisibleChanged: {
                 if (visible) { forceActiveFocus(); return }
                 text = ""
+                shown = false
                 // Once the book opens the field hides: hand the keyboard to the pages.
                 focus = false
                 view.forceActiveFocus()
@@ -1699,6 +1716,14 @@ Rectangle {
                 text = ""
                 readerController.submitPassword(tab.index, submitted)
             }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: passwordField.visible && passwordField.capsLock && passwordField.activeFocus
+            text: I18n.t("reader.capsLock")
+            color: Theme.ink
+            horizontalAlignment: Text.AlignHCenter
+            onVisibleChanged: if (visible) Accessible.announce(text, Accessible.Polite)
         }
         AtlasButton {
             Layout.alignment: Qt.AlignHCenter
@@ -1732,9 +1757,11 @@ Rectangle {
         }
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            visible: tab.status !== "loading"
+            visible: tab.status !== "loading" || slow
+            property bool slow: false // a book from a slow place: the opening can be stopped
+            Timer { interval: 2000; running: tab.status === "loading"; onRunningChanged: if (running) parent.slow = false; onTriggered: parent.slow = true }
             AtlasButton {
-                visible: tab.status !== "passwordRequired"
+                visible: tab.status !== "passwordRequired" && tab.status !== "loading"
                 kind: "primary"
                 text: I18n.t("action.tryAgain")
                 onClicked: readerController.retryAt(tab.index)
@@ -1745,7 +1772,7 @@ Rectangle {
                 onClicked: locateDialog.open()
             }
             AtlasButton {
-                text: I18n.t("tab.closeThis")
+                text: I18n.t(tab.status === "loading" ? "prefs.cancel" : "tab.closeThis")
                 onClicked: readerController.closeAt(tab.index)
             }
         }

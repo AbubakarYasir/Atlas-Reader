@@ -1,5 +1,7 @@
 #include "app/reader/ReaderController.h"
 
+#include "app/platform/FreeMemory.h"
+
 #include <QKeyEvent>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -242,6 +244,15 @@ int main(int argc, char* argv[]) {
                 require(openedAs(QStringLiteral("empty.pdf"), {}) == QStringLiteral("empty-file"), "An empty file is named so.");
                 require(openedAs(QStringLiteral("letter.pdf"), "Dear reader, this is a letter.") == QStringLiteral("not-pdf"), "So is a file of another kind,");
                 require(openedAs(QStringLiteral("cut.pdf"), "%PDF-1.7\n1 0 obj\n<<") == QStringLiteral("damaged-pdf"), "and a PDF that was cut off.");
+                {
+                    atlas::app::setFreeMemoryForTesting(0);
+                    atlas::app::ReaderController full{toPath(temp.filePath(QStringLiteral("full-profile")))};
+                    full.openLocalFile(QUrl::fromLocalFile(simplePdf));
+                    require(waitForStatus(full, 0, QStringLiteral("failed")) && detailAt(full, 0) == QStringLiteral("no-memory"), "Too little memory is said, not tried.");
+                    atlas::app::setFreeMemoryForTesting({});
+                    full.retryAt(0);
+                    require(waitForStatus(full, 0, QStringLiteral("ready")), "Later the book opens.");
+                }
 #ifdef _WIN32
                 const QString held = temp.filePath(QStringLiteral("held.pdf"));
                 require(QFile::copy(simplePdf, held), "A book is copied.");

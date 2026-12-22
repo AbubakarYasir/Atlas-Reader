@@ -313,6 +313,7 @@ add_library(atlas_reader_ui STATIC
     src/app/reader/ReaderController.cpp
     src/app/reader/ReaderController.h
     src/app/reader/PdfRenderWorker.cpp
+    src/app/platform/FreeMemory.cpp
     src/app/reader/PageThumbnailProvider.cpp
     src/app/reader/DocumentTextWorker.cpp
     src/app/reader/DocumentTextWorker.h

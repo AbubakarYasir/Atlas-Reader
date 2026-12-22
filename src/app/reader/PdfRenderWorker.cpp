@@ -1,5 +1,7 @@
 #include "app/reader/PdfRenderWorker.h"
 
+#include "app/platform/FreeMemory.h"
+
 #include <QEventLoop>
 #include <QRgb>
 #include <QFile>
@@ -115,6 +117,8 @@ PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int qu
 
 QImage renderPage(QPdfDocument& document, int page, QSize pixels, int quarterTurns, const annotations::PagePaint* paint,
                   const std::function<bool()>& stop) {
+    // The picture itself, a second one to paint on, and what the engine unpacks for it.
+    if (!memoryFor(4LL * 3 * pixels.width() * pixels.height())) return {};
     QPdfDocumentRenderOptions options;
     options.setRotation(toQtRotation(quarterTurns));
     options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
@@ -173,14 +177,22 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
             emit opened(documentRevision, static_cast<int>(OpenError::missing), {});
             return;
         }
-        // In pieces: a tab can be closed while its book still comes from a slow place.
-        bytes_.reserve(file.size());
-        while (!file.atEnd()) {
-            if (QThread::currentThread()->isInterruptionRequested()) return;
-            const QByteArray piece = file.read(4 * 1024 * 1024);
-            if (piece.isEmpty()) break;
-            bytes_.append(piece);
-        }
+        const auto refuse = [&](OpenError why) {
+            close();
+            emit opened(documentRevision, static_cast<int>(why), {});
+        };
+        if (file.size() > kLargestPdf) return refuse(OpenError::tooLarge);
+        if (!memoryFor(file.size())) return refuse(OpenError::noMemory);
+        try {
+            // In pieces: a tab can be closed while its book still comes from a slow place.
+            bytes_.reserve(file.size());
+            while (!file.atEnd()) {
+                if (QThread::currentThread()->isInterruptionRequested()) return;
+                const QByteArray piece = file.read(4 * 1024 * 1024);
+                if (piece.isEmpty()) break;
+                bytes_.append(piece);
+            }
+        } catch (const std::bad_alloc&) { return refuse(OpenError::noMemory); }
     }
 
     buffer_.setData(bytes_);

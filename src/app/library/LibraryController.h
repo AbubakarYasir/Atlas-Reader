@@ -105,6 +105,8 @@ public:
     Q_INVOKABLE void dismissProposal(const QString& proposalId);
 
 signals:
+    // A folder was asked for: `added` is false when it was there already.
+    void folderTaken(const QString& rootId, const QString& name, bool added);
     void queryChanged();
     void viewModeChanged();
     void scanningChanged();

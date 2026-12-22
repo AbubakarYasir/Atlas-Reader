@@ -323,6 +323,8 @@ void LibraryController::addRoot(const QUrl& folder) {
             if (!exists) {
                 index_.registerRoot({rootId, source, atlas::index::LibraryRootAvailability::available});
             }
+            const QString name = QDir{localPath}.isRoot() ? QDir::toNativeSeparators(localPath) : QFileInfo{localPath}.fileName();
+            QMetaObject::invokeMethod(this, [this, id = QString::fromStdString(rootId), name, added = !exists] { emit folderTaken(id, name, added); }, Qt::QueuedConnection);
             if (later) {
                 QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
                 return;

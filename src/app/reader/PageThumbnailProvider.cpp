@@ -1,5 +1,6 @@
 #include "app/reader/PageThumbnailProvider.h"
 
+#include "app/platform/FreeMemory.h"
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 
@@ -82,6 +83,7 @@ private:
                 doc.failed = true;
                 return {};
             }
+            if (file.size() > kLargestPdf || !memoryFor(file.size())) return {}; // tried again with the next picture
             doc.bytes = file.readAll(); // read once; the file is released at once
             file.close();
             doc.buffer = std::make_unique<QBuffer>(&doc.bytes);

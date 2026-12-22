@@ -85,8 +85,13 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(root / "more");
         library.rescan();
         require(library.scanning(), "A scan runs.");
+        QStringList taken;
+        QObject::connect(&library, &atlas::app::LibraryController::folderTaken, &library,
+                         [&](const QString&, const QString& name, bool added) { taken.append(name + (added ? QStringLiteral(" added") : QStringLiteral(" there"))); });
         library.addRoot(QUrl::fromLocalFile(folder.filePath(QStringLiteral("more"))));
         require(waitFor([&] { return !library.scanning() && library.rootCount() == 2; }), "The folder is there.");
+        library.addRoot(QUrl::fromLocalFile(folder.filePath(QStringLiteral("more"))));
+        require(waitFor([&] { return !library.scanning() && taken == QStringList{QStringLiteral("more added"), QStringLiteral("more there")}; }), "New once, and there already the second time.");
         // Stopped by the reader.
         library.rescan();
         library.stopScan();

@@ -1,6 +1,7 @@
 #include "app/reader/ReaderController.h"
 
 #include "app/index/LibraryMetadataPolicy.h"
+#include "app/platform/FreeMemory.h"
 #include "app/reader/PdfLinks.h"
 #include "app/storage/ReplaceFile.h"
 #include "core/reader/ViewportLayout.h"
@@ -62,6 +63,8 @@ namespace {
         QFile file{sourcePath};
         if (!file.open(QIODevice::ReadOnly)) return {OpenState::noAccess, {}, 0, toUtf8(file.errorString())};
         if (file.size() == 0) return {OpenState::malformed, {}, 0, "empty-file"};
+        if (file.size() > kLargestPdf) return {OpenState::failed, {}, 0, "too-large"};
+        if (!memoryFor(file.size())) return {OpenState::failed, {}, 0, "no-memory"};
         if (!file.read(1024).contains("%PDF-")) notPdf = true;
     }
 

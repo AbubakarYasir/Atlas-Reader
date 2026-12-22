@@ -133,6 +133,14 @@ static QString noticesFolder() { return QDir{QCoreApplication::applicationDirPat
 bool SystemIntegration::hasNotices() const { return QFileInfo{noticesFolder()}.isDir(); }
 void SystemIntegration::showNotices() const { QDesktopServices::openUrl(QUrl::fromLocalFile(noticesFolder())); }
 
+bool SystemIntegration::capsLock() const {
+#ifdef Q_OS_WIN
+    return (GetKeyState(VK_CAPITAL) & 1) != 0;
+#else
+    return false;
+#endif
+}
+
 void SystemIntegration::refresh() {
 #ifdef Q_OS_WIN
     const QString here = normalizedDirectory(QCoreApplication::applicationDirPath());

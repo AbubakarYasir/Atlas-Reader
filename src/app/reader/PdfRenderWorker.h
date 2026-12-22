@@ -80,7 +80,7 @@ class PdfRenderWorker final : public QObject {
     Q_OBJECT
 
 public:
-    enum class OpenError { none, missing, password, unsupportedSecurity, malformed, failed };
+    enum class OpenError { none, missing, password, unsupportedSecurity, malformed, failed, tooLarge, noMemory };
     Q_ENUM(OpenError)
 
     explicit PdfRenderWorker(std::shared_ptr<RenderCancellation> cancellation);

@@ -43,6 +43,7 @@ public:
     Q_INVOKABLE [[nodiscard]] QString details() const;
     // The licences of what Atlas is built with, in a folder beside the program.
     Q_INVOKABLE [[nodiscard]] bool hasNotices() const;
+    Q_INVOKABLE [[nodiscard]] bool capsLock() const;
     Q_INVOKABLE void showNotices() const;
     [[nodiscard]] bool defaultPdfReader() const { return defaultPdfReader_; }
     // True when setup installed for every user (Settings page differs).

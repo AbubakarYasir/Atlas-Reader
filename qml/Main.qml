@@ -457,6 +457,10 @@ ApplicationWindow {
         function onOperationError(key) {
             readerDialogs.showProblem(I18n.t(key))
         }
+        function onFolderTaken(rootId, name, added) {
+            if (added) readerDialogs.showToast(I18n.t("library.folderAdded", I18n.isolate(name)), I18n.t("action.undo"), () => libraryController.removeRoot(rootId))
+            else readerDialogs.showToast(I18n.t("library.folderThere", I18n.isolate(name)))
+        }
         function onRootMoved(from, to, oldPaths, newPaths) { preferences.moveFolder(from, to, oldPaths, newPaths) }
     }
 
@@ -626,12 +630,23 @@ ApplicationWindow {
         keys: ["text/uri-list"]
         onEntered: (drag) => { if (!drag.hasUrls || !drag.urls.some(url => String(url).startsWith("file:"))) drag.accepted = false }
         onDropped: (drop) => { drop.accept(Qt.CopyAction); readerController.sortDropped(drop.urls) }
+        // Known by their names: files with comments or bookmarks go into the open book.
+        readonly property bool notes: containsDrag && root.inReader
+            && drag.urls.every(url => /\.(fdf|xfdf|xml|atlas-(comments|bookmarks)\.json)$/i.test(String(url)))
         Rectangle {
             anchors.fill: parent
             visible: dropArea.containsDrag
             color: "transparent"
             border.width: 3
             border.color: Theme.focusRing
+            Label {
+                anchors.centerIn: parent
+                padding: Theme.md
+                text: I18n.t(dropArea.notes ? "drop.import" : "drop.open")
+                color: Theme.ink
+                font.pixelSize: Theme.fontHeading
+                background: TipSurface {}
+            }
         }
     }
     Connections {
@@ -650,6 +665,7 @@ ApplicationWindow {
             if (books.length + folders.length > 0) backstage.visible = false
             if (notes.length > 0 && !tab) readerDialogs.showProblem(I18n.t("drop.needsBook"))
             else if (others > 0) readerDialogs.showProblem(I18n.t("drop.unknown"))
+            if (tab && bookmarks.length > 1) readerDialogs.showToast(I18n.t("drop.oneBookmarks"))
         }
     }
 

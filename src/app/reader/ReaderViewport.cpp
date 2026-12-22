@@ -709,6 +709,8 @@ void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& 
             errorKey_ = QStringLiteral("unsupportedSecurity");
             break;
         case PdfRenderWorker::OpenError::malformed: errorKey_ = QStringLiteral("malformed"); break;
+        case PdfRenderWorker::OpenError::tooLarge: errorKey_ = QStringLiteral("tooLarge"); break;
+        case PdfRenderWorker::OpenError::noMemory: errorKey_ = QStringLiteral("noMemory"); break;
         default: errorKey_ = QStringLiteral("failed"); break;
         }
         emit loadingChanged();

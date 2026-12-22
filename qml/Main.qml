@@ -169,6 +169,7 @@ ApplicationWindow {
         case "fullScreen": AppState.fullScreen = !AppState.fullScreen; return
         case "exit": root.close(); return
         case "closeAll": readerController.closeAll(); return
+        case "reopenTab": readerController.reopenClosed(); return
         }
         if (!view || !tab) return
         if (command.indexOf("comment:") === 0) { root.currentHub.useTool(parseInt(command.slice(8))); return }
@@ -243,6 +244,8 @@ ApplicationWindow {
     }
 
     // ---- shortcuts (Foxit defaults, FOXIT_PARITY §4)
+    // On an Arabic or Urdu keyboard the same keys type other signs; they work there too.
+    function keys(sequence) { atlasSystem.keyboard; return atlasSystem.keys(sequence) }
     Shortcut { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
     Shortcut { sequence: "Ctrl+Shift+O"; onActivated: folderDialog.open() }
     Shortcut { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("general") }
@@ -259,7 +262,7 @@ ApplicationWindow {
         model: CommentTools.all.filter(t => t.keys.length > 0)
         delegate: Shortcut {
             required property var modelData
-            sequence: modelData.keys
+            sequences: root.keys(modelData.keys)
             enabled: root.currentHub !== null
             onActivated: root.currentHub.useTool(modelData.tool)
         }
@@ -279,7 +282,7 @@ ApplicationWindow {
                .concat([{ tool: ReaderViewport.HandTool, letter: "H" }, { tool: ReaderViewport.SelectTool, letter: "V" }])
         delegate: Shortcut {
             required property var modelData
-            sequence: modelData.letter
+            sequences: root.keys(modelData.letter)
             enabled: root.currentHub !== null && preferences.singleKeys
             onActivated: root.currentHub.useTool(modelData.tool)
         }
@@ -290,7 +293,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
-    Shortcut { sequence: "Alt+Q"; enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
+    Shortcut { sequences: root.keys("Alt+Q"); enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(true) }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
@@ -300,11 +303,11 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
     // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
-    Shortcut { sequences: ["Ctrl+=", "Ctrl+Num++"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(1) }
+    Shortcut { sequences: root.keys("Ctrl+=").concat("Ctrl+Num++"); enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(1) }
     Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(-1) }
     // The page's own keys, for when a panel or a button has the keyboard.
     readonly property bool besidePage: activeViewport !== null && !activeViewport.activeFocus
-    Shortcut { sequences: ["Ctrl+Shift+=", "Ctrl+Shift++"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(1) }
+    Shortcut { sequences: root.keys("Ctrl+Shift+=").concat("Ctrl+Shift++"); enabled: root.activeViewport !== null; onActivated: root.activeViewport.rotateView(1) }
     Shortcut { sequences: ["Ctrl+Shift+-", "Ctrl+Shift+_"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(-1) }
     Shortcut { sequence: "Ctrl+0"; enabled: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Page }
     Shortcut { sequence: "Ctrl+1"; enabled: root.besidePage; onActivated: root.activeViewport.actualSize() }
@@ -321,6 +324,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: readerController.hasSessions; onActivated: readerController.closeAll() }
+    Shortcut { sequence: "Ctrl+Shift+T"; enabled: readerController.canReopen; onActivated: readerController.reopenClosed() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: root.close() }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+Shift+Page Down"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Page Up"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
@@ -481,6 +485,41 @@ ApplicationWindow {
     Connections {
         target: Qt.application
         function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive) atlasSystem.refresh() }
+    }
+
+    // PDFs, folders and files with comments or bookmarks, dropped from Explorer or a browser.
+    DropArea {
+        id: dropArea
+        anchors.fill: parent
+        z: 90
+        keys: ["text/uri-list"]
+        onEntered: (drag) => { if (!drag.hasUrls || !drag.urls.some(url => String(url).startsWith("file:"))) drag.accepted = false }
+        onDropped: (drop) => { drop.accept(Qt.CopyAction); readerController.sortDropped(drop.urls) }
+        Rectangle {
+            anchors.fill: parent
+            visible: dropArea.containsDrag
+            color: "transparent"
+            border.width: 3
+            border.color: Theme.focusRing
+        }
+    }
+    Connections {
+        target: readerController
+        function onDroppedSorted(books, folders, comments, bookmarks, others) {
+            const tab = root.inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab : null
+            const notes = comments.concat(bookmarks)
+            // The notes belong to the book in front, so they go in before another one comes.
+            if (tab) {
+                for (const file of comments) tab.commentHub.annotations.importFrom(readerController.fileUrl(file))
+                if (bookmarks.length > 0) tab.previewImport(readerController.fileUrl(bookmarks[0]))
+            }
+            for (const folder of folders) libraryController.addRoot(readerController.fileUrl(folder))
+            if (folders.length > 0) readerController.showLibrary()
+            for (const book of books) readerController.openLocalPath(book)
+            if (books.length + folders.length > 0) backstage.visible = false
+            if (notes.length > 0 && !tab) readerDialogs.showProblem(I18n.t("drop.needsBook"))
+            else if (others > 0) readerDialogs.showProblem(I18n.t("drop.unknown"))
+        }
     }
 
     // Window border (Windows 11 draws its own, in our colour) and resize edges for the custom frame.

@@ -480,6 +480,7 @@ ApplicationWindow {
                                     enabled: draft.hasHistory
                                     onClicked: {
                                         preferences.clearHistory()
+                                        readerController.forgetClosed()
                                         draft.hasHistory = false
                                         draft.historyCleared = true
                                         Accessible.announce(I18n.t("prefs.historyCleared"))

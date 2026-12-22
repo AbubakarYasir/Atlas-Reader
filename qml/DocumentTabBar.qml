@@ -21,6 +21,8 @@ Rectangle {
         property bool active: false
         property bool closable: true
         property string contentText: ""
+        property string path: ""
+        property bool unsaved: false    // work that is not in the PDF yet
         signal closeRequested()
         width: Theme.docTabWidth
         height: Theme.tabBarHeight
@@ -28,6 +30,7 @@ Rectangle {
         focusPolicy: Qt.StrongFocus
         Accessible.role: Accessible.PageTab
         Accessible.name: contentText
+        Accessible.description: unsaved ? I18n.t("tab.unsaved") : ""
         Accessible.selected: active
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
@@ -39,9 +42,10 @@ Rectangle {
         signal contextMenuRequested(bool byKeyboard)
         TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: if (tabItem.closable) tabItem.closeRequested() }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabItem.contextMenuRequested(false) }
-        ToolTip.visible: hovered && tabLabel.truncated
+        // Two editions may have one name; the folder tells them apart.
+        ToolTip.visible: hovered && path.length > 0
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: contentText
+        ToolTip.text: I18n.ltr(path.replace(/\//g, "\\")) + (unsaved ? "\n" + I18n.t("tab.unsaved") : "")
 
         background: Rectangle {
             color: tabItem.active ? Theme.raised : tabItem.down ? Theme.pressed : tabItem.hovered ? Theme.hover : Theme.docTab
@@ -71,6 +75,14 @@ Rectangle {
                 elide: Text.ElideMiddle // volumes of one work differ at the end
                 font.family: I18n.contentFamily(text) || I18n.uiFamily
                 font.pixelSize: Theme.fontCaption
+            }
+            Label {
+                visible: tabItem.unsaved
+                text: "*"
+                color: tabLabel.color
+                font.pixelSize: Theme.fontCaption
+                Layout.rightMargin: tabItem.active || tabItem.hovered ? 0 : 8
+                Accessible.ignored: true
             }
             AtlasToolButton {
                 visible: tabItem.closable && (tabItem.active || tabItem.hovered)
@@ -117,6 +129,9 @@ Rectangle {
                 required property int index
                 required property string title
                 required property string status
+                required property string sourcePath
+                required unsaved
+                path: sourcePath
                 active: index === readerController.activeIndex
                 contentText: status === "loading" ? title + "…" : title
                 onClicked: readerController.activeIndex = index
@@ -137,6 +152,7 @@ Rectangle {
                 AtlasMenuItem { text: I18n.t("tab.closeLeft"); applies: I18n.rtl ? tabMenu.hasLater : tabMenu.tabIndex > 0; onTriggered: I18n.rtl ? readerController.closeRight(tabMenu.tabIndex) : readerController.closeLeft(tabMenu.tabIndex) }
                 AtlasMenuItem { text: I18n.t("tab.closeRight"); applies: I18n.rtl ? tabMenu.tabIndex > 0 : tabMenu.hasLater; onTriggered: I18n.rtl ? readerController.closeLeft(tabMenu.tabIndex) : readerController.closeRight(tabMenu.tabIndex) }
                 AtlasMenuItem { applies: tabList.count > 1; text: I18n.t("tab.closeAll"); onTriggered: readerController.closeAll() }
+                AtlasMenuItem { iconName: "history"; applies: readerController.canReopen; text: I18n.t("tab.reopen") + "\tCtrl+Shift+T"; onTriggered: readerController.reopenClosed() }
                 AtlasMenuSeparator {}
                 AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyPathAt(tabMenu.tabIndex) }
                 AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showInFolderAt(tabMenu.tabIndex) }

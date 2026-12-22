@@ -89,6 +89,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The small page pictures show your comments as soon as you make them.
 - Preferences → Tablet: the button on the pen can be the eraser or Lasso Select. The pointer hides while the pen writes.
 - In every window the main button comes first and Cancel last, as in Windows.
+- Drop PDFs, a folder, or a file with comments or bookmarks on the window. PDFs open, a folder joins the Library, and comments and bookmarks go into the book in front.
+- Ctrl+Shift+T opens the tab you closed last, then the one before it, up to ten.
+- A tab shows * while bookmarks or comments are not in the PDF yet, and its tip shows the whole path, so two editions with one name can be told apart.
+- The letter shortcuts, Alt+Q and the zoom keys work on Arabic, Urdu and other keyboards too, by the place of the key.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

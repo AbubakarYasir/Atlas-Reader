@@ -8,6 +8,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QUrl>
 #include <QGuiApplication>
 #include <QProcess>
@@ -127,6 +128,7 @@ QVariant ReaderController::data(const QModelIndex& index, int role) const {
         const auto it = capabilities_.find(session.id);
         return it == capabilities_.end() ? QVariantMap{{QStringLiteral("checked"), false}} : it->second.map;
     }
+    case UnsavedRole: return unsaved_.contains(session.id);
     default: return {};
     }
 }
@@ -134,7 +136,7 @@ QVariant ReaderController::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> ReaderController::roleNames() const {
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {SourceRole, "sourcePath"},
         {StatusRole, "status"}, {PageCountRole, "pageCount"}, {DetailRole, "detail"},
-        {DocumentTitleRole, "documentTitle"}, {CapabilityRole, "capability"}};
+        {DocumentTitleRole, "documentTitle"}, {CapabilityRole, "capability"}, {UnsavedRole, "unsaved"}};
 }
 
 int ReaderController::activeIndex() const { return libraryVisible_ ? -1 : model_.activeIndex(); }
@@ -198,11 +200,14 @@ void ReaderController::closeAt(int index) {
         emit closeWaiting(id);
         return;
     }
+    closed_.prepend(pathToQString(model_.sessions().at(static_cast<std::size_t>(index)).source));
+    if (closed_.size() > 10) closed_.removeLast();
     cancelPending(id);
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
     startPages_.erase(id);
     restored_.erase(id);
+    unsaved_.erase(id);
     beginRemoveRows({}, index, index);
     const bool closed = model_.close(id);
     Q_ASSERT(closed);
@@ -210,6 +215,59 @@ void ReaderController::closeAt(int index) {
     if (model_.sessions().empty()) libraryVisible_ = true;
     refreshModel(previousActive, previousCount);
     saveSessions();
+    emit closedChanged();
+}
+
+void ReaderController::setUnsaved(quint64 sessionId, bool unsaved) {
+    const auto& sessions = model_.sessions();
+    const auto at = std::ranges::find(sessions, sessionId, &atlas::reader::Session::id);
+    if (at == sessions.end() || unsaved == unsaved_.contains(sessionId)) return;
+    if (unsaved) unsaved_.insert(sessionId);
+    else unsaved_.erase(sessionId);
+    const auto row = index(static_cast<int>(at - sessions.begin()));
+    emit dataChanged(row, row, {UnsavedRole});
+}
+
+void ReaderController::reopenClosed() {
+    if (!closed_.isEmpty()) openLocalPath(QString{closed_.front()});
+}
+
+void ReaderController::forgetClosed() {
+    if (closed_.isEmpty()) return;
+    closed_.clear();
+    emit closedChanged();
+}
+
+void ReaderController::sortDropped(const QList<QUrl>& files) {
+    struct Sorted {
+        QStringList books, folders, comments, bookmarks;
+        int others{};
+    };
+    QtConcurrent::run([files] {
+        Sorted sorted;
+        for (const QUrl& file : files) {
+            const QString path = file.isLocalFile() ? QDir::cleanPath(file.toLocalFile()) : QString{};
+            const QString name = path.toLower();
+            const QFileInfo info{path};
+            if (path.isEmpty()) ++sorted.others;
+            else if (info.isDir()) sorted.folders.append(path);
+            else if (!info.isFile()) ++sorted.others;
+            else if (name.endsWith(QStringLiteral(".fdf")) || name.endsWith(QStringLiteral(".xfdf"))
+                || name.endsWith(QStringLiteral(".atlas-comments.json"))) sorted.comments.append(path);
+            else if (name.endsWith(QStringLiteral(".atlas-bookmarks.json"))) sorted.bookmarks.append(path);
+            else {
+                // A PDF is one by what it holds, whatever it is called.
+                QFile content{path};
+                const bool pdf = name.endsWith(QStringLiteral(".pdf"))
+                    || (content.open(QIODevice::ReadOnly) && content.read(1024).contains("%PDF-"));
+                if (pdf) sorted.books.append(path);
+                else ++sorted.others;
+            }
+        }
+        return sorted;
+    }).then(this, [this](const Sorted& sorted) {
+        emit droppedSorted(sorted.books, sorted.folders, sorted.comments, sorted.bookmarks, sorted.others);
+    });
 }
 
 void ReaderController::holdOpen(quint64 sessionId) { held_.try_emplace(sessionId, false); }
@@ -365,6 +423,7 @@ void ReaderController::beginOpen(const QString& sourcePath) {
     const int previousActive = activeIndex();
     const int previousCount = rowCount();
     const std::string key = toUtf8(normalizedSourceKey(sourcePath));
+    if (closed_.removeIf([&](const QString& path) { return toUtf8(normalizedSourceKey(path)) == key; }) > 0) emit closedChanged();
     // The other tabs keep their views, comments and running saves.
     const bool isNew = std::ranges::find(model_.sessions(), key, &atlas::reader::Session::sourceKey) == model_.sessions().end();
     if (isNew) beginInsertRows({}, previousCount, previousCount);

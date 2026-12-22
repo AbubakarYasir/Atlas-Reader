@@ -89,6 +89,10 @@ var tables = {
         "tab.close": "Close %1",
         "tab.closeThis": "Close This Tab",
         "tab.closeAll": "Close All Tabs",
+        "tab.reopen": "Reopen Closed Tab",
+        "tab.unsaved": "Bookmarks or comments not saved in the PDF yet",
+        "drop.needsBook": "Open the book first, then drop the file with its comments or bookmarks on it.",
+        "drop.unknown": "Only PDFs, folders, and files with comments or bookmarks can be opened here.",
 
         "reader.pagesA11y": "Document pages, page %1 of %2",
         "reader.renderError": "Atlas couldn’t display this PDF’s pages.",
@@ -1087,6 +1091,10 @@ var tables = {
         "tab.close": "إغلاق %1",
         "tab.closeThis": "إغلاق هذا التبويب",
         "tab.closeAll": "إغلاق كل التبويبات",
+        "tab.reopen": "إعادة فتح التبويب المغلق",
+        "tab.unsaved": "إشارات مرجعية أو تعليقات لم تُحفظ في ملف PDF بعد",
+        "drop.needsBook": "افتح الكتاب أولًا، ثم أفلت عليه ملف تعليقاته أو إشاراته المرجعية.",
+        "drop.unknown": "لا يمكن هنا إلا فتح ملفات PDF والمجلدات وملفات التعليقات أو الإشارات المرجعية.",
 
         "reader.pagesA11y": "صفحات المستند، الصفحة %1 من %2",
         "reader.renderError": "تعذّر على أطلس عرض صفحات هذا الملف.",
@@ -2085,6 +2093,10 @@ var tables = {
         "tab.close": "%1 بند کریں",
         "tab.closeThis": "یہ ٹیب بند کریں",
         "tab.closeAll": "تمام ٹیب بند کریں",
+        "tab.reopen": "بند کیا ہوا ٹیب دوبارہ کھولیں",
+        "tab.unsaved": "بُک مارکس یا تبصرے ابھی پی ڈی ایف میں محفوظ نہیں ہوئے",
+        "drop.needsBook": "پہلے کتاب کھولیں، پھر اس کے تبصروں یا بُک مارکس کی فائل اس پر چھوڑیں۔",
+        "drop.unknown": "یہاں صرف پی ڈی ایف، فولڈر اور تبصروں یا بُک مارکس کی فائلیں کھل سکتی ہیں۔",
 
         "reader.pagesA11y": "دستاویز کے صفحات، صفحہ %1 از %2",
         "reader.renderError": "اٹلس اس پی ڈی ایف کے صفحات نہیں دکھا سکا۔",

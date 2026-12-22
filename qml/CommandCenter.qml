@@ -103,6 +103,7 @@ Item {
         { id: "readMode", key: "cmd.readMode", keys: "Ctrl+H", icon: "book_open", doc: true },
         { id: "autoScroll", key: "cmd.autoScroll", keys: "Ctrl+Shift+H", icon: "arrow_down", doc: true },
         { id: "closeTab", key: "tab.closeThis", keys: "Ctrl+W", icon: "dismiss", doc: true },
+        { id: "reopenTab", key: "tab.reopen", keys: "Ctrl+Shift+T", icon: "history", doc: false },
         { id: "closeAll", key: "tab.closeAll", keys: "Ctrl+Shift+W", icon: "dismiss", doc: true },
         { id: "exit", key: "backstage.exit", keys: "Ctrl+Q", icon: "door_arrow_right", doc: false }
     ]

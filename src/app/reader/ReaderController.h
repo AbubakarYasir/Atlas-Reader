@@ -23,6 +23,7 @@ class ReaderController final : public QAbstractListModel {
     Q_PROPERTY(bool held READ held NOTIFY released)
     Q_PROPERTY(int activeIndex READ activeIndex WRITE setActiveIndex NOTIFY activeIndexChanged)
     Q_PROPERTY(bool hasSessions READ hasSessions NOTIFY countChanged)
+    Q_PROPERTY(bool canReopen READ canReopen NOTIFY closedChanged)
     Q_PROPERTY(bool restoreEnabled READ restoreEnabled WRITE setRestoreEnabled NOTIFY restoreEnabledChanged)
 
 public:
@@ -35,6 +36,7 @@ public:
         DetailRole,
         DocumentTitleRole,
         CapabilityRole, // N5.1: what Atlas may change in this PDF, and why not
+        UnsavedRole,    // bookmarks or comments that are not in the PDF yet
     };
     Q_ENUM(Role)
 
@@ -59,6 +61,13 @@ public:
     Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
     Q_INVOKABLE int takeStartPage(quint64 sessionId); // -1 for none
     Q_INVOKABLE void closeAt(int index);
+    Q_INVOKABLE void setUnsaved(quint64 sessionId, bool unsaved);
+    // The tabs closed last, the latest first; kept until Atlas is closed.
+    [[nodiscard]] bool canReopen() const { return !closed_.isEmpty(); }
+    Q_INVOKABLE void reopenClosed();
+    Q_INVOKABLE void forgetClosed();
+    // What was dropped on the window; the files are looked at apart from it, then droppedSorted.
+    Q_INVOKABLE void sortDropped(const QList<QUrl>& files);
     Q_INVOKABLE void retryAt(int index);
     Q_INVOKABLE void submitPassword(int index, const QString& password);
     Q_INVOKABLE void closeActive();
@@ -113,6 +122,9 @@ signals:
     void activeIndexChanged();
     void countChanged();
     void restoreEnabledChanged();
+    void closedChanged();
+    void droppedSorted(const QStringList& books, const QStringList& folders, const QStringList& comments,
+        const QStringList& bookmarks, int others);
 
 private:
     struct PendingOpen {
@@ -151,6 +163,8 @@ private:
     std::vector<std::unique_ptr<PendingOpen>> retired_;
     std::unordered_map<std::uint64_t, int> startPages_;
     std::unordered_set<std::uint64_t> restored_;
+    std::unordered_set<std::uint64_t> unsaved_;
+    QStringList closed_;
     std::unordered_map<std::uint64_t, bool> held_; // being saved: was closing asked for meanwhile?
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};

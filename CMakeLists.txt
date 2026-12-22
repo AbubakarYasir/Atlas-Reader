@@ -237,6 +237,8 @@ add_library(atlas_app_support STATIC
     src/app/settings/AppPreferences.h
     src/app/platform/SingleInstance.cpp
     src/app/platform/SingleInstance.h
+    src/app/platform/ShortcutKeys.cpp
+    src/app/platform/ShortcutKeys.h
     src/app/platform/SystemIntegration.cpp
     src/app/platform/SystemIntegration.h
     src/app/platform/WindowFrame.cpp
@@ -760,6 +762,10 @@ if(WIN32)
     target_link_libraries(atlas_window_frame_tests PRIVATE atlas_app_support)
     atlas_enable_warnings(atlas_window_frame_tests)
     add_test(NAME atlas_window_frame COMMAND atlas_window_frame_tests)
+    add_executable(atlas_shortcut_keys_tests tests/app/shortcut_keys_tests.cpp)
+    target_link_libraries(atlas_shortcut_keys_tests PRIVATE atlas_app_support)
+    atlas_enable_warnings(atlas_shortcut_keys_tests)
+    add_test(NAME atlas_shortcut_keys COMMAND atlas_shortcut_keys_tests)
     set_tests_properties(atlas_window_frame PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
 endif()
 

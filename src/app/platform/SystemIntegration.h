@@ -8,6 +8,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 namespace atlas::app {
 
@@ -23,11 +24,16 @@ class SystemIntegration final : public QObject, private QAbstractNativeEventFilt
     // Settings > Accessibility > Visual effects > Animation effects, as it is now.
     // Off means Atlas draws every change at once.
     Q_PROPERTY(bool animations READ animations NOTIFY animationsChanged)
+    // The keyboard in use, as a number that changes with it.
+    Q_PROPERTY(qlonglong keyboard READ keyboard NOTIFY keyboardChanged)
 
 public:
     explicit SystemIntegration(QObject* parent = nullptr);
     ~SystemIntegration() override;
     [[nodiscard]] bool animations() const { return animations_; }
+    [[nodiscard]] qlonglong keyboard() const { return keyboard_; }
+    // What a shortcut is on the keyboard in use (ShortcutKeys.h).
+    Q_INVOKABLE QStringList keys(const QString& sequence) const;
 
     [[nodiscard]] bool supported() const;
     [[nodiscard]] bool installed() const { return installed_; }
@@ -46,11 +52,13 @@ public:
 signals:
     void changed();
     void animationsChanged();
+    void keyboardChanged();
 
 private:
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
 
     bool animations_{true};
+    qlonglong keyboard_{};
     bool installed_{};
     bool allUsers_{};
     bool defaultPdfReader_{};

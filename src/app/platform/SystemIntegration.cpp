@@ -1,5 +1,7 @@
 #include "app/platform/SystemIntegration.h"
 
+#include "app/platform/ShortcutKeys.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -58,10 +60,18 @@ bool systemAnimationsEnabled() {
     return true;
 }
 
+qlonglong keyboardInUse() {
+#ifdef Q_OS_WIN
+    return reinterpret_cast<qlonglong>(GetKeyboardLayout(0));
+#else
+    return 0;
+#endif
+}
+
 } // namespace
 
 // The registration is not read here: asking Windows costs time that belongs after the first frame.
-SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent}, animations_{systemAnimationsEnabled()} {
+SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent}, animations_{systemAnimationsEnabled()}, keyboard_{keyboardInUse()} {
     if (auto* app = QCoreApplication::instance()) app->installNativeEventFilter(this);
 }
 
@@ -71,7 +81,12 @@ SystemIntegration::~SystemIntegration() {
 
 bool SystemIntegration::nativeEventFilter([[maybe_unused]] const QByteArray& type, [[maybe_unused]] void* message, qintptr*) {
 #ifdef Q_OS_WIN
-    if (static_cast<const MSG*>(message)->message == WM_SETTINGCHANGE) {
+    const auto* event = static_cast<const MSG*>(message);
+    if (event->message == WM_INPUTLANGCHANGE && keyboard_ != event->lParam) {
+        keyboard_ = event->lParam;
+        emit keyboardChanged();
+    }
+    if (event->message == WM_SETTINGCHANGE) {
         const bool now = systemAnimationsEnabled();
         if (now != animations_) {
             animations_ = now;
@@ -80,6 +95,10 @@ bool SystemIntegration::nativeEventFilter([[maybe_unused]] const QByteArray& typ
     }
 #endif
     return false;
+}
+
+QStringList SystemIntegration::keys(const QString& sequence) const {
+    return shortcutKeys(sequence, reinterpret_cast<void*>(keyboard_));
 }
 
 bool SystemIntegration::supported() const {

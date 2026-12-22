@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -218,6 +219,53 @@ int main(int argc, char* argv[]) {
                 "A bookmark into another book names its page once.");
             tabs.closeAt(0);
             require(tabs.rowCount() == 1 && removed == QList<int>{0} && resets == 0, "Only the closed tab goes.");
+
+            tabs.setUnsaved(id, true);
+            require(tabs.data(tabs.index(0), atlas::app::ReaderController::UnsavedRole).toBool(), "A tab says its work is not saved.");
+            const auto pathAt = [&](int row) { return tabs.data(tabs.index(row), atlas::app::ReaderController::SourceRole).toString(); };
+            tabs.closeAt(0);
+            tabs.reopenClosed();
+            require(tabs.rowCount() == 1 && pathAt(0) == passwordPdf && tabs.canReopen(), "The tab closed last comes back first.");
+            require(!tabs.data(tabs.index(0), atlas::app::ReaderController::UnsavedRole).toBool(), "A tab opened again starts anew.");
+            tabs.reopenClosed();
+            require(tabs.rowCount() == 2 && pathAt(1) == simplePdf && !tabs.canReopen(), "Then the one before it.");
+            tabs.closeAll();
+            tabs.openLocalFile(QUrl::fromLocalFile(simplePdf));
+            tabs.reopenClosed();
+            require(tabs.rowCount() == 2 && !tabs.canReopen(), "A book opened by hand is no longer among the closed ones.");
+            tabs.closeAll();
+            tabs.forgetClosed();
+            tabs.reopenClosed();
+            require(!tabs.canReopen() && tabs.rowCount() == 0, "Clear History forgets the closed tabs too.");
+        }
+
+        {
+            const auto write = [&](const QString& name, const QByteArray& bytes) {
+                QFile file{temp.filePath(name)};
+                require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "Could not write a file to drop.");
+                return QDir::cleanPath(file.fileName());
+            };
+            const QString nameless = write(QStringLiteral("book without ending"), "%PDF-1.7\n");
+            const QString comments = write(QStringLiteral("a # b.XFDF"), "<xfdf/>");
+            const QString bookmarks = write(QStringLiteral("c.atlas-bookmarks.json"), "{}");
+            const QString picture = write(QStringLiteral("d.png"), "PNG");
+            atlas::app::ReaderController controller{toPath(temp.filePath(QStringLiteral("drop")))};
+            QStringList books, folders, notes, marks;
+            int others = -1;
+            QObject::connect(&controller, &atlas::app::ReaderController::droppedSorted,
+                [&](const QStringList& b, const QStringList& f, const QStringList& n, const QStringList& m, int o) {
+                    books = b; folders = f; notes = n; marks = m; others = o;
+                });
+            QList<QUrl> dropped{QUrl{QStringLiteral("https://example.org/a.pdf")}};
+            for (const QString& path : {simplePdf, nameless, comments, bookmarks, picture, temp.path(), temp.filePath(QStringLiteral("gone.pdf"))})
+                dropped << QUrl::fromLocalFile(path);
+            controller.sortDropped(dropped);
+            QElapsedTimer timer;
+            for (timer.start(); others < 0 && timer.elapsed() < 5000;) QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+            require(books == (QStringList{QDir::cleanPath(simplePdf), nameless}), "PDFs are known by name or by what they hold.");
+            require(folders == QStringList{QDir::cleanPath(temp.path())} && notes == QStringList{comments} && marks == QStringList{bookmarks},
+                "Folders, comments and bookmarks are told apart.");
+            require(others == 3 && controller.rowCount() == 0, "A picture, a web address and a file that is gone are not opened.");
         }
 
         for (int iteration = 0; iteration < 12; ++iteration) {

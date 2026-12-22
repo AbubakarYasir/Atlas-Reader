@@ -206,6 +206,8 @@ Rectangle {
     property string answeredHidden: ""
     readonly property bool hiddenToAnswer: bookmarkModel.hiddenKey.length > 0 && bookmarkModel.hiddenKey !== answeredHidden
     readonly property bool canSave: !saveRunning && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer || hub.annotations.unsavedCount > 0)
+    readonly property bool unsaved: bookmarkModel.unsavedCount > 0 || hub.annotations.unsavedCount > 0
+    onUnsavedChanged: readerController.setUnsaved(tab.sessionId, unsaved)
     // Closing the tab or Atlas waits for a running save; after a failed one it stays.
     property bool saveOk: true
     readonly property bool saveRunning: bookmarkModel.saving || hub.annotations.status === "saving"

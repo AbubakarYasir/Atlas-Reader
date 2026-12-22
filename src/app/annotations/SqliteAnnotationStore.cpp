@@ -51,8 +51,8 @@ constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
 // The columns both tables share, in the order bindShared and readShared use.
 constexpr const char* sharedColumns =
     "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
-    "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size";
-constexpr int sharedColumnCount = 19;
+    "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size, pdf_hidden";
+constexpr int sharedColumnCount = 20;
 
 void bindShared(Statement& statement, std::string_view documentId, const Annotation& a) {
     statement.text(1, documentId);
@@ -75,6 +75,7 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     else statement.null(17);
     statement.text(18, a.pdfName);
     statement.real(19, a.fontSize);
+    statement.integer(20, a.hiddenInPdf ? 1 : 0);
 }
 
 [[nodiscard]] std::uint32_t unsigned32(std::int64_t value) {
@@ -105,6 +106,7 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     if (!row.isNull(16)) a.pdfIndex = unsigned32(row.int64(16));
     a.pdfName = row.string(17);
     a.fontSize = static_cast<float>(row.real(18));
+    a.hiddenInPdf = row.int64(19) != 0;
     return a;
 }
 
@@ -189,19 +191,19 @@ public:
                                .c_str()},
           write_{db, (std::string{"INSERT INTO annotations("} + sharedColumns +
                       ", storage_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, "
-                      "?16, ?17, ?18, ?19, ?20) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
+                      "?16, ?17, ?18, ?19, ?20, ?21) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
                       "page_index = excluded.page_index, draw_order = excluded.draw_order, kind = excluded.kind, "
                       "color = excluded.color, opacity = excluded.opacity, width = excluded.width, "
                       "geometry = excluded.geometry, contents = excluded.contents, author = excluded.author, "
                       "created = excluded.created, modified = excluded.modified, hidden = excluded.hidden, "
                       "editable = excluded.editable, pdf_ref = excluded.pdf_ref, pdf_index = excluded.pdf_index, "
-                      "pdf_name = excluded.pdf_name, font_size = excluded.font_size, "
+                      "pdf_name = excluded.pdf_name, font_size = excluded.font_size, pdf_hidden = excluded.pdf_hidden, "
                       "storage_state = excluded.storage_state, updated_utc_ms = unixepoch('subsec') * 1000, "
                       "deleted_utc_ms = NULL")
                          .c_str()},
           writeVersion_{db, (std::string{"INSERT INTO annotation_pdf_versions("} + sharedColumns +
                              ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, "
-                             "?18, ?19)")
+                             "?18, ?19, ?20)")
                                 .c_str()},
           dropVersion_{db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2"},
           retire_{db, "UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 "

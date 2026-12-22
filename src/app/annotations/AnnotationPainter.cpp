@@ -1,0 +1,267 @@
+#include "app/annotations/AnnotationPainter.h"
+
+#include <QFont>
+#include <QLineF>
+#include <QPen>
+#include <QTextLayout>
+#include <QTextOption>
+
+#include <algorithm>
+#include <cmath>
+
+namespace atlas::app {
+
+using namespace annotations;
+
+namespace {
+
+QPointF pt(Point p, PageSize page) { return {p.x * page.width, p.y * page.height}; }
+
+QRectF rectOf(const Rect& r, PageSize page) {
+    return QRectF{pt({r.left, r.top}, page), pt({r.right, r.bottom}, page)}.normalized();
+}
+
+QColor colorOf(const Annotation& a) {
+    QColor color{static_cast<int>(a.color >> 24 & 0xFFu), static_cast<int>(a.color >> 16 & 0xFFu),
+                 static_cast<int>(a.color >> 8 & 0xFFu)};
+    color.setAlphaF(static_cast<float>(a.color & 0xFFu) / 255.0f * a.opacity);
+    return color;
+}
+
+float widthAt(float pressure) { return 0.35f + 0.9f * pressure; } // a light touch still leaves a line
+
+void drawMarkup(QPainter& painter, const Annotation& a, const QColor& color, PageSize page) {
+    for (const Quad& q : a.quads) {
+        const QPointF tl = pt(q.topLeft, page);
+        const QPointF tr = pt(q.topRight, page);
+        const QPointF br = pt(q.bottomRight, page);
+        const QPointF bl = pt(q.bottomLeft, page);
+        if (a.kind == Kind::highlight) {
+            const QPointF corners[] = {tl, tr, br, bl};
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawConvexPolygon(corners, 4);
+            continue;
+        }
+        const QPointF up = tl - bl; // towards the top of the letters
+        const double height = std::hypot(up.x(), up.y());
+        const double thickness = std::max(0.5, height / 16.0);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen{color, thickness, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin});
+        if (a.kind == Kind::strikeout) {
+            painter.drawLine(bl + up * 0.42, br + (tr - br) * 0.42);
+        } else if (a.kind == Kind::underline) {
+            painter.drawLine(bl + up * 0.06, br + (tr - br) * 0.06);
+        } else { // squiggly
+            const QLineF base{bl + up * 0.06, br + (tr - br) * 0.06};
+            const double step = std::max(1.0, height / 8.0);
+            const int steps = std::max(1, static_cast<int>(base.length() / step));
+            QPainterPath wave{base.p1()};
+            for (int i = 1; i <= steps; ++i) wave.lineTo(base.pointAt(double(i) / steps) + (i % 2 ? up * 0.08 : QPointF{}));
+            painter.drawPath(wave);
+        }
+    }
+}
+
+void drawNote(QPainter& painter, const Annotation& a, const QColor& color, PageSize page) {
+    // A sheet with a turned corner and three lines of writing.
+    const QRectF r = rectOf(a.rect, page);
+    const double u = std::min(r.width(), r.height()) / 20.0;
+    const QRectF s = r.adjusted(2 * u, 1.5 * u, -2 * u, -1.5 * u);
+    const double fold = 5 * u;
+    QPainterPath sheet{s.topLeft()};
+    sheet.lineTo(s.right() - fold, s.top());
+    sheet.lineTo(s.right(), s.top() + fold);
+    sheet.lineTo(s.bottomRight());
+    sheet.lineTo(s.bottomLeft());
+    sheet.closeSubpath();
+    QColor edge = color.darker(220);
+    edge.setAlphaF(color.alphaF());
+    painter.setBrush(color);
+    painter.setPen(QPen{edge, u, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin});
+    painter.drawPath(sheet);
+    painter.drawPolyline(QPolygonF{{s.right() - fold, s.top()}, {s.right() - fold, s.top() + fold}, {s.right(), s.top() + fold}});
+    for (int i = 0; i < 3; ++i) {
+        const double y = s.top() + (7.5 + 3 * i) * u;
+        painter.drawLine(QPointF{s.left() + 3 * u, y}, QPointF{s.right() - (i == 2 ? 6 : 3) * u, y});
+    }
+}
+
+void drawText(QPainter& painter, const Annotation& a, const QColor& color, PageSize page) {
+    const QRectF r = rectOf(a.rect, page);
+    // Laid out large and drawn small, so lines break the same at every zoom.
+    constexpr double unit = 20.0;
+    QFont font{QStringLiteral("Segoe UI")};
+    font.setPixelSize(std::max(1, static_cast<int>(std::lround(a.fontSize * unit))));
+    font.setHintingPreference(QFont::PreferNoHinting);
+    painter.save();
+    painter.setClipRect(r, Qt::IntersectClip);
+    painter.translate(r.topLeft());
+    painter.scale(1 / unit, 1 / unit);
+    painter.setPen(color);
+    double y = 0;
+    const QStringList paragraphs = QString::fromStdString(a.contents).split(u'\n');
+    for (const QString& paragraph : paragraphs) {
+        QTextLayout layout{paragraph, font};
+        const bool rightToLeft = paragraph.isRightToLeft();
+        QTextOption option{rightToLeft ? Qt::AlignRight : Qt::AlignLeft};
+        option.setTextDirection(rightToLeft ? Qt::RightToLeft : Qt::LeftToRight);
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        layout.setTextOption(option);
+        layout.beginLayout();
+        for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+            line.setLineWidth(r.width() * unit);
+            line.setPosition({0, y});
+            y += line.height();
+        }
+        layout.endLayout();
+        layout.draw(&painter, {});
+    }
+    painter.restore();
+}
+
+} // namespace
+
+double PageRaster::scale() const {
+    const double width = quarterTurns % 2 == 0 ? points.width : points.height;
+    return width > 0 ? pixels.width() / width : 1.0;
+}
+
+QTransform PageRaster::fromPoints() const {
+    const bool turned = quarterTurns % 2 != 0;
+    const double sx = pixels.width() / (turned ? points.height : points.width);
+    const double sy = pixels.height() / (turned ? points.width : points.height);
+    QTransform t = QTransform::fromScale(sx, sy);
+    switch (((quarterTurns % 4) + 4) % 4) {
+    case 1: t.translate(points.height, 0); t.rotate(90); break;
+    case 2: t.translate(points.width, points.height); t.rotate(180); break;
+    case 3: t.translate(0, points.width); t.rotate(270); break;
+    default: break;
+    }
+    return t;
+}
+
+QRect PageRaster::toPixels(const Rect& area) const {
+    const QRectF mapped = fromPoints().mapRect(rectOf(area, points));
+    return mapped.toAlignedRect().intersected(QRect{{0, 0}, pixels});
+}
+
+QPainterPath strokePath(const Stroke& stroke, PageSize page) {
+    QPainterPath path;
+    if (stroke.points.empty()) return path;
+    path.moveTo(pt(stroke.points.front(), page));
+    if (stroke.points.size() == 2) path.lineTo(pt(stroke.points.back(), page));
+    // Through the middle of each step, bent by the point between: smooth, and never
+    // further from the drawn points than they are from each other.
+    for (std::size_t i = 1; i + 1 < stroke.points.size(); ++i) {
+        const QPointF here = pt(stroke.points[i], page);
+        const QPointF next = pt(stroke.points[i + 1], page);
+        path.quadTo(here, i + 2 == stroke.points.size() ? next : (here + next) / 2);
+    }
+    return path;
+}
+
+QPainterPath pressureOutline(const Stroke& stroke, double width, PageSize page) {
+    QPainterPath outline;
+    outline.setFillRule(Qt::WindingFill); // overlapping pieces are one area
+    QPointF last;
+    double lastRadius = 0;
+    for (std::size_t i = 0; i < stroke.points.size(); ++i) {
+        const QPointF at = pt(stroke.points[i], page);
+        const double radius = width / 2 * widthAt(i < stroke.pressure.size() ? stroke.pressure[i] : 0.5f);
+        outline.addEllipse(at, radius, radius);
+        if (i > 0) {
+            const QPointF along = at - last;
+            const double length = std::hypot(along.x(), along.y());
+            if (length > 1e-6) {
+                const QPointF side{-along.y() / length, along.x() / length};
+                // Same turning direction as the circles, so the areas add up.
+                const QPointF corners[] = {last - side * lastRadius, at - side * radius, at + side * radius, last + side * lastRadius};
+                QPainterPath piece{corners[0]};
+                for (int c = 1; c < 4; ++c) piece.lineTo(corners[c]);
+                piece.closeSubpath();
+                outline.addPath(piece);
+            }
+        }
+        last = at;
+        lastRadius = radius;
+    }
+    return outline;
+}
+
+void paintAnnotation(QPainter& painter, const Annotation& a, PageSize page) {
+    const QColor color = colorOf(a);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    // A marker darkens the paper and leaves the letters under it black.
+    const bool marker = a.kind == Kind::highlight || (a.kind == Kind::ink && a.opacity < 1.0f);
+    if (marker) painter.setCompositionMode(QPainter::CompositionMode_Multiply);
+    const QPen pen{color, a.width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin};
+    switch (a.kind) {
+    case Kind::ink: {
+        // All strokes as one shape: where they cross, a marker is not darker.
+        QPainterPath lines;
+        QPainterPath areas;
+        areas.setFillRule(Qt::WindingFill);
+        for (const Stroke& stroke : a.strokes) {
+            if (stroke.points.size() == 1 || !stroke.pressure.empty()) areas.addPath(pressureOutline(stroke, a.width, page));
+            else lines.addPath(strokePath(stroke, page));
+        }
+        if (!areas.isEmpty()) painter.fillPath(areas, color);
+        if (!lines.isEmpty()) painter.strokePath(lines, pen);
+        break;
+    }
+    case Kind::highlight:
+    case Kind::underline:
+    case Kind::strikeout:
+    case Kind::squiggly: drawMarkup(painter, a, color, page); break;
+    case Kind::note: drawNote(painter, a, color, page); break;
+    case Kind::freeText: drawText(painter, a, color, page); break;
+    case Kind::line:
+        painter.setPen(pen);
+        painter.drawLine(pt(a.from, page), pt(a.to, page));
+        break;
+    case Kind::arrow: {
+        const QPointF from = pt(a.from, page);
+        const QPointF to = pt(a.to, page);
+        QPainterPath path{from};
+        path.lineTo(to);
+        const double head = 5.0 + a.width * 3.0;
+        const double angle = std::atan2(from.y() - to.y(), from.x() - to.x());
+        const auto side = [&](double turn) { return to + QPointF{std::cos(angle + turn), std::sin(angle + turn)} * head; };
+        path.moveTo(side(0.5236)); // 30 degrees
+        path.lineTo(to);
+        path.lineTo(side(-0.5236));
+        painter.strokePath(path, pen);
+        break;
+    }
+    case Kind::rectangle:
+    case Kind::ellipse: {
+        const double inset = a.width / 2; // the line stays inside its frame
+        QRectF r = rectOf(a.rect, page);
+        r.adjust(std::min(inset, r.width() / 2), std::min(inset, r.height() / 2), -std::min(inset, r.width() / 2),
+                 -std::min(inset, r.height() / 2));
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen{color, a.width, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin});
+        if (a.kind == Kind::rectangle) painter.drawRect(r);
+        else painter.drawEllipse(r);
+        break;
+    }
+    case Kind::other: break; // only the PDF engine knows its look
+    }
+    painter.restore();
+}
+
+void paintAnnotations(QImage& image, QPoint origin, const std::vector<Annotation>& list, const PageRaster& raster) {
+    if (list.empty() || image.isNull()) return;
+    const QRect area{origin, image.size()};
+    QPainter painter{&image};
+    const QTransform view = raster.fromPoints() * QTransform::fromTranslate(-origin.x(), -origin.y());
+    for (const Annotation& a : list) {
+        if (!raster.toPixels(paintedArea(a, raster.points)).intersects(area)) continue;
+        painter.setTransform(view);
+        paintAnnotation(painter, a, raster.points);
+    }
+}
+
+} // namespace atlas::app

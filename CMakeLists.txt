@@ -88,6 +88,8 @@ add_library(atlas_annotation_core STATIC
     src/core/annotations/AnnotationReconcile.cpp
     src/core/annotations/AnnotationReconcile.h
     src/core/annotations/GeometryCodec.cpp
+    src/core/annotations/PagePaint.cpp
+    src/core/annotations/PagePaint.h
     src/core/annotations/GeometryCodec.h
     src/core/annotations/InkGeometry.cpp
     src/core/annotations/InkGeometry.h
@@ -247,6 +249,8 @@ add_library(atlas_reader_ui STATIC
     src/app/document/DocumentCapabilityCheck.cpp
     src/app/annotations/AnnotationDocument.cpp
     src/app/annotations/AnnotationDocument.h
+    src/app/annotations/AnnotationPainter.cpp
+    src/app/annotations/AnnotationPainter.h
     src/app/annotations/AnnotationService.cpp
     src/app/annotations/AnnotationService.h
     src/app/document/FileRevision.cpp
@@ -577,6 +581,13 @@ target_compile_definitions(atlas_annotation_document_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_annotation_document_tests)
 add_test(NAME atlas_annotation_document COMMAND atlas_annotation_document_tests)
+
+add_executable(atlas_annotation_paint_tests tests/annotations/annotation_paint_tests.cpp)
+target_link_libraries(atlas_annotation_paint_tests PRIVATE atlas_reader_ui)
+target_compile_definitions(atlas_annotation_paint_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_annotation_paint_tests)
+add_test(NAME atlas_annotation_paint COMMAND atlas_annotation_paint_tests)
 
 add_executable(atlas_app_preferences_tests tests/app/app_preferences_tests.cpp)
 target_link_libraries(atlas_app_preferences_tests PRIVATE atlas_app_support)

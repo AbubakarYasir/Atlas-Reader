@@ -161,7 +161,8 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
         Annotation a = reading[index];
         a.id = current.id;
         a.order = current.order;
-        a.hidden = current.hidden;
+        // Shown or hidden as the reader chose, otherwise as the PDF says now.
+        a.hidden = current.hidden == current.hiddenInPdf ? a.hiddenInPdf : current.hidden;
         a.state = StorageState::embedded;
         return a;
     };
@@ -171,6 +172,7 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
             current.pdfRef = pdf->pdfRef;
             current.pdfIndex = pdf->pdfIndex;
             current.pdfName = pdf->pdfName;
+            current.hiddenInPdf = pdf->hiddenInPdf;
             result.pdfVersions.push_back(*pdf);
         }
         result.annotations.push_back(std::move(current));
@@ -212,6 +214,7 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
                 changed.pdfRef = pdf.pdfRef;
                 changed.pdfIndex = pdf.pdfIndex;
                 changed.pdfName = pdf.pdfName;
+                changed.hiddenInPdf = pdf.hiddenInPdf;
                 result.annotations.push_back(std::move(changed));
                 result.pdfVersions.push_back(std::move(pdf));
             } else {

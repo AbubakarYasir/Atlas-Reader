@@ -251,7 +251,7 @@ private:
     void stopWorker();
     void openDocument();
     void onOpened(quint64 revision, int error, const QList<QSizeF>& pageSizes);
-    void onRendered(quint64 ticket, quint64 revision, int page, const QImage& image);
+    void onRendered(quint64 ticket, quint64 revision, int page, const QImage& image, const QImage& base);
     void onRenderFailed(quint64 ticket, quint64 revision, int page);
     void dispatch(const atlas::reader::SchedulerActions& actions);
     void scheduleRender();

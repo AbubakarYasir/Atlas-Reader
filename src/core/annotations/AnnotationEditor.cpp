@@ -170,6 +170,12 @@ std::vector<const Annotation*> AnnotationEditor::onPage(std::uint32_t page) cons
     return out;
 }
 
+std::vector<const Annotation*> AnnotationEditor::onPageWithDeleted(std::uint32_t page) const {
+    std::vector<const Annotation*> out;
+    for (auto it = items_.lower_bound({page, 0}); it != items_.end() && it->first.first == page; ++it) out.push_back(&it->second);
+    return out;
+}
+
 const Annotation* AnnotationEditor::at(std::uint32_t page, Point point, PageSize size, double slop) const {
     const std::vector<const Annotation*> shown = onPage(page);
     const auto hit = std::find_if(shown.rbegin(), shown.rend(), [&](const Annotation* a) { // topmost first
@@ -372,6 +378,19 @@ EditResult AnnotationEditor::add(Annotation annotation) {
     Entry entry{EditKind::add, {}};
     entry.items.emplace_back(annotation.id, Snapshot{});
     put(std::move(annotation));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::addStroke(std::string_view id, Stroke stroke) {
+    const std::string ids[] = {std::string{id}};
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (selected.front()->kind != Kind::ink) return refuse("readOnly");
+    Annotation changed = *selected.front();
+    changed.strokes.push_back(std::move(stroke));
+    if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+    Entry entry{EditKind::add, {}};
+    edit(entry, *selected.front(), std::move(changed));
     return commit(std::move(entry));
 }
 

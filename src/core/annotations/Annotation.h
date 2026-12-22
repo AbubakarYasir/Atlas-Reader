@@ -103,6 +103,7 @@ struct Annotation final {
     std::string pdfRef;       // "12 0 R"
     std::optional<std::uint32_t> pdfIndex;
     std::string pdfName;      // its /NM, which other programs keep; Atlas writes the ID there
+    bool hiddenInPdf{false};  // the PDF itself says not to show it
     bool editable{true};      // false for PDF types Atlas shows read-only
     friend bool operator==(const Annotation&, const Annotation&) = default;
 };

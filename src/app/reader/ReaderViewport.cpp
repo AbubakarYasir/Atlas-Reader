@@ -520,8 +520,9 @@ void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& 
     relayout();
 }
 
-void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, const QImage& image) {
+void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, const QImage& image, const QImage& base) {
     Q_UNUSED(page);
+    Q_UNUSED(base);
     const auto keyIt = ticketKeys_.find(ticket);
     const bool current = revision == documentRevision_ && keyIt != ticketKeys_.end() &&
                          scheduler_.isCurrent(ticket);

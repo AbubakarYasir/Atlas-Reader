@@ -22,6 +22,16 @@ QPdfDocumentRenderOptions::Rotation toQtRotation(int quarterTurns) {
     }
 }
 
+// The engine leaves the paper see-through. Markers and reading colours work on
+// what the reader sees, which is ink on white paper.
+QImage onWhite(const QImage& page) {
+    if (page.isNull()) return page;
+    QImage paper{page.size(), QImage::Format_ARGB32_Premultiplied};
+    paper.fill(Qt::white);
+    QPainter{&paper}.drawImage(0, 0, page);
+    return paper;
+}
+
 } // namespace
 
 // Reading colours remap luminance between a background and a text colour so
@@ -140,8 +150,14 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
     if (error == OpenError::none) emit documentBytes(documentRevision, bytes_, password);
 }
 
+PageRaster PdfRenderWorker::rasterOf(int page, QSize pixels, int quarterTurns) const {
+    const QSizeF points = document_->pagePointSize(page);
+    return {pixels, quarterTurns, {points.width(), points.height()}};
+}
+
 void PdfRenderWorker::render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
-                             int rotationQuarterTurns, int readingColors) {
+                             int rotationQuarterTurns, int readingColors,
+                             const std::shared_ptr<const annotations::PagePaint>& paint) {
     if (cancellation_->take(ticket)) return; // superseded before it started
     if (!document_ || documentRevision != revision_ || page < 0 ||
         page >= document_->pageCount() || pixelSize.isEmpty()) {
@@ -158,11 +174,32 @@ void PdfRenderWorker::render(quint64 ticket, quint64 documentRevision, int page,
         emit renderFailed(ticket, documentRevision, page);
         return;
     }
-    if (image.format() != QImage::Format_ARGB32_Premultiplied) {
-        image.convertTo(QImage::Format_ARGB32_Premultiplied);
+    image = onWhite(image);
+    if (paint && !paint->mask.empty()) {
+        // Under a changed annotation the page is shown without the PDF's version.
+        QPdfDocumentRenderOptions plain;
+        plain.setRotation(toQtRotation(rotationQuarterTurns));
+        const QImage bare = onWhite(document_->render(page, pixelSize, plain));
+        if (cancellation_->take(ticket)) return;
+        if (bare.size() == image.size()) {
+            const QImage full = paint->keep.empty() ? QImage{} : image.copy();
+            const PageRaster raster = rasterOf(page, pixelSize, rotationQuarterTurns);
+            QPainter painter{&image};
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            for (const auto& area : paint->mask) {
+                const QRect r = raster.toPixels(area);
+                painter.drawImage(r.topLeft(), bare, r);
+            }
+            for (const auto& area : paint->keep) {
+                const QRect r = raster.toPixels(area);
+                painter.drawImage(r.topLeft(), full, r);
+            }
+        }
     }
+    const QImage base = image;
+    if (paint) paintAnnotations(image, {}, paint->draw, rasterOf(page, pixelSize, rotationQuarterTurns));
     applyReadingColors(image, readingColors);
-    emit rendered(ticket, documentRevision, page, image);
+    emit rendered(ticket, documentRevision, page, image, base);
 }
 
 } // namespace atlas::app

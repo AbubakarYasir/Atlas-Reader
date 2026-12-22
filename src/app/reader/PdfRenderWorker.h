@@ -7,6 +7,8 @@
 // and the source bytes are never written. Qt PDF serialises engine calls
 // internally; one worker per open tab keeps documents independent.
 
+#include "app/annotations/AnnotationPainter.h"
+
 #include <QBuffer>
 #include <QByteArray>
 #include <QImage>
@@ -67,8 +69,10 @@ public slots:
     // the page's own /Rotate. `pixelSize` already reflects that rotation.
     // `readingColors`: 0 Paper (unchanged), 1 Sepia, 2 Night, 3 High contrast.
     // Applied to the rendered image only; the PDF is never modified.
+    // `paint`: the annotations Atlas draws on this page, or null for none.
     void render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
-                int rotationQuarterTurns, int readingColors);
+                int rotationQuarterTurns, int readingColors,
+                const std::shared_ptr<const atlas::annotations::PagePaint>& paint = {});
     void close();
 
 signals:
@@ -76,10 +80,14 @@ signals:
     void opened(quint64 documentRevision, int error, const QList<QSizeF>& pageSizes);
     // The in-memory bytes (implicitly shared, read-only) for the text worker.
     void documentBytes(quint64 documentRevision, const QByteArray& bytes, const QString& password);
-    void rendered(quint64 ticket, quint64 documentRevision, int page, const QImage& image);
+    // `base` is the page before Atlas's annotations and the reading colours, to
+    // repaint parts of it while drawing. It shares `image` when they are the same.
+    void rendered(quint64 ticket, quint64 documentRevision, int page, const QImage& image, const QImage& base);
     void renderFailed(quint64 ticket, quint64 documentRevision, int page);
 
 private:
+    [[nodiscard]] PageRaster rasterOf(int page, QSize pixels, int quarterTurns) const;
+
     std::shared_ptr<RenderCancellation> cancellation_;
     QByteArray bytes_;
     QBuffer buffer_;

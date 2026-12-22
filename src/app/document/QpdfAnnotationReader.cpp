@@ -131,7 +131,8 @@ public:
         a.created = QpdfAnnotationReader::isoDate(textString(value(dict, "/CreationDate")));
         a.modified = QpdfAnnotationReader::isoDate(textString(value(dict, "/M")));
         const int flags = value(dict, "/F").toInt(0);
-        a.hidden = (flags & (flagHidden | flagNoView)) != 0;
+        a.hiddenInPdf = (flags & (flagHidden | flagNoView)) != 0;
+        a.hidden = a.hiddenInPdf;
         a.opacity = static_cast<float>(std::clamp(value(dict, "/CA").toDouble(1.0), 0.0, 1.0));
         a.width = static_cast<float>(std::clamp(borderWidth(dict), 0.0, 144.0));
         const auto color = colorFrom(numbers(value(dict, "/C")).value_or(std::vector<double>{}));

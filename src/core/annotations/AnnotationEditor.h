@@ -125,6 +125,7 @@ public:
     // By page, then drawing order; deleted (LocallyHidden) ones are left out unless asked.
     [[nodiscard]] std::vector<const Annotation*> all(bool includeDeleted = false) const;
     [[nodiscard]] std::vector<const Annotation*> onPage(std::uint32_t page) const;
+    [[nodiscard]] std::vector<const Annotation*> onPageWithDeleted(std::uint32_t page) const;
     // The topmost visible annotation at a point, if any.
     [[nodiscard]] const Annotation* at(std::uint32_t page, Point point, PageSize size, double slop) const;
 
@@ -133,6 +134,8 @@ public:
 
     // IDs of new annotations must never have been used in this document.
     EditResult add(Annotation annotation);
+    // One more stroke for an ink annotation (strokes drawn close together in time).
+    EditResult addStroke(std::string_view id, Stroke stroke);
     EditResult remove(std::span<const std::string> ids);
     // Brings back annotations of the PDF that wait to be removed from it.
     EditResult restore(std::span<const std::string> ids);

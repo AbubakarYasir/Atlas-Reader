@@ -6,13 +6,17 @@
 #include "app/annotations/SqliteAnnotationStore.h"
 #include "app/index/SqliteLibraryIndex.h"
 #include "core/annotations/GeometryCodec.h"
+#include "RandomEdits.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -272,6 +276,167 @@ void checkRules() {
     require(store.documentsWithLocalWork().empty(), "Nothing waits after a save.");
 }
 
+// Thousands of edits of every kind in an order nobody would think of. After each: what
+// is there is valid, a refused edit changed nothing, undo and redo lead back and forth
+// exactly, and what the store has is what the editor shows. `--random 200` runs many more and says what was refused.
+void checkRandomSessions(unsigned rounds, bool tell) {
+    std::size_t accepted = 0;
+    std::map<std::string, std::size_t> refusals;
+    std::set<EditKind> used;
+    for (unsigned round = 0; round < rounds; ++round) {
+        TemporaryDirectory temporary;
+        SqliteAnnotationStore store{makeProfile(temporary)};
+        std::vector<Annotation> begin;
+        for (int i = 0; i < 12; ++i) {
+            begin.push_back(fromPdf("p" + std::to_string(i), i));
+            begin.back().page = static_cast<std::uint32_t>(i % 3);
+            if (i == 5) begin.back().editable = false;
+            if (i == 7) begin.back().locked = true;
+            if (i == 9 || i == 11) { // the PDF has a reply to its comment p3, and an answer to that
+                begin.back() = begin.front();
+                begin.back().id = "p" + std::to_string(i);
+                begin.back().order = i;
+                begin.back().pdfRef = std::to_string(i + 10) + " 0 R";
+                begin.back().kind = Kind::note;
+                begin.back().quads.clear();
+                begin.back().rect = {0.1, 0.1, 0.12, 0.12};
+                begin.back().replyTo = i == 9 ? "p3" : "p9";
+            }
+        }
+        auto revision = store.replace("doc", 0, {begin, {}, firstReading});
+        AnnotationEditor editor{"doc"};
+        int second = 0;
+        editor.setClock([&second] {
+            const auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
+            ++second;
+            return "2026-12-22T" + two(second / 3600 % 24) + ":" + two(second / 60 % 60) + ":" + two(second % 60) + "Z";
+        });
+        require(editor.load(store.load("doc").stored).ok, "The session opens.");
+
+        RandomEdits edits{editor, 20261222u + round};
+        const auto pick = [&edits](std::size_t n) { return edits.pick(n); };
+        std::string& what = edits.what;
+        const auto state = [&editor] {
+            std::vector<Annotation> out;
+            for (const Annotation* a : editor.all(true)) out.push_back(*a);
+            return out;
+        };
+        const auto first = state();
+        const auto fail = [&](const std::string& why) {
+            throw std::runtime_error("Round " + std::to_string(round) + ", step " + std::to_string(second) + " (" + what + "): " + why);
+        };
+        const auto same = [&](const std::vector<Annotation>& a, const std::vector<Annotation>& b, const std::string& why) {
+            if (a.size() != b.size()) fail(why + " (" + std::to_string(a.size()) + " and " + std::to_string(b.size()) + ")");
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                if (!(a[i] == b[i])) fail(why + " (" + a[i].id + ", " + b[i].id + ")");
+            }
+        };
+        const auto sound = [&](const std::vector<Annotation>& all) {
+            std::map<std::string, std::vector<const Annotation*>> groups;
+            for (const Annotation& a : all) {
+                if (const auto wrong = validate(a); !wrong.empty()) fail(a.id + " is not valid: " + wrong);
+                const bool gone = a.state == StorageState::locallyHidden;
+                if (!a.replyTo.empty()) {
+                    const Annotation* parent = editor.find(a.replyTo);
+                    if (!parent) fail(a.id + " answers a comment that is not there");
+                    if (!gone && parent->state == StorageState::locallyHidden) fail(a.id + " answers a deleted comment");
+                }
+                if (!a.group.empty() && !gone) groups[a.group].push_back(&a);
+                if (const Annotation* was = editor.pdfVersion(a.id); was && a.state == StorageState::embedded && !matchesPdf(a, *was)) fail(a.id + " is called unchanged and is not");
+                if (a.state == StorageState::localOverride && !editor.pdfVersion(a.id)) fail(a.id + " was changed and what the PDF has is lost");
+            }
+            for (const auto& [name, members] : groups) {
+                if (members.size() < 2) fail("one comment alone is a group");
+                bool named = false;
+                for (const Annotation* a : members) {
+                    named = named || a->id == name;
+                    if (a->page != members.front()->page) fail("a group over two pages");
+                }
+                if (!named) fail("a group is named after a comment that is not in it");
+            }
+        };
+        const auto keep = [&](const AnnotationChange& change) {
+            if (change.empty()) return;
+            revision = store.apply("doc", revision, change);
+            if (!editor.confirm(change.sequence, revision)) fail("the stored revision is not taken");
+        };
+        const auto reopened = [&] {
+            AnnotationEditor again{"doc"};
+            if (const auto loaded = again.load(store.load("doc").stored); !loaded.ok) fail("the stored session does not open: " + loaded.rejected.front().reason);
+            std::vector<Annotation> out;
+            for (const Annotation* a : again.all(true)) out.push_back(*a);
+            same(state(), out, "the store has something else");
+        };
+
+        std::vector<std::vector<Annotation>> history{first}; // what each undo must bring back
+        std::size_t at = 0;
+        const auto travel = [&](std::size_t back) {
+            for (std::size_t i = 0; i < back && at > 0; ++i) {
+                const auto result = editor.undo();
+                if (!result.ok) fail("undo refused: " + result.reason);
+                keep(result.change);
+                same(history[--at], state(), "undo brings back something else");
+            }
+        };
+        for (int i = 0; i < 400; ++i) {
+            const auto before = state();
+            if (pick(8) == 0 && at > 0) {
+                what = "undo";
+                travel(1 + pick(5));
+                if (pick(2)) {
+                    what = "redo";
+                    while (editor.canRedo()) {
+                        const auto result = editor.redo();
+                        if (!result.ok) fail("redo refused: " + result.reason);
+                        keep(result.change);
+                        same(history[++at], state(), "redo brings back something else");
+                    }
+                }
+            } else {
+                const auto result = edits.step();
+                const auto after = state();
+                if (!result.ok || !editor.undoKind()) {
+                    if (!result.ok) ++refusals[what + ": " + result.reason];
+                    same(before, after, "a refused edit changed something");
+                    continue;
+                }
+                sound(after);
+                if (result.change.empty()) {
+                    same(before, after, "a change is not told");
+                    continue;
+                }
+                ++accepted;
+                used.insert(*editor.undoKind());
+                keep(result.change);
+                history.resize(++at);
+                history.push_back(after);
+            }
+            if (i % 20 == 0) reopened();
+        }
+        const auto last = state();
+        const auto steps = at;
+        what = "undo of everything";
+        travel(at);
+        if (editor.canUndo()) fail("more steps to undo than were made");
+        same(first, state(), "undo of everything is not the start");
+        reopened();
+        if (!store.documentsWithLocalWork().empty()) fail("work is left that nobody did");
+        what = "redo of everything";
+        while (at < steps) { // more may wait: steps undone at the very end
+            const auto result = editor.redo();
+            if (!result.ok) fail("redo refused: " + result.reason);
+            keep(result.change);
+            same(history[++at], state(), "redo brings back something else");
+        }
+        same(last, state(), "redo of everything is not the end");
+        reopened();
+    }
+    std::cout << rounds << " random sessions, " << accepted << " edits of " << used.size() << " kinds\n";
+    if (tell) {
+        for (const auto& [why, times] : refusals) std::cout << "  refused " << times << " times, " << why << '\n';
+    }
+}
+
 void checkLargeDocument() {
     TemporaryDirectory temporary;
     const auto database = makeProfile(temporary);
@@ -343,10 +508,15 @@ void checkCrash() {
 int main(int argc, char** argv) {
     try {
         if (argc == 3 && std::string_view{argv[1]} == "--crash") return crashInside(argv[2]);
+        if (argc == 3 && std::string_view{argv[1]} == "--random") {
+            checkRandomSessions(static_cast<unsigned>(std::stoul(argv[2])), true);
+            return 0;
+        }
         selfPath = fs::absolute(argv[0]);
         checkCodec();
         checkSessionRoundTrip();
         checkRules();
+        checkRandomSessions(6, false);
         checkCrash();
         checkLargeDocument();
         std::cout << "Annotation store tests passed.\n";

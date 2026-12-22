@@ -84,6 +84,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Import Comments and Locate the File start in the folder of the book, and Import Bookmarks no longer asks for a position when there is only one.
 - Comments can be filtered by date, and a box on the card ticks one with a click.
 - In a small window and in touch mode the File page shows whole dates and scrolls to its last commands, and the buttons of the Comments panel wrap instead of pushing its search box off the edge.
+- Replies stay with their comments: a reply can no longer be added to a deleted comment, rubbing out a whole drawing takes its replies along and one Undo brings all back, and restoring a reply restores what it answers.
+- After a save that deletes one comment and adds another, the deleted one no longer comes back in place of the new one. The same status given by another person is saved too.
+- A damaged PDF whose bookmarks point in a circle can no longer keep Atlas busy for ever, and the Bookmarks panel stops waiting when a book's pages cannot be shown.
+- When Atlas is ended in the middle of a save, the unfinished hidden file beside the book is removed the next time the book is opened.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

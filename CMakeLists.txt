@@ -692,6 +692,7 @@ add_test(NAME atlas_qpdf_annotation_reader COMMAND atlas_qpdf_annotation_reader_
 
 add_executable(atlas_annotation_save_tests tests/document/annotation_save_tests.cpp)
 target_link_libraries(atlas_annotation_save_tests PRIVATE atlas_bookmark_ui)
+target_include_directories(atlas_annotation_save_tests PRIVATE tests/annotations)
 target_compile_definitions(atlas_annotation_save_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_annotation_save_tests)
@@ -740,6 +741,20 @@ add_executable(atlas_save_in_app_tests tests/annotations/save_in_app_tests.cpp)
 target_link_libraries(atlas_save_in_app_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)
 atlas_enable_warnings(atlas_save_in_app_tests)
 add_test(NAME atlas_save_in_app COMMAND atlas_save_in_app_tests)
+
+add_executable(atlas_killed_app_tests tests/annotations/killed_app_tests.cpp)
+target_link_libraries(atlas_killed_app_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)
+target_compile_definitions(atlas_killed_app_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_killed_app_tests)
+add_test(NAME atlas_killed_app COMMAND atlas_killed_app_tests)
+
+add_executable(atlas_damaged_files_tests tests/reader/damaged_files_tests.cpp)
+target_link_libraries(atlas_damaged_files_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)
+target_compile_definitions(atlas_damaged_files_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_damaged_files_tests)
+add_test(NAME atlas_damaged_files COMMAND atlas_damaged_files_tests)
 
 add_executable(atlas_annotation_paint_tests tests/annotations/annotation_paint_tests.cpp)
 target_link_libraries(atlas_annotation_paint_tests PRIVATE atlas_reader_ui)

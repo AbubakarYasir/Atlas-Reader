@@ -866,6 +866,25 @@ void checkReplies() {
     reply.id = "r3";
     reply.kind = Kind::ink;
     require(!editor.add(reply).ok, "Only a note can be a reply.");
+
+    // What was said about a drawing goes when all of the drawing is rubbed out, and comes back with it.
+    const auto answer = [](std::string id, std::string to) {
+        Annotation a = box(std::move(id), Kind::note, {0.1, 0.1, 0.12, 0.12});
+        a.replyTo = std::move(to);
+        return a;
+    };
+    AnnotationEditor drawn = editorWith({inkLine("ink", 0, {0.2, 0.2}, {0.3, 0.2}), answer("said", "ink")});
+    const std::vector<Point> along{{0.2, 0.2}, {0.3, 0.2}};
+    require(drawn.erase(0, along, 20, {600, 800}, true).ok && drawn.all(true).empty(), "Nothing answers a drawing that is not there.");
+    require(drawn.undo().ok && drawn.all().size() == 2 && drawn.repliesTo("ink").size() == 1, "One undo brings both back.");
+    require(drawn.setLocked(Ids{"said"}, true).ok && !drawn.erase(0, along, 20, {600, 800}, false).ok && drawn.all().size() == 2,
+            "A locked answer keeps its drawing, as when it is deleted.");
+
+    // A deleted comment of the PDF is still known until the save, but nobody can answer it.
+    AnnotationEditor pdf = editorWith({fromPdf(box("p", Kind::rectangle, {0.1, 0.1, 0.4, 0.4}), "1 0 R"), fromPdf(answer("q", "p"), "2 0 R")});
+    require(pdf.remove(Ids{"p"}).ok && pdf.add(answer("late", "p")).reason == "deleted" && pdf.add(answer("lost", "nobody")).reason == "notFound", "Refused.");
+    require(pdf.importAll({answer("in", "p")}).ok && pdf.find("in")->replyTo.empty(), "Out of a file it comes in as a note of its own.");
+    require(pdf.restore(Ids{"q"}).ok && pdf.find("p")->state == StorageState::embedded, "An answer comes back with what it answers.");
 }
 
 void checkJoinedSteps() {

@@ -498,8 +498,10 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
             if (entry.atlas == nullptr) continue;
             // One that other pages list too gets an object of its own, which nobody has spoken of yet.
             const Review was = entry.before && uses[entry.atlas->pdfRef] <= 1 ? listed.at({page, *entry.before})->review : Review{};
-            if (entry.atlas->review.status != was.status) entries.push_back({std::nullopt, nullptr, entry.atlas, false});
-            if (entry.atlas->review.checked != was.checked) entries.push_back({std::nullopt, nullptr, entry.atlas, true});
+            // The same word from somebody else is a word of its own.
+            const Review& is = entry.atlas->review;
+            if (is.status != was.status || (!is.status.empty() && is.statusBy != was.statusBy)) entries.push_back({std::nullopt, nullptr, entry.atlas, false});
+            if (is.checked != was.checked || (is.checked && is.checkedBy != was.checkedBy)) entries.push_back({std::nullopt, nullptr, entry.atlas, true});
         }
     }
     for (const Annotation& a : work.answered) {

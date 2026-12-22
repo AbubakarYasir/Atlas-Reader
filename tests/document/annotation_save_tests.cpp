@@ -17,6 +17,7 @@
 #include "core/bookmarks/Reconcile.h"
 #include "core/bookmarks/BookmarkEditor.h"
 #include "core/bookmarks/LocationEnvelope.h"
+#include "RandomEdits.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -38,6 +39,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -653,6 +655,14 @@ void checkReviews() {
         require(book.editor.find(ids[0])->review.status == status, std::string{"The last one counts: "} + status);
     }
     require(notes(book.editor.find(ids[0])->pdfRef).size() == 5, "Four statuses and a tick are in the file.");
+    // The same word, but from somebody else since: it is theirs in the file too.
+    const std::string two[] = {all[1]};
+    book.run(book.editor.setStatus(two, "rejected", "أبو بكر"));
+    book.run(book.editor.importAll({}, {{all[1], {"accepted", "سعيد", "2026-12-23T00:00:00Z", true, "سعيد", "2026-12-23T00:00:00Z"}}}));
+    saved = book.save();
+    require(saved.ok, "The same status from another person is saved: " + saved.reason.toStdString());
+    requireAllSaved(book, count, "Another person");
+    require(book.editor.find(all[1])->review.statusBy == "سعيد" && book.editor.find(all[1])->review.checkedBy == "سعيد", "It has their name.");
     // Deleted with its comment.
     book.unlockAll();
     const auto gone = 1 + book.editor.repliesTo(ids[0]).size();
@@ -660,7 +670,7 @@ void checkReviews() {
     require(book.save().ok, "A reviewed comment can be deleted.");
     requireAllSaved(book, count - gone, "Deleted with its statuses");
     const auto left = book.read(book.pdf);
-    require(left.reviewMarks.size() == 2 * (all.size() - gone), "And what was said of it goes too: " + std::to_string(left.reviewMarks.size()));
+    require(left.reviewMarks.size() == 2 * (all.size() - gone) + 2, "And what was said of it goes too: " + std::to_string(left.reviewMarks.size()));
 }
 
 // Groups as other programs write them: every comment but the first names the first.
@@ -1196,6 +1206,94 @@ int crashSave(const QStringList& args) {
     return 74;
 }
 
+// Edits of every kind at random, saved again and again into one book. What Atlas shows
+// before a save, it shows after it, and one who knows only the file reads the same.
+void checkRandomSaves(std::uint32_t firstSeed, std::uint32_t rounds) {
+    for (std::uint32_t round = 0; round < rounds; ++round) {
+        const std::uint32_t seed = firstSeed + round;
+        Book book{fixture(round % 2 == 0 ? "A020_annotations.pdf" : "A011_visual_geometry.pdf")};
+        std::vector<PageSize> pages;
+        {
+            QPdfDocument document;
+            document.load(book.pdf);
+            for (int page = 0; page < document.pageCount(); ++page) {
+                const QSizeF size = document.pagePointSize(page);
+                pages.push_back({size.width(), size.height()});
+            }
+        }
+        RandomEdits edits{book.editor, seed, pages};
+        for (int save = 0; save < 4; ++save) {
+            const std::string where = "Seed " + std::to_string(seed) + ", save " + std::to_string(save + 1);
+            for (int i = 0; i < 60; ++i) {
+                const auto result = edits.step();
+                if (result.ok && !result.change.empty()) book.run(result);
+                if (edits.pick(9) == 0 && book.editor.canUndo()) book.run(book.editor.undo());
+            }
+            std::map<std::string, Annotation> shown;
+            for (const Annotation* a : book.editor.all()) shown.emplace(a->id, *a);
+            const auto saved = book.save();
+            if (saved.reason == QStringLiteral("nothingToSave") && book.editor.unstored().empty()) continue; // it all came to nothing
+            require(saved.ok, where + " is refused: " + saved.reason.toStdString());
+            book.open();
+            for (const Annotation* now : book.editor.all(true)) {
+                require(shown.contains(now->id), where + ": " + kindName(now->kind) + " " + now->id + " (" + now->contents + ", " + std::to_string(static_cast<int>(now->state))
+                                                     + ", answers " + now->replyTo + ", " + now->pdfRef + ") was not shown before.");
+            }
+            requireAllSaved(book, shown.size(), where);
+            const auto alike = [&where](const Annotation& was, const Annotation& now, const std::string& who) {
+                const Rect a = bounds(was), b = bounds(now);
+                const auto close = [](double p, double q) { return std::abs(p - q) < 0.002; };
+                const std::string which = where + ", " + who + ", " + kindName(was.kind) + " " + was.id + ": ";
+                require(was.kind == now.kind && was.page == now.page, which + "another kind or page.");
+                const auto place = [](const Annotation& one, const Rect& r) {
+                    return std::to_string(r.left) + " " + std::to_string(r.top) + " " + std::to_string(r.right) + " " + std::to_string(r.bottom) + " turned "
+                           + std::to_string(one.turn) + " of " + std::to_string(one.aspect);
+                };
+                require(close(a.left, b.left) && close(a.top, b.top) && close(a.right, b.right) && close(a.bottom, b.bottom),
+                        which + "another place (" + place(was, a) + ", then " + place(now, b) + ").");
+                require(was.contents == now.contents && was.author == now.author && was.subject == now.subject, which + "other words.");
+                require(was.color == now.color && std::abs(was.opacity - now.opacity) < 0.01f && (was.kind == Kind::note || followsWords(was.kind) || std::abs(was.width - now.width) < 0.01f),
+                        which + "another look (" + std::to_string(was.color) + " " + std::to_string(was.opacity) + " " + std::to_string(was.width) + ", then "
+                            + std::to_string(now.color) + " " + std::to_string(now.opacity) + " " + std::to_string(now.width) + ").");
+                require(std::abs(std::remainder(was.turn - now.turn, 360.0f)) < 0.1f, which + "turned another way.");
+                // Not the dates: a save gives what counts now a later one than what the PDF has already.
+                const auto said = [](const Review& r) { return r.status + " " + (r.status.empty() ? "" : r.statusBy) + (r.checked ? " ticked " + r.checkedBy : ""); };
+                require(said(was.review) == said(now.review), which + "another status (" + said(was.review) + ", then " + said(now.review) + ").");
+                require(was.locked == now.locked, which + "another lock.");
+                require(was.strokes.size() == now.strokes.size() && was.quads.size() == now.quads.size(), which + "other lines.");
+            };
+            std::map<std::string, std::string> idAt; // where it is in the file -> its ID here
+            for (const Annotation* now : book.editor.all()) {
+                const auto was = shown.find(now->id);
+                require(was != shown.end(), where + ": " + now->id + " is new after the save.");
+                alike(was->second, *now, "in Atlas");
+                require(was->second.replyTo == now->replyTo && was->second.hidden == now->hidden, where + ": answers another, or hidden another way.");
+                require(book.editor.groupOf(now->id).size() > 1 == !was->second.group.empty(), where + ": in another group.");
+                idAt.emplace(now->pdfRef + "/" + (now->pdfIndex ? std::to_string(*now->pdfIndex) + "/" + std::to_string(now->page) : ""), now->id);
+            }
+            const auto fresh = reconcile({}, book.read(book.pdf).annotations, newId);
+            AnnotationEditor stranger{"doc"};
+            require(stranger.load({fresh.annotations, fresh.pdfVersions, {}, 0}).ok, where + ": the file loads by itself.");
+            std::map<std::string, std::string> known; // the stranger's ID -> ours
+            for (const Annotation* a : stranger.all()) {
+                const auto at = idAt.find(a->pdfRef + "/" + (a->pdfIndex ? std::to_string(*a->pdfIndex) + "/" + std::to_string(a->page) : ""));
+                require(at != idAt.end(), where + ": the file has a comment Atlas does not show.");
+                known.emplace(a->id, at->second);
+            }
+            require(known.size() == shown.size(), where + ": the file has " + std::to_string(known.size()) + " of " + std::to_string(shown.size()) + " comments.");
+            for (const Annotation* a : stranger.all()) {
+                const Annotation& was = shown.at(known.at(a->id));
+                alike(was, *a, "in the file");
+                require((a->replyTo.empty() ? std::string{} : known.at(a->replyTo)) == was.replyTo, where + ": the file has the answer under another comment.");
+                std::set<std::string> theirs, ours;
+                for (const auto& id : stranger.groupOf(a->id)) theirs.insert(known.at(id));
+                for (const auto& id : book.editor.groupOf(was.id)) ours.insert(id);
+                require(theirs == ours, where + ": the file has another group.");
+            }
+        }
+    }
+}
+
 void checkKilledSaves() {
     for (const char* phase : {"write", "verify", "beforeReplace", "replace", "afterReplace", "reindex", "commitOverlay", "commitComments", "afterOverlayCommit"}) {
         Book book{fixture("A020_annotations.pdf")};
@@ -1242,6 +1340,11 @@ int main(int argc, char** argv) {
     QGuiApplication app{argc, argv};
     if (app.arguments().size() == 5 && app.arguments().at(1) == QStringLiteral("--crash-save")) return crashSave(app.arguments());
     try {
+        if (app.arguments().size() == 4 && app.arguments().at(1) == QStringLiteral("--random")) { // first seed, how many
+            checkRandomSaves(app.arguments().at(2).toUInt(), app.arguments().at(3).toUInt());
+            std::cout << "Random saves passed.\n";
+            return EXIT_SUCCESS;
+        }
         if (qEnvironmentVariableIsSet("ATLAS_LOCAL_PDFS")) {
             checkLocalFiles();
             return EXIT_SUCCESS;
@@ -1258,6 +1361,7 @@ int main(int argc, char** argv) {
         checkChanges();
         checkReviews();
         checkGroups();
+        checkRandomSaves(1, 4);
         checkReplaced();
         checkFailures();
         checkSharedComment();

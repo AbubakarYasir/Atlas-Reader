@@ -501,6 +501,11 @@ EditResult AnnotationEditor::add(Annotation annotation) {
     if (std::string reason = validate(annotation); !reason.empty()) return refuse(std::move(reason));
     if (annotation.kind == Kind::other) return refuse("readOnly");
     if (isUsedId(annotation.id)) return refuse("duplicateId");
+    if (!annotation.replyTo.empty()) {
+        const Annotation* parent = find(annotation.replyTo);
+        if (parent == nullptr) return refuse("notFound");
+        if (parent->state == StorageState::locallyHidden) return refuse("deleted");
+    }
     if (annotation.state != StorageState::pendingEmbed) annotation.state = StorageState::localOnly;
     annotation.pdfRef.clear();
     annotation.pdfIndex.reset();
@@ -531,7 +536,7 @@ EditResult AnnotationEditor::addStroke(std::string_view id, Stroke stroke) {
 EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy,
                                        const std::vector<std::pair<std::string, Review>>& reviews) {
     if (!std::isfinite(dx) || !std::isfinite(dy)) return refuse("invalidGeometry");
-    std::unordered_set<std::string_view> fresh;
+    std::unordered_set<std::string> fresh;
     Rect together{};
     for (const Annotation& a : annotations) {
         if (std::string reason = validate(a); !reason.empty()) return refuse(std::move(reason));
@@ -554,7 +559,10 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         a.pdfRef.clear();
         a.pdfIndex.reset();
         a.pdfName.clear(); // a name belongs to one annotation in the PDF
-        if (!imported) a.replyTo.clear();
+        if (!a.replyTo.empty()) { // without what it answers it is a note of its own
+            const Annotation* parent = find(a.replyTo);
+            if (!imported || (!fresh.contains(a.replyTo) && (parent == nullptr || parent->state == StorageState::locallyHidden))) a.replyTo.clear();
+        }
         a.hiddenInPdf = false;
         a.notDrawn = false;
         a.editable = true;
@@ -635,12 +643,18 @@ EditResult AnnotationEditor::restore(std::span<const std::string> ids) {
         if (a->state != StorageState::locallyHidden) return refuse("notDeleted");
     }
     Entry entry{EditKind::restore, {}};
-    for (const std::string& id : ids) {
-        const Annotation& a = *find(id);
-        if (a.state != StorageState::locallyHidden) continue; // listed twice
-        Annotation back = a;
-        back.state = StorageState::localOverride; // Embedded again if it equals the PDF's version
-        edit(entry, a, std::move(back));
+    std::vector<std::string> back{ids.begin(), ids.end()};
+    for (std::size_t i = 0; i < back.size(); ++i) { // with what a reply answers
+        const Annotation* a = find(back[i]);
+        if (a != nullptr && !a->replyTo.empty() && std::ranges::find(back, a->replyTo) == back.end()) back.push_back(a->replyTo);
+    }
+    for (const std::string& id : back) {
+        const Annotation* found = find(id);
+        if (found == nullptr || found->state != StorageState::locallyHidden) continue; // there already, or listed twice
+        const Annotation& a = *found;
+        Annotation again = a;
+        again.state = StorageState::localOverride; // Embedded again if it equals the PDF's version
+        edit(entry, a, std::move(again));
     }
     return commit(std::move(entry));
 }
@@ -1012,8 +1026,9 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         Annotation changed = *a;
         if (style.color) changed.color = *style.color;
         if (style.opacity) changed.opacity = *style.opacity;
-        // The typewriter's words have no line, and a box keeps its own.
-        if (style.width && (a->kind != Kind::freeText || (isTextBox(*a) && *style.width > 0.0f))) changed.width = *style.width;
+        // Notes and marks on words have no line, nor have the typewriter's; a box keeps its own.
+        const bool lined = a->kind != Kind::note && !followsWords(a->kind);
+        if (style.width && lined && (a->kind != Kind::freeText || (isTextBox(*a) && *style.width > 0.0f))) changed.width = *style.width;
         if (style.fill && canFill(a->kind)) changed.fill = *style.fill;
         if (style.dash && canDash(a->kind)) changed.dash = *style.dash;
         if (style.frame && isTextBox(*a)) changed.frame = *style.frame;
@@ -1135,6 +1150,8 @@ EditResult AnnotationEditor::extendErase(std::span<const Point> path) {
             if (*pieces == a->strokes) continue;
             kept = std::move(*pieces);
         }
+        // Nothing left of it: its answers go too, unless one of them may not.
+        if (kept.empty() && std::ranges::any_of(repliesTo(a->id), [](const Annotation* reply) { return reply->locked || reply->state == StorageState::conflict; })) continue;
         touched.emplace_back(a, std::move(kept));
     }
     gesture_->last = path.back();
@@ -1158,6 +1175,15 @@ EditResult AnnotationEditor::extendErase(std::span<const Point> path) {
 
 EditResult AnnotationEditor::commitErase() {
     if (!gesture_) return refuse("notErasing");
+    std::unordered_set<std::string_view> gone;
+    for (const auto& [id, before] : gesture_->before) {
+        const Annotation* left = find(id);
+        if (left == nullptr || left->state == StorageState::locallyHidden) gone.insert(id);
+    }
+    for (const Annotation* reply : repliesTo(std::move(gone))) {
+        gesture_->before.try_emplace(reply->id, *reply);
+        takeOut(*reply);
+    }
     Entry entry{EditKind::erase, {}};
     for (auto& [id, before] : gesture_->before) entry.items.emplace_back(id, Snapshot{std::move(before), std::nullopt});
     gesture_.reset();

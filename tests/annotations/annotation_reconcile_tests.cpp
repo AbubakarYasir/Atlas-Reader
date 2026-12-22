@@ -153,6 +153,32 @@ Annotation saved(Annotation a, std::string id, std::string when = "2026-12-20T10
     return a;
 }
 
+// One save deletes a comment and adds another: the new one can get the object number, or
+// the very place and look, of the one that went.
+void checkNumberGivenAgain() {
+    for (const bool alike : {false, true}) {
+        const Annotation theirs = saved(inPdf(0, 0.1, "gone"), "gone");
+        std::string gone;
+        const auto stored = after({theirs}, [&](AnnotationEditor& editor, const std::vector<Annotation>& read) {
+            gone = read[0].id;
+            const std::string chosen[] = {gone};
+            require(editor.remove(chosen).ok, "Deleted.");
+            Annotation mine = alike ? theirs : inPdf(5, 0.6, "mine");
+            mine.id = "mine";
+            require(editor.add(mine).ok, "Another is added.");
+        });
+        Annotation written = *find(stored.annotations, "mine");
+        written.pdfName = "mine";
+        written.pdfRef = theirs.pdfRef;
+        written.id.clear();
+        written.state = StorageState::embedded;
+        const auto result = again(stored, {written});
+        require(result.annotations.size() == 1 && result.annotations[0].id == "mine" && result.annotations[0].state == StorageState::embedded,
+                "The new comment is there once, in the PDF, and the deleted one is gone.");
+        require(result.removed == 1 && result.pdfVersions.empty(), "Nothing of the deleted one is left.");
+    }
+}
+
 // A sync program put back an older copy: nothing the reader wrote goes without a word.
 void checkOlderCopy() {
     const Annotation theirs = inPdf(0, 0.1, "not Atlas's");
@@ -317,6 +343,7 @@ int main() {
         checkNamedPictures();
         checkInterruptedSave();
         checkTwins();
+        checkNumberGivenAgain();
         checkOlderCopy();
         checkLostParent();
         checkMovedPages();

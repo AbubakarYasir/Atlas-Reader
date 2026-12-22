@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -226,8 +227,16 @@ void mendGroups(std::vector<Annotation>& annotations) {
 // annotation's changes on another.
 class Matcher final {
 public:
-    Matcher(std::vector<const Annotation*> before, const std::vector<Annotation>& now)
-        : before_{std::move(before)}, now_{now}, toNow_(before_.size()), taken_(now.size(), false) {}
+    // `own`: Atlas's comments that the PDF did not have. One of the reading with the ID of
+    // one of them for its name is that one, whatever it looks like and whoever had its
+    // object number before it.
+    Matcher(std::vector<const Annotation*> before, const std::vector<Annotation>& now, const std::unordered_map<std::string_view, Kind>& own)
+        : before_{std::move(before)}, now_{now}, toNow_(before_.size()), taken_(now.size(), false) {
+        for (std::size_t n = 0; n < now.size(); ++n) {
+            const auto found = own.find(now[n].pdfName);
+            taken_[n] = found != own.end() && sameFamily(found->second, now[n].kind);
+        }
+    }
 
     [[nodiscard]] std::vector<std::optional<std::size_t>> run(bool pagesChanged) {
         // The name other programs keep, then the same thing in the same place,
@@ -241,6 +250,7 @@ public:
         pass([](const Annotation& a, const Annotation& b) {
             // Object numbers can be given to something else, so other marks must agree too.
             return !a.pdfRef.empty() && a.pdfRef == b.pdfRef && sameFamily(a.kind, b.kind) && a.page == b.page
+                   && (a.pdfName.empty() || b.pdfName.empty() || a.pdfName == b.pdfName)
                    && !a.created.empty() && a.created == b.created && a.author == b.author;
         });
         // Another program moved it to another page.
@@ -367,16 +377,20 @@ ReconcileResult reconcile(const StoredAnnotations& earlier, const std::vector<An
 
     std::vector<const Annotation*> mine; // that the PDF had
     std::vector<const Annotation*> asRead;
+    std::unordered_map<std::string_view, Kind> own;
     std::map<std::uint32_t, std::int64_t> next; // drawing order for new ones, by page
     for (const Annotation& a : stored.annotations) {
         auto& order = next[a.page];
         order = std::max(order, a.order + 1);
-        if (!isFromPdf(a)) continue;
+        if (!isFromPdf(a)) {
+            own.emplace(a.id, a.kind);
+            continue;
+        }
         mine.push_back(&a);
         const auto version = versions.find(a.id);
         asRead.push_back(version == versions.end() ? &a : version->second);
     }
-    const auto toNow = Matcher{asRead, reading}.run(pagesChanged);
+    const auto toNow = Matcher{asRead, reading, own}.run(pagesChanged);
 
     // What the PDF has now, under the ID, order and visibility Atlas knows it by.
     std::vector<bool> known(reading.size(), false);

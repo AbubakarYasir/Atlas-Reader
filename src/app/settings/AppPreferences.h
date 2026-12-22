@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QObject>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -27,6 +28,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int bookmarkTextSize READ bookmarkTextSize WRITE setBookmarkTextSize NOTIFY bookmarkTextSizeChanged)
     Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
+    Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT) // as the window was left
     Q_PROPERTY(int navPanelWidth READ navPanelWidth WRITE setNavPanelWidth NOTIFY navPanelChanged)
     Q_PROPERTY(int rightPanelWidth READ rightPanelWidth WRITE setRightPanelWidth NOTIFY rightPanelChanged)
     Q_PROPERTY(QString rightPanel READ rightPanel WRITE setRightPanel NOTIFY rightPanelChanged)
@@ -114,6 +116,10 @@ public:
     // Navigation pane: open panel ("" = hidden, "pages", …) and its width.
     [[nodiscard]] QString navPanel() const { return navPanel_; }
     void setNavPanel(const QString& panel);
+    [[nodiscard]] bool windowMaximized() const { return windowMaximized_; }
+    // Where the window was left, or the middle of the main screen when it would not be seen there.
+    Q_INVOKABLE QRect windowPlace(int width, int height) const;
+    Q_INVOKABLE void saveWindowPlace(const QRect& place, bool maximized); // an empty place keeps the last one
     [[nodiscard]] int navPanelWidth() const { return navPanelWidth_; }
     void setNavPanelWidth(int width);
     [[nodiscard]] int rightPanelWidth() const { return rightPanelWidth_; }
@@ -197,7 +203,7 @@ public:
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0);
+                                  bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0);
     // Most recent first, at most kMaxRecentFiles paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
@@ -268,6 +274,8 @@ private:
     bool wrapBookmarks_{false};
     QStringList recentFiles_;
     QString navPanel_;
+    QRect windowPlace_;
+    bool windowMaximized_{};
     int navPanelWidth_{240};
     QString rightPanel_;
     int rightPanelWidth_{300};

@@ -719,6 +719,15 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
+    if (event->button() == Qt::MiddleButton || event->button() == Qt::BackButton || event->button() == Qt::ForwardButton) {
+        if (!pressed_) {
+            if (event->button() == Qt::MiddleButton) toggleAutoScroll();
+            else if (event->button() == Qt::BackButton) goBack();
+            else goForward();
+        }
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::RightButton && !penHeld_) {
         if (gesture_ != Gesture::none) {
             if (gesture_ == Gesture::corners) endGesture(true);
@@ -831,6 +840,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton || event->button() == Qt::BackButton || event->button() == Qt::ForwardButton) return event->accept();
     if (std::exchange(selectingText_, false)) emit drawingChanged();
     if (!pressed_) return;
     pressed_ = false;
@@ -848,6 +858,8 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         } else if (pressPage_ && tool_ == SnapshotTool) { // takes the page
             const auto r = layout_.pageRect(*pressPage_);
             copyPicture({r.x, r.y, r.width, r.height});
+        } else if (tool_ == MarqueeTool) { // one step in, with Ctrl out
+            zoomAround(atlas::reader::nextZoom(zoom(), event->modifiers().testFlag(Qt::ControlModifier) ? -1 : 1), event->position());
         } else if (const auto link = linkAt(event->position())) {
             followLink(link->link);
         } else if (pressPage_ && (tool_ == SelectTool || caretMode_)) {
@@ -1048,20 +1060,41 @@ bool ReaderViewport::goToLabel(const QString& label) {
 }
 
 void ReaderViewport::toggleAutoScroll() {
-    if (autoScrollTimer_.isActive()) {
+    if (autoScrolls_) {
         stopAutoScroll();
         return;
     }
+    autoScrolls_ = true;
+    autoScrollSpeed_ = std::abs(autoScrollSpeed_); // forward, however it went the last time
     autoScrollTimer_.start(16);
     emit autoScrollChanged();
 }
 
-void ReaderViewport::changeAutoScrollSpeed(int steps) {
-    autoScrollSpeed_ = std::clamp(autoScrollSpeed_ * std::pow(1.4, steps), 0.25, 40.0);
+// Foxit's keys: Up and Down or 0 to 9 for the speed, minus to turn round, Left and Right
+// for the page, Space to pause. Any other key does what it always does.
+bool ReaderViewport::autoScrollKey(const QKeyEvent* event) {
+    if (event->modifiers() & ~Qt::KeypadModifier) return false;
+    const auto setSpeed = [this](double speed) { autoScrollSpeed_ = std::copysign(std::clamp(speed, 0.25, 40.0), autoScrollSpeed_); };
+    const double speed = std::abs(autoScrollSpeed_);
+    const int digit = event->text().isEmpty() ? -1 : event->text().front().digitValue(); // Arabic and Urdu digits too
+    if (digit >= 0) setSpeed(0.4 * std::pow(1.55, digit));
+    else if (event->key() == Qt::Key_Down) setSpeed(speed * 1.4);
+    else if (event->key() == Qt::Key_Up) setSpeed(speed / 1.4);
+    else if (event->key() == Qt::Key_Minus) autoScrollSpeed_ = -autoScrollSpeed_;
+    else if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right) {
+        if ((event->key() == Qt::Key_Right) != rightToLeft()) nextPage();
+        else previousPage();
+    } else if (event->key() == Qt::Key_Space) {
+        if (autoScrollTimer_.isActive()) autoScrollTimer_.stop();
+        else autoScrollTimer_.start(16);
+        emit autoScrollChanged();
+    } else return false;
+    return true;
 }
 
 void ReaderViewport::stopAutoScroll() {
-    if (!autoScrollTimer_.isActive()) return;
+    if (!autoScrolls_) return;
+    autoScrolls_ = false;
     autoScrollTimer_.stop();
     emit autoScrollChanged();
 }

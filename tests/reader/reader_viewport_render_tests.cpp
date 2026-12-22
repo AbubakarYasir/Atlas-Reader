@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         frame = window.grabWindow();
         require(countRed(frame.copy(0, 120, 800, 480)) > 500, "The jumped-to page must render.");
 
-        viewport->zoomBy(2.0);
+        viewport->setZoom(viewport->zoom() * 2.0);
         require(viewport->fitMode() == atlas::app::ReaderViewport::FitMode::None,
                 "A manual zoom leaves fit mode.");
         require(viewport->currentPage() == 45, "Zooming must keep the current page in view.");

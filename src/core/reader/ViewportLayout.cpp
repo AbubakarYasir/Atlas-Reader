@@ -14,6 +14,17 @@ SizeF rotatedSizePoints(const PageGeometry& page) noexcept {
                        : SizeF{page.widthPoints, page.heightPoints};
 }
 
+double nextZoom(double zoom, int direction) noexcept {
+    // A zoom a hair beside a level counts as that level.
+    constexpr double hair{0.005};
+    if (direction > 0) {
+        const auto up = std::ranges::find_if(kZoomLevels, [&](double level) { return level > zoom * (1.0 + hair); });
+        return up == kZoomLevels.end() ? kMaxZoom : *up;
+    }
+    const auto down = std::ranges::find_if(kZoomLevels.rbegin(), kZoomLevels.rend(), [&](double level) { return level < zoom * (1.0 - hair); });
+    return down == kZoomLevels.rend() ? kMinZoom : *down;
+}
+
 double clampZoom(double zoom) noexcept {
     if (!std::isfinite(zoom)) {
         return 1.0;

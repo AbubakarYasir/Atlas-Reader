@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -133,6 +134,14 @@ int main(int argc, char** argv) {
             migrated.setKeepZoom(true);
             migrated.setSnapshotDpi(5000);
             migrated.setDefaultZoom(3);
+            migrated.savePosition(QStringLiteral("C:/books/turned.pdf"), 4, 1.0, 1, 2, false, false, 0.0, 0.0, 3);
+            const QRect room = QGuiApplication::primaryScreen()->availableGeometry();
+            const QRect middle = migrated.windowPlace(500, 400);
+            require(room.contains(middle) && middle.size() == QSize(500, 400), "The first time the window stands in the middle.");
+            migrated.saveWindowPlace({room.right() + 5000, 100, 600, 500}, false);
+            require(migrated.windowPlace(500, 400) == middle, "A screen that is gone is not used.");
+            migrated.saveWindowPlace({room.x() + 40, room.y() + 30, 620, 510}, false);
+            migrated.saveWindowPlace({}, true);
             migrated.setSearchDiacritics(true);
             migrated.setSearchMatch(2);
             require(migrated.searchFlags() == (4 | 16), "One number for the search options.");
@@ -149,6 +158,8 @@ int main(int argc, char** argv) {
             require(reread.defaultReadingDirection() == 1, "The default reading direction persists.");
             require(reread.searchFlags() == (4 | 16) && reread.recentSearches().size() == 10 && reread.recentSearches().first() == QStringLiteral("word 5")
                         && reread.recentSearches().count(QStringLiteral("word 5")) == 1, "The last ten searches are kept, each once.");
+            require(reread.windowMaximized() && reread.windowPlace(500, 400) == QRect(room.x() + 40, room.y() + 30, 620, 510), "The window comes back, and what it was before it was maximised.");
+            require(reread.positionFor(QStringLiteral("C:/books/turned.pdf")).value(QStringLiteral("turns")).toInt() == 3, "The page stays turned.");
             require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 3, "Zoom and picture settings persist, within their limits.");
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),

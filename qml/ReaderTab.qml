@@ -38,7 +38,16 @@ Rectangle {
     signal problemReported(string text)
 
     // Ctrl+G also works while the status bar is hidden: it shows until the page box is left.
-    function focusPageBox() { statusArea.asked = true; pageBox.forceActiveFocus() }
+    function focusPageBox() {
+        if (AppState.chromeHidden) {
+            miniTimer.restart()
+            miniPage.edit()
+            return
+        }
+        statusArea.asked = true
+        pageBox.edit()
+    }
+    function noSuchPage(typed) { problemReported(I18n.t("nav.noSuchPage", I18n.isolate(typed))) }
 
     // ---- N5.3 bookmarks: this book's overlay, attached once the outline is read
     BookmarkModel {
@@ -666,6 +675,7 @@ Rectangle {
         const saved = preferences.positionFor(tab.sourcePath)
         if (saved.page !== undefined) {
             view.pageDisplay = saved.display
+            view.rotateView(saved.turns || 0)
             view.coverPage = saved.coverPage === true
             view.rightToLeft = saved.rightToLeft !== undefined ? saved.rightToLeft
                                                                : preferences.defaultReadingDirection === 1
@@ -724,7 +734,7 @@ Rectangle {
         if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
         const fit = [ReaderViewport.None, ReaderViewport.Width, ReaderViewport.Page, ReaderViewport.Height].indexOf(view.fitMode)
         const at = view.placeInPage()
-        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage, at.down, at.across)
+        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage, at.down, at.across, view.rotation / 90)
     }
     Timer { id: saveTimer; interval: 1200; onTriggered: tab.savePosition() }
     Connections {
@@ -1044,7 +1054,7 @@ Rectangle {
                     Label {
                         id: autoLabel
                         anchors.centerIn: parent
-                        text: I18n.t("autoScroll.active")
+                        text: I18n.t(view.autoScrollPaused ? "autoScroll.paused" : "autoScroll.active")
                         color: Theme.raised
                         font.pixelSize: Theme.fontCaption
                     }
@@ -1088,17 +1098,19 @@ Rectangle {
                         anchors.centerIn: parent
                         spacing: 2
                         AtlasIconButton { id: miniFirst; iconName: "chevron_left"; mirrorIcon: true; text: I18n.t("nav.previousPage"); onClicked: view.previousPage() }
-                        Label {
-                            text: tab.hasLabels ? I18n.isolate(tab.pageLabel(view.currentPage) + " (" + view.currentPage + " / " + view.pageCount + ")")
-                                                : I18n.t("status.pageOf", view.currentPage, view.pageCount)
-                            color: Theme.ink
-                            font.pixelSize: Theme.fontBody
+                        PageBox {
+                            id: miniPage
+                            view: view
+                            labels: tab.hasLabels
                             Layout.leftMargin: Theme.xs
                             Layout.rightMargin: Theme.xs
+                            implicitHeight: 24 + Theme.scriptExtra
+                            onRefused: (typed) => tab.noSuchPage(typed)
                         }
                         AtlasIconButton { iconName: "chevron_right"; mirrorIcon: true; text: I18n.t("nav.nextPage"); onClicked: view.nextPage() }
-                        AtlasIconButton { iconName: "zoom_out"; text: I18n.t("zoom.out"); onClicked: view.zoomBy(0.8) }
-                        AtlasIconButton { iconName: "zoom_in"; text: I18n.t("zoom.in"); onClicked: view.zoomBy(1.25) }
+                        AtlasIconButton { iconName: "zoom_out"; text: I18n.t("zoom.out"); onClicked: view.zoomStep(-1) }
+                        AtlasIconButton { iconName: "zoom_in"; text: I18n.t("zoom.in"); onClicked: view.zoomStep(1) }
+                        AtlasIconButton { iconName: "search"; text: I18n.t("find.title"); shortcutHint: "Ctrl+F"; onClicked: tab.openFind() }
                         AtlasButton {
                             kind: "quiet"
                             iconName: "full_screen_minimize"
@@ -1183,59 +1195,15 @@ Rectangle {
 
                 StatusButton { iconName: "arrow_previous"; text: I18n.t("nav.firstPage"); shortcutHint: "Ctrl+Home"; enabled: view.hasPreviousPage; onClicked: view.firstPage() }
                 StatusButton { iconName: "chevron_left"; text: I18n.t("nav.previousPage"); shortcutHint: "Ctrl+Page Up"; enabled: view.hasPreviousPage; onClicked: view.previousPage() }
-                Rectangle { // page box: "n / total" in one field, as in Foxit
+                PageBox {
+                    id: pageBox
+                    view: view
+                    labels: tab.hasLabels
                     Layout.leftMargin: 4
                     Layout.rightMargin: 4
-                    implicitWidth: pageRow.implicitWidth + 12
                     implicitHeight: Math.min(24 + Theme.scriptExtra, statusArea.height - 6)
-                    radius: Theme.radiusSmall
-                    color: Theme.raised
-                    border.width: pageBox.activeFocus ? Theme.fieldFocusLine : 1
-                    border.color: pageBox.activeFocus ? Theme.focusRing : Theme.controlBorder
-                    Row {
-                        id: pageRow
-                        anchors.centerIn: parent
-                        LayoutMirroring.enabled: false   // "12 / 340" reads left to right in every language
-                        LayoutMirroring.childrenInherit: true
-                        spacing: 4
-                        TextInput {
-                            id: pageBox
-                            activeFocusOnTab: true
-                            width: Math.max(18, contentWidth)
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignRight
-                            color: Theme.ink
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.accentText
-                            font.pixelSize: Theme.fontCaption
-                            selectByMouse: true
-                            Accessible.role: Accessible.EditableText
-                            Accessible.name: I18n.t("nav.goToPage")
-                            Accessible.description: "Ctrl+G"
-                            Binding on text {
-                                when: !pageBox.activeFocus
-                                value: tab.pageLabel(view.currentPage)
-                            }
-                            // Page labels first (Foxit: "iv", "A-3"), then plain page numbers.
-                            onAccepted: {
-                                const typed = text.trim()
-                                if (typed.length > 0 && !view.goToLabel(typed)) {
-                                    tab.problemReported(I18n.t("nav.noSuchPage", I18n.isolate(typed)))
-                                    selectAll()
-                                    return
-                                }
-                                view.forceActiveFocus()
-                            }
-                            onActiveFocusChanged: if (activeFocus) selectAll(); else statusArea.asked = false
-                            Keys.onEscapePressed: view.forceActiveFocus()
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: tab.hasLabels ? "(" + view.currentPage + " / " + view.pageCount + ")" : "/ " + view.pageCount
-                            color: Theme.muted
-                            font.pixelSize: Theme.fontCaption
-                        }
-                    }
+                    onRefused: (typed) => tab.noSuchPage(typed)
+                    onDone: statusArea.asked = false
                 }
                 StatusButton { iconName: "chevron_right"; text: I18n.t("nav.nextPage"); shortcutHint: "Ctrl+Page Down"; enabled: view.hasNextPage; onClicked: view.nextPage() }
                 StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "End"; enabled: view.hasNextPage; onClicked: view.lastPage() }
@@ -1357,7 +1325,7 @@ Rectangle {
                     }
                 }
                 Rectangle { width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
-                StatusButton { iconName: "zoom_out"; mirrorIcon: false; text: I18n.t("zoom.out"); shortcutHint: "Ctrl+-"; onClicked: view.zoomBy(0.8) }
+                StatusButton { iconName: "zoom_out"; mirrorIcon: false; text: I18n.t("zoom.out"); shortcutHint: "Ctrl+-"; onClicked: view.zoomStep(-1) }
                 Slider {
                     id: zoomSlider
                     visible: statusArea.roomy
@@ -1385,7 +1353,7 @@ Rectangle {
                         border.color: zoomSlider.visualFocus ? Theme.focusRing : Theme.ink
                     }
                 }
-                StatusButton { iconName: "zoom_in"; mirrorIcon: false; text: I18n.t("zoom.in"); shortcutHint: "Ctrl++"; onClicked: view.zoomBy(1.25) }
+                StatusButton { iconName: "zoom_in"; mirrorIcon: false; text: I18n.t("zoom.in"); shortcutHint: "Ctrl++"; onClicked: view.zoomStep(1) }
                 AbstractButton {
                     id: percentButton
                     implicitWidth: 52
@@ -1613,8 +1581,8 @@ Rectangle {
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }
         AtlasMenuSeparator {}
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomBy(1.25) }
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomBy(0.8) }
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomStep(1) }
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomStep(-1) }
         AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
         AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
         AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }

@@ -8,6 +8,7 @@
 // No Qt or PDF-engine types appear here, so the model is unit-testable without
 // a GUI and reusable by future non-PDF fixed-layout adapters.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -100,6 +101,11 @@ inline constexpr double kMinZoom = 0.05;
 inline constexpr double kMaxZoom = 64.0;
 
 [[nodiscard]] double clampZoom(double zoom) noexcept;
+
+// The zooms offered in the menus; Zoom In and Zoom Out go from one to the next.
+inline constexpr std::array kZoomLevels{0.0833, 0.125, 0.25, 0.3333, 0.5, 0.6667, 0.75, 1.0, 1.25, 1.5,
+                                        2.0,    3.0,   4.0,  6.0,    8.0, 12.0,   16.0, 24.0, 32.0, 64.0};
+[[nodiscard]] double nextZoom(double zoom, int direction) noexcept;
 
 // Page layout in rows: one page per row, or two-page spreads (facing), with an
 // optional cover page and right-to-left spread order. Single-page modes use the

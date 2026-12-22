@@ -108,6 +108,33 @@ Rectangle {
                         }
                     }
                 }
+                // The part of the page in view (Foxit's box); dragging it moves the page.
+                Rectangle {
+                    readonly property rect part: {
+                        if (!panel.visible || !panel.view) return Qt.rect(0, 0, 0, 0)
+                        panel.view.contentX; panel.view.contentY; panel.view.zoom; panel.view.width; panel.view.height
+                        return panel.view.partInView(cell.index + 1)
+                    }
+                    visible: part.width > 0 && part.width * part.height < 0.95
+                    x: frame.x + 3 + part.x * (frame.width - 6)
+                    y: frame.y + 3 + part.y * (frame.height - 6)
+                    width: Math.max(8, part.width * (frame.width - 6))
+                    height: Math.max(8, part.height * (frame.height - 6))
+                    color: Qt.alpha(Theme.accent, 0.08)
+                    border.width: 1
+                    border.color: Theme.accent
+                    MouseArea {
+                        property point held   // from the middle of the box to where it was taken
+                        anchors.fill: parent
+                        preventStealing: true
+                        cursorShape: Qt.SizeAllCursor
+                        onPressed: (mouse) => held = Qt.point(mouse.x - width / 2, mouse.y - height / 2)
+                        onPositionChanged: (mouse) => {
+                            const at = mapToItem(frame, mouse.x - held.x, mouse.y - held.y)
+                            panel.view.centreOn(cell.index + 1, (at.x - 3) / (frame.width - 6), (at.y - 3) / (frame.height - 6))
+                        }
+                    }
+                }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: frame.bottom

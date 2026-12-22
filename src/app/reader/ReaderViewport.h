@@ -125,6 +125,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool selectingText READ selectingText NOTIFY drawingChanged) // the text drag is still going on
     Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
+    Q_PROPERTY(bool autoScrollPaused READ autoScrollPaused NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
     // What the link does (PdfPlaces::actionOf); empty when there is none.
     Q_PROPERTY(QVariantMap hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
@@ -179,7 +180,11 @@ public:
     // Where a book opens: nothing to go back to. `down` and `across` say which part, 0..1.
     Q_INVOKABLE void showPage(int oneBasedPage, qreal down = 0.0, qreal across = 0.0);
     Q_INVOKABLE QVariantMap placeInPage() const; // down, across: the same for the current page
-    Q_INVOKABLE void zoomBy(qreal factor);
+    // The part of a page that is in view, in fractions of the page as shown; empty when none is.
+    [[nodiscard]] Q_INVOKABLE QRectF partInView(int oneBasedPage) const;
+    // Moves the view so that this point of the page is in its middle.
+    Q_INVOKABLE void centreOn(int oneBasedPage, qreal across, qreal down);
+    Q_INVOKABLE void zoomStep(int direction); // to the next of kZoomLevels
     // Two fingers: zoom around the point between them, then move with them.
     Q_INVOKABLE void pinch(qreal factor, qreal x, qreal y, qreal dx, qreal dy);
     Q_INVOKABLE void resetZoom();
@@ -293,7 +298,8 @@ public:
     // number for what Atlas draws there. pagePictureChanged() says when to ask again.
     Q_INVOKABLE quint64 pagePicture(int page);
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
-    [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
+    [[nodiscard]] bool autoScrolling() const { return autoScrolls_; }
+    [[nodiscard]] bool autoScrollPaused() const { return autoScrolls_ && !autoScrollTimer_.isActive(); }
     [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
     [[nodiscard]] QVariantMap hoveredLink() const { return hoveredLink_ ? hoveredLink_->link : QVariantMap{}; }
     [[nodiscard]] QRectF hoveredLinkPlace() const { return hoveredLink_ ? linkPlace(*hoveredLink_) : QRectF{}; }
@@ -330,7 +336,6 @@ public:
     // fx, fy, zoom}. Empty when no document is shown.
     Q_INVOKABLE QVariantMap viewLocation() const;
     Q_INVOKABLE void toggleAutoScroll();
-    Q_INVOKABLE void changeAutoScrollSpeed(int steps);
     Q_INVOKABLE void stopAutoScroll();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
@@ -650,7 +655,9 @@ private:
     QTimer pageTextTimer_;
     quint64 pageTextRequest_{};
     QString pageText_;
-    qreal autoScrollSpeed_{1.5}; // logical px per tick (16 ms)
+    qreal autoScrollSpeed_{1.5}; // logical px per tick (16 ms); below zero it goes back
+    bool autoScrolls_{};         // also while it is paused
+    [[nodiscard]] bool autoScrollKey(const QKeyEvent* event);
     quint64 wordCountRequest_{};
     quint64 headingScan_{};
     quint64 contentBoxRequest_{};

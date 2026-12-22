@@ -278,7 +278,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Rotate | Rotate View ▾ | Done |
 | Ruler | Rulers (units: points, picas, mm, cm, inches), Guides, Line Weights (Ctrl+5), Layout Grid | Track A |
 | Page display | Single Page, Continuous, Facing, Continuous Facing, Show Cover Page, Split (vertical, horizontal, spreadsheet) | Layouts Done (N4.4) · Split Track A |
-| AutoScroll | AutoScroll (Ctrl+Shift+H), speed, Esc stops | Done (N4.4) |
+| AutoScroll | AutoScroll (Ctrl+Shift+H), speed with the arrows or 0 to 9, minus turns round, Left and Right change the page, Space pauses, Esc stops | Done (N4.4), the keys and the middle mouse button Implemented (N6) |
 | Page Transitions | Full-screen transitions | Track A |
 | Assistant | AI Assistant, Translate Assistant | Track J (local model first, opt-in) |
 | Read | Read aloud (current page, from page, pause, stop; Ctrl+Shift+V/B/P/E/Y) | Track A (C11) |
@@ -340,7 +340,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 
 | Panel | Atlas |
 |---|---|
-| Pages (thumbnails, page operations menu) | Done (view, N4.4) · Track C (operations) |
+| Pages (thumbnails, page operations menu) | Done (view, N4.4) · the box that shows and moves the part in view Implemented (N6) · Track C (operations) |
 | Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · Foxit XML bookmark exchange after round-trip fixtures |
 | Outline / document bookmarks (read) | Done (N4.5) |
 | Comments | N6 |
@@ -407,7 +407,7 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Ctrl+M | none | Zoom To (done) |
 | F3 / Shift+F3 | none | Next / previous result (done) |
 | Ctrl+C / Ctrl+A | none | Copy selection / select all, the whole book (done) |
-| Ctrl+Shift+H | none | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
+| Ctrl+Shift+H | none | AutoScroll; Up/Down or 0 to 9 change speed, minus turns round, Space pauses, Esc or a click stops (done) |
 | Alt+Left / Alt+Right | none | Previous / Next View (done) |
 | F6 / Shift+F6 | none | Next / previous part of the window (done) |
 | Alt+Shift+arrows | Alt+arrows | Move and nest a bookmark. Alt+Left alone is always Back (done) |

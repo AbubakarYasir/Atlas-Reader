@@ -206,7 +206,7 @@ Rectangle {
                 help: I18n.t("help.zoomIn")
                 helpTitle: I18n.t("zoom.in")
                 helpKeys: "Ctrl++"
-                onRun: ribbon.viewport.zoomBy(1.25)
+                onRun: ribbon.viewport.zoomStep(1)
             }
             RibbonButton {
                 iconName: "page_fit"
@@ -751,8 +751,8 @@ Rectangle {
     }
     AtlasMenu {
         id: zoomMenu
-        AtlasMenuItem { iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: ribbon.viewport.zoomBy(1.25) }
-        AtlasMenuItem { iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomBy(0.8) }
+        AtlasMenuItem { iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: ribbon.viewport.zoomStep(1) }
+        AtlasMenuItem { iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomStep(-1) }
         AtlasMenuItem {
             text: I18n.t("cmd.marqueeZoom")
             choice: true

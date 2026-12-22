@@ -14,6 +14,7 @@
 #include <QSGSimpleRectNode>
 #include <QSGSimpleTextureNode>
 #include <QSGTexture>
+#include <QStyleHints>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -52,7 +53,7 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     setFlag(ItemHasContents, true);
     setFlag(ItemIsFocusScope, true);
     setActiveFocusOnTab(true);
-    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton | Qt::BackButton | Qt::ForwardButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::OpenHandCursor);
     connect(this, &QQuickItem::activeFocusChanged, this, [this] {
@@ -76,9 +77,9 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     });
     connect(&autoScrollTimer_, &QTimer::timeout, this, [this] {
         const qreal before = contentY_;
-        if (singlePageMode() && atRowEnd(1)) {
+        if (singlePageMode() && atRowEnd(autoScrollSpeed_ > 0 ? 1 : -1)) {
             // A page that is all in view stays for as long as scrolling over it would take.
-            turnPull_ += autoScrollSpeed_;
+            turnPull_ += std::abs(autoScrollSpeed_);
             if (turnPull_ < height()) return;
         }
         turnPull_ = 0.0;
@@ -303,6 +304,24 @@ QVariantMap ReaderViewport::placeInPage() const {
             {QStringLiteral("across"), std::clamp(contentX_ / std::max<qreal>(1.0, contentWidth()), 0.0, 1.0)}};
 }
 
+QRectF ReaderViewport::partInView(int oneBasedPage) const {
+    if (oneBasedPage < 1 || static_cast<std::size_t>(oneBasedPage) > layout_.pageCount()) return {};
+    const auto index = static_cast<std::size_t>(oneBasedPage - 1);
+    if (singlePageMode() && layout_.rowOf(index) != singleRow_) return {};
+    const auto r = layout_.pageRect(index);
+    const QRectF seen = QRectF{toContent({0.0, 0.0}), QSizeF{width(), height()}}.intersected(QRectF{r.x, r.y, r.width, r.height});
+    if (seen.isEmpty()) return {};
+    return {(seen.x() - r.x) / r.width, (seen.y() - r.y) / r.height, seen.width() / r.width, seen.height() / r.height};
+}
+
+void ReaderViewport::centreOn(int oneBasedPage, qreal across, qreal down) {
+    if (oneBasedPage < 1 || static_cast<std::size_t>(oneBasedPage) > layout_.pageCount()) return;
+    const auto index = static_cast<std::size_t>(oneBasedPage - 1);
+    const auto r = layout_.pageRect(index);
+    setContentX(r.x + across * r.width - width() / 2.0);
+    scrollToPage(index, r.y + down * r.height - height() / 2.0);
+}
+
 void ReaderViewport::jumpToIndex(std::size_t index) {
     askedPage_ = index;
     fitPageFor(index);
@@ -373,10 +392,7 @@ QSizeF ReaderViewport::pageSizePoints(int oneBasedPage) const {
     return scale > 0.0 ? QSizeF{rect.width / scale, rect.height / scale} : QSizeF{};
 }
 
-void ReaderViewport::zoomBy(qreal factor) {
-    if (!(factor > 0.0)) return;
-    setZoom(zoom() * factor);
-}
+void ReaderViewport::zoomStep(int direction) { setZoom(atlas::reader::nextZoom(zoom(), direction)); }
 
 void ReaderViewport::resetZoom() { setZoom(1.0); }
 
@@ -897,8 +913,12 @@ void ReaderViewport::wheelEvent(QWheelEvent* event) {
         event->ignore();
         return;
     }
-    const QPoint pixels = event->pixelDelta();
-    const QPoint degrees = event->angleDelta();
+    QPoint pixels = event->pixelDelta();
+    QPoint degrees = event->angleDelta();
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && degrees.x() == 0) { // sideways, as in Foxit
+        pixels = pixels.transposed();
+        degrees = degrees.transposed();
+    }
     if (event->modifiers().testFlag(Qt::ControlModifier)) {
         const double steps = degrees.y() / 120.0;
         if (steps != 0.0) {
@@ -911,8 +931,11 @@ void ReaderViewport::wheelEvent(QWheelEvent* event) {
         event->accept();
         return;
     }
-    const qreal dy = !pixels.isNull() ? pixels.y() : degrees.y() / 120.0 * kLineStep * 1.5;
-    const qreal dx = !pixels.isNull() ? pixels.x() : degrees.x() / 120.0 * kLineStep * 1.5;
+    // One notch goes as many lines as Windows is set to, or a screen.
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    const qreal notchStep = lines > 0 ? std::min(lines * kLineStep / 2.0, height() * 0.9) : height() * 0.9;
+    const qreal dy = !pixels.isNull() ? pixels.y() : degrees.y() / 120.0 * notchStep;
+    const qreal dx = !pixels.isNull() ? pixels.x() : degrees.x() / 120.0 * notchStep;
     // One stroke on a touchpad turns one page; each notch of a wheel turns its own.
     const bool notch = pixels.isNull() && std::abs(degrees.y()) >= 120;
     if (!notch && dy != 0.0) {
@@ -999,13 +1022,9 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     }
     const bool ctrl = event->modifiers().testFlag(Qt::ControlModifier);
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
-    // AutoScroll (Foxit): Up/Down change the speed, Esc or any click stops it.
-    if (autoScrolling()) {
-        switch (event->key()) {
-        case Qt::Key_Down: changeAutoScrollSpeed(1); event->accept(); return;
-        case Qt::Key_Up: changeAutoScrollSpeed(-1); event->accept(); return;
-        default: break;
-        }
+    if (autoScrolling() && autoScrollKey(event)) {
+        event->accept();
+        return;
     }
     if (event->key() == Qt::Key_Escape) {
         if (!escape()) return QQuickItem::keyPressEvent(event);
@@ -1123,13 +1142,13 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_Equal:
         if (!ctrl) return QQuickItem::keyPressEvent(event);
         if (shift) rotateView(1);
-        else zoomBy(1.25);
+        else zoomStep(1);
         break;
     case Qt::Key_Minus:
     case Qt::Key_Underscore:
         if (!ctrl) return QQuickItem::keyPressEvent(event);
         if (shift) rotateView(-1);
-        else zoomBy(0.8);
+        else zoomStep(-1);
         break;
     case Qt::Key_1: // Foxit-compatible: Ctrl+1 actual size
         if (!ctrl) return QQuickItem::keyPressEvent(event);

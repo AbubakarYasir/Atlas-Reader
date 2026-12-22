@@ -3,6 +3,7 @@
 #include "app/annotations/AnnotationStyle.h"
 
 #include <QGuiApplication>
+#include <QScreen>
 #include <QColor>
 #include <QCryptographicHash>
 #include <QSettings>
@@ -130,6 +131,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         : settings.value(QStringLiteral("autoCheckUpdates"), false).toBool() ? 1 : 3;
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
+    windowPlace_ = settings.value(QStringLiteral("windowPlace")).toRect();
+    windowMaximized_ = settings.value(QStringLiteral("windowMaximized"), false).toBool();
     navPanelWidth_ = std::clamp(settings.value(QStringLiteral("navPanelWidth"), 240).toInt(), 160, 480);
     trimRecentFiles(recentFiles_);
     applyLayoutDirection();
@@ -493,7 +496,7 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
     // Four values, then the reading direction (beta.3), then the cover page and the
-    // part of the page that was at the top and the left (beta.4).
+    // part of the page that was at the top and the left, and how it was turned (beta.4).
     if (values.size() < 4) return {};
     // An INI file gives strings back: convert, or QML's === never matches the
     // saved fit mode and every book reopened at a fixed zoom instead.
@@ -515,16 +518,17 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
         position.insert(QStringLiteral("down"), values.at(6).toDouble());
         position.insert(QStringLiteral("across"), values.at(7).toDouble());
     }
+    if (values.size() >= 9) position.insert(QStringLiteral("turns"), std::clamp(values.at(8).toInt(), 0, 3));
     return position;
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft, bool coverPage, double down, double across) {
+                                  bool rightToLeft, bool coverPage, double down, double across, int turns) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across});
+    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -591,6 +595,30 @@ void AppPreferences::overrideThemeMode(const QString& mode) {
     emit themeChanged();
 }
 
+QRect AppPreferences::windowPlace(int width, int height) const {
+    for (const QScreen* screen : QGuiApplication::screens()) {
+        const QRect room = screen->availableGeometry();
+        // Enough of the title bar has to be there to take hold of.
+        const QRect bar{windowPlace_.topLeft(), QSize{windowPlace_.width(), 30}};
+        const QRect seen = bar.intersected(room);
+        if (windowPlace_.isEmpty() || seen.width() < std::min(200, bar.width()) || seen.height() < 20) continue;
+        return {windowPlace_.topLeft(), windowPlace_.size().boundedTo(room.size())};
+    }
+    const QScreen* main = QGuiApplication::primaryScreen();
+    const QRect room = main ? main->availableGeometry() : QRect{0, 0, width, height};
+    QRect place{QPoint{}, QSize{width, height}.boundedTo(room.size())};
+    place.moveCenter(room.center());
+    return place;
+}
+
+void AppPreferences::saveWindowPlace(const QRect& place, bool maximized) {
+    const QRect next = place.isEmpty() ? windowPlace_ : place;
+    if (next == windowPlace_ && maximized == windowMaximized_) return;
+    windowPlace_ = next;
+    windowMaximized_ = maximized;
+    save();
+}
+
 void AppPreferences::save() const {
     if (!persist_) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
@@ -607,6 +635,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
+    settings.setValue(QStringLiteral("windowPlace"), windowPlace_);
+    settings.setValue(QStringLiteral("windowMaximized"), windowMaximized_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);
     settings.setValue(QStringLiteral("rightPanel"), rightPanel_);
     settings.setValue(QStringLiteral("rightPanelWidth"), rightPanelWidth_);

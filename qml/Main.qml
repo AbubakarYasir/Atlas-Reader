@@ -9,11 +9,24 @@ import Atlas.Reader
 ApplicationWindow {
     id: root
 
-    width: 1280
-    height: 820
+    // As it was left (AppPreferences).
+    readonly property rect firstPlace: preferences.windowPlace(1280, 820)
+    x: firstPlace.x
+    y: firstPlace.y
+    width: firstPlace.width
+    height: firstPlace.height
     minimumWidth: 760
     minimumHeight: 560
-    visible: true
+    visibility: preferences.windowMaximized ? Window.Maximized : Window.Windowed
+    function savePlace() {
+        if (visibility === Window.Windowed) preferences.saveWindowPlace(Qt.rect(x, y, width, height), false)
+        else if (visibility === Window.Maximized) preferences.saveWindowPlace(Qt.rect(0, 0, 0, 0), true)
+    }
+    Timer { id: placeTimer; interval: 600; onTriggered: root.savePlace() }
+    onXChanged: placeTimer.restart()
+    onYChanged: placeTimer.restart()
+    onWidthChanged: placeTimer.restart()
+    onHeightChanged: placeTimer.restart()
     color: Theme.canvas
     // Full screen goes back to what the window was before, maximised or not.
     property int beforeFullScreen: Window.Windowed
@@ -30,6 +43,7 @@ ApplicationWindow {
     }
     // Windows itself can end it (Win+Down).
     onVisibilityChanged: visibility => {
+        placeTimer.restart()
         if (AppState.fullScreen && [Window.Windowed, Window.Maximized].indexOf(visibility) >= 0) AppState.fullScreen = false
     }
     // Foxit-style custom title bar; --native-frame keeps the system caption.
@@ -117,6 +131,7 @@ ApplicationWindow {
     // Atlas closes once a running save is done; a failed save keeps it open to say why.
     property bool closeAfterSave: false
     onClosing: (close) => {
+        savePlace()
         if (!readerController.held) return
         close.accepted = false
         closeAfterSave = true
@@ -202,8 +217,8 @@ ApplicationWindow {
         case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
         case "colors0": case "colors1": case "colors2": case "colors3":
             preferences.readingColors = parseInt(command.slice(6)); break
-        case "zoomIn": view.zoomBy(1.25); break
-        case "zoomOut": view.zoomBy(0.8); break
+        case "zoomIn": view.zoomStep(1); break
+        case "zoomOut": view.zoomStep(-1); break
         case "zoomTo": readerDialogs.openZoomTo(view); return
         case "actualSize": view.actualSize(); break
         case "fitPage": view.fitMode = ReaderViewport.Page; break
@@ -259,8 +274,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
     // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
-    Shortcut { sequences: ["Ctrl+=", "Ctrl+Num++"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(1.25) }
-    Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(0.8) }
+    Shortcut { sequences: ["Ctrl+=", "Ctrl+Num++"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(1) }
+    Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(-1) }
     // The page's own keys, for when a panel or a button has the keyboard.
     readonly property bool besidePage: activeViewport !== null && !activeViewport.activeFocus
     Shortcut { sequences: ["Ctrl+Shift+=", "Ctrl+Shift++"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(1) }
@@ -283,7 +298,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; onActivated: root.close() }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+Shift+Page Down"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Page Up"]; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
-    Shortcut { sequence: "Ctrl+G"; enabled: root.inReader && !AppState.chromeHidden; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
+    Shortcut { sequence: "Ctrl+G"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
     Shortcut { sequence: "Ctrl+F11"; onActivated: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false } }
     Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
@@ -313,7 +328,8 @@ ApplicationWindow {
         id: pdfDialog
         title: I18n.t("dialog.openPdf")
         nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
-        onAccepted: readerController.openLocalFile(selectedFile)
+        fileMode: FileDialog.OpenFiles
+        onAccepted: selectedFiles.forEach(file => readerController.openLocalFile(file))
     }
 
     Connections {
@@ -390,6 +406,8 @@ ApplicationWindow {
             else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
             else if (qaShow === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
             else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
+            else if (qaShow === "pages-zoom" && root.activeViewport) { preferences.navPanel = "pages"; root.activeViewport.zoom = 2 }
+            else if (qaShow === "read-mode" && reader.currentTab) { AppState.readMode = true; reader.currentTab.focusPageBox() }
             else if (qaShow.indexOf("menu:") === 0) {
                 const name = qaShow.slice(5)
                 if (name === "page" || name === "percent") { if (reader.currentTab) reader.currentTab.menuQa(name) }

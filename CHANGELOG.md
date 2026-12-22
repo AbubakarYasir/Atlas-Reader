@@ -71,6 +71,12 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Find shows results while you type and offers your last ten searches. The result in turn has a line round it, so it can be told without the colour.
 - The Library finds Arabic and Urdu titles however they are spelled, the words of a query in any order, and part of a word: بخاري finds البخاري. Volume 2 comes before volume 10, and Arabic names follow the alphabet.
 - A folder can be taken out of the Library (right-click it, or Del). No file is deleted, and books you opened or marked keep their bookmarks and comments.
+- The mouse does more on the page: Shift and the wheel go sideways, the Back and Forward buttons go through the views, the middle button starts AutoScroll, and the wheel goes as many lines as Windows is set to.
+- AutoScroll takes the keys 0 to 9 for its speed, minus to turn round, Space to pause and the arrows for the page.
+- Zoom In and Zoom Out go to the next zoom in the list. A click with Marquee Zoom goes one step in, with Ctrl one step out.
+- The Pages panel shows the part of the page in view; drag the box to move the page.
+- Go to Page and Find work in Read Mode and Full Screen. The page box no longer goes empty when you click it.
+- A book stays turned the way you left it. The window comes back where it was, at its size. Several files can be opened at once.
 - Search can include bookmarks and comments. They come first in the results, each with its icon.
 - Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.
 - A bookmark has a Properties window for its name, notes and tags.

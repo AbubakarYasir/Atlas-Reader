@@ -3,6 +3,7 @@
 #include "app/index/LibraryMetadataPolicy.h"
 #include "app/reader/PdfLinks.h"
 #include "app/storage/ReplaceFile.h"
+#include "core/reader/ViewportLayout.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
@@ -276,6 +277,10 @@ bool ReaderController::openExternalLink(const QString& url) const {
 void ReaderController::showInFolderAt(int index) const {
     if (index < 0 || index >= rowCount()) return;
     showPathInFolder(pathToQString(model_.sessions().at(static_cast<std::size_t>(index)).source));
+}
+
+QVariantList ReaderController::zoomLevels() {
+    return {atlas::reader::kZoomLevels.begin(), atlas::reader::kZoomLevels.end()};
 }
 
 void ReaderController::showPathInFolder(const QString& path) const {

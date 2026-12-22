@@ -302,9 +302,11 @@ add_library(atlas_reader_ui STATIC
     src/app/reader/PageThumbnailProvider.cpp
     src/app/reader/DocumentTextWorker.cpp
     src/app/reader/DocumentTextWorker.h
+    src/app/reader/OutlineObjects.cpp
     src/app/reader/PdfLinks.cpp
     src/app/reader/BooksSearch.cpp
     src/app/reader/BooksSearch.h
+    src/app/reader/OutlineObjects.h
     src/app/reader/PdfLinks.h
     src/app/reader/SearchSnippet.cpp
     src/app/reader/SearchSnippet.h

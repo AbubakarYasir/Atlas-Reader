@@ -1,4 +1,5 @@
 #include "app/reader/DocumentTextWorker.h"
+#include "app/reader/OutlineObjects.h"
 #include "app/reader/PdfLinks.h"
 #include "app/reader/SearchSnippet.h"
 
@@ -62,49 +63,6 @@ QVariantList rectsOf(const QPdfSelection& selection) {
     for (const QPolygonF& polygon : selection.bounds()) rects.push_back(polygon.boundingRect());
     return rects;
 }
-
-// qpdf's list of a book's objects can be many times the size of the PDF (157 MB
-// for a tagged book of 6 MB). This keeps only the objects that pages, bookmarks, links
-// and named places are made of, as the text arrives. qpdf writes each object from a
-// line of its own.
-class OutlineObjects final {
-public:
-    void add(const QByteArray& piece) {
-        pending_ += piece;
-        qsizetype start = 0;
-        for (qsizetype end; (end = pending_.indexOf('\n', start)) >= 0; start = end + 1)
-            line(QByteArrayView{pending_}.sliced(start, end + 1 - start));
-        pending_.remove(0, start);
-    }
-    [[nodiscard]] qsizetype size() const { return rest_.size() + kept_.size() + entry_.size() + pending_.size(); }
-    // The document without its objects, and the objects kept.
-    [[nodiscard]] QJsonObject rest() const { return QJsonDocument::fromJson(qpdfjson::validUtf8(rest_ + pending_)).object(); }
-    [[nodiscard]] QJsonObject objects() const { return QJsonDocument::fromJson("{" + kept_ + "}").object(); }
-
-private:
-    void line(QByteArrayView text) {
-        if (entry_.isEmpty()) {
-            if (text.startsWith("      \"obj:") || text.startsWith("      \"trailer\"")) entry_ = text.toByteArray();
-            else rest_ += text;
-            return;
-        }
-        entry_ += text;
-        if (!text.startsWith("      }")) return;
-        static constexpr const char* wanted[] = {"/Parent\"", "/Kids\"", "/First\"", "/Next\"", "/Title\"", "/Pages\"",
-                                                 "/S\": \"/", "/F\"", "/UF\"", "\"trailer\"", "\"/Link\"", "/Names\"",
-                                                 "/D\"", "/XYZ\"", "/Fit"};
-        // A list of links stands by itself; the numbers of a font's list do not name other objects.
-        const bool list = entry_.contains("\"value\": [") && entry_.contains(" R\"");
-        if ((list || std::ranges::any_of(wanted, [this](const char* key) { return entry_.contains(key); })) &&
-            !entry_.contains("\"/StructElem\"")) {
-            entry_.truncate(entry_.lastIndexOf('}') + 1);
-            if (!kept_.isEmpty()) kept_ += ',';
-            kept_ += entry_;
-        }
-        entry_.clear();
-    }
-    QByteArray pending_, entry_, rest_, kept_;
-};
 
 // Validate raw tree links before Qt constructs its eager bookmark model. Qt's
 // model can loop indefinitely on a /Next cycle, before our traversal runs.

@@ -1,6 +1,7 @@
 // What the links and bookmarks of a PDF do, read from the PDF itself, in a book made here.
 
 #include "app/reader/DocumentTextWorker.h"
+#include "app/reader/OutlineObjects.h"
 #include "app/reader/PdfLinks.h"
 
 #include <QDir>
@@ -129,12 +130,36 @@ void checkFollowing() {
     require(atlas::app::checkedAction({{QStringLiteral("page"), 1}, {QStringLiteral("fx"), 0.0}}, here).value(QStringLiteral("kind")).toString() == QStringLiteral("place"), "A page.");
 }
 
+// A tagged book has a long list of its structure for every page. Together they were
+// more than Atlas reads, and the book had no bookmarks. A long list of pages still counts.
+void checkLongLists() {
+    const auto list = [](int number, int items) {
+        QByteArray out = "      \"obj:" + QByteArray::number(number) + " 0 R\": {\n        \"value\": [\n";
+        for (int i = 0; i < items; ++i) out += "          \"" + QByteArray::number(100000 + i) + " 0 R\"" + (i + 1 < items ? ",\n" : "\n");
+        return out + "        ]\n      },\n";
+    };
+    atlas::app::OutlineObjects objects;
+    objects.add("{\n  \"qpdf\": [\n    {\n");
+    objects.add("      \"obj:1 0 R\": {\n        \"value\": {\n          \"/Kids\": \"3 0 R\",\n          \"/Type\": \"/Pages\"\n        }\n      },\n");
+    objects.add(list(2, 20));
+    const QByteArray pages = list(3, 20000);
+    objects.add(pages.first(1000)); // as it comes, in pieces
+    objects.add(pages.sliced(1000));
+    const QByteArray structure = list(4, 20000);
+    for (int i = 0; i < 400; ++i) objects.add(QByteArray{structure}.replace(0, 14, "      \"obj:" + QByteArray::number(1000 + i).first(3)));
+    require(objects.size() < 100 * 1024 * 1024, "The lists of the structure do not fill the memory.");
+    const QJsonObject kept = objects.objects();
+    require(kept.value(QStringLiteral("obj:3 0 R")).toObject().value(QStringLiteral("value")).toArray().size() == 20000, "The list of pages is there.");
+    require(kept.contains(QStringLiteral("obj:1 0 R")) && kept.contains(QStringLiteral("obj:2 0 R")) && kept.size() == 3, "What no page names is not.");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app{argc, argv};
     try {
+        checkLongLists();
         checkLinks();
         checkFollowing();
     } catch (const std::exception& error) {

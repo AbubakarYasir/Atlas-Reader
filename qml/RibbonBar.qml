@@ -12,7 +12,9 @@ Rectangle {
     id: ribbon
 
     property var viewport: null          // active ReaderViewport or null
-    property int currentTab: 1           // 0 File, 1 Home, 2 Edit, 3 View, 4 Accessibility, 5 Help
+    property int currentTab: 1           // 0 File, 1 Home, 2 Edit, 3 Comment, 4 View, 5 Accessibility, 6 Help
+    property var hub: null                // the open book's DocumentComments or null
+    readonly property bool canComment: hub !== null && hub.annotations.editable
     property bool backstageOpen: false
     property bool peek: false            // collapsed ribbon shown temporarily
     readonly property bool hasDocument: viewport !== null
@@ -36,8 +38,8 @@ Rectangle {
     color: Theme.chrome
 
     readonly property var tabs: [
-        { key: "ribbon.file" }, { key: "ribbon.home" }, { key: "ribbon.edit" }, { key: "ribbon.view" },
-        { key: "ribbon.accessibility" }, { key: "ribbon.help" }
+        { key: "ribbon.file" }, { key: "ribbon.home" }, { key: "ribbon.edit" }, { key: "ribbon.comment" },
+        { key: "ribbon.view" }, { key: "ribbon.accessibility" }, { key: "ribbon.help" }
     ]
 
     function zoomTo(factor) { if (viewport) viewport.zoom = factor }
@@ -199,6 +201,22 @@ Rectangle {
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.searchRequested()
             }
+            Separator { visible: ribbon.width >= 960 }
+            Repeater {   // Foxit has these on Home too; a narrow window finds them on Comment
+                model: [ReaderViewport.SelectAnnotationTool, ReaderViewport.TypewriterTool, ReaderViewport.HighlightTool]
+                delegate: RibbonButton {
+                    required property int modelData
+                    readonly property var entry: CommentTools.entry(modelData)
+                    visible: ribbon.width >= 960
+                    iconName: entry.icon
+                    text: I18n.t(entry.key)
+                    shortcutHint: entry.keys
+                    enabled: ribbon.canComment
+                    checkable: true
+                    checked: ribbon.hasDocument && ribbon.viewport.tool === modelData
+                    onClicked: ribbon.hub.useTool(modelData)
+                }
+            }
         }
 
         // Edit (Foxit: Hand, Select | Content | Add | Links: …, Bookmark, Auto Create
@@ -243,9 +261,114 @@ Rectangle {
             }
         }
 
-        // View
+        // Comment (Foxit: Hand, Select | Text Markup | Pin | Typewriter | Drawing | Manage Comments)
         RowLayout {
             visible: ribbon.currentTab === 3
+            anchors.left: parent.left
+            anchors.leftMargin: 4
+            height: parent.height
+            spacing: 2
+
+            component ToolButton: RibbonButton {
+                required property int tool
+                readonly property var entry: CommentTools.entry(tool)
+                iconName: entry.icon
+                text: I18n.t(entry.key)
+                shortcutHint: entry.keys
+                enabled: ribbon.canComment
+                checkable: true
+                checked: ribbon.hasDocument && ribbon.viewport.tool === tool
+                onClicked: ribbon.hub.useTool(tool)
+            }
+            component SmallToolButton: RibbonSmallButton {
+                required property int tool
+                readonly property var entry: CommentTools.entry(tool)
+                iconName: entry.icon
+                text: I18n.t(entry.key)
+                shortcutHint: entry.keys
+                enabled: ribbon.canComment
+                checkable: true
+                checked: ribbon.hasDocument && ribbon.viewport.tool === tool
+                onClicked: ribbon.hub.useTool(tool)
+            }
+
+            // Both are on the Home tab too: a narrow window leaves them out here.
+            RibbonButton {
+                visible: ribbon.width >= 960
+                iconName: "hand_left"
+                text: I18n.t("cmd.hand")
+                shortcutHint: "Alt+3"
+                checkable: true
+                checked: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
+                enabled: ribbon.hasDocument
+                onClicked: ribbon.setTool(ReaderViewport.HandTool)
+            }
+            RibbonButton {
+                visible: ribbon.width >= 960
+                iconName: "cursor"
+                text: I18n.t("cmd.selectText")
+                shortcutHint: "Alt+6"
+                checkable: true
+                checked: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
+                enabled: ribbon.hasDocument
+                onClicked: ribbon.setTool(ReaderViewport.SelectTool)
+            }
+            Separator { visible: ribbon.width >= 960 }
+            ToolButton { tool: ReaderViewport.HighlightTool; swatch: preferences.toolStyles.highlight.color }
+            Grid {
+                Layout.alignment: Qt.AlignVCenter
+                rows: 2
+                flow: Grid.TopToBottom
+                spacing: 4
+                SmallToolButton { tool: ReaderViewport.UnderlineTool }
+                SmallToolButton { tool: ReaderViewport.StrikeoutTool }
+                SmallToolButton { tool: ReaderViewport.AreaHighlightTool }
+                RibbonSmallButton {
+                    iconName: "search_square"
+                    text: I18n.t("comments.searchHighlight")
+                    enabled: ribbon.canComment
+                    onClicked: ribbon.searchRequested()
+                }
+            }
+            Separator {}
+            ToolButton { tool: ReaderViewport.NoteTool }
+            ToolButton { tool: ReaderViewport.TypewriterTool }
+            Separator {}
+            ToolButton { tool: ReaderViewport.PencilTool; swatch: preferences.toolStyles.pencil.color }
+            ToolButton { tool: ReaderViewport.MarkerTool; swatch: preferences.toolStyles.marker.color }
+            ToolButton { tool: ReaderViewport.EraserTool }
+            RibbonButton {
+                iconName: "shapes"
+                text: I18n.t("comment.drawing")
+                enabled: ribbon.canComment
+                menu: shapesMenu
+            }
+            Grid {
+                Layout.alignment: Qt.AlignVCenter
+                rows: 2
+                flow: Grid.TopToBottom
+                spacing: 4
+                SmallToolButton { tool: ReaderViewport.SelectAnnotationTool }
+                SmallToolButton { tool: ReaderViewport.LassoTool }
+            }
+            Separator {}
+            RibbonButton {
+                iconName: "comment_multiple"
+                text: I18n.t("comments.manage")
+                enabled: ribbon.hub !== null
+                menu: manageMenu
+            }
+            RibbonButton {
+                iconName: "arrow_export"
+                text: I18n.t("comments.exportShort")
+                enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
+                menu: exportMenu
+            }
+        }
+
+        // View
+        RowLayout {
+            visible: ribbon.currentTab === 4
             anchors.left: parent.left
             anchors.leftMargin: 4
             height: parent.height
@@ -346,7 +469,7 @@ Rectangle {
 
         // Accessibility
         RowLayout {
-            visible: ribbon.currentTab === 4
+            visible: ribbon.currentTab === 5
             anchors.left: parent.left
             anchors.leftMargin: 4
             height: parent.height
@@ -367,7 +490,7 @@ Rectangle {
 
         // Help
         RowLayout {
-            visible: ribbon.currentTab === 5
+            visible: ribbon.currentTab === 6
             anchors.left: parent.left
             anchors.leftMargin: 4
             height: parent.height
@@ -409,15 +532,23 @@ Rectangle {
     // ---- menus
     // Visual QA (--show menu:<name>)
     function menuQa(name) {
-        const menus = { clipboard: clipboardMenu, zoom: zoomMenu, fit: fitMenu, rotate: rotateMenu, colors: colorsMenu, view: viewSettingMenu }
+        const menus = { clipboard: clipboardMenu, zoom: zoomMenu, fit: fitMenu, rotate: rotateMenu, colors: colorsMenu, view: viewSettingMenu,
+                        shapes: shapesMenu, manage: manageMenu, export: exportMenu }
         if (menus[name]) menus[name].popup(ribbon, ribbon.width / 3, ribbon.height)
     }
     AtlasMenu {
         id: clipboardMenu
+        property bool canPaste: false
+        onAboutToShow: canPaste = ribbon.canComment && ribbon.hub.annotations.canPaste()
         AtlasMenuItem {
             text: I18n.t("action.copy") + "\tCtrl+C"
             enabled: ribbon.hasDocument && ribbon.viewport.selectedText.length > 0
             onTriggered: ribbon.viewport.copySelection()
+        }
+        AtlasMenuItem {
+            text: I18n.t("comment.paste") + "\tCtrl+V"
+            enabled: ribbon.canComment && clipboardMenu.canPaste
+            onTriggered: ribbon.hub.annotations.paste(ribbon.viewport.currentPage - 1)
         }
         AtlasMenuItem {
             text: I18n.t("action.selectAll") + "\tCtrl+A"
@@ -429,6 +560,70 @@ Rectangle {
             enabled: ribbon.hasDocument && ribbon.viewport.selectedText.length > 0
             onTriggered: ribbon.viewport.clearSelection()
         }
+    }
+    AtlasMenu {
+        id: shapesMenu
+        Repeater {
+            model: CommentTools.shapes
+            delegate: AtlasMenuItem {
+                required property int modelData
+                text: I18n.t(CommentTools.entry(modelData).key)
+                checkable: true
+                checked: ribbon.hasDocument && ribbon.viewport.tool === modelData
+                onTriggered: ribbon.hub.useTool(modelData)
+            }
+        }
+    }
+    AtlasMenu {
+        id: manageMenu
+        AtlasMenuItem {
+            text: I18n.t("panel.comments")
+            checkable: true
+            checked: preferences.navPanel === "comments"
+            onTriggered: preferences.navPanel = checked ? "comments" : ""
+        }
+        AtlasMenuItem {
+            text: I18n.t("comment.format")
+            checkable: true
+            checked: preferences.rightPanel === "format"
+            onTriggered: preferences.rightPanel = checked ? "format" : ""
+        }
+        MenuSeparator {}
+        AtlasMenuItem {
+            text: I18n.t("comments.showAll") + "\tCtrl+8"
+            enabled: ribbon.hub !== null && !ribbon.hub.annotations.showAll
+            onTriggered: ribbon.hub.annotations.showAll = true
+        }
+        AtlasMenuItem {
+            text: I18n.t("comments.hideAll") + "\tCtrl+Shift+8"
+            enabled: ribbon.hub !== null && ribbon.hub.annotations.showAll
+            onTriggered: ribbon.hub.annotations.showAll = false
+        }
+        MenuSeparator {}
+        AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: ribbon.hub.overlay.openAllNotes(ribbon.hub.annotations.idsWithText()) }
+        AtlasMenuItem {
+            text: I18n.t("comments.closeNotes")
+            enabled: ribbon.hub !== null && ribbon.hub.overlay.openCount > 0
+            onTriggered: ribbon.hub.overlay.closeAllNotes()
+        }
+        MenuSeparator {}
+        AtlasMenuItem {
+            text: I18n.t("comments.keepTool")
+            checkable: true
+            checked: preferences.keepTool
+            onTriggered: preferences.keepTool = checked
+        }
+        AtlasMenuItem { text: I18n.t("comments.preferences"); onTriggered: ribbon.preferencesRequested("commenting") }
+    }
+    AtlasMenu {
+        id: exportMenu
+        AtlasMenuItem { text: I18n.t("comments.exportAll") + "\tCtrl+L"; onTriggered: ribbon.hub.exportComments("all", false) }
+        AtlasMenuItem {
+            text: I18n.t("comments.exportSelected")
+            enabled: ribbon.hub !== null && ribbon.hub.annotations.selection.length > 0
+            onTriggered: ribbon.hub.exportComments("selected", false)
+        }
+        AtlasMenuItem { text: I18n.t("comments.exportHighlights") + "\tCtrl+I"; onTriggered: ribbon.hub.exportComments("all", true) }
     }
     AtlasMenu {
         id: zoomMenu

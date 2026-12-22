@@ -64,6 +64,10 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     pageTextTimer_.setInterval(300);
     connect(&pageTextTimer_, &QTimer::timeout, this, &ReaderViewport::requestPageText);
     connect(this, &ReaderViewport::currentPageChanged, this, [this] { pageTextTimer_.start(); });
+    // Everything placed over a selection moves with the page.
+    connect(this, &ReaderViewport::scrollChanged, this, &ReaderViewport::selectionFrameChanged);
+    connect(this, &ReaderViewport::layoutChanged, this, &ReaderViewport::selectionFrameChanged);
+    connect(this, &ReaderViewport::selectionChanged, this, &ReaderViewport::selectionFrameChanged);
 }
 
 std::vector<QSGTexture*> ReaderViewport::takeTextures() {

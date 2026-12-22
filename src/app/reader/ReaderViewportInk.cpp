@@ -256,6 +256,26 @@ QRectF ReaderViewport::selectionFrame() const {
     return toItem(static_cast<std::size_t>(page), *box).adjusted(-4, -4, 4, 4);
 }
 
+QRectF ReaderViewport::pageFrame(int page) const {
+    if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return {};
+    const auto on = static_cast<std::size_t>(page);
+    return singlePageMode() && layout_.rowOf(on) != singleRow_ ? QRectF{} : toItem(on, Rect{0, 0, 1, 1});
+}
+
+QRectF ReaderViewport::frameOf(const QString& id) const {
+    const Annotation* a = annotations_ ? annotations_->editor().find(id.toStdString()) : nullptr;
+    if (a == nullptr || pageFrame(static_cast<int>(a->page)).isEmpty()) return {};
+    return toItem(a->page, bounds(*a));
+}
+
+QRectF ReaderViewport::textSelectionFrame() const {
+    if (selectionRects_.isEmpty() || pageFrame(selectionPage_).isEmpty()) return {};
+    QRectF points;
+    for (const QVariant& rect : selectionRects_) points = points.united(rect.toRectF());
+    const auto on = static_cast<std::size_t>(selectionPage_);
+    return pointsToContent(on, points).translated(horizontalInset() - contentX_, -contentY_);
+}
+
 bool ReaderViewport::selectionResizable() const {
     if (!annotations_ || !annotations_->editable() || annotations_->selected().empty()) return false;
     return std::all_of(annotations_->selected().begin(), annotations_->selected().end(), [this](const std::string& id) {
@@ -757,6 +777,7 @@ void ReaderViewport::toolDone() {
 // half-done move does not.
 void ReaderViewport::mouseUngrabEvent() {
     pressed_ = false;
+    if (std::exchange(selectingText_, false)) emit drawingChanged();
     endGesture(gesture_ == Gesture::stroke || gesture_ == Gesture::erase);
 }
 
@@ -819,6 +840,27 @@ bool ReaderViewport::markSelection(int tool) {
     clearSelection();
     annotations_->select({id});
     return true;
+}
+
+int ReaderViewport::markSearchHits() {
+    if (!annotations_) return 0;
+    std::vector<Annotation> marks;
+    for (const QVariant& value : std::as_const(searchHits_)) {
+        const QVariantMap hit = value.toMap();
+        const int page = hit.value(QStringLiteral("page")).toInt();
+        if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) continue;
+        Annotation mark = styled(Kind::highlight, static_cast<std::size_t>(page));
+        const PageSize size = pageSize(mark.page);
+        for (const QVariant& rect : hit.value(QStringLiteral("rects")).toList()) {
+            const QRectF r = rect.toRectF();
+            if (r.isEmpty()) continue;
+            mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
+                                                          onPage({r.right() / size.width, r.bottom() / size.height}))));
+        }
+        if (!mark.quads.empty()) marks.push_back(std::move(mark));
+    }
+    const auto count = static_cast<int>(marks.size());
+    return annotations_->addAll(std::move(marks)) ? count : 0;
 }
 
 // As wide as its longest line, up to the page's edge, where it wraps. `corner` is

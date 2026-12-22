@@ -8,6 +8,7 @@ AtlasMenu {
     MenuSeparator {}
     AtlasMenuItem { text: I18n.t("panel.bookmarks"); checkable: true; checked: preferences.navPanel === "bookmarks"; onTriggered: preferences.navPanel = checked ? "bookmarks" : "" }
     AtlasMenuItem { text: I18n.t("panel.pages"); checkable: true; checked: preferences.navPanel === "pages"; onTriggered: preferences.navPanel = checked ? "pages" : "" }
+    AtlasMenuItem { text: I18n.t("panel.comments"); checkable: true; checked: preferences.navPanel === "comments"; onTriggered: preferences.navPanel = checked ? "comments" : "" }
     AtlasMenuItem { text: I18n.t("panel.signatures"); checkable: true; checked: preferences.navPanel === "signatures"; onTriggered: preferences.navPanel = checked ? "signatures" : "" }
     MenuSeparator {}
     AtlasMenuItem {

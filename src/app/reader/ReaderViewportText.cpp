@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace atlas::app {
 
@@ -418,6 +419,8 @@ void ReaderViewport::setTool(int tool) {
     tool_ = tool;
     markupPending_ = -1;
     lastDrawing_.clear(); // the next drawing is a new one
+    // A click beside a selection only lets go of it. The first click of a tool just picked must do its work.
+    if (annotations_ && tool > LassoTool) annotations_->clearSelection();
     updateToolCursor();
     emit toolChanged();
     scheduleRender(); // a drawing tool wants the page image at hand
@@ -483,6 +486,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     case StrikeoutTool:
     case SquigglyTool:
         if (pressPage_) {
+            if (!std::exchange(selectingText_, true)) emit drawingChanged();
             selectText(*pressPage_, contentToPoints(*pressPage_, toContent(pressPos_)),
                        contentToPoints(*pressPage_, toContent(event->position())));
         }
@@ -496,6 +500,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (std::exchange(selectingText_, false)) emit drawingChanged();
     if (!pressed_) return;
     pressed_ = false;
     if (gesture_ != Gesture::none) {
@@ -536,6 +541,18 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
     event->accept();
 }
 
+void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
+    if (!hoveredAnnotation_.isEmpty()) {
+        hoveredAnnotation_.clear();
+        emit hoveredAnnotationChanged();
+    }
+    if (!hoveredLink_.isEmpty()) {
+        hoveredLink_.clear();
+        emit hoveredLinkChanged();
+    }
+    QQuickItem::hoverLeaveEvent(event);
+}
+
 void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     const auto link = linkAt(event->position());
     const QString target = link ? (link->value(QStringLiteral("url")).toString().isEmpty()
@@ -548,10 +565,15 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         if (!target.isEmpty()) setCursor(Qt::PointingHandCursor);
         else updateToolCursor();
     }
+    const QString over = drawing() ? QString{} : annotationAt(event->position().x(), event->position().y());
+    if (over != hoveredAnnotation_) {
+        hoveredAnnotation_ = over;
+        emit hoveredAnnotationChanged();
+    }
     int kind = -1;
     if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
         kind = handleAt(event->position());
-        if (kind < 0 && !annotationAt(event->position().x(), event->position().y()).isEmpty()) kind = 8;
+        if (kind < 0 && !over.isEmpty()) kind = 8;
     }
     if (kind == hoverKind_) return;
     hoverKind_ = kind;

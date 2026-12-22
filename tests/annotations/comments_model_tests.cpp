@@ -1,6 +1,7 @@
 // N6.4: the Comments panel's rows and the shared Undo, on a copy of fixture A020.
 
 #include "app/annotations/AnnotationDocument.h"
+#include "app/annotations/CommentExport.h"
 #include "app/annotations/CommentsModel.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/history/DocumentHistory.h"
@@ -10,6 +11,9 @@
 #include <QDeadlineTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <filesystem>
@@ -56,6 +60,21 @@ QString idWith(const CommentsModel& model, const QString& contents) {
     return {};
 }
 
+// Exports through the model and gives back the file, or the error.
+QByteArray exported(CommentsModel& model, const QString& file, const QString& format, const QString& scope, QString& error) {
+    bool done = false;
+    const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&) {
+        error = why;
+        done = true;
+    });
+    model.exportTo(QUrl::fromLocalFile(file), format, scope, {{QStringLiteral("title"), QStringLiteral("My *book*")},
+        {QStringLiteral("pageCount"), 3}, {QStringLiteral("pageHeading"), QStringLiteral("Page %1")}});
+    waitFor([&] { return done; }, "the export");
+    QObject::disconnect(link);
+    QFile result{file};
+    return result.open(QIODevice::ReadOnly) ? result.readAll() : QByteArray{};
+}
+
 void check(const QString& folder) {
     const QString pdf = folder + QStringLiteral("/book.pdf");
     require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A020_annotations.pdf"), pdf), "Copying the fixture.");
@@ -82,8 +101,8 @@ void check(const QString& folder) {
     waitFor([&] { return document.status() == QStringLiteral("ready") && model.total() > 0; }, "annotations");
 
     // Nineteen in the PDF; one is a reply, one the PDF itself hides.
-    require(model.total() == 17 && model.shown() == 17 && rowsOf(model, CommentsModel::headerRow) == 3
-                && rowsOf(model, CommentsModel::replyRow) == 1,
+    require(model.total() == 17 && model.shown() == 17 && rowsOf(model, CommentsModel::HeaderRow) == 3
+                && rowsOf(model, CommentsModel::ReplyRow) == 1,
             "By page, with the reply apart: " + std::to_string(model.total()));
     const QString note = idWith(model, QStringLiteral("first thought"));
     const QString reply = idWith(model, QStringLiteral("a reply"));
@@ -97,6 +116,42 @@ void check(const QString& folder) {
     QVariantMap words;
     words.insert(wanted.front(), QStringLiteral("كِتَابٌ عظيم"));
     model.addMarkedText(words);
+    while (wanted.size() > 1) wanted.removeLast();
+    {
+        QString error;
+        const auto json = QJsonDocument::fromJson(exported(model, folder + QStringLiteral("/all.atlas-comments.json"),
+                                                           QStringLiteral("json"), QStringLiteral("all"), error)).object();
+        const QJsonArray list = json.value(QStringLiteral("comments")).toArray();
+        require(error.isEmpty() && json.value(QStringLiteral("format")).toString() == QStringLiteral("atlas-comments"), "JSON is written.");
+        // Comments the PDF hides, or that have nothing Atlas can tell, are left out.
+        int replies = 0, marks = 0;
+        double lastPage = 0;
+        for (const auto& value : list) {
+            const auto item = value.toObject();
+            replies += item.contains(QStringLiteral("replyTo")) ? 1 : 0;
+            marks += item.value(QStringLiteral("markedText")).toString() == QStringLiteral("كِتَابٌ عظيم") ? 1 : 0;
+            require(item.value(QStringLiteral("page")).toDouble() >= lastPage, "In page order.");
+            lastPage = item.value(QStringLiteral("page")).toDouble();
+        }
+        require(list.size() >= 15 && replies == 1 && marks == 1, "Everything is there once: " + std::to_string(list.size()));
+        const QString markdown = QString::fromUtf8(exported(model, folder + QStringLiteral("/all.md"), QStringLiteral("markdown"),
+                                                            QStringLiteral("all"), error));
+        require(markdown.startsWith(QStringLiteral("# My \\*book\\*\n\n## Page 1\n")) && markdown.contains(QStringLiteral("> كِتَابٌ عظيم"))
+                    && markdown.contains(QStringLiteral("  - **note**")),
+                "Markdown has headings, quotes and indented replies:\n" + markdown.left(400).toStdString());
+        const QString text = QString::fromUtf8(exported(model, folder + QStringLiteral("/words.txt"), QStringLiteral("text"),
+                                                        QStringLiteral("all"), error));
+        require(text.contains(QStringLiteral("كِتَابٌ عظيم")) && !text.contains(QStringLiteral("first thought")), "Only the marked words.");
+        document.select({note.toStdString()});
+        const auto some = QJsonDocument::fromJson(exported(model, folder + QStringLiteral("/some.json"), QStringLiteral("json"),
+                                                           QStringLiteral("selected"), error)).object();
+        require(some.value(QStringLiteral("comments")).toArray().size() == 2, "The selected note with its reply.");
+        document.clearSelection();
+        exported(model, pdf, QStringLiteral("json"), QStringLiteral("all"), error);
+        require(error == QStringLiteral("isPdf"), "Never over the book.");
+        exported(model, folder + QStringLiteral("/no such folder/x.json"), QStringLiteral("json"), QStringLiteral("all"), error);
+        require(error == QStringLiteral("writeFailed"), "A bad folder is told.");
+    }
     model.setQuery(QStringLiteral("كتاب"));
     require(model.shown() == 1 && model.markedText(wanted.front()).startsWith(QStringLiteral("ك")), "Found without its marks.");
     model.setQuery(QStringLiteral("a REPLY"));
@@ -105,11 +160,11 @@ void check(const QString& folder) {
     model.setKinds({QStringLiteral("ink")});
     require(model.shown() == 1 && model.total() == 17, "Only drawings.");
     model.setKinds({});
-    for (int sort = CommentsModel::byPage; sort <= CommentsModel::byColor; ++sort) {
+    for (int sort = CommentsModel::ByPage; sort <= CommentsModel::ByColor; ++sort) {
         model.setSortBy(sort);
-        require(model.shown() == 17 && rowsOf(model, CommentsModel::commentRow) == 17, "Every order shows them all.");
+        require(model.shown() == 17 && rowsOf(model, CommentsModel::CommentRow) == 17, "Every order shows them all.");
     }
-    model.setSortBy(CommentsModel::byPage);
+    model.setSortBy(CommentsModel::ByPage);
     const int all = model.rowCount();
     model.toggleGroup(0);
     require(model.rowCount() < all && model.shown() == 17, "A closed group hides its rows.");

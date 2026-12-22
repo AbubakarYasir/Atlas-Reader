@@ -331,6 +331,34 @@ std::string AnnotationDocument::add(Annotation annotation) {
     return finish(editor_.add(std::move(annotation))) ? id : std::string{};
 }
 
+QStringList AnnotationDocument::idsWithText() const {
+    QStringList ids;
+    for (const Annotation* a : editor_.all()) {
+        if (!a->contents.empty() && a->replyTo.empty() && !a->hiddenInPdf && a->kind != Kind::freeText) ids << qs(a->id);
+    }
+    return ids;
+}
+
+QString AnnotationDocument::firstEditable() const {
+    for (const Annotation* a : editor_.all()) {
+        if (a->editable && a->replyTo.empty() && !a->hiddenInPdf) return qs(a->id);
+    }
+    return {};
+}
+
+bool AnnotationDocument::addAll(std::vector<Annotation> annotations) {
+    if (annotations.empty()) return false;
+    if (!editable()) {
+        emit refused(status_);
+        return false;
+    }
+    for (Annotation& a : annotations) {
+        a.id = newId();
+        a.author = utf8(author_);
+    }
+    return finish(editor_.paste(std::move(annotations), 0, 0));
+}
+
 bool AnnotationDocument::removeSelected() { return editable() && !selection_.empty() && finish(editor_.remove(selection_)); }
 
 bool AnnotationDocument::duplicateSelected() {

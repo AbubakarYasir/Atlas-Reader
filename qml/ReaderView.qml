@@ -10,6 +10,7 @@ Item {
     signal linkConfirmRequested(string url)
     signal toastRequested(string text)
     signal preferencesRequested()
+    signal preferencesPageRequested(string page)
 
     function cycleTab(step) {
         const count = tabRepeater.count
@@ -38,6 +39,7 @@ Item {
                 onLinkConfirmRequested: (url) => reader.linkConfirmRequested(url)
                 onToastRequested: (text) => reader.toastRequested(text)
                 onPreferencesRequested: reader.preferencesRequested()
+                onPreferencesPageRequested: (page) => reader.preferencesPageRequested(page)
             }
         }
     }

@@ -52,6 +52,7 @@ public:
 
     [[nodiscard]] AnnotationService* service() const { return service_; }
     void setService(AnnotationService* service);
+    [[nodiscard]] QString path() const { return path_; }
     [[nodiscard]] QString status() const { return status_; }
     [[nodiscard]] QString statusReason() const { return statusReason_; }
     [[nodiscard]] bool editable() const { return status_ == QStringLiteral("ready") || status_ == QStringLiteral("pdfUnread"); }
@@ -81,6 +82,8 @@ public:
     Q_INVOKABLE bool styleSelected(const QColor& color, qreal opacity, qreal width); // negative: leave as it is
     // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
     Q_INVOKABLE QVariantMap info(const QString& id) const;
+    Q_INVOKABLE QStringList idsWithText() const; // shown ones that have a note, replies left out
+    Q_INVOKABLE QString firstEditable() const; // in page order, or ""
     Q_INVOKABLE bool setContents(const QString& id, const QString& text);
     Q_INVOKABLE QString reply(const QString& id, const QString& text); // the reply's ID, or ""
     Q_INVOKABLE bool remove(const QString& id);
@@ -93,6 +96,8 @@ public:
     // A new annotation of Atlas's own; the ID, author and time are filled in.
     // Returns its ID, or "" when it was refused.
     std::string add(annotations::Annotation annotation);
+    // Several new ones as one step. Returns false when they were refused.
+    bool addAll(std::vector<annotations::Annotation> annotations);
     bool setText(const std::string& id, const QString& text, const annotations::Rect& box, float fontSize);
     // One more stroke for a drawing made a moment ago; false when it cannot take it.
     bool addStroke(const std::string& id, annotations::Stroke stroke);

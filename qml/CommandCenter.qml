@@ -24,7 +24,9 @@ Item {
     implicitHeight: Theme.qatButton
 
     // id, label key, shortcut, icon, needs an open document
-    readonly property var commands: [
+    readonly property var commands: baseCommands.concat(CommentTools.all.map(
+        t => ({ id: "comment:" + t.tool, key: t.key, keys: t.keys, icon: t.icon, doc: true })))
+    readonly property var baseCommands: [
         { id: "open", key: "action.openPdf", keys: "Ctrl+O", icon: "folder_open", doc: false },
         { id: "addFolder", key: "library.addFolder", keys: "Ctrl+Shift+O", icon: "folder_add", doc: false },
         { id: "library", key: "nav.library", keys: "", icon: "library", doc: false },
@@ -36,6 +38,12 @@ Item {
         { id: "bookmark", key: "bookmarks.add", keys: "Ctrl+B", icon: "bookmark", doc: true },
         { id: "autoBookmarks", key: "autoBookmarks.title", keys: "", icon: "text_bullet_list_tree", doc: true },
         { id: "bookmarksPanel", key: "panel.bookmarks", keys: "", icon: "bookmark", doc: true },
+        { id: "commentsPanel", key: "panel.comments", keys: "", icon: "comment_multiple", doc: true },
+        { id: "formatPanel", key: "comment.format", keys: "", icon: "color", doc: true },
+        { id: "exportComments", key: "comments.export", keys: "Ctrl+L", icon: "arrow_export", doc: true },
+        { id: "exportHighlights", key: "comments.exportHighlights", keys: "Ctrl+I", icon: "arrow_export", doc: true },
+        { id: "showComments", key: "comments.showAll", keys: "Ctrl+8", icon: "comment_multiple", doc: true },
+        { id: "hideComments", key: "comments.hideAll", keys: "Ctrl+Shift+8", icon: "comment_multiple", doc: true },
         { id: "signaturesPanel", key: "panel.signatures", keys: "", icon: "signature", doc: true },
         { id: "pagesPanel", key: "panel.pages", keys: "", icon: "document_copy", doc: true },
         { id: "togglePanels", key: "panel.navigation", keys: "F4", icon: "panel_left", doc: true },

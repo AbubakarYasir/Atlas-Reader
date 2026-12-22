@@ -253,8 +253,12 @@ add_library(atlas_reader_ui STATIC
     src/app/annotations/AnnotationPainter.h
     src/app/annotations/AnnotationService.cpp
     src/app/annotations/AnnotationService.h
+    src/app/annotations/CommentExport.cpp
+    src/app/annotations/CommentExport.h
     src/app/annotations/CommentsModel.cpp
     src/app/annotations/CommentsModel.h
+    src/app/storage/ExportFile.cpp
+    src/app/storage/ExportFile.h
     src/app/document/FileRevision.cpp
     src/app/document/FileRevision.h
     src/app/document/QpdfAnnotationReader.cpp
@@ -322,7 +326,7 @@ set(ATLAS_QML_FILES
     qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
 # Place every QML file at the module root so the module's qmldir (and its
@@ -332,7 +336,7 @@ foreach(qml_file IN LISTS ATLAS_QML_FILES)
     set_source_files_properties(${qml_file} PROPERTIES QT_RESOURCE_ALIAS ${qml_name})
 endforeach()
 set_source_files_properties(qml/i18n/Strings.js PROPERTIES QT_RESOURCE_ALIAS i18n/Strings.js)
-set_source_files_properties(qml/Theme.qml qml/I18n.qml qml/AppState.qml
+set_source_files_properties(qml/Theme.qml qml/I18n.qml qml/AppState.qml qml/CommentTools.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 file(GLOB ATLAS_ICON_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS assets/icons/*.svg)
 

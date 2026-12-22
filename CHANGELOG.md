@@ -35,7 +35,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 
 **New icon**
 
-- Atlas has a new icon, an open doorway, in the app, the installer and on PDF files.
+- Atlas has a new icon, an open doorway, in the app, the installer and on PDF files. It is as large on the taskbar as the icons beside it.
+- Toolbar icons are larger, the size Foxit uses. The toolbar's height is the same.
 
 ## Design correction (unreleased) (2026-12-10)
 
@@ -55,6 +56,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 
 ## N6 started: annotation core (unreleased) (2026-12-10)
 
+- A **Comment** tab with highlight, underline, strikeout, area highlight, note, typewriter, pencil, highlighter, eraser, shapes, select and lasso. Each tool remembers its colour, width and opacity, in the Format panel.
+- A **Comments** panel lists every comment of the book. Sort, filter, search, reply, hide and export (JSON, Markdown, highlighted text).
+- Notes open beside their mark. One Undo covers comments and bookmarks. New Preferences pages: Commenting and Tablet.
+- Comments stay in Atlas for now. Saving them into the PDF comes next.
 - N6 Ink + annotations has begun on its own branch. First part: the engine behind every annotation type (ink, highlight, underline, strikeout, notes, text boxes, lines, arrows, rectangles, ellipses), with exact placement on rotated and cropped pages, a partial eraser, lasso and rectangle selection, move and resize, and undo/redo. No screens yet ([ADR-0012](docs/decisions/ADR-0012-annotation-model-and-pdf-route.md)).
 
 ## 2.0.0-beta.3.1: update to beta 3 (2026-12-06)

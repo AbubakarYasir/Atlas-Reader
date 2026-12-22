@@ -10,6 +10,8 @@ Rectangle {
     id: panel
 
     required property var view          // ReaderViewport
+    property bool canMark: false       // the results can be highlighted
+    signal markRequested()
     signal closeRequested()
 
     function focusField(text) {
@@ -128,6 +130,15 @@ Rectangle {
             visible: panel.view.searching
             value: panel.view.searchProgress
             Accessible.name: I18n.t("find.searching")
+        }
+        AtlasButton {
+            Layout.leftMargin: Theme.md
+            Layout.rightMargin: Theme.md
+            Layout.bottomMargin: Theme.sm
+            visible: panel.canMark && !panel.view.searching && panel.view.searchHits.length > 0
+            iconName: "highlight"
+            text: I18n.t("comments.highlightResults")
+            onClicked: panel.markRequested()
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 

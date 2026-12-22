@@ -1,9 +1,15 @@
 #include "app/annotations/CommentsModel.h"
 
+#include "app/annotations/CommentExport.h"
+#include "app/storage/ExportFile.h"
 #include "core/reader/TextSearch.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QFileInfo>
+#include <QFuture>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <map>
@@ -50,7 +56,7 @@ void CommentsModel::setDocument(AnnotationDocument* document) {
 }
 
 void CommentsModel::setSortBy(int sort) {
-    sort = std::clamp<int>(sort, byPage, byColor);
+    sort = std::clamp<int>(sort, ByPage, ByColor);
     if (sort_ == sort) return;
     sort_ = sort;
     collapsed_.clear();
@@ -80,7 +86,7 @@ void CommentsModel::setAuthors(const QStringList& authors) {
 }
 
 void CommentsModel::toggleGroup(int row) {
-    if (row < 0 || row >= rowCount() || rows_[static_cast<std::size_t>(row)].type != headerRow) return;
+    if (row < 0 || row >= rowCount() || rows_[static_cast<std::size_t>(row)].type != HeaderRow) return;
     const QString group = rows_[static_cast<std::size_t>(row)].group;
     if (!collapsed_.remove(group)) collapsed_.insert(group);
     rebuild();
@@ -103,6 +109,48 @@ void CommentsModel::addMarkedText(const QVariantMap& texts) {
     if (!query_.isEmpty()) rebuild_.start(); // it can match now
     if (!rows_.empty()) emit dataChanged(index(0), index(rowCount() - 1), {MarkedTextRole});
     askForText();
+    if (export_ && asked_.isEmpty()) runExport();
+}
+
+void CommentsModel::exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info) {
+    if (!document_ || export_) return;
+    export_ = Export{target, format, scope, info};
+    askForText();
+    if (asked_.isEmpty()) runExport();
+}
+
+void CommentsModel::runExport() {
+    const Export job = *std::exchange(export_, std::nullopt);
+    const auto finish = [this, target = job.target](const QString& error) { emit exportFinished(error, target); };
+    if (!document_) return;
+    const auto& chosen = document_->selected();
+    const auto isChosen = [&](const std::string& id) { return std::ranges::find(chosen, id) != chosen.end(); };
+    std::vector<Annotation> comments;
+    QHash<QString, QString> words;
+    const bool withText = job.info.value(QStringLiteral("withText"), true).toBool();
+    for (const Annotation* a : document_->editor().all()) {
+        if (a->hiddenInPdf || (a->kind == Kind::other && a->contents.empty())) continue;
+        if (job.scope == QStringLiteral("selected") && !isChosen(a->id) && !isChosen(a->replyTo)) continue;
+        comments.push_back(*a);
+        if (const QString text = markedText(qs(a->id)); withText && !text.isEmpty()) words.insert(qs(a->id), text);
+    }
+    if (comments.empty()) return finish(QStringLiteral("nothing"));
+    CommentExportInfo info{job.info.value(QStringLiteral("title")).toString(), QFileInfo{document_->path()}.fileName(),
+                           job.info.value(QStringLiteral("pageCount")).toInt(),
+                           job.info.value(QStringLiteral("pageLabels")).toStringList(), {},
+                           job.info.value(QStringLiteral("pageHeading")).toString()};
+    const QVariantMap names = job.info.value(QStringLiteral("kindNames")).toMap();
+    for (auto name = names.cbegin(); name != names.cend(); ++name) info.kindNames.insert(name.key(), name->toString());
+    const QString path = job.target.isLocalFile() ? job.target.toLocalFile() : job.target.toString();
+    QtConcurrent::run([comments = std::move(comments), words, info, format = job.format, path, source = document_->path()]() mutable {
+        const std::vector<Annotation> ordered = inReadingOrder(std::move(comments));
+        QByteArray bytes;
+        if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
+        else if (format == QStringLiteral("text")) bytes = markedTextToText(ordered, words, info);
+        else bytes = commentsToJson(ordered, words, info, QCoreApplication::applicationVersion(),
+                                    QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        return bytes.isEmpty() ? QStringLiteral("noHighlights") : writeExportFile(path, source, bytes);
+    }).then(this, finish);
 }
 
 void CommentsModel::askForText() {
@@ -120,13 +168,13 @@ void CommentsModel::askForText() {
 
 QString CommentsModel::groupOf(const Annotation& a) const {
     switch (sort_) {
-    case byType: return QString::fromLatin1(kindName(a.kind));
-    case byAuthor: return qs(a.author);
-    case byDate: {
+    case ByType: return QString::fromLatin1(kindName(a.kind));
+    case ByAuthor: return qs(a.author);
+    case ByDate: {
         const QDateTime at = QDateTime::fromString(qs(dateOf(a)), Qt::ISODate);
         return at.isValid() ? at.toLocalTime().date().toString(Qt::ISODate) : QString{};
     }
-    case byColor: return qColor(a.color).name();
+    case ByColor: return qColor(a.color).name();
     default: return QString::number(a.page + 1);
     }
 }
@@ -197,21 +245,21 @@ void CommentsModel::rebuild() {
             groups[*at].second.push_back(a);
         }
     }
-    if (sort_ == byDate) {
+    if (sort_ == ByDate) {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
-    } else if (sort_ == byAuthor) {
+    } else if (sort_ == ByAuthor) {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first.localeAwareCompare(y.first) < 0; });
-    } else if (sort_ == byType) {
+    } else if (sort_ == ByType) {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.second.front()->kind < y.second.front()->kind; });
     }
 
     std::vector<Row> rows;
     for (const auto& [group, members] : groups) {
-        rows.push_back({headerRow, {}, group, static_cast<int>(members.size())});
+        rows.push_back({HeaderRow, {}, group, static_cast<int>(members.size())});
         if (collapsed_.contains(group)) continue;
         for (const Annotation* a : members) {
-            rows.push_back({commentRow, a->id, group, 0});
-            for (const Annotation* reply : threadOf(*a)) rows.push_back({replyRow, reply->id, group, 0});
+            rows.push_back({CommentRow, a->id, group, 0});
+            for (const Annotation* reply : threadOf(*a)) rows.push_back({ReplyRow, reply->id, group, 0});
         }
     }
     replaceRows(std::move(rows));
@@ -263,7 +311,7 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
     case IdRole: return qs(row.id);
     default: break;
     }
-    const Annotation* a = row.type == headerRow ? nullptr : document_->editor().find(row.id);
+    const Annotation* a = row.type == HeaderRow ? nullptr : document_->editor().find(row.id);
     switch (role) {
     case KindRole: return a ? QString::fromLatin1(kindName(a->kind)) : QString{};
     case AuthorRole: return a ? qs(a->author) : QString{};

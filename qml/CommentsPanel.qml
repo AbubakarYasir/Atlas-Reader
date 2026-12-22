@@ -1,0 +1,578 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
+import QtQuick.Layouts
+import Atlas.Reader
+
+// Comments panel (Foxit: navigation pane, FOXIT_PARITY §3.8.1): every comment of the
+// open book in groups, with search, sorting and filters. Choosing a card selects the
+// mark on the page, and the other way round. Text is edited and answered in the card.
+Rectangle {
+    id: panel
+
+    required property var view          // ReaderViewport
+    required property var annotations   // AnnotationDocument
+    required property var comments      // CommentsModel
+    required property var pageLabel     // function(one-based page) → printed label
+    signal menuRequested(string id, Item from, real x, real y)
+    signal exportRequested()
+    signal identityRequested()
+
+    readonly property bool mirrored: LayoutMirroring.enabled
+    property string editingId: ""
+    property string replyingTo: ""
+    readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0
+
+    color: Theme.panel
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
+
+    function edit(id) {
+        replyingTo = ""
+        show(id)
+        editingId = id
+    }
+    function reply(id) {
+        editingId = ""
+        const parent = annotations.info(id).replyTo || id
+        show(parent)
+        replyingTo = parent
+    }
+    function show(id) {
+        let row = comments.rowOf(id)
+        if (row < 0) { clearFilters(); row = comments.rowOf(id) }
+        if (row < 0) return
+        list.currentIndex = row
+        list.positionViewAtIndex(row, ListView.Contain)
+    }
+    function openFilter() { filterPopup.open() }
+    function clearFilters() { findField.text = ""; comments.query = ""; comments.kinds = []; comments.authors = [] }
+    function groupTitle(group) {
+        switch (comments.sortBy) {
+        case CommentsModel.ByPage: return I18n.t("comments.page", I18n.isolate(pageLabel(parseInt(group))))
+        case CommentsModel.ByType: return I18n.t(CommentTools.kind(group).key)
+        case CommentsModel.ByAuthor: return group.length > 0 ? I18n.content(group) : I18n.t("comments.noAuthor")
+        case CommentsModel.ByDate: {
+            if (group.length === 0) return I18n.t("comments.noDate")
+            const parts = group.split("-")
+            return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(Qt.locale(I18n.language), Locale.LongFormat)
+        }
+        default: return CommentTools.colorName(group)
+        }
+    }
+
+    // The card of what is chosen on the page comes into view.
+    Connections {
+        target: panel.annotations
+        enabled: panel.visible
+        function onSelectionChanged() {
+            const ids = panel.annotations.selection
+            if (ids.length !== 1 || list.activeFocus) return
+            const row = panel.comments.rowOf(ids[0])
+            if (row >= 0) { list.currentIndex = row; list.positionViewAtIndex(row, ListView.Contain) }
+        }
+    }
+
+    component Tool: AtlasIconButton { implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2 }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.md
+            Layout.rightMargin: Theme.md
+            Layout.topMargin: Theme.xs
+            horizontalAlignment: Text.AlignLeft
+            text: I18n.t("panel.comments")
+            color: Theme.ink
+            elide: Text.ElideRight
+            font.family: I18n.uiFamily
+            font.pixelSize: Theme.fontBody
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sm
+            Layout.rightMargin: Theme.xs
+            Layout.bottomMargin: 2
+            spacing: 0
+            Tool {
+                id: sortButton
+                iconName: "arrow_sort"
+                text: I18n.t("comments.sort")
+                enabled: panel.comments.total > 0
+                onClicked: sortMenu.popup(sortButton, 0, height)
+            }
+            Tool {
+                id: filterButton
+                iconName: "filter"
+                text: I18n.t("comments.filter")
+                checked: panel.filtered
+                enabled: panel.comments.total > 0
+                onClicked: filterPopup.open()
+            }
+            Tool {
+                iconName: panel.annotations.showAll ? "eye" : "eye_off"
+                text: panel.annotations.showAll ? I18n.t("comments.hideAll") : I18n.t("comments.showAll")
+                shortcutHint: panel.annotations.showAll ? "Ctrl+Shift+8" : "Ctrl+8"
+                enabled: panel.comments.total > 0
+                onClicked: panel.annotations.showAll = !panel.annotations.showAll
+            }
+            Tool {
+                iconName: "arrow_export"
+                text: I18n.t("comments.export")
+                shortcutHint: "Ctrl+L"
+                enabled: panel.comments.total > 0
+                onClicked: panel.exportRequested()
+            }
+            Item { Layout.fillWidth: true }
+            Label {
+                visible: panel.comments.total > 0
+                text: panel.comments.shown === panel.comments.total ? I18n.isolate(panel.comments.total)
+                    : I18n.t("comments.shownOf", panel.comments.shown, panel.comments.total)
+                color: Theme.muted
+                font.pixelSize: Theme.fontCaption
+                Layout.rightMargin: Theme.sm
+                Accessible.name: I18n.t("comments.countA11y", panel.comments.shown, panel.comments.total)
+            }
+        }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
+
+        AtlasSearchField {
+            id: findField
+            Layout.fillWidth: true
+            Layout.margins: Theme.sm
+            implicitHeight: (Theme.touch ? 36 : 28) + Theme.scriptExtra
+            visible: panel.comments.total > 0
+            placeholderText: I18n.t("comments.find")
+            Accessible.name: I18n.t("comments.find")
+            font.family: I18n.contentFamily(text) || I18n.uiFamily
+            font.pixelSize: Theme.fontBody
+            onTextChanged: panel.comments.query = text
+            Keys.onEscapePressed: if (text.length > 0) clear(); else list.forceActiveFocus()
+            Keys.onDownPressed: list.forceActiveFocus()
+        }
+
+        // ---- a notice, when something keeps comments from being shown or changed
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sm
+            Layout.rightMargin: Theme.sm
+            Layout.topMargin: findField.visible ? 0 : Theme.sm
+            Layout.bottomMargin: Theme.sm
+            visible: notice.text.length > 0
+            implicitHeight: noticeColumn.implicitHeight + Theme.sm * 2
+            radius: Theme.radiusSmall
+            color: Theme.warningSoft
+            ColumnLayout {
+                id: noticeColumn
+                anchors.fill: parent
+                anchors.margins: Theme.sm
+                spacing: Theme.sm
+                Label {
+                    id: notice
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignLeft
+                    color: Theme.ink
+                    font.family: I18n.uiFamily
+                    font.pixelSize: Theme.fontCaption
+                    text: panel.annotations.status === "differentDocument" ? I18n.t("comments.differentDocument")
+                        : panel.annotations.status === "storageError" ? I18n.t("comment.refused.storageError")
+                        : panel.annotations.status === "pdfUnread" ? I18n.t("comments.pdfUnread")
+                        : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
+                        : panel.annotations.conflictCount > 0 ? I18n.t("comments.conflicts", panel.annotations.conflictCount)
+                        : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
+                }
+                AtlasButton {
+                    visible: panel.annotations.status === "differentDocument"
+                    text: I18n.t("comments.followPdf")
+                    onClicked: panel.annotations.followPdf()
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.margins: Theme.md
+            visible: text.length > 0
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignLeft
+            color: Theme.muted
+            font.family: I18n.uiFamily
+            font.pixelSize: Theme.fontCaption
+            text: panel.annotations.status === "loading" || panel.annotations.status === "none" ? ""
+                : panel.comments.total === 0 ? (notice.text.length > 0 ? "" : I18n.t("comments.empty"))
+                : panel.comments.shown === 0 ? I18n.t("comments.noMatches") : ""
+        }
+        BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Theme.md
+            visible: panel.annotations.status === "loading"
+            running: visible
+            Accessible.name: I18n.t("comments.loading")
+        }
+
+        // ---- the list
+        ListView {
+            id: list
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            activeFocusOnTab: true
+            keyNavigationEnabled: true
+            highlightMoveDuration: 0
+            boundsBehavior: Flickable.StopAtBounds
+            model: panel.comments
+            currentIndex: -1
+            ScrollBar.vertical: ScrollBar {}
+            Accessible.role: Accessible.List
+            Accessible.name: I18n.t("panel.comments")
+            onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
+            Keys.onPressed: (event) => {
+                const card = currentItem
+                if (!card) return
+                let used = true
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
+                else if (event.key === Qt.Key_F2 && card.rowType !== CommentsModel.HeaderRow) card.beginEdit()
+                else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) panel.annotations.remove(card.annotationId)
+                else if (event.key === Qt.Key_Menu && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
+                else used = false
+                event.accepted = used
+            }
+
+            delegate: Item {
+                id: card
+                required property int index
+                required property int rowType
+                required property string annotationId
+                required property string group
+                required property int members
+                required property bool collapsed
+                required property string kind
+                required property string author
+                required property string contents
+                required property string markedText
+                required property string date
+                required property color markColor
+                required property int page
+                required property bool isSelected
+                required property bool isEditable
+                required property bool isConflict
+                readonly property bool isHeader: rowType === CommentsModel.HeaderRow
+                readonly property bool isReply: rowType === CommentsModel.ReplyRow
+                readonly property bool editing: !isHeader && annotationId.length > 0 && panel.editingId === annotationId
+                readonly property bool replying: rowType === CommentsModel.CommentRow && panel.replyingTo === annotationId
+                readonly property string words: contents.length > 0 ? contents : markedText
+                readonly property string kindName: I18n.t(CommentTools.kind(kind).key)
+
+                function activate() {
+                    list.currentIndex = index
+                    if (isHeader) { panel.comments.toggleGroup(index); return }
+                    const target = isReply ? panel.annotations.info(annotationId).replyTo : annotationId
+                    panel.view.selectAnnotation(target, true)
+                }
+                function beginEdit() { if (isEditable) panel.edit(annotationId) }
+
+                width: ListView.view.width
+                height: isHeader ? 28 + Theme.scriptExtra : body.implicitHeight + Theme.sm * 2 + 1
+                Accessible.role: Accessible.ListItem
+                Accessible.name: isHeader ? I18n.t("comments.groupA11y", panel.groupTitle(group), members)
+                    : [kindName, author, words, CommentTools.dateText(date)].filter(s => s.length > 0).join(", ")
+                Accessible.selected: isSelected
+                Accessible.onPressAction: activate()
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: card.isHeader ? Theme.rail : card.isSelected ? Theme.accentSoft : hoverCard.hovered ? Theme.pressed : "transparent"
+                    border.width: list.activeFocus && card.ListView.isCurrentItem ? 2 : 0
+                    border.color: Theme.focusRing
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.spacing }
+                }
+                HoverHandler { id: hoverCard }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    onTapped: { list.forceActiveFocus(); card.activate() }
+                    onDoubleTapped: if (!card.isHeader) card.beginEdit()
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    enabled: !card.isHeader
+                    onTapped: (point) => { list.currentIndex = card.index; panel.menuRequested(card.annotationId, card, point.position.x, point.position.y) }
+                }
+
+                RowLayout {   // a group
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.sm
+                    anchors.rightMargin: Theme.md
+                    visible: card.isHeader
+                    spacing: Theme.xs
+                    IconImage {
+                        source: Theme.icon(!card.collapsed ? "chevron_down" : panel.mirrored ? "chevron_left" : "chevron_right")
+                        sourceSize.width: 12; sourceSize.height: 12
+                        color: Theme.muted
+                    }
+                    Rectangle {
+                        visible: card.isHeader && panel.comments.sortBy === CommentsModel.ByColor
+                        implicitWidth: 14; implicitHeight: 14; radius: 2
+                        color: visible ? card.group : "transparent"
+                        border.width: 1
+                        border.color: Theme.controlBorder
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignLeft
+                        text: card.isHeader ? panel.groupTitle(card.group) : ""
+                        color: Theme.ink
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontCaption
+                        font.weight: Font.DemiBold
+                    }
+                    Label { text: card.members; color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                }
+
+                RowLayout {   // a comment or a reply
+                    id: body
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    anchors.topMargin: Theme.sm
+                    anchors.leftMargin: card.isReply ? Theme.xxl : Theme.md
+                    anchors.rightMargin: Theme.xs
+                    visible: !card.isHeader
+                    spacing: Theme.sm
+                    Item {   // the icon stays readable; the mark's colour is the bar under it
+                        Layout.alignment: Qt.AlignTop
+                        implicitWidth: 16; implicitHeight: 21
+                        IconImage {
+                            source: Theme.icon(card.isReply ? "arrow_reply" : CommentTools.kind(card.kind).icon)
+                            mirror: card.isReply && panel.mirrored
+                            sourceSize.width: 16; sourceSize.height: 16
+                            color: Theme.ink
+                        }
+                        Rectangle {
+                            visible: !card.isReply && card.kind !== "other"
+                            anchors.bottom: parent.bottom
+                            width: 16; height: 3
+                            color: card.markColor
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.xs
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                text: card.author.length > 0 ? I18n.content(card.author) : card.kindName
+                                color: Theme.ink
+                                elide: Text.ElideRight
+                                font.family: I18n.contentFamily(text)
+                                font.pixelSize: Theme.fontCaption
+                                font.weight: Font.DemiBold
+                            }
+                            Tool {
+                                id: more
+                                implicitWidth: 22; implicitHeight: 20
+                                opacity: hoverCard.hovered || visualFocus || card.isSelected ? 1 : 0
+                                focusPolicy: Qt.NoFocus
+                                iconName: "more_horizontal"
+                                text: I18n.t("action.more")
+                                onClicked: { list.currentIndex = card.index; panel.menuRequested(card.annotationId, more, 0, height) }
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.rightMargin: Theme.sm
+                            // A comment with neither a name nor words has its kind as the title already.
+                            visible: !card.editing && (card.words.length > 0 || card.author.length > 0)
+                            horizontalAlignment: Text.AlignLeft
+                            text: card.words.length > 0 ? I18n.content(card.words) : card.kindName
+                            // The reader's own words in full ink, words of the book and names of tools quieter.
+                            color: card.contents.length > 0 ? Theme.ink : Theme.muted
+                            wrapMode: Text.Wrap
+                            maximumLineCount: card.isSelected ? 40 : 4
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            font.family: I18n.contentFamily(text)
+                            font.pixelSize: Theme.fontBody
+                        }
+                        Loader {
+                            Layout.fillWidth: true
+                            Layout.rightMargin: Theme.sm
+                            active: card.editing
+                            visible: active
+                            sourceComponent: CardEditor {
+                                start: card.contents
+                                hint: I18n.t("comment.writeHere")
+                                onDone: (text) => {
+                                    if (text !== card.contents) {
+                                        if (card.kind === "freeText") { if (text.trim().length > 0) panel.view.retype(card.annotationId, text, 0) }
+                                        else panel.annotations.setContents(card.annotationId, text)
+                                    }
+                                    if (panel.editingId === card.annotationId) panel.editingId = ""
+                                }
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            horizontalAlignment: Text.AlignLeft
+                            text: card.isConflict ? I18n.t("comments.conflict") : CommentTools.dateText(card.date)
+                            color: card.isConflict ? Theme.warning : Theme.muted
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: Theme.fontCaption
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            visible: card.isConflict
+                            spacing: Theme.xs
+                            AtlasButton { text: I18n.t("comments.keepAtlas"); onClicked: panel.annotations.resolve(card.annotationId, true) }
+                            AtlasButton { text: I18n.t("comments.keepPdf"); onClicked: panel.annotations.resolve(card.annotationId, false) }
+                        }
+                        Loader {
+                            Layout.fillWidth: true
+                            Layout.rightMargin: Theme.sm
+                            active: card.replying
+                            visible: active
+                            sourceComponent: CardEditor {
+                                hint: I18n.t("comment.writeReply")
+                                onDone: (text) => {
+                                    if (text.trim().length > 0) panel.annotations.reply(card.annotationId, text)
+                                    if (panel.replyingTo === card.annotationId) panel.replyingTo = ""
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Comments without a name cannot be told apart later: say so once, quietly.
+        Label {
+            Layout.fillWidth: true
+            Layout.margins: Theme.md
+            visible: panel.annotations.author.length === 0 && panel.comments.total > 0
+            text: I18n.t("comments.setName")
+            color: Theme.accent
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignLeft
+            font.pixelSize: Theme.fontCaption
+            font.underline: nameHover.hovered || activeFocus
+            activeFocusOnTab: visible
+            Accessible.role: Accessible.Link
+            Accessible.name: text
+            Accessible.onPressAction: panel.identityRequested()
+            Keys.onReturnPressed: panel.identityRequested()
+            Keys.onSpacePressed: panel.identityRequested()
+            HoverHandler { id: nameHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: panel.identityRequested() }
+        }
+    }
+
+    // Writing inside a card. Kept when it loses the keyboard; Ctrl+Enter also keeps it.
+    component CardEditor: TextArea {
+        id: editor
+        property string start: ""
+        property string hint: ""
+        property bool over: false
+        signal done(string text)
+        function end() { if (!over) { over = true; done(text) } }
+        text: start
+        placeholderText: hint
+        placeholderTextColor: Theme.muted
+        padding: Theme.sm
+        wrapMode: TextEdit.Wrap
+        selectByMouse: true
+        color: Theme.ink
+        selectionColor: Theme.accent
+        selectedTextColor: Theme.accentText
+        font.family: I18n.contentFamily(text) || I18n.uiFamily
+        font.pixelSize: Theme.fontBody
+        Accessible.name: hint
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: Theme.raised
+            border.width: editor.activeFocus ? 2 : 1
+            border.color: editor.activeFocus ? Theme.focusRing : Theme.controlBorder
+        }
+        Component.onCompleted: { forceActiveFocus(); cursorPosition = length }
+        Component.onDestruction: end()
+        onActiveFocusChanged: if (!activeFocus) end()
+        Keys.onEscapePressed: { end(); list.forceActiveFocus() }
+        Keys.onPressed: (event) => {
+            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
+                event.accepted = true
+                end()
+                list.forceActiveFocus()
+            }
+        }
+    }
+
+    AtlasMenu {
+        id: sortMenu
+        Repeater {
+            model: [
+                { by: CommentsModel.ByPage, key: "comments.byPage" }, { by: CommentsModel.ByType, key: "comments.byType" },
+                { by: CommentsModel.ByAuthor, key: "comments.byAuthor" }, { by: CommentsModel.ByDate, key: "comments.byDate" },
+                { by: CommentsModel.ByColor, key: "comments.byColor" }
+            ]
+            delegate: AtlasMenuItem {
+                required property var modelData
+                text: I18n.t(modelData.key)
+                checkable: true
+                checked: panel.comments.sortBy === modelData.by
+                onTriggered: panel.comments.sortBy = modelData.by
+            }
+        }
+    }
+
+    // Kinds and authors to show. Nothing ticked means everything.
+    Popup {
+        id: filterPopup
+        x: panel.mirrored ? panel.width - width - Theme.sm : Theme.sm
+        y: filterButton.mapToItem(panel, 0, filterButton.height).y + 2
+        width: Math.max(220, panel.width - Theme.sm * 2)
+        padding: Theme.md
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        height: Math.min(implicitHeight, panel.height - y - Theme.sm)
+        background: Rectangle { color: Theme.raised; radius: Theme.radiusSmall; border.color: Theme.controlBorder }
+        function toggled(chosen, value, on) { const next = chosen.filter(v => v !== value); return on ? next.concat([value]) : next }
+        contentItem: ScrollView {
+            id: filterScroll
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                width: filterScroll.availableWidth
+                spacing: 2
+                Label { text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    model: panel.comments.allKinds
+                    delegate: AtlasCheckBox {
+                        required property string modelData
+                        text: I18n.t(CommentTools.kind(modelData).key)
+                        checked: panel.comments.kinds.indexOf(modelData) >= 0
+                        onToggled: panel.comments.kinds = filterPopup.toggled(panel.comments.kinds, modelData, checked)
+                    }
+                }
+                Label { Layout.topMargin: Theme.sm; text: I18n.t("comments.filterAuthor"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    model: panel.comments.allAuthors
+                    delegate: AtlasCheckBox {
+                        required property string modelData
+                        text: modelData.length > 0 ? I18n.content(modelData) : I18n.t("comments.noAuthor")
+                        checked: panel.comments.authors.indexOf(modelData) >= 0
+                        onToggled: panel.comments.authors = filterPopup.toggled(panel.comments.authors, modelData, checked)
+                    }
+                }
+                AtlasButton {
+                    Layout.topMargin: Theme.sm
+                    text: I18n.t("comments.clearFilter")
+                    enabled: panel.filtered
+                    onClicked: { panel.comments.kinds = []; panel.comments.authors = [] }
+                }
+            }
+        }
+    }
+}

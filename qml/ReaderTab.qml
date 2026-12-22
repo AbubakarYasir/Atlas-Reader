@@ -38,6 +38,7 @@ Rectangle {
     signal linkConfirmRequested(string url)
     signal toastRequested(string text)
     signal preferencesRequested()
+    signal preferencesPageRequested(string page)
 
     // Ctrl+G also works while the status bar is hidden: it shows until the page box is left.
     function focusPageBox() { statusArea.asked = true; pageBox.forceActiveFocus() }
@@ -48,6 +49,35 @@ Rectangle {
         service: bookmarkService
     }
     readonly property alias bookmarks: bookmarkModel
+    // ---- N6.4 comments
+    DocumentComments {
+        id: hub
+        view: view
+        bookmarks: bookmarkModel
+        sourcePath: tab.sourcePath
+        documentTitle: tab.documentTitle
+        pageLabels: tab.hasLabels ? view.pageLabels : []
+        copyAllowed: view.copyAllowed
+        overlay: overlay
+        panel: commentsPanel
+        onToastRequested: (text) => tab.toastRequested(text)
+    }
+    readonly property alias commentHub: hub
+    // Visual QA (--show comments-<action>)
+    function commentsQa(action) {
+        preferences.navPanel = "comments"
+        const first = hub.annotations.firstEditable()
+        if (action === "select" || action === "format" || action === "colors" || action === "note") view.selectAnnotation(first, true)
+        if (action === "format") preferences.rightPanel = "format"
+        else if (action === "colors") overlay.showColors()
+        else if (action === "note") overlay.openNote(first)
+        else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
+        else if (action === "menu") hub.openMenu(first, view, 200, 60)
+        else if (action === "filter") commentsPanel.openFilter()
+        else if (action === "reply") commentsPanel.reply(first)
+        else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeAt(0, 0.4, 0.3) }
+        else if (action.indexOf("tool:") === 0) { view.tool = parseInt(action.slice(5)); preferences.rightPanel = "format" }
+    }
     Popup {
         id: recoveryDialog
         parent: Overlay.overlay
@@ -558,6 +588,7 @@ Rectangle {
                         model: [
                             { panel: "bookmarks", icon: "bookmark", key: "panel.bookmarks" },
                             { panel: "pages", icon: "document_copy", key: "panel.pages" },
+                            { panel: "comments", icon: "comment_multiple", key: "panel.comments" },
                             { panel: "signatures", icon: "signature", key: "panel.signatures" }
                         ]
                         delegate: AtlasIconButton {
@@ -604,10 +635,23 @@ Rectangle {
                 onImportRequested: tab.importBookmarks()
                 onRecoveryRequested: recoveryDialog.open()
             }
+            CommentsPanel {
+                id: commentsPanel
+                Layout.preferredWidth: preferences.navPanelWidth
+                Layout.fillHeight: true
+                visible: preferences.navPanel === "comments" && !AppState.chromeHidden
+                view: view
+                annotations: hub.annotations
+                comments: hub.comments
+                pageLabel: (page) => tab.pageLabel(page)
+                onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
+                onExportRequested: hub.exportComments("all", false)
+                onIdentityRequested: tab.preferencesPageRequested("identity")
+            }
             Rectangle { // splitter: drag to resize, double-click to hide (Foxit)
                 Layout.preferredWidth: 6
                 Layout.fillHeight: true
-                visible: pagesPanel.visible || bookmarksPanel.visible
+                visible: pagesPanel.visible || bookmarksPanel.visible || commentsPanel.visible
                 color: splitterHover.hovered || splitterDrag.active ? Theme.hover : Theme.pressed
                 Accessible.role: Accessible.Separator
                 Accessible.name: I18n.t("panel.resize")
@@ -638,6 +682,7 @@ Rectangle {
                     active: tab.visible && tab.ready
                     // The PDF's own permission; unknown (not checked yet) does not block reading.
                     copyAllowed: !(tab.capability && tab.capability.checked && tab.capability.inspected && tab.capability.canCopyText === false)
+                    annotations: hub.annotations
                     readingColors: preferences.readingColors
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
@@ -646,6 +691,18 @@ Rectangle {
                     Accessible.role: Accessible.Document
                     Accessible.name: I18n.t("reader.pagesA11y", view.currentPage, view.pageCount)
                     Accessible.description: view.textReady && !view.hasText ? I18n.t("find.noText") : view.pageText
+                }
+
+                AnnotationOverlay {
+                    id: overlay
+                    anchors.fill: parent
+                    view: view
+                    annotations: hub.annotations
+                    onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
+                    onMarkRequested: (tool) => hub.mark(tool)
+                    onTyped: (page, fx, fy, text, points) => hub.addTyped(page, fx, fy, text, points)
+                    onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
+                    onFormatRequested: preferences.rightPanel = "format"
                 }
 
                 ScrollBar {
@@ -807,6 +864,16 @@ Rectangle {
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "search" && !AppState.chromeHidden
                 view: view
+                canMark: hub.annotations.editable
+                onMarkRequested: hub.markHits()
+                onCloseRequested: tab.closeSearch()
+            }
+            FormatPanel {
+                Layout.preferredWidth: Theme.touch ? 312 : 260
+                Layout.fillHeight: true
+                visible: preferences.rightPanel === "format" && !AppState.chromeHidden
+                view: view
+                annotations: hub.annotations
                 onCloseRequested: tab.closeSearch()
             }
         }
@@ -1200,6 +1267,8 @@ Rectangle {
         property string link: ""
         property int linkPage: 0
         property point at
+        property bool canPaste: false
+        onAboutToShow: canPaste = hub.annotations.canPaste()
         AtlasMenuItem {
             visible: pageMenu.linkPage > 0
             height: visible ? implicitHeight : 0
@@ -1224,7 +1293,25 @@ Rectangle {
             enabled: view.selectedText.length > 0
             onTriggered: view.copySelection()
         }
+        AtlasMenuItem {
+            text: I18n.t("comment.paste") + "\tCtrl+V"
+            enabled: hub.annotations.editable && pageMenu.canPaste
+            onTriggered: hub.annotations.paste(view.currentPage - 1)
+        }
         AtlasMenuItem { text: I18n.t("action.selectAll") + "\tCtrl+A"; enabled: view.hasText; onTriggered: view.selectAllOnPage() }
+        AtlasMenu {
+            title: I18n.t("comment.mark")
+            enabled: view.selectedText.length > 0 && hub.annotations.editable
+            Repeater {
+                model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
+                delegate: AtlasMenuItem {
+                    required property var modelData
+                    text: I18n.t(modelData.key) + "\t" + modelData.keys
+                    onTriggered: hub.mark(modelData.tool)
+                }
+            }
+        }
+        AtlasMenuItem { text: I18n.t("comment.addNoteHere"); enabled: hub.annotations.editable; onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
         AtlasMenuItem { text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
         MenuSeparator {}
         AtlasMenuItem { text: I18n.t("cmd.hand") + "\tAlt+3"; checkable: true; checked: view.tool === ReaderViewport.HandTool; onTriggered: view.tool = ReaderViewport.HandTool }

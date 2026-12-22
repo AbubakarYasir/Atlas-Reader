@@ -273,16 +273,15 @@ void checkText() {
     waitFor([&] { return r.notes->count() == 1; }, "the highlight");
     require(r.notes->editor().all().front()->kind == Kind::highlight && r.notes->selection().size() == 1, "Marked and selected.");
     require(r.view->selectedText().isEmpty() && r.view->tool() == View::HandTool, "The text selection is gone.");
-    r.notes->clearSelection();
     r.view->setProperty("inkColor", QColor{Qt::black});
     const QString typed = r.view->addText(0, 0.9, 0.5, QStringLiteral("ایک نوٹ"), 14);
     const Rect box = r.notes->editor().find(typed.toStdString())->rect;
     require(box.right <= 0.905 && box.left > 0.6, "Urdu is typed towards the left.");
     QString asked;
     QObject::connect(r.view, &View::noteRequested, [&](const QString& id) { asked = id; });
+    require(!r.notes->selection().isEmpty(), "Something is selected before the next tool is picked.");
     r.view->setTool(View::NoteTool);
-    r.notes->clearSelection();
-    r.drag({r.at(0.5, 0.7)});
+    r.drag({r.at(0.5, 0.7)}); // the first click already places the note
     require(!asked.isEmpty() && r.notes->editor().find(asked.toStdString())->kind == Kind::note, "A note opens for writing.");
 }
 

@@ -61,6 +61,10 @@ ApplicationWindow {
     // The open book's bookmark model: target of Undo/Redo and Command Center.
     readonly property var currentBookmarks: inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab.bookmarks : null
 
+    // The open book's comments, and the one Undo for them and the bookmarks.
+    readonly property var currentHub: currentBookmarks ? reader.currentTab.commentHub : null
+    readonly property var currentHistory: currentHub ? currentHub.history : null
+
     // Command Center (Alt+Q) and anything else that runs a command by id.
     function runCommand(command) {
         const view = root.activeViewport
@@ -78,11 +82,18 @@ ApplicationWindow {
         case "closeAll": readerController.closeAll(); return
         }
         if (!view || !tab) return
+        if (command.indexOf("comment:") === 0) { root.currentHub.useTool(parseInt(command.slice(8))); return }
         switch (command) {
         case "bookmark": tab.addBookmarkHere(); break
         case "bookmarksPanel": preferences.navPanel = "bookmarks"; break
         case "autoBookmarks": tab.openAutoBookmarks(); return
         case "pagesPanel": preferences.navPanel = "pages"; break
+        case "commentsPanel": preferences.navPanel = "comments"; break
+        case "formatPanel": preferences.rightPanel = "format"; break
+        case "exportComments": root.currentHub.exportComments("all", false); return
+        case "exportHighlights": root.currentHub.exportComments("all", true); return
+        case "showComments": root.currentHub.annotations.showAll = true; break
+        case "hideComments": root.currentHub.annotations.showAll = false; break
         case "signaturesPanel": preferences.navPanel = "signatures"; break
         case "togglePanels": preferences.navPanel = preferences.navPanel === "" ? "bookmarks" : ""; break
         case "find": tab.openFind(); return
@@ -91,8 +102,8 @@ ApplicationWindow {
         case "saveCopy": tab.saveCopy(); return
         case "exportBookmarks": tab.exportBookmarks(); return
         case "importBookmarks": tab.importBookmarks(); return
-        case "undo": if (root.currentBookmarks) root.currentBookmarks.undo(); break
-        case "redo": if (root.currentBookmarks) root.currentBookmarks.redo(); break
+        case "undo": root.currentHistory.undo(); break
+        case "redo": root.currentHistory.redo(); break
         case "goToPage": tab.focusPageBox(); return
         case "firstPage": view.firstPage(); break
         case "lastPage": view.lastPage(); break
@@ -126,9 +137,20 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openSearch() }
     Shortcut { sequence: "Ctrl+B"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.addBookmarkHere() }
-    // Undo/Redo: the open book's bookmark edits (text fields keep their own).
-    Shortcut { sequence: "Ctrl+Z"; enabled: root.currentBookmarks !== null && root.currentBookmarks.canUndo; onActivated: root.currentBookmarks.undo() }
-    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.currentBookmarks !== null && root.currentBookmarks.canRedo; onActivated: root.currentBookmarks.redo() }
+    // Undo/Redo: the open book's bookmark and comment edits (text fields keep their own).
+    Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHistory !== null && root.currentHistory.canUndo; onActivated: root.currentHistory.undo() }
+    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.currentHistory !== null && root.currentHistory.canRedo; onActivated: root.currentHistory.redo() }
+    // Comments. A text field takes the plain letters first, so typing never picks a tool.
+    Shortcut { sequence: "Shift+H"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.HighlightTool) }
+    Shortcut { sequence: "Ctrl+U"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.UnderlineTool) }
+    Shortcut { sequence: "Shift+S"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.StrikeoutTool) }
+    Shortcut { sequence: "Ctrl+Shift+N"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.NoteTool) }
+    Shortcut { sequence: "Shift+T"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TypewriterTool) }
+    Shortcut { sequence: "Shift+P"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.PencilTool) }
+    Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
+    Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
+    Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
+    Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveBookmarks() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy() }
     Shortcut { sequence: "Alt+Q"; enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
@@ -232,6 +254,7 @@ ApplicationWindow {
                 const file = spec.slice(at + 1)
                 if (surface === "bookmarks" && reader.currentTab) reader.currentTab.bookmarksQa("select:2")
                 else if (surface.indexOf("tab-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(surface.slice(4))
+                else if (surface.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(surface.slice(9)) }
                 else if (surface === "command") titleBar.openSearch()
                 else if (surface === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
                 else if (surface === "preferences") preferencesDialog.openPage("general")
@@ -254,13 +277,14 @@ ApplicationWindow {
                 const parts = qaShow.split(":")
                 root.activeViewport.pageDisplay = parseInt(parts[1])
                 root.activeViewport.rightToLeft = parts[2] === "rtl"
-                ribbon.currentTab = 3
+                ribbon.currentTab = 4
             }
             else if (qaShow.indexOf("find:") === 0 && reader.currentTab) { reader.currentTab.openFind(); reader.currentTab.findBarRun(qaShow.slice(5)) }
             else if (qaShow.indexOf("search:") === 0 && reader.currentTab) { reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(7)) }
             else if (qaShow === "capability" && reader.currentTab) reader.currentTab.showCapability()
             else if (qaShow === "bookmarks") preferences.navPanel = "bookmarks"
             else if (qaShow.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(qaShow.slice(10))
+            else if (qaShow.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(qaShow.slice(9)) }
             else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
             else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
             else if (qaShow.indexOf("menu:") === 0) {
@@ -273,7 +297,7 @@ ApplicationWindow {
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
             else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
-            else if (qaShow.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, view: 3, accessibility: 4, help: 5 })[qaShow.slice(7)] || 1
+            else if (qaShow.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, comment: 3, view: 4, accessibility: 5, help: 6 })[qaShow.slice(7)] || 1
         }
     }
     Timer { // lets the opened surface finish drawing before the dump
@@ -349,10 +373,10 @@ ApplicationWindow {
             onOpenPdfRequested: pdfDialog.open()
             canSave: root.currentBookmarks !== null && !!reader.currentTab && reader.currentTab.canSaveBookmarks
             onSaveRequested: if (reader.currentTab) reader.currentTab.saveBookmarks()
-            canUndo: root.currentBookmarks !== null && root.currentBookmarks.canUndo
-            canRedo: root.currentBookmarks !== null && root.currentBookmarks.canRedo
-            onUndoRequested: root.currentBookmarks.undo()
-            onRedoRequested: root.currentBookmarks.redo()
+            canUndo: root.currentHistory !== null && root.currentHistory.canUndo
+            canRedo: root.currentHistory !== null && root.currentHistory.canRedo
+            onUndoRequested: root.currentHistory.undo()
+            onRedoRequested: root.currentHistory.redo()
             hasDocument: root.activeViewport !== null
             bookmarks: root.currentBookmarks
             onCommandRequested: (command) => root.runCommand(command)
@@ -374,6 +398,7 @@ ApplicationWindow {
             Layout.preferredHeight: implicitHeight
             visible: !(AppState.chromeHidden && root.inReader)
             viewport: root.activeViewport
+            hub: root.currentHub
             backstageOpen: backstage.visible
             onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
             onAboutRequested: aboutDialog.open()
@@ -424,6 +449,7 @@ ApplicationWindow {
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onPreferencesRequested: preferencesDialog.openPage("general")
+                        onPreferencesPageRequested: (page) => preferencesDialog.openPage(page)
                     }
                 }
             }

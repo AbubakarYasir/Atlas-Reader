@@ -102,8 +102,11 @@ class ReaderViewport : public QQuickItem {
     // The selected annotations' frame in item coordinates; empty when none is in view.
     Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
+    Q_PROPERTY(QRectF textSelectionFrame READ textSelectionFrame NOTIFY selectionFrameChanged) // the selected text
+    Q_PROPERTY(bool selectingText READ selectingText NOTIFY drawingChanged) // the text drag is still going on
     Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
+    Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
     Q_PROPERTY(QString hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
     // Text of the current page for screen readers (C04); empty for image-only pages.
     Q_PROPERTY(QString pageText READ pageText NOTIFY pageTextChanged)
@@ -211,6 +214,14 @@ public:
     void setEraserSize(qreal size);
     [[nodiscard]] QRectF selectionFrame() const;
     [[nodiscard]] bool selectionResizable() const;
+    [[nodiscard]] QRectF textSelectionFrame() const;
+    [[nodiscard]] bool selectingText() const { return selectingText_; }
+    // Where an annotation is in the view, whether it is selected or not; empty when its page is not shown.
+    Q_INVOKABLE QRectF frameOf(const QString& id) const;
+    // A page's own frame in the view (zero-based).
+    Q_INVOKABLE QRectF pageFrame(int page) const;
+    // Search & Highlight: marks every match found so far, as one step. Returns how many.
+    Q_INVOKABLE int markSearchHits();
     [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
     // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool.
     Q_INVOKABLE bool markSelection(int tool);
@@ -225,6 +236,7 @@ public:
     Q_INVOKABLE void selectAnnotation(const QString& id, bool show); // show: bring it into view
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
+    [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
     [[nodiscard]] QString hoveredLink() const { return hoveredLink_; }
     [[nodiscard]] QString pageText() const { return pageText_; }
 
@@ -288,6 +300,7 @@ signals:
     void toolChanged();
     void autoScrollChanged();
     void hoveredLinkChanged();
+    void hoveredAnnotationChanged();
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
     void externalLinkRequested(const QString& url);
@@ -319,6 +332,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
     void updatePolish() override;
     void mouseUngrabEvent() override;
     bool eventFilter(QObject* watched, QEvent* event) override; // pen pressure and eraser end
@@ -509,6 +523,8 @@ private:
     int pressureResponse_{1};
     bool steadyPen_{false};
     int joinStrokesMs_{2000};
+    bool selectingText_{false};
+    QString hoveredAnnotation_;
     bool keepTool_{false};
     std::size_t gesturePage_{};
     atlas::annotations::Point gestureStart_{};

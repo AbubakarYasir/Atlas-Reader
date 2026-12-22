@@ -58,6 +58,10 @@ ApplicationWindow {
           settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase"] },
+        { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes",
+          settings: ["prefs.commenting.keepTool", "prefs.commenting.join", "prefs.commenting.eraser"] },
+        { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
+          settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
           settings: ["skins.mode", "skins.lightTheme", "skins.themeColor"] },
         { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night",
@@ -107,6 +111,12 @@ ApplicationWindow {
         property string identityName
         property string identityOrganization
         property string identityEmail
+        property bool keepTool
+        property bool eraserPartial
+        property int joinStrokesMs
+        property bool penPressure
+        property int pressureResponse
+        property bool steadyPen
         property bool clearHistory
         property bool hasHistory
     }
@@ -130,6 +140,12 @@ ApplicationWindow {
         draft.identityName = preferences.identityName
         draft.identityOrganization = preferences.identityOrganization
         draft.identityEmail = preferences.identityEmail
+        draft.keepTool = preferences.keepTool
+        draft.eraserPartial = preferences.eraserPartial
+        draft.joinStrokesMs = preferences.joinStrokesMs
+        draft.penPressure = preferences.penPressure
+        draft.pressureResponse = preferences.pressureResponse
+        draft.steadyPen = preferences.steadyPen
         draft.clearHistory = false
         draft.hasHistory = preferences.hasHistory()
     }
@@ -152,6 +168,12 @@ ApplicationWindow {
         || draft.identityName !== preferences.identityName
         || draft.identityOrganization !== preferences.identityOrganization
         || draft.identityEmail !== preferences.identityEmail
+        || draft.keepTool !== preferences.keepTool
+        || draft.eraserPartial !== preferences.eraserPartial
+        || draft.joinStrokesMs !== preferences.joinStrokesMs
+        || draft.penPressure !== preferences.penPressure
+        || draft.pressureResponse !== preferences.pressureResponse
+        || draft.steadyPen !== preferences.steadyPen
     function apply() {
         if (draft.clearHistory) preferences.clearHistory()
         readerController.restoreEnabled = draft.restoreSession
@@ -172,6 +194,12 @@ ApplicationWindow {
         preferences.identityName = draft.identityName
         preferences.identityOrganization = draft.identityOrganization
         preferences.identityEmail = draft.identityEmail
+        preferences.keepTool = draft.keepTool
+        preferences.eraserPartial = draft.eraserPartial
+        preferences.joinStrokesMs = draft.joinStrokesMs
+        preferences.penPressure = draft.penPressure
+        preferences.pressureResponse = draft.pressureResponse
+        preferences.steadyPen = draft.steadyPen
         preferences.language = draft.language   // last: the window redraws in the new language
         load()
     }
@@ -348,7 +376,7 @@ ApplicationWindow {
                         Layout.rightMargin: Theme.xl
                         Layout.bottomMargin: Theme.xl
                         currentIndex: ["general", "documents", "history", "languages", "pageDisplay", "search", "skins",
-                                       "accessibility", "identity", "security", "updates"].indexOf(win.page)
+                                       "accessibility", "identity", "security", "updates", "commenting", "tablet"].indexOf(win.page)
 
                         // General
                         SettingsPage {
@@ -589,6 +617,71 @@ ApplicationWindow {
                                         text: isNaN(preferences.lastUpdateCheck.getTime())
                                               ? I18n.t("updates.notChecked")
                                               : I18n.t("updates.lastChecked", preferences.lastUpdateCheck.toLocaleString(Qt.locale(I18n.language), Locale.ShortFormat))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Commenting
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.commenting.tools")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.commenting.keepTool")
+                                    checked: draft.keepTool
+                                    onToggled: draft.keepTool = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.commenting.keepToolHint") }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.commenting.join")
+                                Repeater {
+                                    model: [0, 1, 2, 5]
+                                    delegate: AtlasRadioButton {
+                                        required property int modelData
+                                        text: I18n.t("prefs.commenting.join." + modelData)
+                                        checked: draft.joinStrokesMs === modelData * 1000
+                                        onClicked: draft.joinStrokesMs = modelData * 1000
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.commenting.joinHint") }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.commenting.eraser")
+                                AtlasCheckBox {
+                                    text: I18n.t("comment.eraserPartial")
+                                    checked: draft.eraserPartial
+                                    onToggled: draft.eraserPartial = checked
+                                }
+                            }
+                        }
+
+                        // Tablet
+                        SettingsPage {
+                            SettingsGroup {
+                                title: I18n.t("prefs.tablet.pen")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.tablet.pressure")
+                                    checked: draft.penPressure
+                                    onToggled: draft.penPressure = checked
+                                }
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.tablet.steady")
+                                    checked: draft.steadyPen
+                                    onToggled: draft.steadyPen = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.tablet.steadyHint") }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.tablet.response")
+                                enabled: draft.penPressure
+                                Repeater {
+                                    model: 3
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        text: I18n.t("prefs.tablet.response." + index)
+                                        checked: draft.pressureResponse === index
+                                        onClicked: draft.pressureResponse = index
                                     }
                                 }
                             }

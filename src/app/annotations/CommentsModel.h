@@ -13,8 +13,10 @@
 #include <QSet>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,8 +37,11 @@ class CommentsModel : public QAbstractListModel {
     Q_PROPERTY(int shown READ shown NOTIFY countsChanged)
 
 public:
-    enum Sort : std::uint8_t { byPage, byType, byAuthor, byDate, byColor };
-    enum RowType : std::uint8_t { headerRow, commentRow, replyRow };
+    // QML sees only names that start with a capital.
+    enum Sort : std::uint8_t { ByPage, ByType, ByAuthor, ByDate, ByColor };
+    Q_ENUM(Sort)
+    enum RowType : std::uint8_t { HeaderRow, CommentRow, ReplyRow };
+    Q_ENUM(RowType)
     enum Role : std::uint16_t {
         RowTypeRole = Qt::UserRole + 1,
         IdRole,
@@ -81,16 +86,21 @@ public:
     Q_INVOKABLE [[nodiscard]] int rowOf(const QString& id) const; // -1 when it is not listed
     Q_INVOKABLE [[nodiscard]] QString markedText(const QString& id) const;
     Q_INVOKABLE void addMarkedText(const QVariantMap& texts); // the answer to markedTextNeeded
+    // Writes all comments ("all") or the selected ones with their replies ("selected") as
+    // "json", "markdown" or "text" (highlighted words only), once every marked word is
+    // read. `info`: title, pageCount, pageLabels, kindNames, pageHeading, withText.
+    Q_INVOKABLE void exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info);
 
 signals:
     void documentChanged();
     void viewChanged();
     void countsChanged();
     void markedTextNeeded(const QStringList& ids);
+    void exportFinished(const QString& error, const QUrl& target); // "" when done
 
 private:
     struct Row final {
-        RowType type{commentRow};
+        RowType type{CommentRow};
         std::string id; // of the comment or reply
         QString group;
         int members{};
@@ -104,12 +114,13 @@ private:
     void rebuild();
     void replaceRows(std::vector<Row> rows);
     void askForText();
+    void runExport();
     [[nodiscard]] QString groupOf(const annotations::Annotation& annotation) const;
     [[nodiscard]] bool matches(const annotations::Annotation& annotation, const std::u16string& needle) const;
 
     QPointer<AnnotationDocument> document_;
     std::vector<Row> rows_;
-    int sort_{byPage};
+    int sort_{ByPage};
     QString query_;
     QStringList kinds_;
     QStringList authors_;
@@ -120,6 +131,13 @@ private:
     QSet<QString> collapsed_;
     QHash<QString, Marked> marked_;
     QStringList asked_; // the marks the page view is reading now
+    struct Export final {
+        QUrl target;
+        QString format;
+        QString scope;
+        QVariantMap info;
+    };
+    std::optional<Export> export_; // waiting for the marked words
     QTimer rebuild_;
 };
 

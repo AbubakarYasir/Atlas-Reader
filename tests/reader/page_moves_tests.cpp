@@ -3,6 +3,7 @@
 
 #include "../annotations/ReaderWindow.h"
 
+#include <QFontDatabase>
 #include <QStyleHints>
 #include <QWheelEvent>
 
@@ -157,6 +158,23 @@ void checkScrollLock(Pages& t) {
     require(place() == held, "Locked both ways, the page stands.");
     t.view->goToPage(5);
     require(t.view->currentPage() == 5, "A page asked for is still shown.");
+    t.view->setProperty("lockUpDown", false);
+    t.view->setProperty("lockSideways", false);
+}
+
+// A jump to a place on a page makes that page the current one, although the page
+// asked for before is still partly in view.
+void checkJumpBeside(Pages& t) {
+    t.view->setZoom(1.0);
+    t.view->goToPage(1);
+    t.view->centreOn(2, 0.5, 0.1);
+    require(t.view->partInView(1).height() > 0 && t.view->currentPage() == 2, "The page of the place is the current one.");
+    t.view->goToPage(1);
+    waitFor([&] { return t.view->property("textReady").toBool(); }, "the text");
+    t.view->find(QStringLiteral("Page 2"), 0);
+    waitFor([&] { return !t.view->property("searching").toBool() && !t.view->searchHits().isEmpty(); }, "the word");
+    waitFor([&] { return t.view->currentPage() == 2; }, "the page of the word");
+    t.view->clearSearch();
 }
 
 void checkOpening(Pages& t) {
@@ -189,9 +207,10 @@ int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app{argc, argv};
+    QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)(Pages&)> checks[] = {{"zoom steps", checkZoomSteps}, {"wheel", checkWheel}, {"side buttons", checkSideButtons},
-                                                               {"AutoScroll", checkAutoScroll}, {"part in view", checkPartInView}, {"scroll lock", checkScrollLock}, {"opening", checkOpening}};
+                                                               {"AutoScroll", checkAutoScroll}, {"part in view", checkPartInView}, {"scroll lock", checkScrollLock}, {"jump beside", checkJumpBeside}, {"opening", checkOpening}};
     for (const auto& [name, check] : checks) {
         try {
             Pages pages;

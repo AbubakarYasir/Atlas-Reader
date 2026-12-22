@@ -207,8 +207,10 @@ void ReaderViewport::showRow(std::size_t row, qreal value) {
 }
 
 void ReaderViewport::scrollToPage(std::size_t page, qreal value) {
+    askedPage_ = page; // the current one now, also while an earlier one is still partly in view
     if (singlePageMode()) showRow(layout_.rowOf(page), value);
     else placeContentY(value);
+    updateCurrentPage(); // it can have been in view already
 }
 
 void ReaderViewport::applyContentY(qreal value) {
@@ -329,7 +331,6 @@ void ReaderViewport::jumpToIndex(std::size_t index) {
     askedPage_ = index;
     fitPageFor(index);
     scrollToPage(index, layout_.scrollOffsetForPage(index));
-    updateCurrentPage(); // the page can be in view already
 }
 
 void ReaderViewport::fitPageFor(std::size_t page) {

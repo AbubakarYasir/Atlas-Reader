@@ -387,6 +387,9 @@ void ReaderViewport::bringHitIntoView() {
                 const qreal above = height() / 3.0;
                 const bool clear = covered_.bottom() < above || covered_.top() > above + area.height();
                 scrollToPage(target, area.top() - (clear ? above : covered_.bottom() + area.height()));
+            } else {
+                askedPage_ = target;
+                updateCurrentPage();
             }
             if (area.left() < contentX_ || area.right() > contentX_ + width()) {
                 setContentX(area.left() - width() / 3.0);

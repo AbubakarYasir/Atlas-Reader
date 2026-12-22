@@ -49,7 +49,7 @@ QByteArray book() {
         "<< /Type /Page /Parent 2 0 R /CropBox [0 100 200 300] >>",
         "[13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 23 0 R 24 0 R]",
         "<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>",
-        "<< /Title (Chapter) /Parent 8 0 R /Dest [4 0 R /FitH 150] >>",
+        "<< /Title (Chapter) /Parent 8 0 R /Count 1 /Dest [4 0 R /FitBH 150] >>",
         "<< /Kids [11 0 R] >>",
         "<< /Limits [(note) (note)] /Names [(note) 12 0 R] >>",
         "<< /D [4 0 R /XYZ 20 60 0] >>",
@@ -106,7 +106,8 @@ void checkLinks() {
     const auto chapter = outline.first().toMap();
     require(chapter.value(QStringLiteral("page")).toInt() == 1 && chapter.value(QStringLiteral("hasPoint")).toBool() && near4(chapter.value(QStringLiteral("fy")).toDouble(), 0.5),
             "A bookmark that gives a height only stands at that height.");
-    require(chapter.value(QStringLiteral("action")).toMap().value(QStringLiteral("fit")).toString() == QStringLiteral("width"), "And fits the width.");
+    require(chapter.value(QStringLiteral("action")).toMap().value(QStringLiteral("fit")).toString() == QStringLiteral("visible"), "And fits what is printed.");
+    require(chapter.value(QStringLiteral("open")).toBool(), "It is shown with what is under it.");
 
     // Damage: whatever is cut off, reading ends and nothing falls over.
     const QByteArray whole = book();

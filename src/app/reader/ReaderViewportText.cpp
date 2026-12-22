@@ -109,6 +109,7 @@ void ReaderViewport::ensureTextWorker() {
                 const double contentWidthPoints = std::max(1.0, turned ? box.height() : box.width());
                 const double available = width() - 2.0 * layout_.settings().pageGap;
                 setZoom(available / (contentWidthPoints * atlas::reader::kPointsToLogicalPixels));
+                if (const auto place = std::exchange(contentPlace_, std::nullopt)) revealPoint(index, *place);
                 setContentX(pointsToContent(index, box).x() - layout_.settings().pageGap);
             });
     textThread_->setObjectName(QStringLiteral("AtlasDocumentText"));
@@ -689,6 +690,7 @@ void ReaderViewport::goToPlace(const QVariantMap& place) {
     const double fx = place.value(QStringLiteral("fx")).toDouble();
     const double fy = place.value(QStringLiteral("fy")).toDouble();
     const QSizeF size = uprightPageSize(page);
+    bool visible = false;
     recordJump();
     if (!keepZoom_) {
         const QString fit = place.value(QStringLiteral("fit")).toString();
@@ -702,11 +704,14 @@ void ReaderViewport::goToPlace(const QVariantMap& place) {
         else if (fit == QStringLiteral("width")) setFitMode(FitMode::Width);
         else if (fit == QStringLiteral("height")) setFitMode(FitMode::Height);
         else if (zoom > 0.0 && std::isfinite(zoom)) setZoom(zoom);
+        visible = fit == QStringLiteral("visible");
     }
     // Some files carry garbage: trust only a point on the page.
     const bool usable = place.value(QStringLiteral("hasTop"), true).toBool() && std::isfinite(fx) && std::isfinite(fy) && fy > 0.0 && fy <= 1.0;
-    if (usable) revealPoint(page, {std::clamp(fx, 0.0, 1.0) * size.width(), fy * size.height()});
+    const QPointF point{std::clamp(fx, 0.0, 1.0) * size.width(), fy * size.height()};
+    if (usable) revealPoint(page, point);
     else jumpToIndex(page);
+    if (visible) fitVisibleOf(static_cast<int>(page), usable ? point : QPointF{});
 }
 
 void ReaderViewport::openAt(const QVariantMap& place) {
@@ -1229,13 +1234,13 @@ QList<int> ReaderViewport::pagesIn(const QString& range) const {
     return pages;
 }
 
-void ReaderViewport::scanHeadings(int maxLevels, const QStringList& beginWith, const QList<double>& sizes) {
+void ReaderViewport::scanHeadings(int maxLevels, const QStringList& beginWith, const QList<double>& sizes, bool matchCase) {
     if (!textWorker_ || !textReady_) {
         emit headingsReady({}, 0, false);
         return;
     }
     const quint64 id = ++headingScan_;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels, beginWith, sizes] { worker->scanHeadings(id, maxLevels, beginWith, sizes); },
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels, beginWith, sizes, matchCase] { worker->scanHeadings(id, maxLevels, beginWith, sizes, matchCase); },
                               Qt::QueuedConnection);
 }
 
@@ -1246,9 +1251,13 @@ void ReaderViewport::cancelHeadingScan() {
 }
 
 void ReaderViewport::fitVisible() {
-    if (!textWorker_ || currentPage_ < 1) return;
+    if (currentPage_ >= 1) fitVisibleOf(currentPage_ - 1);
+}
+
+void ReaderViewport::fitVisibleOf(int page, std::optional<QPointF> place) {
+    if (!textWorker_) return;
+    contentPlace_ = place;
     const quint64 id = ++contentBoxRequest_;
-    const int page = currentPage_ - 1;
     QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, page] { worker->contentBox(id, page); },
                               Qt::QueuedConnection);
 }

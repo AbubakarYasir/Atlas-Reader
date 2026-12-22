@@ -99,7 +99,18 @@ QVariantMap cleanAutoBookmarks(const QVariantMap& choices) {
             {QStringLiteral("leaveOut"), choices.value(QStringLiteral("leaveOut")).toString().simplified().left(1000)},
             {QStringLiteral("before"), choices.value(QStringLiteral("before"), false).toBool()},
             {QStringLiteral("noRepeats"), choices.value(QStringLiteral("noRepeats"), true).toBool()},
-            {QStringLiteral("plain"), choices.value(QStringLiteral("plain"), false).toBool()}};
+            {QStringLiteral("plain"), choices.value(QStringLiteral("plain"), false).toBool()},
+            {QStringLiteral("matchCase"), choices.value(QStringLiteral("matchCase"), false).toBool()}};
+}
+
+QString knownBookmarkZoom(const QString& zoom) {
+    return QStringList{QStringLiteral("actual"), QStringLiteral("page"), QStringLiteral("width"), QStringLiteral("visible")}.contains(zoom) ? zoom : QString{};
+}
+
+QVariantMap cleanBookmarkLook(const QVariantMap& look) {
+    const QColor color{look.value(QStringLiteral("color")).toString()};
+    return {{QStringLiteral("bold"), look.value(QStringLiteral("bold")).toBool()}, {QStringLiteral("italic"), look.value(QStringLiteral("italic")).toBool()},
+            {QStringLiteral("color"), color.isValid() && color.alpha() > 0 ? color.name() : QString{}}};
 }
 } // namespace
 
@@ -131,6 +142,10 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     libraryCards_ = settings.value(QStringLiteral("libraryCards"), false).toBool();
     hideBookmarksAfterUse_ = settings.value(QStringLiteral("hideBookmarksAfterUse"), false).toBool();
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
+    bookmarkZoom_ = knownBookmarkZoom(settings.value(QStringLiteral("bookmarkZoom")).toString());
+    bookmarkLook_ = cleanBookmarkLook({{QStringLiteral("bold"), settings.value(QStringLiteral("bookmarkBold"))},
+                                       {QStringLiteral("italic"), settings.value(QStringLiteral("bookmarkItalic"))},
+                                       {QStringLiteral("color"), settings.value(QStringLiteral("bookmarkColor"))}});
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
     recentLimit_ = numberIn(settings, QStringLiteral("recentLimit"), 20, 0, 100);
     const QStringList dates = settings.value(QStringLiteral("recentDates")).toStringList();
@@ -369,6 +384,20 @@ void AppPreferences::setWrapBookmarks(bool wrap) {
     wrapBookmarks_ = wrap;
     save();
     emit wrapBookmarksChanged();
+}
+
+void AppPreferences::setBookmarkZoom(const QString& zoom) {
+    if (knownBookmarkZoom(zoom) == bookmarkZoom_) return;
+    bookmarkZoom_ = knownBookmarkZoom(zoom);
+    save();
+    emit newBookmarksChanged();
+}
+
+void AppPreferences::setBookmarkLook(const QVariantMap& look) {
+    if (cleanBookmarkLook(look) == bookmarkLook_) return;
+    bookmarkLook_ = cleanBookmarkLook(look);
+    save();
+    emit newBookmarksChanged();
 }
 
 void AppPreferences::setBookmarkTextSize(int size) {
@@ -999,6 +1028,10 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("libraryCards"), libraryCards_);
     settings.setValue(QStringLiteral("hideBookmarksAfterUse"), hideBookmarksAfterUse_);
     settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
+    settings.setValue(QStringLiteral("bookmarkZoom"), bookmarkZoom_);
+    settings.setValue(QStringLiteral("bookmarkBold"), bookmarkLook_.value(QStringLiteral("bold")));
+    settings.setValue(QStringLiteral("bookmarkItalic"), bookmarkLook_.value(QStringLiteral("italic")));
+    settings.setValue(QStringLiteral("bookmarkColor"), bookmarkLook_.value(QStringLiteral("color")));
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("recentLimit"), recentLimit_);
     QStringList dates; // in the order of the files

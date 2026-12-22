@@ -90,6 +90,7 @@ public:
         FyRole,
         BreadcrumbRole, // parent titles, while filtering
         MatchRole,      // "title", "notes", "tag", while filtering
+        FoundRole,      // where the words are in the title, while filtering: as snippetMap, with the whole title
         NotesRole,
         TagsRole,
         FromPdfRole, // the bookmark comes from the PDF's outline
@@ -190,12 +191,13 @@ public:
     Q_INVOKABLE QVariantList findBookmarks(const QString& text, int limit = 8);
 
     // Commands return the affected row (or -1 when refused; see refused()).
-    // location: {page, fx, fy} from ReaderViewport::viewLocation(), with {fit: "page" | "width"} or
+    // location: {page, fx, fy} from ReaderViewport::viewLocation(), with {fit: "page" | "width" | "height" | "visible"} or
     // {setZoom} to set the zoom too; {uri: "…"} for a web or mail address; {nothing: true} for a heading.
     // A new bookmark goes after `row` (as its sibling), inside it as the last
     // child when `asChild`, or at the end of the top level when row < 0.
-    Q_INVOKABLE int addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location);
-    // Auto Create Bookmarks: [{title, page, fx, fy, level}] in reading order,
+    // look: as for setLook.
+    Q_INVOKABLE int addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location, const QVariantMap& look = {});
+    // Auto Create Bookmarks: [{title, page, fx, fy, level, look}] in reading order,
     // placed "after", "before" or "replace"; one undo step. Returns the row of
     // the first new bookmark, or -1 (refused(reason) explains).
     Q_INVOKABLE int addMany(const QVariantList& headings, const QString& placement);
@@ -237,8 +239,9 @@ public:
     // Saves into the PDF on the bookmark worker, with the book's comments when
     // given; saveFinished reports.
     Q_INVOKABLE void save(bool removeHidden, atlas::app::AnnotationDocument* comments = nullptr);
-    // N5.5 export: format "json" (lossless .atlas-bookmarks.json), "markdown" or
-    // "csv"; scope "all", "subtree" (row and below) or "local" (Atlas's own work).
+    // N5.5 export: format "json" (lossless .atlas-bookmarks.json), "foxit" (its XML),
+    // "markdown" or "csv"; scope "all", "subtree" (the row, or the chosen ones when it is
+    // one of them, and what is below) or "local" (Atlas's own work).
     // hints: {title, pageCount, pageLabels}. Returns "" or an error name.
     QString exportTo(const QUrl& target, const QString& format, const QString& scope, int row,
                                  const QVariantMap& hints);
@@ -299,6 +302,7 @@ private:
     [[nodiscard]] const bookmarks::BookmarkNode* nodeAt(int row) const;
     [[nodiscard]] std::vector<std::string> affected(int row) const;
     [[nodiscard]] static bookmarks::LookChange lookFrom(const QVariantMap& look);
+    [[nodiscard]] static bookmarks::TitleLook titleLook(const QVariantMap& look);
     void tellChosen();
     [[nodiscard]] bool isVisibleNode(const bookmarks::BookmarkNode& node) const;
     int run(bookmarks::EditResult result, const std::string& focusId);
@@ -342,6 +346,7 @@ private:
     QVariantMap reconcileInfo_;
     std::vector<ImportedBookmark> pendingImport_;
     QVariantList lastOutline_;
+    bool unfold_{false}; // the tree is not shown yet: open it as the file says
     int pageCount_{};
     void open(BookmarkService::OpenChoice choice);
     bool showHidden_{false};

@@ -21,6 +21,14 @@ DialogWindow {
     property var checks: []             // parallel to headings
     property var existing: []           // and which are bookmarks already
     property var offLevels: ({})        // levels the reader took away, by number
+    property var levelAs: ({})          // the level the reader put another one on, by number
+    property var looks: ({})            // the look the reader gave to one, by number
+    readonly property int level: levelList.currentItem ? levelList.currentItem.modelData.level : -1 // the one marked in the list
+    function asLevel(level) { return levelAs[level] === undefined ? level : levelAs[level] }
+    function lookOf(level) { return looks[level] || preferences.bookmarkLook }
+    function setLook(change) {
+        looks = Object.assign({}, looks, { [level]: Object.assign({}, lookOf(level), change) })
+    }
     property var sizes: []              // type sizes the reader pointed out
     property string place: "after"
     property string scannedWith: ""
@@ -50,19 +58,20 @@ DialogWindow {
         return false
     }
     readonly property var rows: {       // the headings left after every choice: { index, title, level }
-        const unwanted = words(leaveOut.text).map(word => I18n.fold(word))
-        const step = [0, 0, 0, 0, 0]
-        for (let level = 1; level < 5; ++level) step[level] = step[level - 1] + (offLevels[level - 1] ? 0 : 1)
+        const same = (text) => matchCase.checked ? text : I18n.fold(text)
+        const unwanted = words(leaveOut.text).map(same)
+        const used = levels.filter(row => !offLevels[row.level]).map(row => asLevel(row.level)) // the steps of the tree, without gaps
+        const steps = used.filter((level, i) => used.indexOf(level) === i).sort()
         const out = []
         let last = ""
         for (let i = 0; i < headings.length; ++i) {
             const heading = headings[i]
             if (offLevels[heading.level] || !inRange(heading.page + 1)) continue
             const folded = I18n.fold(heading.title)
-            if (unwanted.length > 0 && unwanted.some(word => folded.includes(word))) continue
+            if (unwanted.length > 0 && unwanted.some(word => same(heading.title).includes(word))) continue
             if (noRepeats.checked && folded === last) continue
             last = folded
-            out.push({ index: i, title: plain.checked ? heading.plain : heading.title, level: step[heading.level] })
+            out.push({ index: i, title: plain.checked ? heading.plain : heading.title, level: steps.indexOf(asLevel(heading.level)), look: lookOf(heading.level) })
         }
         return out
     }
@@ -75,12 +84,15 @@ DialogWindow {
         leaveOut.text = last.leaveOut
         noRepeats.checked = last.noRepeats
         plain.checked = last.plain
+        matchCase.checked = last.matchCase
         place = last.before ? "before" : "after"
         allPages.checked = true
         parityBox.value = "all"
         pagesField.text = "1-" + view.pageCount
         offLevels = { 3: true } // three levels, as most tables of contents have
         sizes = []
+        levelAs = ({})
+        looks = ({})
         open()
         scan()
     }
@@ -93,13 +105,15 @@ DialogWindow {
         pageCount = view.pageCount
         scanning = true
         scannedWith = beginWith.text
-        view.scanHeadings(4, words(beginWith.text), sizes)
+        view.scanHeadings(4, words(beginWith.text), sizes, matchCase.checked)
     }
     function addFromPage() {
         const size = view.selectedTypeSize()
         if (!(size > 0)) return
         sizes = sizes.concat([size])
-        offLevels = ({})
+        offLevels = ({}) // the numbers may mean other sizes now
+        levelAs = ({})
+        looks = ({})
         scan()
     }
     function toggleLevel(level) {
@@ -122,9 +136,9 @@ DialogWindow {
         view.goToPlace({ page: heading.page, fx: heading.fx, fy: heading.fy })
     }
     function create() {
-        const picked = rows.filter(row => checks[row.index]).map(row => Object.assign({}, headings[row.index], { title: row.title, level: row.level }))
+        const picked = rows.filter(row => checks[row.index]).map(row => AppState.withZoom(Object.assign({}, headings[row.index], { title: row.title, level: row.level, look: row.look }), preferences.bookmarkZoom))
         if (picked.length === 0 || bookmarks.addMany(picked, place) < 0) return
-        preferences.autoBookmarks = { beginWith: beginWith.text, leaveOut: leaveOut.text, noRepeats: noRepeats.checked, plain: plain.checked, before: place === "before" }
+        preferences.autoBookmarks = { beginWith: beginWith.text, leaveOut: leaveOut.text, noRepeats: noRepeats.checked, plain: plain.checked, matchCase: matchCase.checked, before: place === "before" }
         created(picked.length)
         close()
     }
@@ -143,6 +157,7 @@ DialogWindow {
             dialog.truncated = truncated
             dialog.scanning = false
             preview.currentIndex = -1
+            levelList.currentIndex = dialog.levels.length > 0 ? 0 : -1
             preview.positionViewAtBeginning()
             if (dialog.qaCreate) { dialog.qaCreate = false; dialog.create() }
         }
@@ -182,9 +197,9 @@ DialogWindow {
         property bool on: false
         property int depth: 0
         property string words: ""
+        property var look: ({})       // of the bookmark: bold, italic, color
         property string first: ""     // before the words
         property var facts: []        // at the end of the row
-        property bool wholeRow: false // a click anywhere ticks it, not only one on the box
         required property int index
         signal ticked()
         onClicked: {
@@ -192,7 +207,7 @@ DialogWindow {
             view.keyed = false
             view.forceActiveFocus()
             view.currentIndex = index
-            if (wholeRow || Math.abs(pressX - mark.mapToItem(line, mark.width / 2, 0).x) < 14) ticked()
+            if (Math.abs(pressX - mark.mapToItem(line, mark.width / 2, 0).x) < 14) ticked()
         }
         width: ListView.view.width
         height: Math.max(Theme.menuRowMinimum, content.implicitHeight + 4)
@@ -223,8 +238,10 @@ DialogWindow {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
-                color: line.on ? Theme.ink : Theme.muted
+                color: !line.on ? Theme.muted : line.look.color ? Theme.readable(Qt.color(line.look.color), Theme.raised) : Theme.ink
                 font.family: I18n.contentFamily(text) || I18n.uiFamily
+                font.weight: line.look.bold ? Font.DemiBold : Font.Normal
+                font.italic: line.look.italic === true && font.family === I18n.systemFamily // the others have no italic face
                 font.pixelSize: line.font.pixelSize
             }
             Repeater {
@@ -272,10 +289,10 @@ DialogWindow {
                         Keys.onSpacePressed: if (currentItem) currentItem.ticked()
                         delegate: CheckRow {
                             required property var modelData
-                            wholeRow: true
                             on: !dialog.offLevels[modelData.level]
-                            first: I18n.t("autoBookmarks.level", modelData.level + 1)
+                            first: I18n.t("autoBookmarks.level", dialog.asLevel(modelData.level) + 1)
                             words: modelData.sample
+                            look: dialog.lookOf(modelData.level)
                             facts: [I18n.t("autoBookmarks.points", Math.round(modelData.size)), String(modelData.count)]
                             Accessible.name: first + ", " + words
                             Accessible.description: I18n.t("autoBookmarks.found", modelData.count)
@@ -321,6 +338,28 @@ DialogWindow {
                     }
                 }
             }
+            RowLayout { // for the level marked in the list
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                enabled: dialog.level >= 0
+                Name { text: I18n.t("autoBookmarks.asLevel") }
+                AtlasComboBox {
+                    Layout.preferredWidth: 130
+                    name: I18n.t("autoBookmarks.asLevel")
+                    model: [0, 1, 2, 3].map(level => ({ value: level, label: I18n.t("autoBookmarks.level", level + 1) }))
+                    value: dialog.asLevel(Math.max(0, dialog.level))
+                    onChosen: (level) => dialog.levelAs = Object.assign({}, dialog.levelAs, { [dialog.level]: level })
+                }
+                Item { Layout.fillWidth: true }
+                OptionButton { single: false; iconName: "text_bold"; text: I18n.t("comment.text.bold"); on: dialog.lookOf(dialog.level).bold; onClicked: dialog.setLook({ bold: !on }) }
+                OptionButton { single: false; iconName: "text_italic"; text: I18n.t("comment.text.italic"); on: dialog.lookOf(dialog.level).italic; onClicked: dialog.setLook({ italic: !on }) }
+                ColorSwatches {
+                    allowNone: true
+                    noneText: I18n.t("bookmarks.noColor")
+                    current: dialog.lookOf(dialog.level).color || "transparent"
+                    onPicked: (value) => dialog.setLook({ color: value.a > 0 ? String(value) : "" })
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
@@ -332,6 +371,7 @@ DialogWindow {
                     Accessible.name: I18n.t("autoBookmarks.beginWith")
                     onEditingFinished: if (dialog.visible && text !== dialog.scannedWith) dialog.scan()
                 }
+                AtlasCheckBox { id: matchCase; text: I18n.t("find.matchCase"); onToggled: if (beginWith.text.trim().length > 0) dialog.scan() }
             }
         }
         RowLayout {

@@ -64,19 +64,19 @@ bool joined(const QString& left, const QString& right) {
 
 QString displayText(const QString& raw) { return displayLetters(raw).simplified(); }
 
-SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length) {
+SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length, qsizetype context) {
     start = std::clamp<qsizetype>(start, 0, text.size());
     const qsizetype end = std::clamp<qsizetype>(start + length, start, text.size());
 
     // The context starts and ends at whole words. A word that runs past the
     // limit is dropped, unless it is the word the match itself is in.
-    const qsizetype from = std::max<qsizetype>(0, start - contextLength);
+    const qsizetype from = std::max<qsizetype>(0, start - context);
     QString before = collapsed(displayLetters(text.mid(from, start - from)));
     if (from > 0 && !text.at(from - 1).isSpace()) {
         const qsizetype space = before.indexOf(QLatin1Char(' '));
         if (space >= 0) before.remove(0, space);
     }
-    const qsizetype to = std::min(text.size(), end + contextLength);
+    const qsizetype to = std::min(text.size(), end + context);
     QString after = collapsed(displayLetters(text.mid(end, to - end)));
     if (to < text.size() && !text.at(to).isSpace()) {
         const qsizetype space = after.lastIndexOf(QLatin1Char(' '));
@@ -92,8 +92,8 @@ SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype leng
     return snippet;
 }
 
-QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length) {
-    const SearchSnippet snippet = searchSnippet(text, start, length);
+QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length, qsizetype context) {
+    const SearchSnippet snippet = searchSnippet(text, start, length, context);
     return {{QStringLiteral("before"), snippet.before}, {QStringLiteral("match"), snippet.match}, {QStringLiteral("after"), snippet.after},
             {QStringLiteral("joinsBefore"), snippet.joinsBefore}, {QStringLiteral("joinsAfter"), snippet.joinsAfter}};
 }
@@ -104,10 +104,10 @@ QVariantMap snippetOver(const QString& first, const reader::TextMatch& onFirst, 
     return snippetMap(upTo + next.sliced(static_cast<qsizetype>(onNext.start)), static_cast<qsizetype>(onFirst.start), length + 1 + static_cast<qsizetype>(onNext.length));
 }
 
-QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options) {
+QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options, bool whole) {
     const auto found = reader::findMatches(text.toStdU16String(), query.trimmed().toStdU16String(), options);
     if (found.empty()) return {};
-    return snippetMap(text, static_cast<qsizetype>(found.front().start), static_cast<qsizetype>(found.front().length));
+    return snippetMap(text, static_cast<qsizetype>(found.front().start), static_cast<qsizetype>(found.front().length), whole ? text.size() : 40);
 }
 
 } // namespace atlas::app

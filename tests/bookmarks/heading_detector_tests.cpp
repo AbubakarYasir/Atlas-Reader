@@ -71,6 +71,16 @@ void checkOwnWords() {
     options.beginWith = {"مسئله"};
     const auto found = detectHeadings(lines, options).headings;
     require(found.size() == 4 && found[2].page == 2 && found[2].title == "مسئلہ نمبر 3", "Found by the reader's word: " + std::to_string(found.size()));
+
+    lines.clear();
+    for (int page = 0; page < 6; ++page) {
+        lines.push_back(line(page, page < 3 ? "Lemma four" : "lemma four", 11, 120, 60));
+        for (int i = 0; i < 25; ++i) lines.push_back(line(page, "Body text goes on and on until the line is full, again and again", 11, 150 + i * 16));
+    }
+    options.beginWith = {"Lemma"};
+    require(detectHeadings(lines, options).headings.size() == 6, "In any case.");
+    options.matchCase = true;
+    require(detectHeadings(lines, options).headings.size() == 3, "Only as it is written.");
 }
 
 // A heading barely larger than the text, or as large, is found once the reader points at one.

@@ -111,8 +111,11 @@ void checkScopes() {
     const auto imported = importJson(json);
     require(imported.ok && imported.items[0].level == 0 && imported.items[1].level == 1,
             "levels follow exported parents only");
-    const auto sub = exportSelection(pointers(nodes), ExportScope::subtree, "b");
+    const auto sub = exportSelection(pointers(nodes), ExportScope::subtree, {"b"});
     require(sub.size() == 2 && sub[0]->id == "b" && sub[1]->id == "d", "subtree");
+    const auto chosen = exportSelection(pointers(nodes), ExportScope::subtree, {"d", "e", "b"});
+    require(chosen.size() == 3 && chosen[0].level == 0 && chosen[1]->id == "d" && chosen[1].level == 1 && chosen[2]->id == "e" && chosen[2].level == 0,
+            "several, each once, with what is under them");
 }
 
 // A bookmark whose parent is left out hangs under the nearest exported one, and
@@ -486,9 +489,50 @@ void checkFoxit() {
     require(importFoxit(file(deep), frames).error == QStringLiteral("tooDeep"), "too deep");
 }
 
+// What Atlas writes for Foxit has the form Foxit writes, and comes back as it was.
+void checkFoxitExport() {
+    using atlas::annotations::PageFrame;
+    const std::vector<PageFrame> frames{{{0, 0, 600, 800}, 0}, {{10, 20, 610, 820}, 0}, {{0, 0, 600, 800}, 90}};
+    const auto to = [](std::uint32_t page, DestinationKind kind, std::optional<double> left, std::optional<double> top, std::optional<double> zoom = {}) {
+        LocationEnvelope envelope;
+        envelope.pdf.pageIndex = page;
+        envelope.pdf.kind = kind;
+        envelope.pdf.left = left;
+        envelope.pdf.top = top;
+        envelope.pdf.zoom = zoom;
+        return encodeLocation(envelope);
+    };
+    std::vector<BookmarkNode> nodes{node("a", std::nullopt, "باب ١ & \"more\" <x>\x01", to(0, DestinationKind::xyz, 0.1, 0.25)),
+                                    node("b", "a", "two", to(1, DestinationKind::xyz, 0.1, 0.25, 1.5)),
+                                    node("c", "b", "turned", to(2, DestinationKind::xyz, 0.75, 0.1)),
+                                    node("d", "a", "width", to(1, DestinationKind::fitH, {}, 0.25)),
+                                    node("e", std::nullopt, "whole", to(0, DestinationKind::fit, {}, {})),
+                                    node("f", std::nullopt, "heading", ""),
+                                    node("g", std::nullopt, "web", encodeUri("https://example.org/a"))};
+    nodes[0].look = {0xFF0010, true, false};
+    const auto xml = exportFoxit(exportSelection(pointers(nodes), ExportScope::all), frames);
+    require(xml.contains(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000" COLOR="255,0,16" STYLE="bold,notitalic" ACTION="" Open="true" INDENT="0")"),
+            "as Foxit writes it: " + xml.toStdString());
+    const auto read = importFoxit(xml, frames);
+    require(isFoxitBookmarks(xml) && read.ok && read.items.size() == nodes.size(), "it comes back");
+    const std::uint32_t levels[] = {0, 1, 2, 1, 0, 0, 0};
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        require(read.items[i].level == levels[i] && read.items[i].look == nodes[i].look, "tree and look of " + nodes[i].title);
+        const auto was = atlas::bookmarks::placeOf(nodes[i].location);
+        const auto is = atlas::bookmarks::placeOf(read.items[i].location);
+        const auto same = [](const std::optional<double>& a, const std::optional<double>& b) { return a.has_value() == b.has_value() && (!a || std::abs(*a - *b) < 1e-6); };
+        require(was.has_value() == is.has_value() && (!was || (was->pageIndex == is->pageIndex && was->kind == is->kind && same(was->left, is->left) && same(was->top, is->top) && same(was->zoom, is->zoom))),
+                "place of " + nodes[i].title);
+    }
+    require(read.items[0].title == "باب ١ & \"more\" <x> " && atlas::bookmarks::uriOf(read.items[6].location) == "https://example.org/a", "title and address");
+    require(writeExport(exportSelection(pointers(nodes), ExportScope::all), QStringLiteral("foxit"), ExportScope::all, {}, {}, {}, QStringLiteral("x.xml")) == QStringLiteral("pdfUnread"),
+            "not without the pages");
+}
+
 int main() {
     try {
         checkFoxit();
+        checkFoxitExport();
         checkRoundTrip();
         checkLooks();
         checkScopes();

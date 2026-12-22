@@ -110,7 +110,7 @@ public:
     // Commands. `index` is the position among the new parent's children
     // (clamped to the end). Titles, notes and tags are kept exactly as given.
     EditResult create(const std::optional<std::string>& parent, std::size_t index, std::string title,
-                      std::string location, bool requestEmbed = false);
+                      std::string location, bool requestEmbed = false, TitleLook look = {});
     EditResult rename(std::string_view id, std::string title);
     EditResult setLocation(std::string_view id, std::string location);
     EditResult setNotes(std::string_view id, std::string description, std::vector<std::string> tags);

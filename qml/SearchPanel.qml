@@ -547,10 +547,6 @@ Rectangle {
                 }
                 contentItem: Text {
                     id: hitText
-                    // Bold splits a word into separately shaped runs; a zero-width
-                    // joiner on both sides keeps Arabic and Urdu letters connected.
-                    readonly property string joinBefore: hitRow.modelData.joinsBefore ? "\u200D" : ""
-                    readonly property string joinAfter: hitRow.modelData.joinsAfter ? "\u200D" : ""
                     readonly property real textStart: Theme.md + (sourceIcon.visible || panel.several || hitRow.tickable ? sourceIcon.width + Theme.xs : 0)
                     // the page number sits on the trailing side in either direction
                     leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.scrollBar + Theme.sm : textStart
@@ -564,10 +560,7 @@ Rectangle {
                     color: Theme.ink
                     font.family: I18n.contentFamily(hitRow.book ? hitRow.modelData.title : hitRow.modelData.match)
                     font.pixelSize: Theme.fontCaption
-                    text: hitRow.book ? "<b>" + panel.escapeHtml(hitRow.modelData.title) + "</b>"
-                        : panel.escapeHtml(hitRow.modelData.before) + joinBefore + "<b>" + joinBefore
-                        + panel.escapeHtml(hitRow.modelData.match) + joinAfter + "</b>" + joinAfter
-                        + panel.escapeHtml(hitRow.modelData.after)
+                    text: I18n.marked(hitRow.book ? { match: hitRow.modelData.title } : hitRow.modelData)
                 }
             }
         }
@@ -651,8 +644,5 @@ Rectangle {
         if (search.full) words.push(I18n.t("find.booksFull"))
         else if (!search.running && search.booksDone < search.booksTotal) words.push(I18n.t("find.stopped"))
         return words.join("\n")
-    }
-    function escapeHtml(s) {
-        return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
 }

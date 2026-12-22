@@ -245,10 +245,16 @@ int main(int argc, char** argv) {
             migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
             migrated.savePosition(QStringLiteral("C:/books/cover.pdf"), 4, 1.0, 1, 2, false, true, 0.25, 0.5);
             migrated.setWrapBookmarks(true);
+            migrated.setBookmarkZoom(QStringLiteral("width"));
+            migrated.setBookmarkLook({{QStringLiteral("bold"), true}, {QStringLiteral("color"), QStringLiteral("#ff0000")}});
             migrated.setThemeColor(3);
             atlas::app::AppPreferences reread{old};
             require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3 && reread.wrapBookmarks(),
                     "Text size, wrapping and skin colour persist.");
+            require(reread.bookmarkZoom() == QStringLiteral("width") && reread.bookmarkLook().value(QStringLiteral("bold")).toBool() && !reread.bookmarkLook().value(QStringLiteral("italic")).toBool()
+                        && reread.bookmarkLook().value(QStringLiteral("color")).toString() == QStringLiteral("#ff0000"), "The zoom and look of new bookmarks persist.");
+            reread.setBookmarkZoom(QStringLiteral("nonsense"));
+            require(reread.bookmarkZoom().isEmpty(), "Only a zoom Atlas knows.");
             require(reread.defaultReadingDirection() == 1, "The default reading direction persists.");
             require(reread.searchFlags() == (4 | 16) && reread.recentSearches().size() == 10 && reread.recentSearches().first() == QStringLiteral("word 5")
                         && reread.recentSearches().count(QStringLiteral("word 5")) == 1, "The last ten searches are kept, each once.");

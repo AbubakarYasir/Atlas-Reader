@@ -289,7 +289,7 @@ EditResult BookmarkEditor::finish(EditKind kind, std::unordered_map<std::string,
 }
 
 EditResult BookmarkEditor::create(const std::optional<std::string>& parent, std::size_t index, std::string title,
-                                  std::string location, bool requestEmbed) {
+                                  std::string location, bool requestEmbed, TitleLook look) {
     if (pending_) return refuse("busy");
     if (parent) {
         const auto* owner = find(*parent);
@@ -306,6 +306,7 @@ EditResult BookmarkEditor::create(const std::optional<std::string>& parent, std:
     node.parentId = parent;
     node.title = std::move(title);
     node.location = std::move(location);
+    node.look = look;
     node.state = requestEmbed ? S::pendingEmbed : S::localOnly;
     if (auto problem = validateNode(node); !problem.empty()) return refuse(problem);
 

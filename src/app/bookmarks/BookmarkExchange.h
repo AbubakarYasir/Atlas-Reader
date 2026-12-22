@@ -29,7 +29,7 @@ namespace atlas::app {
 
 enum class ExportScope : std::uint8_t {
     all,      // every visible bookmark (hidden PDF bookmarks are left out)
-    subtree,  // one bookmark and everything under it
+    subtree,  // the chosen bookmarks and everything under them
     localOnly // Atlas's own work: bookmarks not (yet) in the PDF, and changed ones
 };
 
@@ -72,11 +72,11 @@ struct ExportItem final {
     const bookmarks::BookmarkNode* operator->() const { return node; }
 };
 
-// `inOrder`: the overlay depth first (BookmarkEditor::inOrder); `subtreeRoot`
-// for ExportScope::subtree.
+// `inOrder`: the overlay depth first (BookmarkEditor::inOrder); `chosen` for
+// ExportScope::subtree.
 [[nodiscard]] std::vector<ExportItem>
 exportSelection(const std::vector<const bookmarks::BookmarkNode*>& inOrder, ExportScope scope,
-                const std::string& subtreeRoot = {});
+                const std::vector<std::string>& chosen = {});
 
 [[nodiscard]] QByteArray exportJson(const std::vector<ExportItem>& selection,
                                     const DocumentHints& hints, ExportScope scope, const QString& exporterVersion,
@@ -86,18 +86,22 @@ exportSelection(const std::vector<const bookmarks::BookmarkNode*>& inOrder, Expo
 [[nodiscard]] QByteArray exportCsv(const std::vector<ExportItem>& selection,
                                    const QStringList& pageLabels);
 
-// Writes the export of `selection` ("json", "markdown" or "csv") to `target`,
-// all or nothing. Empty when done, else: nothing, isPdf (Atlas never replaces a
+// Writes the export of `selection` ("json", "foxit", "markdown" or "csv") to `target`,
+// all or nothing. "foxit" needs the pages of the book. Empty when done, else: nothing,
+// pdfUnread (no pages), isPdf (Atlas never replaces a
 // PDF, least of all the open book, with a list of bookmarks), tooLargeExport
 // (Atlas could not import the file again), writeFailed. `cancelled` may be null.
 [[nodiscard]] QString writeExport(const std::vector<ExportItem>& selection, const QString& format, ExportScope scope,
                                   const DocumentHints& hints, const QStringList& pageLabels, const QString& sourcePdf,
-                                  const QString& target, const std::atomic_bool* cancelled = nullptr);
+                                  const QString& target, const std::atomic_bool* cancelled = nullptr,
+                                  const std::vector<annotations::PageFrame>& frames = {});
 
 [[nodiscard]] ImportResult importJson(const QByteArray& bytes);
 // The bookmarks file (XML) that Foxit PDF Editor exports. Its places are points in the PDF, so
 // they need the pages of the book (`frames`); a page the book does not have gives a heading.
 [[nodiscard]] bool isFoxitBookmarks(const QByteArray& start);
+// The same file, for Foxit and for importFoxit. It has no place for notes and tags.
+[[nodiscard]] QByteArray exportFoxit(const std::vector<ExportItem>& selection, const std::vector<annotations::PageFrame>& frames);
 [[nodiscard]] ImportResult importFoxit(const QByteArray& bytes, const std::vector<annotations::PageFrame>& frames);
 
 } // namespace atlas::app

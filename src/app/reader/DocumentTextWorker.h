@@ -90,7 +90,7 @@ public slots:
     // N5.3 Auto Create Bookmarks: reads every page's text lines in short
     // slices (other text work runs in between) and suggests headings.
     // The lines of the book are kept until cancelScan(), so asking again with other words is quick.
-    void scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {});
+    void scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {}, bool matchCase = false);
     void cancelScan();
 
 signals:

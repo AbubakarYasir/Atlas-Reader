@@ -21,6 +21,10 @@ QtObject {
         const labels = view ? view.pageLabels : []
         return page >= 1 && page <= labels.length ? labels[page - 1] : String(page)
     }
+    // The place of a bookmark, with the zoom it sets: "" (as the reader has it), "actual", "page", "width", "height" or "visible".
+    function withZoom(place, zoom) {
+        return Object.assign({}, place, zoom === "actual" ? { setZoom: 1 } : zoom.length > 0 ? { fit: zoom } : {})
+    }
     // Buttons of which one is on (`inGroup`), as radio buttons in Windows: Tab comes to the
     // one that is on, the arrows go to the others.
     function group(item) { return Array.from(item.parent.children).filter(c => c.inGroup === true && c.visible && c.enabled) }

@@ -489,6 +489,10 @@ int main(int argc, char** argv) {
         require(viewport->fitMode() == View::FitMode::Width && viewport->currentPage() == 8, "Previous View brings the zoom back too.");
         viewport->goToPlace(target(9, 0.5, {{QStringLiteral("fit"), QStringLiteral("box")}, {QStringLiteral("box"), QRectF{0.25, 0.5, 0.25, 0.1}}}));
         require(viewport->fitMode() == View::FitMode::None && viewport->zoom() > 1.5 && viewport->currentPage() == 10, "Or for one part of a page.");
+        viewport->setZoom(1.0);
+        viewport->goToPlace(target(10, 0.3, {{QStringLiteral("fit"), QStringLiteral("visible")}}));
+        require(waitFor([&] { return std::abs(viewport->zoom() - 1.0) > 0.01; }), "Or for the width of what is printed.");
+        require(viewport->currentPage() == 11 && std::abs(viewport->viewLocation().value(QStringLiteral("fy")).toDouble() - 0.3) < 0.05, "At its place on the page.");
         viewport->setProperty("keepZoom", true);
         viewport->setZoom(1.0);
         viewport->goToPlace(target(11, 0.2, {{QStringLiteral("zoom"), 3.0}}));

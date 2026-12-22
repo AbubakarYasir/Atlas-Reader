@@ -20,14 +20,15 @@ struct SearchSnippet {
     bool joinsAfter{false};
 };
 
-[[nodiscard]] SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length);
+// `context`: how many characters to show on each side.
+[[nodiscard]] SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length, qsizetype context = 40);
 
 // The same as {before, match, after, joinsBefore, joinsAfter} for the results list.
-[[nodiscard]] QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length);
+[[nodiscard]] QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length, qsizetype context = 40);
 // The same for a phrase that goes on from one page to the next.
 [[nodiscard]] QVariantMap snippetOver(const QString& first, const reader::TextMatch& onFirst, const QString& next, const reader::TextMatch& onNext);
-// Where `query` first is in `text`, as snippetMap; empty when it is not there.
-[[nodiscard]] QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options);
+// Where `query` first is in `text`, as snippetMap, with all of the text when `whole`; empty when it is not there.
+[[nodiscard]] QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options, bool whole = false);
 
 // Display form of extracted text: plain letters instead of shaped Arabic forms,
 // without control, private-use and replacement characters, spaces collapsed.

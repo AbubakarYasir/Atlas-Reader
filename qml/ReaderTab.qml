@@ -461,7 +461,7 @@ Rectangle {
             exportFile.scope = scope
             exportFile.row = bookmarksPanel.currentRow
             const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-            const suffix = format === "markdown" ? ".md" : format === "csv" ? ".csv" : ".atlas-bookmarks.json"
+            const suffix = format === "markdown" ? ".md" : format === "csv" ? ".csv" : format === "foxit" ? ".xml" : ".atlas-bookmarks.json"
             exportFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
             exportFile.selectedFile = readerController.fileUrl(tab.bookmarkFolder() + "/" + name + suffix)
             exportFile.open()
@@ -476,6 +476,7 @@ Rectangle {
         fileMode: FileDialog.SaveFile
         nameFilters: format === "markdown" ? [I18n.t("exchange.filterMarkdown") + " (*.md)"]
                    : format === "csv" ? [I18n.t("exchange.filterCsv") + " (*.csv)"]
+                   : format === "foxit" ? [I18n.t("exchange.filterFoxit") + " (*.xml)"]
                    : [I18n.t("exchange.filterJson") + " (*.atlas-bookmarks.json *.json)"]
         onAccepted: {
             bookmarkModel.exportAsync(selectedFile, format, scope, row, {
@@ -485,14 +486,15 @@ Rectangle {
             })
         }
     }
-    function exportBookmarks() {
+    function exportBookmarks(chosen) {
         if (!tab.ready) return
         if (bookmarkModel.totalCount === 0) {
             tab.problemReported(I18n.t("exchange.error.nothing"))
             return
         }
         exportDialog.selectedTitle = tab.selectedBookmarkTitle()
-        exportDialog.ask()
+        exportDialog.selectedCount = bookmarkModel.get(bookmarksPanel.currentRow).chosen ? bookmarkModel.chosenCount : 1
+        exportDialog.ask(chosen === true)
     }
     FileDialog {
         id: importFile
@@ -620,7 +622,7 @@ Rectangle {
         if (name === "percent") percentMenu.popup(tab, tab.width - 260, 40)
         else pageMenu.popup(tab, tab.width / 2, 20)
     }
-    // Visual QA (--show bookmarks-find:<text>, bookmarks-menu, bookmarks-add, bookmarks-expand)
+    // Visual QA (--show bookmarks-find:<text>, bookmarks-menu, bookmarks-options, bookmarks-add, bookmarks-expand)
     function bookmarksQa(action) {
         preferences.navPanel = "bookmarks"
         if (action.indexOf("find:") === 0) bookmarkModel.filter = action.slice(5)
@@ -628,6 +630,7 @@ Rectangle {
         else if (action.indexOf("select:") === 0) { bookmarkModel.expandAll(); bookmarksPanel.select(parseInt(action.slice(7))); bookmarksPanel.focusTree() }
         else if (action === "perf" && !tab.qaPerfRunning) { tab.qaPerfRunning = true; tab.qaPanelPerf(0) }
         else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanel.openMenu(1, 40, 60, null) }
+        else if (action === "options") bookmarksPanel.openMenu(-1, 40, 60, null)
         else if (action === "add") bookmarksPanel.addHere(false)
         else if (action === "properties") bookmarksPanel.askProperties(0)
         else if (action === "looks" || action === "several") {
@@ -1064,7 +1067,7 @@ Rectangle {
                 onProblemReported: (text) => tab.problemReported(text)
                 onFollowRequested: (action) => tab.follow(action)
                 onAutoCreateRequested: tab.openAutoBookmarks()
-                onExportRequested: tab.exportBookmarks()
+                onExportRequested: (chosen) => tab.exportBookmarks(chosen)
                 onImportRequested: tab.importBookmarks()
                 onRecoveryRequested: recoveryDialog.open()
                 onDifferentBookRequested: differentBook.open()

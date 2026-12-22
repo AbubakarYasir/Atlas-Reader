@@ -37,6 +37,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool libraryCards READ libraryCards WRITE setLibraryCards NOTIFY libraryCardsChanged)
     Q_PROPERTY(bool hideBookmarksAfterUse READ hideBookmarksAfterUse WRITE setHideBookmarksAfterUse NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
+    Q_PROPERTY(QString bookmarkZoom READ bookmarkZoom WRITE setBookmarkZoom NOTIFY newBookmarksChanged) // of new ones: "" (inherit), actual, page, width or visible
+    Q_PROPERTY(QVariantMap bookmarkLook READ bookmarkLook WRITE setBookmarkLook NOTIFY newBookmarksChanged) // of new ones: {bold, italic, color}
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
     Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT) // as the window was left
     Q_PROPERTY(int navPanelWidth READ navPanelWidth WRITE setNavPanelWidth NOTIFY navPanelChanged)
@@ -176,6 +178,10 @@ public:
     void setHideBookmarksAfterUse(bool value);
     [[nodiscard]] bool wrapBookmarks() const { return wrapBookmarks_; }
     void setWrapBookmarks(bool wrap);
+    [[nodiscard]] QString bookmarkZoom() const { return bookmarkZoom_; }
+    void setBookmarkZoom(const QString& zoom);
+    [[nodiscard]] QVariantMap bookmarkLook() const { return bookmarkLook_; }
+    void setBookmarkLook(const QVariantMap& look);
     static constexpr int kBookmarkTextMin = 10;
     static constexpr int kBookmarkTextMax = 32;
     static constexpr int kBookmarkTextDefault = 14;
@@ -402,6 +408,7 @@ signals:
     void bookmarkTextSizeChanged();
     void libraryCardsChanged();
     void wrapBookmarksChanged();
+    void newBookmarksChanged();
     void recentFilesChanged();
     void navPanelChanged();
     void rightPanelChanged();
@@ -443,6 +450,8 @@ private:
     bool libraryCards_{};
     bool hideBookmarksAfterUse_{};
     bool wrapBookmarks_{false};
+    QString bookmarkZoom_;
+    QVariantMap bookmarkLook_;
     QStringList recentFiles_;
     QHash<QString, QString> recentDates_;
     int recentLimit_{20};

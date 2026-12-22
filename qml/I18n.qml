@@ -64,6 +64,16 @@ QtObject {
         return parseFloat(text.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x6F0)
                               .replace(/[,\u066B]/, "."))
     }
+    // A place found in a text (snippetMap in SearchSnippet.h) with the words found in bold, or
+    // underlined where the text is bold itself, for Text.StyledText. Bold splits a word into
+    // separately shaped runs; a joiner on both sides keeps Arabic and Urdu letters connected.
+    function marked(found, underline) {
+        const plain = (text) => String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        const tag = underline ? "u" : "b"
+        const before = found.joinsBefore ? "\u200D" : ""
+        const after = found.joinsAfter ? "\u200D" : ""
+        return plain(found.before) + before + "<" + tag + ">" + before + plain(found.match) + after + "</" + tag + ">" + after + plain(found.after)
+    }
     function content(text) {
         const value = String(text)
         return atlasContentFonts.ready ? value : atlasContentFonts.shown(value, contentFamily(value))

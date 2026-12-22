@@ -100,7 +100,7 @@ QVariantMap PdfPlaces::place(const QJsonValue& destination) const {
         zoom = std::max(0.0, part(4).value_or(0));
     } else if (type == QStringLiteral("/FitH") || type == QStringLiteral("/FitBH")) {
         top = part(2);
-        fit = QStringLiteral("width");
+        fit = type == QStringLiteral("/FitH") ? QStringLiteral("width") : QStringLiteral("visible");
     } else if (type == QStringLiteral("/FitV") || type == QStringLiteral("/FitBV")) {
         left = part(2);
         fit = QStringLiteral("height");

@@ -18,12 +18,13 @@ DialogWindow {
     property bool italic: false
     property color ownColor: "transparent"
     property bool colorPicked: false
+    property bool percentEdited: false
     property string goes: ""    // "page", "address", "nothing" or "own"
-    property string magnify: "" // "", "page", "width", "actual" or "own"
+    property string magnify: "" // "", "page", "width", "height", "visible", "actual", "percent" or "own"
 
     readonly property string targetKind: target.kind === "place" ? "page" : target.kind === "uri" ? "address" : target.kind === undefined ? "nothing" : "own"
-    readonly property string targetZoom: targetKind !== "page" ? "" : target.fit === "page" || target.fit === "width" ? target.fit
-                                         : target.fit || target.zoom > 0 && target.zoom !== 1 ? "own" : target.zoom === 1 ? "actual" : ""
+    readonly property string targetZoom: targetKind !== "page" ? "" : ["page", "width", "height", "visible"].includes(target.fit) ? target.fit
+                                         : target.fit ? "own" : target.zoom === 1 ? "actual" : target.zoom > 0 ? "percent" : ""
 
     // What the fields say, for setDestination(); null when it is what it was.
     function wanted() {
@@ -32,12 +33,10 @@ DialogWindow {
         if (goes === "address") return targetKind === "address" && address.text === target.target ? null : { uri: address.text }
         const number = view.pageOfLabel(page.text)
         const samePage = targetKind === "page" && number === target.page + 1
-        if (samePage && magnify === targetZoom) return null
+        if (samePage && magnify === targetZoom && (magnify !== "percent" || !percentEdited)) return null
         const place = { page: number - 1, fx: samePage ? target.fx : 0, fy: samePage ? target.fy : 0 }
-        if (magnify === "page" || magnify === "width") place.fit = magnify
-        if (magnify === "actual") place.setZoom = 1
-        if (magnify === "own" && target.zoom > 0) place.setZoom = target.zoom
-        return place
+        if (magnify === "percent") place.setZoom = I18n.number(percent.text) / 100
+        return AppState.withZoom(place, magnify === "percent" || magnify === "own" ? "" : magnify)
     }
 
     function ask(row) {
@@ -55,6 +54,8 @@ DialogWindow {
         magnify = targetZoom
         page.text = targetKind === "page" ? AppState.pageLabel(view, target.page + 1) : AppState.pageLabel(view, view.currentPage)
         address.text = targetKind === "address" ? target.target : ""
+        percent.text = Math.round((targetZoom === "percent" ? target.zoom : view.zoom) * 10000) / 100
+        percentEdited = false
         problem.text = ""
         name.text = about.title
         notes.text = about.notes
@@ -76,6 +77,12 @@ DialogWindow {
         if (goes === "page" && view.pageOfLabel(page.text) < 1) {
             problem.text = I18n.t("nav.noSuchPage", page.text.trim())
             page.forceActiveFocus(Qt.TabFocusReason)
+            return
+        }
+        const zoom = I18n.number(percent.text)
+        if (goes === "page" && magnify === "percent" && !(zoom >= 5 && zoom <= 6400)) {
+            problem.text = I18n.t("zoom.range")
+            percent.forceActiveFocus(Qt.TabFocusReason)
             return
         }
         const place = wanted()
@@ -165,11 +172,23 @@ DialogWindow {
                     Layout.fillWidth: true
                     name: I18n.t("zoom.level")
                     model: [{ value: "", label: I18n.t("bookmarks.inheritZoom") }, { value: "page", label: I18n.t("zoom.fitPage") }, { value: "width", label: I18n.t("zoom.fitWidth") },
-                            { value: "actual", label: I18n.t("zoom.actualSize") }]
-                           .concat(dialog.targetZoom === "own" ? [{ value: "own", label: dialog.target.zoom > 0 ? Math.round(dialog.target.zoom * 100) + "%" : I18n.t("bookmarks.goesTo.own") }] : [])
+                            { value: "height", label: I18n.t("zoom.fitHeight") }, { value: "visible", label: I18n.t("zoom.fitVisible") },
+                            { value: "actual", label: I18n.t("zoom.actualSize") }, { value: "percent", label: I18n.t("zoom.magnification") }]
+                           .concat(dialog.targetZoom === "own" ? [{ value: "own", label: I18n.t("bookmarks.goesTo.own") }] : [])
                     value: dialog.magnify
-                    onChosen: (value) => dialog.magnify = value
+                    onChosen: (value) => { dialog.magnify = value; problem.text = "" }
                 }
+                AtlasTextField {
+                    id: percent
+                    visible: dialog.magnify === "percent"
+                    Layout.preferredWidth: 64
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    horizontalAlignment: Text.AlignRight
+                    Accessible.name: I18n.t("zoom.magnification")
+                    onTextEdited: dialog.percentEdited = true
+                    onAccepted: dialog.apply()
+                }
+                Label { visible: percent.visible; text: "%"; color: Theme.ink }
             }
             AtlasTextField {
                 id: address

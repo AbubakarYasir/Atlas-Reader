@@ -4,6 +4,7 @@
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/reader/PdfLinks.h"
 #include "app/reader/NoteSearch.h"
+#include "app/reader/SearchSnippet.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
 #include <QDesktopServices>
@@ -93,6 +94,12 @@ struct Destination final {
     } else if (fit == QStringLiteral("width")) {
         envelope.pdf.kind = bookmarks::DestinationKind::fitH;
         envelope.pdf.left.reset();
+    } else if (fit == QStringLiteral("visible")) {
+        envelope.pdf.kind = bookmarks::DestinationKind::fitBH;
+        envelope.pdf.left.reset();
+    } else if (fit == QStringLiteral("height")) {
+        envelope.pdf.kind = bookmarks::DestinationKind::fitV;
+        envelope.pdf.top.reset();
     } else if (std::isfinite(zoom) && zoom > 0.0 && zoom <= 64.0) {
         envelope.pdf.zoom = zoom;
     }
@@ -103,6 +110,17 @@ struct Destination final {
     if (!kind) return {};
     const auto name = bookmarks::editKindName(*kind);
     return QString::fromLatin1(name.data(), static_cast<qsizetype>(name.size()));
+}
+
+QString writeBookmarks(const bookmarks::BookmarkEditor& editor, const std::vector<std::string>& chosen, const QString& format, const QString& scope,
+                       const QString& book, const QString& password, const QUrl& target, const QVariantMap& hints, const std::atomic_bool* cancelled) {
+    const ExportScope which = scope == QStringLiteral("subtree") ? ExportScope::subtree
+                              : scope == QStringLiteral("local") ? ExportScope::localOnly : ExportScope::all;
+    const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{book}.fileName(), hints.value(QStringLiteral("pageCount")).toInt()};
+    std::vector<annotations::PageFrame> frames; // Foxit writes places as points on the page
+    if (format == QStringLiteral("foxit")) frames = QpdfAnnotationReader::read(QpdfInspector::locate(), book, password).frames;
+    return writeExport(exportSelection(editor.inOrder(), which, chosen), format, which, document, hints.value(QStringLiteral("pageLabels")).toStringList(), book,
+                       target.isLocalFile() ? target.toLocalFile() : target.toString(), cancelled, frames);
 }
 
 bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
@@ -177,7 +195,7 @@ QHash<int, QByteArray> BookmarkModel::roleNames() const {
         {NodeIdRole, "nodeId"},         {TitleRole, "title"},   {DepthRole, "depth"},
         {HasChildrenRole, "hasChildren"}, {ExpandedRole, "expanded"}, {StorageRole, "storage"},
         {PageRole, "page"},             {FxRole, "fx"},         {FyRole, "fy"},
-        {BreadcrumbRole, "breadcrumb"}, {MatchRole, "match"},   {NotesRole, "notes"},
+        {BreadcrumbRole, "breadcrumb"}, {MatchRole, "match"}, {FoundRole, "found"},   {NotesRole, "notes"},
         {TagsRole, "tags"},             {FromPdfRole, "fromPdf"},
         {ColorRole, "titleColor"},      {BoldRole, "bold"},     {ItalicRole, "italic"},
         {ChosenRole, "chosen"},         {CutRole, "cut"},
@@ -227,6 +245,7 @@ QVariant BookmarkModel::data(const QModelIndex& index, int role) const {
         for (const auto& title : titles) parts.push_back(fromUtf8(title));
         return parts;
     }
+    case FoundRole: return filter_.isEmpty() ? QVariantMap{} : findInText(fromUtf8(node->title), filter_, {}, true);
     case MatchRole: {
         for (const auto& hit : hits_) {
             if (hit.id != node->id) continue;
@@ -297,20 +316,9 @@ QVariantMap BookmarkModel::savePreview(bool removeHidden) const {
 QString BookmarkModel::exportTo(const QUrl& target, const QString& format, const QString& scope, int row,
                                 const QVariantMap& hints) {
     if (!editor_) return QStringLiteral("nothing");
-    const ExportScope which = scope == QStringLiteral("subtree") ? ExportScope::subtree
-                              : scope == QStringLiteral("local") ? ExportScope::localOnly
-                                                                 : ExportScope::all;
-    std::string root;
-    if (which == ExportScope::subtree) {
-        const auto* node = nodeAt(row);
-        if (node == nullptr) return QStringLiteral("noSelection");
-        root = node->id;
-    }
-    const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{path_}.fileName(),
-                                 hints.value(QStringLiteral("pageCount")).toInt()};
-    return writeExport(exportSelection(editor_->inOrder(), which, root), format, which, document,
-                       hints.value(QStringLiteral("pageLabels")).toStringList(), path_,
-                       target.isLocalFile() ? target.toLocalFile() : target.toString());
+    const auto chosen = affected(row);
+    if (scope == QStringLiteral("subtree") && chosen.empty()) return QStringLiteral("noSelection");
+    return writeBookmarks(*editor_, chosen, format, scope, path_, service_ ? service_->passwordFor(path_) : QString{}, target, hints, nullptr);
 }
 
 void BookmarkModel::cancelExchange() {
@@ -379,12 +387,8 @@ void BookmarkModel::readImportAsync(const QUrl& source) {
 void BookmarkModel::exportAsync(const QUrl& target, const QString& format, const QString& scope, int row,
                                 const QVariantMap& hints) {
     if (!service_ || !editor_ || saving_ || exchanging_) { emit refused(QStringLiteral("readOnly")); return; }
-    std::string root;
-    if (scope == QStringLiteral("subtree")) {
-        const auto* node = nodeAt(row);
-        if (!node) { emit exportFinished(QStringLiteral("noSelection"), target); return; }
-        root = node->id;
-    }
+    const auto chosen = affected(row);
+    if (scope == QStringLiteral("subtree") && chosen.empty()) { emit exportFinished(QStringLiteral("noSelection"), target); return; }
     cancelExchange();
     // An immutable snapshot keeps edits/history on the interface thread isolated.
     const auto snapshot = std::make_shared<bookmarks::BookmarkEditor>(*editor_);
@@ -396,15 +400,9 @@ void BookmarkModel::exportAsync(const QUrl& target, const QString& format, const
     const QPointer<BookmarkModel> self{this};
     emit statusChanged();
     emit historyChanged();
-    service_->exchangeWork([self, token, request, snapshot, source, target, format, scope, root, hints] {
+    service_->exchangeWork([self, token, request, snapshot, source, password = service_->passwordFor(path_), target, format, scope, chosen, hints] {
         if (token->load()) return;
-        const ExportScope which = scope == QStringLiteral("subtree") ? ExportScope::subtree
-                                  : scope == QStringLiteral("local") ? ExportScope::localOnly : ExportScope::all;
-        const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{source}.fileName(),
-                                     hints.value(QStringLiteral("pageCount")).toInt()};
-        const QString error = writeExport(exportSelection(snapshot->inOrder(), which, root), format, which, document,
-                                          hints.value(QStringLiteral("pageLabels")).toStringList(), source,
-                                          target.isLocalFile() ? target.toLocalFile() : target.toString(), token.get());
+        const QString error = writeBookmarks(*snapshot, chosen, format, scope, source, password, target, hints, token.get());
         if (token->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, token, request, error, target] {
             if (!self || token->load() || self->exchangeGeneration_ != request) return;
@@ -650,6 +648,8 @@ void BookmarkModel::attach(const QString& path, const QVariantList& outline, int
     path_ = path;
     ++generation_;
     setStatus(QStringLiteral("loading"), {});
+    lastOutline_ = outline;
+    unfold_ = true;
     if (!service_) {
         // No storage (tests or a failed profile): the PDF's outline, read-only.
         auto base = baseFromOutline(outline, "unsaved");
@@ -659,7 +659,6 @@ void BookmarkModel::attach(const QString& path, const QVariantList& outline, int
         setStatus(QStringLiteral("readOnly"), QStringLiteral("storageError"));
         return;
     }
-    lastOutline_ = outline;
     pageCount_ = pageCount;
     open(BookmarkService::OpenChoice::ask);
 }
@@ -832,6 +831,15 @@ void BookmarkModel::adoptSnapshot(std::vector<BookmarkNode> nodes, std::optional
     for (const auto* node : editor_->inOrder()) {
         const auto spot = destinationOf(node->location);
         spotOf_[node->id] = {spot.page, spot.top};
+    }
+    if (std::exchange(unfold_, false)) {
+        QSet<QString> open; // as the file says
+        for (const auto& entry : lastOutline_) {
+            const QVariantMap read = entry.toMap();
+            if (read.value(QStringLiteral("open")).toBool()) open.insert(read.value(QStringLiteral("key")).toString());
+        }
+        for (const auto* node : editor_->inOrder())
+            if (node->baseKey && open.contains(fromUtf8(*node->baseKey))) expanded_.insert(fromUtf8(node->id));
     }
     searchStale_ = true;
     beginResetModel();
@@ -1180,10 +1188,12 @@ QVariantMap BookmarkModel::actionOf(int row) const {
     QVariantMap place;
     if (const auto to = bookmarks::placeOf(node->location)) {
         using Kind = bookmarks::DestinationKind;
-        const bool width = to->kind == Kind::fitH || to->kind == Kind::fitBH;
+        const QString fit = to->kind == Kind::fitH ? QStringLiteral("width") : to->kind == Kind::fitBH ? QStringLiteral("visible")
+                            : to->kind == Kind::fitV || to->kind == Kind::fitBV ? QStringLiteral("height")
+                            : to->kind == Kind::fit || to->kind == Kind::fitB ? QStringLiteral("page") : QString{};
         place = {{QStringLiteral("kind"), QStringLiteral("place")}, {QStringLiteral("page"), static_cast<int>(to->pageIndex)},
                  {QStringLiteral("fx"), to->left.value_or(0.0)}, {QStringLiteral("fy"), to->top.value_or(0.0)}, {QStringLiteral("zoom"), to->zoom.value_or(0.0)},
-                 {QStringLiteral("fit"), width ? QStringLiteral("width") : to->kind == Kind::fit || to->kind == Kind::fitB ? QStringLiteral("page") : QString{}}};
+                 {QStringLiteral("fit"), fit}};
     }
     if (!node->baseKey) return place;
     const QString key = fromUtf8(*node->baseKey);
@@ -1284,7 +1294,7 @@ void BookmarkModel::repeatEdits(const std::vector<PendingWrite>& lost) {
     }
 }
 
-int BookmarkModel::addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location) {
+int BookmarkModel::addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location, const QVariantMap& look) {
     if (!editable() || !editor_) {
         emit refused(QStringLiteral("readOnly"));
         return -1;
@@ -1301,7 +1311,7 @@ int BookmarkModel::addBookmark(int row, bool asChild, const QString& title, cons
             at = anchor->position + 1;
         }
     }
-    auto result = editor_->create(parent, at, toUtf8(title), encoded.value_or(std::string{}));
+    auto result = editor_->create(parent, at, toUtf8(title), encoded.value_or(std::string{}), false, titleLook(look));
     const auto id = result.nodeId;
     return run(std::move(result), id);
 }
@@ -1319,7 +1329,7 @@ int BookmarkModel::addMany(const QVariantList& headings, const QString& placemen
         const QString title = heading.value(QStringLiteral("title")).toString().trimmed();
         if (!location || title.isEmpty()) continue;
         const int level = std::clamp(heading.value(QStringLiteral("level")).toInt(), 0, 31);
-        items.push_back({toUtf8(title), *location, static_cast<std::uint32_t>(level)});
+        items.push_back({.title = toUtf8(title), .location = *location, .level = static_cast<std::uint32_t>(level), .look = titleLook(heading.value(QStringLiteral("look")).toMap())});
     }
     const auto where = placement == QStringLiteral("before")    ? bookmarks::BatchPlacement::before
                        : placement == QStringLiteral("replace") ? bookmarks::BatchPlacement::replace
@@ -1386,6 +1396,11 @@ bookmarks::LookChange BookmarkModel::lookFrom(const QVariantMap& look) {
     if (const auto bold = look.find(QStringLiteral("bold")); bold != look.end()) change.bold = bold->toBool();
     if (const auto italic = look.find(QStringLiteral("italic")); italic != look.end()) change.italic = italic->toBool();
     return change;
+}
+
+bookmarks::TitleLook BookmarkModel::titleLook(const QVariantMap& look) {
+    const auto change = lookFrom(look);
+    return {change.color.value_or(0), change.bold.value_or(false), change.italic.value_or(false)};
 }
 
 int BookmarkModel::setLook(int row, const QVariantMap& look) {

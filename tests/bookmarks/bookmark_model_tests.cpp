@@ -302,6 +302,33 @@ void checkEditing() {
 }
 
 // Auto Create Bookmarks: a previewed list becomes a tree in one write and one undo.
+// The tree opens as the file says, a new bookmark takes the look it is given, and the words found are marked.
+void checkOpening() {
+    Profile profile;
+    BookmarkService service{profile.database};
+    BookmarkModel model;
+    model.setService(&service);
+    QVariantList read = outline();
+    QVariantMap chapter = read[0].toMap();
+    chapter.insert(QStringLiteral("open"), true);
+    read[0] = chapter;
+    model.attach(qpath(profile.book), read);
+    waitFor([&] { return model.status() == QStringLiteral("editable"); }, "the overlay");
+    require(model.rowCount() == 5 && titleAt(model, 1) == QStringLiteral("الفصل الأول"), "A chapter the file shows open is open.");
+    model.collapseAll();
+    const int row = model.addBookmark(-1, false, QStringLiteral("Red"), at(1, 0.5), {{QStringLiteral("italic"), true}, {QStringLiteral("color"), QStringLiteral("#ff0000")}});
+    waitIdle(model, service);
+    require(model.lookOf(row).value(QStringLiteral("italic")).toBool() && !model.lookOf(row).value(QStringLiteral("bold")).toBool()
+                && model.lookOf(row).value(QStringLiteral("color")).toString() == QStringLiteral("#ff0000"), "A new bookmark with a look.");
+    require(model.rowCount() == 4, "What the reader closed stays closed.");
+    const auto found = [&](int at) { return model.data(model.index(at), BookmarkModel::FoundRole).toMap(); };
+    require(found(0).isEmpty(), "Nothing is marked without a search.");
+    model.setFilter(QStringLiteral("فصل"));
+    require(model.rowCount() == 2 && found(0).value(QStringLiteral("before")).toString() == QStringLiteral("ال") && found(0).value(QStringLiteral("match")).toString() == QStringLiteral("فصل")
+                && found(0).value(QStringLiteral("after")).toString() == QStringLiteral(" الأول") && found(0).value(QStringLiteral("joinsBefore")).toBool(),
+            "The words found in a title.");
+}
+
 void checkAddMany() {
     Profile profile;
     BookmarkService service{profile.database};
@@ -316,12 +343,16 @@ void checkAddMany() {
         map.insert(QStringLiteral("fx"), 0.1);
         return QVariant{map};
     };
-    const int first = model.addMany({heading(QStringLiteral("الفصل الأول"), 2, 0), heading(QStringLiteral("مبحث"), 3, 1),
+    QVariantMap red = heading(QStringLiteral("الفصل الأول"), 2, 0).toMap();
+    red.insert(QStringLiteral("look"), QVariantMap{{QStringLiteral("bold"), true}, {QStringLiteral("color"), QStringLiteral("#ff0000")}});
+    const int first = model.addMany({red, heading(QStringLiteral("مبحث"), 3, 1),
                                      heading(QStringLiteral("  "), 3, 1), heading(QStringLiteral("Chapter 2"), 9, 0)},
                                     QStringLiteral("before"));
     waitIdle(model, service);
     require(first == 0 && titleAt(model, 0) == QStringLiteral("الفصل الأول") && storageAt(model, 0) == QStringLiteral("local_only"),
             "The batch goes first and is Atlas's own; blank titles are skipped.");
+    require(model.lookOf(0).value(QStringLiteral("bold")).toBool() && model.lookOf(0).value(QStringLiteral("color")).toString() == QStringLiteral("#ff0000"),
+            "Each with the look of its level.");
     require(model.totalCount() == 8 && model.undoKind() == QStringLiteral("autoCreate"), "Three added, one undo step.");
     // Running Auto Create again: headings already bookmarked (same page, same
     // title ignoring case and outer spaces) are recognised, others are not.
@@ -772,6 +803,11 @@ void checkSeveral() {
     require(kind(4) == QStringLiteral("place") && model.actionOf(4).value(QStringLiteral("fit")).toString() == QStringLiteral("width") &&
                 model.actionOf(4).value(QStringLiteral("page")).toInt() == 2,
             "A page with Fit Width.");
+    for (const char* fit : {"page", "height", "visible"}) {
+        place.insert(QStringLiteral("fit"), QLatin1String(fit));
+        model.setDestination(4, place);
+        require(model.actionOf(4).value(QStringLiteral("fit")).toString() == QLatin1String(fit), std::string{"A page with a fit: "} + fit);
+    }
     place = at(2, 0.0);
     place.insert(QStringLiteral("setZoom"), 1.0);
     model.setDestination(4, place);
@@ -834,6 +870,7 @@ int main(int argc, char** argv) {
         checkStorageFailure();
         checkActions();
         checkSeveral();
+        checkOpening();
         checkAddMany();
         checkExchange();
         checkAsyncExchange();

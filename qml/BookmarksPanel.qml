@@ -24,7 +24,7 @@ Rectangle {
     signal problemReported(string text)
     signal followRequested(var action) // what BookmarkModel.actionOf() gives
     signal autoCreateRequested()
-    signal exportRequested()
+    signal exportRequested(bool chosen) // the chosen ones, or all
     signal importRequested()
     signal recoveryRequested()
     signal differentBookRequested()
@@ -49,6 +49,10 @@ Rectangle {
     // rows line up as in Foxit: 26 px at the default 14 px text.
     readonly property int rowHeight: Math.max(Theme.touch ? 40 : 24, Math.round(textSize * 1.85))
     property string editingId: ""
+    // What the level buttons can do with the current row; read again when the tree changes.
+    property var moves: ({})
+    function readMoves() { moves = canEdit && list.currentIndex >= 0 && bookmarks.filter.length === 0 ? bookmarks.moveOptions(list.currentIndex) : ({}) }
+    onCanEditChanged: readMoves()
 
     // ---- actions
     function rowData(row) { return row >= 0 ? bookmarks.get(row) : ({}) }
@@ -68,7 +72,7 @@ Rectangle {
         const anchor = rowData(list.currentIndex).nodeId
         bookmarks.filter = ""
         const at = anchor !== undefined ? bookmarks.reveal(anchor) : -1
-        const row = bookmarks.addBookmark(at, asChild, defaultTitle(), view.viewLocation())
+        const row = bookmarks.addBookmark(at, asChild, defaultTitle(), AppState.withZoom(view.viewLocation(), preferences.bookmarkZoom), preferences.bookmarkLook)
         if (row >= 0) {
             list.currentIndex = row
             list.positionViewAtIndex(row, ListView.Contain)
@@ -190,6 +194,7 @@ Rectangle {
                            "historyStale", "nothingNew", "findActive", "badTarget"]
             panel.problemReported(I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other")))
         }
+        function onDataChanged() { Qt.callLater(panel.readMoves) }
         function onReloaded() { panel.toastRequested(I18n.t("bookmarks.reloaded")) }
         // The field always shows the filter, however it was set.
         function onFilterChanged() { if (findField.text !== panel.bookmarks.filter) findField.text = panel.bookmarks.filter }
@@ -213,12 +218,10 @@ Rectangle {
             font.family: I18n.uiFamily
             font.pixelSize: Theme.fontBody
         }
-        RowLayout {
+        Flow { // on two lines where the panel is narrow
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.sm
-            Layout.rightMargin: Theme.xs
+            Layout.leftMargin: Theme.xs // all nine on one line at the usual width
             Layout.bottomMargin: 2
-            spacing: 0
             AtlasToolButton {
                 iconName: "bookmark_add"
                 text: I18n.t("bookmarks.add")
@@ -232,6 +235,20 @@ Rectangle {
                 shortcutHint: "Delete"
                 enabled: panel.canEdit && list.currentIndex >= 0
                 onClicked: panel.removeCurrent()
+            }
+            AtlasToolButton {
+                iconName: panel.mirrored ? "arrow_right" : "arrow_left"
+                text: I18n.t("bookmarks.outdent")
+                shortcutHint: panel.mirrored ? "Alt+Shift+Right" : "Alt+Shift+Left"
+                enabled: panel.moves.outdent === true
+                onClicked: panel.select(panel.bookmarks.outdent(list.currentIndex))
+            }
+            AtlasToolButton {
+                iconName: panel.mirrored ? "arrow_left" : "arrow_right"
+                text: I18n.t("bookmarks.indent")
+                shortcutHint: panel.mirrored ? "Alt+Shift+Left" : "Alt+Shift+Right"
+                enabled: panel.moves.indent === true
+                onClicked: panel.select(panel.bookmarks.indent(list.currentIndex))
             }
             AtlasToolButton {   // one button: collapse when anything is open, else expand
                 iconName: panel.bookmarks.anyExpanded ? "text_bullet_list" : "text_bullet_list_tree"
@@ -264,7 +281,6 @@ Rectangle {
                 enabled: panel.bookmarks.status !== "none"
                 onClicked: panelMenu.popup(optionsButton, 0, height)
             }
-            Item { Layout.fillWidth: true }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
@@ -464,6 +480,7 @@ Rectangle {
 
             onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) panel.step(0, 0)
 
+            onCurrentIndexChanged: panel.readMoves()
             // These keys belong to the page while it is read; here they are the list's.
             Keys.onShortcutOverride: (event) => {
                 const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
@@ -536,6 +553,7 @@ Rectangle {
                 required property int page
                 required property var breadcrumb
                 required property string match
+                required property var found
                 required property bool fromPdf
                 required property string titleColor
                 required property bool bold
@@ -589,7 +607,7 @@ Rectangle {
                     panel.step(index, 0)
                     panel.go(index)
                 }
-                onDoubleClicked: if (hasChildren && held === Qt.NoModifier) panel.bookmarks.toggle(index)
+                onDoubleClicked: if (held === Qt.NoModifier) panel.startRename(index) // the arrow opens and closes
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: (point) => panel.openMenu(row.index, point.position.x, point.position.y, row)
@@ -661,8 +679,9 @@ Rectangle {
                             id: titleText
                             width: parent.width
                             visible: !row.editing
-                            text: I18n.contentIn(row.title, I18n.listFamily(row.title))
-                            textFormat: Text.PlainText
+                            readonly property bool marked: row.found.match !== undefined
+                            text: marked ? I18n.marked(row.found, row.bold) : I18n.contentIn(row.title, I18n.listFamily(row.title))
+                            textFormat: marked ? Text.StyledText : Text.PlainText
                             font.family: I18n.listFamily(row.title)
                             font.pixelSize: panel.titleSize(row.title)
                             // The Arabic and Urdu fonts have no italic face, and asking for a
@@ -789,6 +808,11 @@ Rectangle {
         readonly property bool frozen: data.storage === "locally_hidden" || data.storage === "conflict"
         readonly property bool changeable: panel.canEdit && hasRow && !frozen
         readonly property bool several: data.chosen === true && panel.bookmarks.chosenCount > 1
+        readonly property bool asNew: { // it looks as new ones do
+            const look = panel.bookmarks.lookOf(row)
+            const usual = preferences.bookmarkLook
+            return look.bold === usual.bold && look.italic === usual.italic && look.color === usual.color
+        }
         AtlasMenuItem {
             applies: rowMenu.hasRow && !rowMenu.several && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined)
             text: I18n.t("bookmarks.goTo") + "\tEnter"
@@ -844,6 +868,13 @@ Rectangle {
             onTriggered: panel.select(panel.bookmarks.setHidden(rowMenu.row, false))
         }
         AtlasMenuSeparator {}
+        AtlasMenuItem { applies: rowMenu.hasRow; iconName: "arrow_export"; text: I18n.t("exchange.exportChosen"); onTriggered: panel.exportRequested(true) }
+        AtlasMenuSeparator {}
+        AtlasMenuItem {
+            applies: rowMenu.changeable && !rowMenu.several && !rowMenu.asNew
+            text: I18n.t("bookmarks.lookForNew")
+            onTriggered: preferences.bookmarkLook = panel.bookmarks.lookOf(rowMenu.row)
+        }
         AtlasMenuItem { applies: rowMenu.changeable; iconName: "options"; text: I18n.t("bookmarks.properties"); onTriggered: panel.askProperties(rowMenu.row) }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: rowMenu.data.hasChildren === true; text: I18n.t("bookmarks.expandBranch") + "\t*"; onTriggered: panel.expandBranch(rowMenu.row) }
@@ -857,9 +888,24 @@ Rectangle {
         id: panelMenu
         AtlasMenuItem { applies: panel.canEdit; iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: panel.addHere(false) }
         AtlasMenuItem { applies: panel.canEdit; iconName: "text_bullet_list_tree"; text: I18n.t("autoBookmarks.menu"); onTriggered: panel.autoCreateRequested() }
+        AtlasMenu {
+            title: I18n.t("bookmarks.defaultZoom")
+            applies: panel.canEdit
+            Repeater {
+                model: [{ zoom: "", key: "bookmarks.inheritZoom" }, { zoom: "actual", key: "zoom.actualSize" }, { zoom: "page", key: "zoom.fitPage" },
+                        { zoom: "width", key: "zoom.fitWidth" }, { zoom: "visible", key: "zoom.fitVisible" }]
+                delegate: AtlasMenuItem {
+                    required property var modelData
+                    text: I18n.t(modelData.key)
+                    choice: true
+                    on: preferences.bookmarkZoom === modelData.zoom
+                    onTriggered: preferences.bookmarkZoom = modelData.zoom
+                }
+            }
+        }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: panel.canEdit; iconName: "arrow_import"; text: I18n.t("exchange.import"); onTriggered: panel.importRequested() }
-        AtlasMenuItem { applies: panel.bookmarks.totalCount > 0; iconName: "arrow_export"; text: I18n.t("exchange.export"); onTriggered: panel.exportRequested() }
+        AtlasMenuItem { applies: panel.bookmarks.totalCount > 0; iconName: "arrow_export"; text: I18n.t("exchange.export"); onTriggered: panel.exportRequested(false) }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: list.count > 0; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: { list.forceActiveFocus(); panel.bookmarks.chooseAll() } }
         AtlasMenuItem { applies: panel.bookmarks.totalCount > 0 && !panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.bookmarks.expandAll() }

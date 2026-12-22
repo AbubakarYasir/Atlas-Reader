@@ -71,7 +71,7 @@ QVariantList rectsOf(const QPdfSelection& selection) {
 // `source` is the file the bytes came from. It is read again where it is, so that no
 // second copy of a book is left on the disk; without it, or when it changed, a copy is made.
 bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
-                          QHash<QString, bookmarks::TitleLook>& looks,
+                          QHash<QString, bookmarks::TitleLook>& looks, QSet<QString>& unfolded,
                           std::unique_ptr<PdfPlaces>& places) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
@@ -143,6 +143,7 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const 
         const QString key = link.parent.isEmpty() ? QString::number(link.row) : link.parent + u'/' + QString::number(link.row);
         if (const auto action = places->actionOf(node); !action.isEmpty()) actions.insert(key, action);
         if (const auto look = titleLookOf(table, node); look != bookmarks::TitleLook{}) looks.insert(key, look);
+        if (table.resolve(node.value("/Count")).toInt() > 0) unfolded.insert(key);
         pending.append({node.value("/Next"), link.depth, link.parent, link.row + 1});
         pending.append({node.value("/First"), link.depth + 1, key, 0});
     }
@@ -167,7 +168,8 @@ QPointF rotatedDestination(const QPdfDocument& document, int page, QPointF point
 // as fractions of the unrotated page (`fx`, `fy`, `hasPoint`) plus `zoom`.
 void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model, const QModelIndex& parent,
                     int depth, const QString& parentKey, QVariantList& out, const QList<int>& rotations,
-                    const QHash<QString, QVariantMap>& actions, const QHash<QString, bookmarks::TitleLook>& looks) {
+                    const QHash<QString, QVariantMap>& actions, const QHash<QString, bookmarks::TitleLook>& looks,
+                    const QSet<QString>& unfolded) {
     const int rows = model.rowCount(parent);
     for (int row = 0; row < rows; ++row) {
         const QModelIndex index = model.index(row, 0, parent);
@@ -185,6 +187,7 @@ void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model
         entry.insert(QStringLiteral("location"), location);
         entry.insert(QStringLiteral("children"), model.rowCount(index));
         entry.insert(QStringLiteral("key"), key);
+        entry.insert(QStringLiteral("open"), unfolded.contains(key));
         entry.insert(QStringLiteral("parentKey"), parentKey);
         entry.insert(QStringLiteral("position"), row);
         entry.insert(QStringLiteral("zoom"), model.data(index, static_cast<int>(QPdfBookmarkModel::Role::Zoom)));
@@ -205,7 +208,7 @@ void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model
             entry.insert(QStringLiteral("italic"), look->italic);
         }
         out.push_back(entry);
-        if (depth < static_cast<int>(bookmarks::OverlayLimits::maxDepth)) collectOutline(document, model, index, depth + 1, key, out, rotations, actions, looks); // flat, depth-first
+        if (depth < static_cast<int>(bookmarks::OverlayLimits::maxDepth)) collectOutline(document, model, index, depth + 1, key, out, rotations, actions, looks, unfolded); // flat, depth-first
     }
 }
 
@@ -273,12 +276,13 @@ struct DocumentTextWorker::HeadingScan final {
     int maxLevels{3};
     std::vector<std::string> beginWith;
     std::vector<double> sizes;
+    bool matchCase{};
     int nextPage{};
     std::vector<atlas::bookmarks::TextLine> lines;
     std::chrono::steady_clock::time_point lastProgress{};
 };
 
-void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith, const QList<double>& sizes) {
+void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith, const QList<double>& sizes, bool matchCase) {
     if (!document_) {
         emit headingsReady(scanId, {}, 0, false);
         return;
@@ -290,6 +294,7 @@ void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStri
     scan_->beginWith.clear();
     scan_->sizes.assign(sizes.cbegin(), sizes.cend());
     scan_->maxLevels = maxLevels;
+    scan_->matchCase = matchCase;
     for (const QString& word : beginWith) scan_->beginWith.push_back(word.toStdString());
     scanSlice();
 }
@@ -330,6 +335,7 @@ void DocumentTextWorker::scanSlice() {
     atlas::bookmarks::HeadingOptions options;
     options.maxLevels = scan_->maxLevels;
     options.beginWith = scan_->beginWith;
+    options.matchCase = scan_->matchCase;
     options.sizes = scan_->sizes;
     const auto result = atlas::bookmarks::detectHeadings(scan_->lines, options);
     QVariantList headings;
@@ -357,15 +363,16 @@ QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceB
     QList<int> rotations;
     QHash<QString, QVariantMap> actions;
     QHash<QString, bookmarks::TitleLook> looks;
+    QSet<QString> unfolded; // bookmarks the file shows with what is under them
     std::unique_ptr<PdfPlaces> places;
-    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, places);
+    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places);
     if (placesOut) *placesOut = std::move(places);
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
     QVariantList outline;
     QPdfBookmarkModel model;
     model.setDocument(const_cast<QPdfDocument*>(&document));
-    collectOutline(document, model, {}, 0, {}, outline, rotations, actions, looks);
+    collectOutline(document, model, {}, 0, {}, outline, rotations, actions, looks, unfolded);
     return outline;
 }
 

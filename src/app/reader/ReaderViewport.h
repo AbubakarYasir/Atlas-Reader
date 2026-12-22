@@ -390,12 +390,13 @@ public:
     // background (headingsProgress, then headingsReady). A new scan or
     // cancelHeadingScan stops the previous one.
     // beginWith: words that begin a heading in this book, beside the ones Atlas knows.
-    Q_INVOKABLE void scanHeadings(int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {});
+    Q_INVOKABLE void scanHeadings(int maxLevels, const QStringList& beginWith = {}, const QList<double>& sizes = {}, bool matchCase = false);
     [[nodiscard]] Q_INVOKABLE double selectedTypeSize() const; // of the first selected line, in points; 0 without one
     // "1, 5-9, 12" as [first, last, first, last ...], pages counted from 1; empty when it cannot be read.
     [[nodiscard]] Q_INVOKABLE QList<int> pagesIn(const QString& range) const;
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
+    void fitVisibleOf(int page, std::optional<QPointF> place = std::nullopt);
     Q_INVOKABLE bool goToLabel(const QString& label);
     Q_INVOKABLE void askForMenu(qreal x, qreal y); // of the comment there, or the page
     Q_INVOKABLE bool pageHasHits(int page) const { return hitsOn_.contains(page); } // zero-based
@@ -797,6 +798,7 @@ private:
     quint64 wordCountRequest_{};
     quint64 headingScan_{};
     quint64 contentBoxRequest_{};
+    std::optional<QPointF> contentPlace_; // points on the page to show once it fits, from goToPlace
     FitMode fitMode_{FitMode::Width};
     qreal contentX_{};
     qreal contentY_{};

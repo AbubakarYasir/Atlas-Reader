@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include <algorithm>
 #include <cmath>
@@ -46,13 +47,14 @@ QString pageText(int page, const QStringList& labels) {
 } // namespace
 
 std::vector<ExportItem> exportSelection(const std::vector<const BookmarkNode*>& inOrder, ExportScope scope,
-                                        const std::string& subtreeRoot) {
+                                        const std::vector<std::string>& chosen) {
+    const std::unordered_set<std::string> roots{chosen.begin(), chosen.end()};
     std::vector<ExportItem> out;
     std::unordered_map<std::string, int> levelBelow; // the level a node's children get
     std::unordered_set<std::string> inSubtree;
     for (const auto* node : inOrder) {
         if (scope == ExportScope::subtree) {
-            const bool member = node->id == subtreeRoot || (node->parentId && inSubtree.contains(*node->parentId));
+            const bool member = roots.contains(node->id) || (node->parentId && inSubtree.contains(*node->parentId));
             if (!member) continue;
             inSubtree.insert(node->id);
         }
@@ -169,13 +171,17 @@ QByteArray exportCsv(const std::vector<ExportItem>& selection, const QStringList
 
 QString writeExport(const std::vector<ExportItem>& selection, const QString& format, ExportScope scope,
                     const DocumentHints& hints, const QStringList& pageLabels, const QString& sourcePdf,
-                    const QString& target, const std::atomic_bool* cancelled) {
+                    const QString& target, const std::atomic_bool* cancelled, const std::vector<annotations::PageFrame>& frames) {
     if (selection.empty()) return QStringLiteral("nothing");
     const auto stopped = [cancelled] { return cancelled != nullptr && cancelled->load(); };
     if (isPdfTarget(target, sourcePdf)) return QStringLiteral("isPdf");
     QByteArray bytes;
     if (format == QStringLiteral("markdown")) bytes = exportMarkdown(selection, hints, pageLabels);
     else if (format == QStringLiteral("csv")) bytes = exportCsv(selection, pageLabels);
+    else if (format == QStringLiteral("foxit")) {
+        if (frames.empty()) return QStringLiteral("pdfUnread");
+        bytes = exportFoxit(selection, frames);
+    }
     else {
         bytes = exportJson(selection, hints, scope, QCoreApplication::applicationVersion(),
                            QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
@@ -381,6 +387,72 @@ std::string foxitPlace(const QXmlStreamAttributes& item, const std::vector<annot
 bool isFoxitBookmarks(const QByteArray& start) {
     QXmlStreamReader xml{start};
     return xml.readNextStartElement() && xml.name() == QLatin1String("BOOKMARKS");
+}
+
+namespace {
+
+// The attributes of an ITEM that say where it leads: the way back from foxitPlace.
+void writeFoxitPlace(QXmlStreamWriter& xml, const std::string& location, const std::vector<annotations::PageFrame>& frames) {
+    using Kind = bookmarks::DestinationKind;
+    const auto place = bookmarks::placeOf(location);
+    const bool known = place && place->pageIndex < frames.size();
+    xml.writeAttribute(QStringLiteral("PAGE"), QString::number(known ? place->pageIndex + 1 : 0));
+    const annotations::PageFrame frame = known ? frames[place->pageIndex] : annotations::PageFrame{};
+    const auto corner = frame.toPdf(annotations::Point{known ? place->left.value_or(0.0) : 0.0, known ? place->top.value_or(0.0) : 0.0});
+    const auto side = [](const char* name, double value) { return QLatin1String(name) + u'=' + QString::number(value, 'f', 6); };
+    const Kind kind = !known ? Kind::xyz
+                      // On a page lying on its side, fitting one way is fitting the other: only the point is the same.
+                      : frame.rotate != 0 && place->kind != Kind::fit && place->kind != Kind::fitB ? Kind::xyz
+                                                                                                   : place->kind;
+    QString fit = QStringLiteral("XYZ");
+    QStringList view;
+    switch (kind) {
+    case Kind::fit: fit = QStringLiteral("Fit"); break;
+    case Kind::fitB: fit = QStringLiteral("FitB"); break;
+    case Kind::fitH: fit = QStringLiteral("FitH"); view << side("Top", corner.y); break;
+    case Kind::fitBH: fit = QStringLiteral("FitBH"); view << side("Top", corner.y); break;
+    case Kind::fitV: fit = QStringLiteral("FitV"); view << side("Left", corner.x); break;
+    case Kind::fitBV: fit = QStringLiteral("FitBV"); view << side("Left", corner.x); break;
+    case Kind::fitR: {
+        const auto end = frame.toPdf(annotations::Point{place->right.value_or(1.0), place->bottom.value_or(1.0)});
+        fit = QStringLiteral("FitR");
+        view << side("Left", corner.x) << side("Bottom", end.y) << side("Right", end.x) << side("Top", corner.y);
+        break;
+    }
+    case Kind::xyz: view << side("Left", corner.x) << side("Top", corner.y); break;
+    }
+    xml.writeAttribute(QStringLiteral("FITETYPE"), fit);
+    xml.writeAttribute(QStringLiteral("ZOOM"), QString::number(known ? place->zoom.value_or(0.0) : 0.0, 'f', 6));
+    xml.writeAttribute(QStringLiteral("VIEWRECT"), view.join(u';'));
+}
+
+} // namespace
+
+QByteArray exportFoxit(const std::vector<ExportItem>& selection, const std::vector<annotations::PageFrame>& frames) {
+    QByteArray bytes;
+    QXmlStreamWriter xml{&bytes};
+    xml.setAutoFormatting(true);
+    xml.setAutoFormattingIndent(0);
+    xml.writeStartDocument();
+    xml.writeStartElement(QStringLiteral("BOOKMARKS"));
+    int open = 0; // items not closed yet
+    for (const auto& item : selection) {
+        for (; open > item.level; --open) xml.writeEndElement();
+        const auto& look = item->look;
+        xml.writeStartElement(QStringLiteral("ITEM"));
+        QString title = qs(item->title);
+        for (QChar& c : title) if (c < QChar::Space || c >= QChar{0xFFFE}) c = QChar::Space; // XML knows no control characters
+        xml.writeAttribute(QStringLiteral("NAME"), title);
+        writeFoxitPlace(xml, item->location, frames);
+        xml.writeAttribute(QStringLiteral("COLOR"), QStringLiteral("%1,%2,%3").arg(look.color >> 16U & 255U).arg(look.color >> 8U & 255U).arg(look.color & 255U));
+        xml.writeAttribute(QStringLiteral("STYLE"), QLatin1String(look.bold ? "bold" : "notbold") + QLatin1String(look.italic ? ",italic" : ",notitalic"));
+        xml.writeAttribute(QStringLiteral("ACTION"), qs(bookmarks::uriOf(item->location).value_or(std::string{})));
+        xml.writeAttribute(QStringLiteral("Open"), QStringLiteral("true"));
+        xml.writeAttribute(QStringLiteral("INDENT"), QString::number(item.level));
+        ++open;
+    }
+    xml.writeEndDocument();
+    return bytes;
 }
 
 ImportResult importFoxit(const QByteArray& bytes, const std::vector<annotations::PageFrame>& frames) {

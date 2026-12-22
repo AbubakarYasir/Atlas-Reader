@@ -1,9 +1,13 @@
 // Searching several books: the open ones and those in a folder, with a protected and a
 // damaged one among them.
 
+#include "app/annotations/SqliteAnnotationStore.h"
+#include "app/bookmarks/SqliteBookmarkOverlay.h"
+#include "app/index/SqliteLibraryIndex.h"
 #include "app/reader/BooksSearch.h"
 #include "app/reader/ReaderController.h"
 
+#include <QClipboard>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
@@ -63,18 +67,53 @@ void checkAll() {
     require(broken.open(QIODevice::WriteOnly) && broken.write("not a pdf") > 0, "A damaged one.");
     broken.close();
 
+    QFile latest{path("Volume 10.pdf")};
+    require(latest.open(QIODevice::ReadWrite) && latest.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime), "The newest file.");
+    latest.close();
+    // The page numbers of a book are its own, and its bookmarks and comments are in the profile.
+    const std::filesystem::path profile{root.filePath(QStringLiteral("library.sqlite3")).toStdU16String()};
+    {
+        atlas::index::SqliteLibraryIndex{profile}.registerOpenedFile("two", std::filesystem::path{path("Volume 2.pdf").toStdU16String()});
+        atlas::bookmarks::BookmarkNode chapter;
+        chapter.id = "n1";
+        chapter.documentId = "two";
+        chapter.title = "On lamps";
+        static_cast<void>(atlas::bookmarks::SqliteBookmarkOverlay{profile}.apply("two", 0, {{chapter}, {}, {}}));
+        atlas::annotations::Annotation note;
+        note.id = "a1";
+        note.page = 1;
+        note.kind = atlas::annotations::Kind::note;
+        note.rect = {0.1, 0.1, 0.2, 0.2};
+        note.contents = "a lamp in the margin";
+        static_cast<void>(atlas::annotations::SqliteAnnotationStore{profile}.apply("two", 0, {{note}, {}}));
+    }
     ReaderController controller{std::filesystem::path{root.filePath(QStringLiteral("profile")).toStdU16String()}};
-    BooksSearch search{&controller};
+    BooksSearch search{&controller, profile};
     const QString shelf = root.filePath(QStringLiteral("shelf"));
     search.searchFolders(QStringLiteral(" lamp "), 0, {shelf, shelf + QStringLiteral("/deep")});
     require(search.running() && search.query() == QStringLiteral("lamp"), "It runs.");
     waitFor([&] { return !search.running(); }, "the folder");
-    require(search.booksTotal() == 6 && search.booksDone() == 6 && search.booksSkipped() == 2, "Six books, once each, two passed over.");
+    require(search.booksTotal() == 6 && search.booksDone() == 6 && search.skipped().size() == 2, "Six books, once each, two passed over.");
     require(search.found() == 5 && search.booksFound() == 3 && search.rowCount() == 8, "Five results in three books: " + std::to_string(search.found()) + " in " + std::to_string(search.booksFound()) + ", rows " + std::to_string(search.rowCount()));
     require(line(search, 0).value(QStringLiteral("title")) == QStringLiteral("Volume 2") && line(search, 0).value(QStringLiteral("count")).toInt() == 3, "Volume 2 before volume 10.");
     const QVariantMap second = line(search, 2);
     require(second.value(QStringLiteral("page")).toInt() == 0 && second.value(QStringLiteral("nth")).toInt() == 1 && second.value(QStringLiteral("match")) == QStringLiteral("lamp"), "The second on its page.");
     require(line(search, 4).value(QStringLiteral("title")) == QStringLiteral("Volume 10") && line(search, 6).value(QStringLiteral("title")) == QStringLiteral("كتاب"), "Then the folder inside.");
+
+    const auto reason = [&](int i) { return search.skipped().at(i).toMap().value(QStringLiteral("title")).toString() + u' ' + search.skipped().at(i).toMap().value(QStringLiteral("reason")).toString(); };
+    require(QStringList({reason(0), reason(1)}) == QStringList({QStringLiteral("Broken unreadable"), QStringLiteral("Locked protected")}), "Their names and why: " + (reason(0) + reason(1)).toStdString());
+    const auto titles = [&] { QStringList names; for (int row = 0; row < search.rowCount(); ++row) if (line(search, row).value(QStringLiteral("kind")) == QStringLiteral("book")) names << line(search, row).value(QStringLiteral("title")).toString(); return names; };
+    search.setOrder(BooksSearch::ByName);
+    require(titles() == QStringList({QStringLiteral("Volume 2"), QStringLiteral("Volume 10"), QStringLiteral("كتاب")}), "By name.");
+    search.setOrder(BooksSearch::NewestFirst);
+    require(titles().first() == QStringLiteral("Volume 10"), "The newest file first.");
+    search.searchFolders(QStringLiteral("lamp"), 0, {shelf});
+    waitFor([&] { return !search.running(); }, "the folder again");
+    require(titles().first() == QStringLiteral("Volume 10") && titles().size() == 3, "Books take their place as they come.");
+    search.setOrder(BooksSearch::MostFirst);
+    require(titles().first() == QStringLiteral("Volume 2"), "The most results first.");
+    search.setOrder(BooksSearch::AsFound);
+    require(titles().first() == QStringLiteral("Volume 2") && search.rowCount() == 8, "And as they were found.");
 
     require(search.bookFrom(-1, 1) == 0 && search.bookFrom(1, 1) == 4 && search.bookFrom(2, -1) == 0 && search.bookFrom(4, -1) == 0 && search.bookFrom(7, 1) == -1 && search.bookFrom(0, -1) == -1,
             "From book to book.");
@@ -123,6 +162,19 @@ void checkAll() {
     search.searchOpenBooks(QStringLiteral("lamp"), 0);
     waitFor([&] { return !search.running(); }, "the open books");
     require(search.booksTotal() == 1 && search.found() == 1, "Only what is open.");
+
+    search.searchFolders(QStringLiteral("lamp"), atlas::reader::kSearchNoText | atlas::reader::kSearchBookmarks | atlas::reader::kSearchComments, {shelf});
+    waitFor([&] { return !search.running(); }, "bookmarks and comments");
+    require(search.found() == 2 && line(search, 1).value(QStringLiteral("nodeId")) == QStringLiteral("n1") && line(search, 2).value(QStringLiteral("id")) == QStringLiteral("a1")
+                && line(search, 2).value(QStringLiteral("page")).toInt() == 1 && line(search, 2).value(QStringLiteral("source")) == QStringLiteral("comment"),
+            "Bookmarks and comments, without the text: " + std::to_string(search.found()));
+    bool refused = false;
+    QObject::connect(&search, &BooksSearch::copyRefused, [&] { refused = true; });
+    search.copy(path("Volume 2.pdf"), QStringLiteral("a lamp"));
+    waitFor([&] { return QGuiApplication::clipboard()->text() == QStringLiteral("a lamp"); }, "the copy");
+    search.copy(path("Locked.pdf"), QStringLiteral("secret"));
+    waitFor([&] { return refused; }, "the refusal");
+    require(QGuiApplication::clipboard()->text() == QStringLiteral("a lamp"), "A book that forbids copying gives nothing.");
 
     // A new search, or Stop, ends the one before; nothing of it comes in later.
     search.searchFolders(QStringLiteral("lamp"), 0, {shelf});

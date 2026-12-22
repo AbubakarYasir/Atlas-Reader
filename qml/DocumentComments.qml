@@ -148,9 +148,9 @@ Item {
         else view.addText(page, box.x, box.y, text, points)
         useStyle(CommentTools.styleOf(view.tool))
     }
-    function markHits() {
+    function markHits(leftOut) {
         useStyle("highlight")
-        const count = view.markSearchHits()
+        const count = view.markSearchHits(leftOut)
         useStyle(CommentTools.styleOf(view.tool))
         if (count > 0) say(I18n.t("comments.markedHits", count))
     }

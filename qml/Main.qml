@@ -115,7 +115,7 @@ ApplicationWindow {
 
     // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
     function nextPart(step) {
-        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts(), [readerDialogs.notices.actionButton, readerDialogs.notices.closeButton])
+        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts().concat(libraryPanel.item ? [libraryPanel.item] : []), [readerDialogs.notices.actionButton, readerDialogs.notices.closeButton])
             .filter(part => part.visible && part.enabled)
         const from = parts.findIndex(part => root.hasKeyboard(part))
         for (let i = 1; i <= parts.length; ++i) {
@@ -219,6 +219,16 @@ ApplicationWindow {
         return ""
     }
 
+    // Search inside the books, beside the Library.
+    function searchLibrary() {
+        libraryPanel.active = true
+        libraryPanel.item.focusField("")
+    }
+    function closeLibrarySearch() {
+        libraryPanel.active = false
+        libraryView.focusDefault()
+    }
+
     // Command Center (Alt+Q) and anything else that runs a command by id.
     function runCommand(command) {
         const view = root.activeViewport
@@ -243,6 +253,7 @@ ApplicationWindow {
         case "mode:light": case "mode:dark": case "mode:system": preferences.themeMode = command.slice(5); return
         case "ribbon": preferences.ribbonCollapsed = !preferences.ribbonCollapsed; return
         case "status:0": case "status:1": case "status:2": preferences.statusBarMode = parseInt(command.slice(7)); return
+        case "search": if (!root.inReader) { root.searchLibrary(); return }
         }
         if (command.indexOf("language:") === 0) { preferences.language = command.slice(9); return }
         if (!view || !tab) return
@@ -329,7 +340,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; enabled: !root.inReader; onActivated: libraryView.searchField.forceActiveFocus() }
     // Reader text (N4.5, FOXIT_PARITY §4)
     Shortcut { sequence: "Ctrl+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
-    Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openSearch() }
+    Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null || !root.inReader; onActivated: root.runCommand("search") }
     Shortcut { sequence: "Ctrl+B"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.addBookmarkHere() }
     // Undo/Redo: the open book's bookmark and comment edits (text fields keep their own).
     Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHub !== null && root.currentHub.canUndo; onActivated: root.currentHub.undo() }
@@ -564,6 +575,7 @@ ApplicationWindow {
             else if (qaShow === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
             else if (qaShow === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
             else if (qaShow === "close-all") readerDialogs.askCloseAll(false)
+            else if (qaShow.indexOf("library-search:") === 0) { root.searchLibrary(); libraryPanel.item.focusField(qaShow.slice(15)); libraryPanel.item.run() }
             else if (qaShow === "gone" && reader.currentTab) reader.currentTab.goneQa = true
             else if (qaShow === "thumb" && reader.currentTab) reader.currentTab.thumbQa = true
             else if (qaShow === "autoscroll" && root.activeViewport) root.activeViewport.toggleAutoScroll()
@@ -802,11 +814,40 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
-                    LibraryView {
-                        id: libraryView
+                    RowLayout {
                         anchors.fill: parent
                         visible: !root.inReader
-                        onAddFolderRequested: folderDialog.open()
+                        spacing: 0
+                        LibraryView {
+                            id: libraryView
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            onAddFolderRequested: folderDialog.open()
+                            onSearchBooksRequested: root.searchLibrary()
+                        }
+                        PanelSplitter {
+                            visible: libraryPanel.active
+                            Layout.fillHeight: true
+                            trailing: true
+                            name: I18n.t("panel.search")
+                            narrowest: 260
+                            widest: 560
+                            panelWidth: preferences.rightPanelWidth
+                            onMoved: (width) => preferences.rightPanelWidth = width
+                            onToggled: root.closeLibrarySearch()
+                        }
+                        Loader {
+                            id: libraryPanel
+                            active: false
+                            visible: active
+                            Layout.preferredWidth: preferences.rightPanelWidth
+                            Layout.fillHeight: true
+                            sourceComponent: SearchPanel {
+                                onToastRequested: (text) => readerDialogs.showToast(text)
+                                onProblemReported: (text) => readerDialogs.showProblem(text)
+                                onCloseRequested: root.closeLibrarySearch()
+                            }
+                        }
                     }
                     ReaderView {
                         id: reader

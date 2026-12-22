@@ -6,7 +6,7 @@
 #include "app/annotations/CommentSummary.h"
 #include "app/document/QpdfAnnotationReader.h"
 #include "app/document/DocumentCapabilityCheck.h"
-#include "app/reader/SearchSnippet.h"
+#include "app/reader/NoteSearch.h"
 #include "app/storage/ExportFile.h"
 #include "core/reader/TextSearch.h"
 
@@ -182,22 +182,12 @@ void CommentsModel::addMarkedText(const QVariantMap& texts) {
 }
 
 QVariantList CommentsModel::searchComments(const QString& text, int flags) const {
-    QVariantList result;
-    if (!document_ || text.trimmed().isEmpty()) return result;
+    if (!document_ || text.trimmed().isEmpty()) return {};
     std::vector<const Annotation*> written;
     for (const Annotation* a : document_->editor().all()) {
         if (!a->hiddenInPdf && !a->contents.empty()) written.push_back(a);
     }
-    for (const Annotation* comment : inReadingOrder(std::move(written), direction())) {
-        const Annotation& a = *comment;
-        QVariantMap found = findInText(qs(a.contents), text, reader::searchOptions(flags));
-        if (found.isEmpty()) continue;
-        found.insert(QStringLiteral("source"), QStringLiteral("comment"));
-        found.insert(QStringLiteral("id"), qs(a.replyTo.empty() ? a.id : a.replyTo)); // a reply is read with its comment
-        found.insert(QStringLiteral("page"), static_cast<int>(a.page));
-        result.append(found);
-    }
-    return result;
+    return commentsWith(inReadingOrder(std::move(written), direction()), text, reader::searchOptions(flags));
 }
 
 void CommentsModel::exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info) {

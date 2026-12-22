@@ -211,7 +211,7 @@ void ReaderViewport::beginSearch(const QString& query, int flags, int fromPage) 
     hitsOn_.clear();
     searchIndex_ = -1;
     searchProgress_ = 0.0;
-    if (!textWorker_ || searchQuery_.isEmpty()) {
+    if (!textWorker_ || searchQuery_.isEmpty() || (flags & atlas::reader::kSearchNoText) != 0) {
         if (latestSearch_) latestSearch_->fetch_add(1); // the running search is over
         searching_ = false;
         emit searchChanged();
@@ -241,18 +241,7 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
     searchProgress_ = pageCount > 0 ? static_cast<qreal>(pagesDone) / pageCount : 1.0;
     if (finished) {
         searching_ = false;
-        // Results arrive starting at the current page and wrap; keep reading order for the list
-        // and keep the hit that is shown.
-        // The search goes round once, so the pages before the first one are all at the end.
-        const auto wrap = std::ranges::adjacent_find(searchHits_, [&page](const QVariant& a, const QVariant& b) { return page(b) < page(a); });
-        if (wrap != searchHits_.end()) {
-            const auto front = static_cast<int>(std::distance(searchHits_.begin(), wrap)) + 1; // hits before the turn
-            const auto total = static_cast<int>(searchHits_.size());
-            std::rotate(searchHits_.begin(), wrap + 1, searchHits_.end());
-            const auto moved = [&](int at) { return at < front ? at + total - front : at - front; };
-            if (searchIndex_ >= 0) searchIndex_ = moved(searchIndex_);
-            for (auto& [on, places] : hitsOn_) for (int& at : places) at = moved(at);
-        }
+        sortHits();
     }
     if (searchWantsFirstHit_ && wantedHit_.first >= 0 && (showWantedHit() || !finished)) {
         emit searchChanged();
@@ -272,6 +261,38 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
     update();
 }
 
+// Results arrive starting at the current page and wrap; keep reading order for the list
+// and keep the hit that is shown.
+void ReaderViewport::sortHits() {
+    const auto page = [](const QVariant& hit) { return hit.toMap().value(QStringLiteral("page")).toInt(); };
+    // The search goes round once, so the pages before the first one are all at the end.
+    const auto wrap = std::ranges::adjacent_find(searchHits_, [&page](const QVariant& a, const QVariant& b) { return page(b) < page(a); });
+    if (wrap == searchHits_.end()) return;
+    const auto front = static_cast<int>(std::distance(searchHits_.begin(), wrap)) + 1; // hits before the turn
+    const auto total = static_cast<int>(searchHits_.size());
+    std::rotate(searchHits_.begin(), wrap + 1, searchHits_.end());
+    const auto moved = [&](int at) { return at < front ? at + total - front : at - front; };
+    if (searchIndex_ >= 0) searchIndex_ = moved(searchIndex_);
+    for (auto& [on, places] : hitsOn_) for (int& at : places) at = moved(at);
+}
+
+void ReaderViewport::stopSearch() {
+    if (!searching_) return;
+    latestSearch_->fetch_add(1);
+    searching_ = false;
+    sortHits();
+    emit searchChanged();
+}
+
+QRectF ReaderViewport::searchHitPlace() const {
+    if (searchIndex_ < 0 || searchIndex_ >= searchHits_.size()) return {};
+    const QVariantMap hit = searchHits_.at(searchIndex_).toMap();
+    const auto page = static_cast<std::size_t>(hit.value(QStringLiteral("page")).toInt());
+    const QVariantList rects = hit.value(QStringLiteral("rects")).toList();
+    if (rects.isEmpty() || page >= layout_.pageCount() || (singlePageMode() && layout_.rowOf(page) != singleRow_)) return {};
+    return pointsToContent(page, rects.first().toRectF()).translated(-contentX_, -contentY_);
+}
+
 void ReaderViewport::showSearchHit(int index) {
     if (searchHits_.isEmpty()) return;
     index = ((index % searchHits_.size()) + searchHits_.size()) % searchHits_.size();
@@ -287,8 +308,11 @@ void ReaderViewport::showSearchHit(int index) {
             if (otherRow) fitPageFor(target);
             const QRectF area = pointsToContent(target, rects.first().toRectF());
             // Bring the hit into view with some context above it.
-            if (otherRow || area.top() < contentY_ || area.bottom() > contentY_ + height()) {
-                scrollToPage(target, area.top() - height() / 3.0);
+            const bool under = covered_.intersects(area.translated(-contentX_, -contentY_));
+            if (otherRow || under || area.top() < contentY_ || area.bottom() > contentY_ + height()) {
+                const qreal above = height() / 3.0;
+                const bool clear = covered_.bottom() < above || covered_.top() > above + area.height();
+                scrollToPage(target, area.top() - (clear ? above : covered_.bottom() + area.height()));
             }
             if (area.left() < contentX_ || area.right() > contentX_ + width()) {
                 setContentX(area.left() - width() / 3.0);

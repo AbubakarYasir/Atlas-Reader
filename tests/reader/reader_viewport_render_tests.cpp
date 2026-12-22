@@ -421,6 +421,24 @@ int main(int argc, char** argv) {
         viewport->findAt(QStringLiteral("page"), 0, 41, 0);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42 && viewport->searchHits().at(viewport->searchIndex()).toMap().value(QStringLiteral("page")).toInt() == 41,
                 "A result chosen elsewhere is the current one.");
+        // A result that the Find bar would cover is brought out from under it.
+        viewport->clearSearch();
+        viewport->find(QStringLiteral("page"), 0);
+        require(waitFor([&] { return !viewport->searching(); }), "The search ends.");
+        viewport->showSearchHit(20);
+        const QRectF shownAt = viewport->searchHitPlace();
+        require(!shownAt.isEmpty() && viewport->boundingRect().contains(shownAt), "Where the result is.");
+        viewport->setProperty("covered", shownAt.adjusted(-5, -20, 200, 10));
+        viewport->showSearchHit(20);
+        require(!viewport->property("covered").toRectF().intersects(viewport->searchHitPlace()) && viewport->boundingRect().contains(viewport->searchHitPlace()), "Not under the bar.");
+        viewport->setProperty("covered", QRectF{});
+        viewport->find(QStringLiteral("page"), atlas::reader::kSearchNoText);
+        require(!viewport->searching() && viewport->searchHits().isEmpty() && viewport->searchQuery() == QStringLiteral("page"), "Without the text there are no results in it.");
+        viewport->find(QStringLiteral("page"), 0);
+        viewport->stopSearch();
+        const auto kept = viewport->searchHits().size();
+        settle(100);
+        require(!viewport->searching() && viewport->searchHits().size() == kept, "Stopped, nothing more comes in.");
         viewport->clearSearch();
         viewport->goToPage(7);
         viewport->selectAllOnPage();

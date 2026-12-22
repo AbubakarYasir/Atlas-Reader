@@ -23,6 +23,7 @@ DYNAMIC = {
                                                 "requestEmbed", "cancelEmbed", "autoCreate", "resolve", "setLook", "revert")],
     "why.": ["noBook", "nothingUndo", "nothingRedo", "noSelection", "noComment", "emptyClipboard", "noView", "noClosed",
              "noTabs", "saved", "isDefault", "notInstalled"],
+    "find.skipped.": ["online", "protected", "unreadable"],
     "availability.": ["available", "locked", "offline", "missing", "unreadable",
                       "unsupported", "readOnly", "unavailable", "cloud"],
     "prefs.": ["ownPaper", "ownInk"],

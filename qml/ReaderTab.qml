@@ -63,6 +63,15 @@ Rectangle {
         service: bookmarkService
     }
     readonly property alias bookmarks: bookmarkModel
+    BookSearch {
+        id: bookSearch
+        view: view
+        bookmarks: bookmarkModel
+        comments: hub.comments
+        onBookmarkChosen: (found) => tab.goToBookmark(found)
+        onCommentChosen: (id) => view.selectAnnotation(id, true)
+        onWrapped: (toStart) => tab.toastRequested(I18n.t(toStart ? "find.wrappedToStart" : "find.wrappedToEnd"))
+    }
     // ---- N6.4 comments
     DocumentComments {
         id: hub
@@ -198,8 +207,9 @@ Rectangle {
     // in the library lists ("Recently opened", "All books") straight away.
     Connections {
         target: bookmarkModel
-        function onStatusChanged() { if (bookmarkModel.status !== "loading") libraryController.refresh() }
+        function onStatusChanged() { if (bookmarkModel.status !== "loading") libraryController.refresh(); tab.showWantedHit() }
     }
+    Connections { target: hub.annotations; function onStatusChanged() { tab.showWantedHit() } }
     // ---- N5.4 Save into the PDF (Ctrl+S, Quick Access Save, ADR-0009)
     property bool saveAsked: false          // the preview was shown for this book
     property bool saveRemovesHidden: false
@@ -733,9 +743,8 @@ Rectangle {
     Timer { id: sayTimer; interval: 700; onTriggered: if (tab.visible) view.Accessible.announce(tab.toSay, Accessible.Polite) }
     function findStep(forward) {
         if (findBar.visible) findBar.step(forward)
-        else if (view.searchHits.length === 0) findBar.again() // the bar was closed, or nothing was looked for yet
-        else if (forward) view.findNext()
-        else view.findPrevious()
+        else if (bookSearch.found === 0) findBar.again() // the bar was closed, or nothing was looked for yet
+        else bookSearch.step(forward ? 1 : -1)
     }
     // Where a link leads, in words: for the tip, the menu and screen readers.
     function linkName(link) {
@@ -886,6 +895,13 @@ Rectangle {
     }
     function showWantedHit() {
         if (!wantedHit || !view.textReady) return
+        if (wantedHit.source) {
+            if (["", "none", "loading"].indexOf(wantedHit.source === "bookmark" ? bookmarkModel.status : hub.annotations.status) >= 0) return
+            if (wantedHit.source === "bookmark") goToBookmark(wantedHit)
+            else view.selectAnnotation(wantedHit.id, true)
+            wantedHit = null
+            return
+        }
         view.findAt(wantedHit.query, wantedHit.flags, wantedHit.page, wantedHit.nth)
         wantedHit = null
     }
@@ -1272,11 +1288,9 @@ Rectangle {
 
                 FindBar {
                     id: findBar
-                    view: view
-                    anchors.top: noTextBanner.bottom
-                    anchors.topMargin: Theme.sm
-                    anchors.right: vbar.left
-                    anchors.rightMargin: Theme.sm
+                    results: bookSearch
+                    homeX: vbar.x < parent.width / 2 ? vbar.x + vbar.width + Theme.sm : vbar.x - Theme.sm - width
+                    homeY: noTextBanner.y + noTextBanner.height + Theme.sm
                     onAdvancedRequested: tab.openSearch()
                 }
 
@@ -1432,22 +1446,13 @@ Rectangle {
                 Layout.preferredWidth: preferences.rightPanelWidth
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "search" && !AppState.chromeHidden
-                view: view
-                bookmarks: bookmarkModel
-                comments: hub.comments
+                results: bookSearch
                 canMark: hub.annotations.canEdit
                 documentTitle: tab.documentTitle
                 sourcePath: tab.sourcePath
                 onToastRequested: (text) => tab.toastRequested(text)
                 onProblemReported: (text) => tab.problemReported(text)
-                onBookmarkChosen: (found) => tab.goToBookmark(found)
-                onCommentChosen: (id) => view.selectAnnotation(id, true)
-                onBookHitChosen: (hit) => {
-                    AppState.bookHit = null
-                    readerController.openLocalPathAt(hit.path, -1)
-                    AppState.bookHit = Object.assign({ query: booksSearch.query, flags: booksSearch.flags }, hit)
-                }
-                onMarkRequested: hub.markHits()
+                onMarkRequested: (leftOut) => hub.markHits(leftOut)
                 onCloseRequested: tab.closeSearch()
             }
             FormatPanel {

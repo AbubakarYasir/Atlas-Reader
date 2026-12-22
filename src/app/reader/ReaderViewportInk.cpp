@@ -1544,11 +1544,12 @@ QVariantMap ReaderViewport::pasteSpot(qreal x, qreal y) const {
     return {{QStringLiteral("page"), static_cast<int>(*page)}, {QStringLiteral("fx"), std::clamp(p.x, 0.02, 0.8)}, {QStringLiteral("fy"), std::clamp(p.y, 0.02, 0.95)}};
 }
 
-int ReaderViewport::markSearchHits() {
+int ReaderViewport::markSearchHits(const QVariantList& leftOut) {
     if (!annotations_) return 0;
     std::vector<Annotation> marks;
-    for (const QVariant& value : std::as_const(searchHits_)) {
-        const QVariantMap hit = value.toMap();
+    for (qsizetype i = 0; i < searchHits_.size(); ++i) {
+        if (leftOut.contains(static_cast<int>(i))) continue;
+        const QVariantMap hit = searchHits_.at(i).toMap();
         const int first = hit.value(QStringLiteral("page")).toInt();
         for (int page = first; page <= first + (hit.contains(QStringLiteral("nextRects")) ? 1 : 0); ++page) {
             if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) continue;

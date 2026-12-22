@@ -3,7 +3,7 @@
 #include "app/document/QpdfAnnotationReader.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/reader/PdfLinks.h"
-#include "app/reader/SearchSnippet.h"
+#include "app/reader/NoteSearch.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
 #include <QDesktopServices>
@@ -1012,25 +1012,7 @@ QVariantList BookmarkModel::chapters() const {
 }
 
 QVariantList BookmarkModel::searchBookmarks(const QString& text, int flags) const {
-    QVariantList result;
-    if (!editor_ || text.trimmed().isEmpty()) return result;
-    for (const auto* node : editor_->inOrder()) {
-        QStringList places{fromUtf8(node->title), fromUtf8(node->description)};
-        for (const auto& tag : node->tags) places << fromUtf8(tag);
-        QVariantMap found;
-        for (const QString& place : places) {
-            if (found = findInText(place, text, reader::searchOptions(flags)); !found.isEmpty()) break;
-        }
-        if (found.isEmpty()) continue;
-        const auto place = bookmarks::placeOf(node->location);
-        found.insert(QStringLiteral("source"), QStringLiteral("bookmark"));
-        found.insert(QStringLiteral("nodeId"), fromUtf8(node->id));
-        found.insert(QStringLiteral("page"), place ? static_cast<int>(place->pageIndex) : -1);
-        found.insert(QStringLiteral("fx"), place ? place->left.value_or(0.0) : 0.0);
-        found.insert(QStringLiteral("fy"), place ? place->top.value_or(0.0) : 0.0);
-        result.append(found);
-    }
-    return result;
+    return editor_ && !text.trimmed().isEmpty() ? bookmarksWith(editor_->inOrder(), text, reader::searchOptions(flags)) : QVariantList{};
 }
 
 QVariantList BookmarkModel::findBookmarks(const QString& text, int limit) {

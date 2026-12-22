@@ -9,6 +9,7 @@ Item {
     id: library
 
     signal addFolderRequested()
+    signal searchBooksRequested() // in their text
     function askRemoveFolder(folder) {
         removeFolderDialog.folder = folder
         removeFolderDialog.open()
@@ -306,6 +307,12 @@ Item {
                         onTriggered: if (searchField.activeFocus && searchField.text.length > 0)
                             searchField.Accessible.announce(bookView.count === 0 ? I18n.t("library.empty.noMatch") : I18n.t("library.found", bookView.count), Accessible.Polite)
                     }
+                }
+                AtlasIconButton {
+                    iconName: "search_square"
+                    text: I18n.t("library.searchInside")
+                    shortcutHint: "Ctrl+Shift+F"
+                    onClicked: library.searchBooksRequested()
                 }
                 AtlasIconButton {
                     iconName: "list"

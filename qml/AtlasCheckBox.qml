@@ -20,6 +20,7 @@ CheckBox {
     Accessible.name: text
     Accessible.checkable: true
     Accessible.checked: checked
+    Accessible.checkStateMixed: checkState === Qt.PartiallyChecked
     Accessible.focusable: true
     // toggle() alone sends neither signal, so pages waiting for one missed the change.
     function press() { if (enabled) { toggle(); toggled(); clicked() } }
@@ -45,6 +46,13 @@ CheckBox {
             sourceSize.width: 14
             sourceSize.height: 14
             color: Theme.accentText
+        }
+        Rectangle { // some of what it stands for
+            anchors.centerIn: parent
+            visible: control.checkState === Qt.PartiallyChecked
+            width: 8; height: 8
+            radius: 1
+            color: Theme.accent
         }
     }
     contentItem: Text {

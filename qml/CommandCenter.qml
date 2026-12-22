@@ -70,7 +70,7 @@ Item {
         { id: "pagesPanel", key: "panel.pages", keys: "", icon: "document_copy", doc: true },
         { id: "togglePanels", key: "panel.navigation", keys: "F4", icon: "panel_left", doc: true },
         { id: "find", key: "find.title", keys: "Ctrl+F", icon: "search", doc: true },
-        { id: "search", key: "panel.search", keys: "Ctrl+Shift+F", icon: "search_square", doc: true },
+        { id: "search", key: "panel.search", keys: "Ctrl+Shift+F", icon: "search_square", doc: false },
         { id: "save", key: "save.qat", keys: "Ctrl+S", icon: "save", doc: true },
         { id: "saveAs", key: "save.copyNext", keys: "Ctrl+Shift+S", icon: "save", doc: true },
         { id: "saveCopy", key: "save.copy", keys: "", icon: "document_copy", doc: true },

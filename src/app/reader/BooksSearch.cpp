@@ -2,15 +2,18 @@
 
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/index/NativeFileIdentityProvider.h"
+#include "app/reader/NoteSearch.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/SearchSnippet.h"
 #include "app/storage/ExportFile.h"
 
 #include <QBuffer>
+#include <QClipboard>
 #include <QCollator>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QPdfDocument>
 #include <QPdfSelection>
 #include <QtConcurrentRun>
@@ -20,6 +23,10 @@
 #include <unordered_set>
 
 namespace atlas::app {
+
+BooksSearchWorker::BooksSearchWorker(std::shared_ptr<std::atomic<quint64>> latest, const std::filesystem::path& profile)
+    : latest_{std::move(latest)}, notes_{std::make_unique<StoredNotes>(profile)} {}
+BooksSearchWorker::~BooksSearchWorker() = default;
 
 void BooksSearchWorker::collect(quint64 id, const QString& folder, std::vector<Book>& books) const {
     QFileInfoList entries = QDir{folder}.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
@@ -37,12 +44,13 @@ void BooksSearchWorker::collect(quint64 id, const QString& folder, std::vector<B
     }
 }
 
-bool BooksSearchWorker::searchBook(quint64 id, const Book& book, const std::u16string& query, const reader::SearchOptions& options, int most, QVariantList& hits) const {
+QString BooksSearchWorker::searchBook(quint64 id, const Book& book, const QString& query, int flags, int most, QVariantList& hits) const {
     // Reading a book that is kept online only would download it.
     const auto file = index::NativeFileIdentityProvider{}.inspect(std::filesystem::path{book.path.toStdU16String()});
-    if (file.state != index::FileIdentityState::available || file.cloudOnly) return false;
+    if (file.cloudOnly) return QStringLiteral("online");
+    if (file.state != index::FileIdentityState::available) return QStringLiteral("unreadable");
     QFile source{book.path};
-    if (!source.open(QIODevice::ReadOnly)) return false;
+    if (!source.open(QIODevice::ReadOnly)) return QStringLiteral("unreadable");
     // Read whole and let go, so that saving the book meanwhile is not in the way of this.
     constexpr qint64 kReadWhole = 256 * 1024 * 1024;
     QBuffer bytes;
@@ -56,49 +64,63 @@ bool BooksSearchWorker::searchBook(quint64 id, const Book& book, const std::u16s
     QPdfDocument document;
     if (!book.password.isEmpty()) document.setPassword(book.password);
     document.load(device);
-    if (document.status() != QPdfDocument::Status::Ready) return false;
+    if (document.status() != QPdfDocument::Status::Ready) {
+        const auto error = document.error();
+        return error == QPdfDocument::Error::IncorrectPassword || error == QPdfDocument::Error::UnsupportedSecurityScheme ? QStringLiteral("protected") : QStringLiteral("unreadable");
+    }
+    const reader::SearchOptions options = reader::searchOptions(flags);
+    const std::u16string phrase = query.toStdU16String();
+    const auto keep = [&](QVariantMap hit, int page) {
+        hit.insert(QStringLiteral("kind"), QStringLiteral("hit"));
+        hit.insert(QStringLiteral("path"), book.path);
+        hit.insert(QStringLiteral("page"), page);
+        if (page >= 0 && page < document.pageCount()) hit.insert(QStringLiteral("label"), document.pageLabel(page));
+        hits.push_back(hit);
+    };
+    for (const QVariant& note : notes_->find(book.path, query, options, (flags & reader::kSearchBookmarks) != 0, (flags & reader::kSearchComments) != 0)) {
+        if (hits.size() >= most) return {};
+        const QVariantMap hit = note.toMap();
+        keep(hit, hit.value(QStringLiteral("page")).toInt());
+    }
+    if ((flags & reader::kSearchNoText) != 0) return {};
     QString next = document.getAllText(0).text();
     for (int page = 0; page < document.pageCount(); ++page) {
-        if (superseded(id)) return true;
+        if (superseded(id)) return {};
         const QString text = std::exchange(next, page + 1 < document.pageCount() ? document.getAllText(page + 1).text() : QString{});
         const std::u16string words = text.toStdU16String();
         int nth = 0;
-        const auto keep = [&](QVariantMap hit) {
-            hit.insert(QStringLiteral("kind"), QStringLiteral("hit"));
-            hit.insert(QStringLiteral("path"), book.path);
-            hit.insert(QStringLiteral("page"), page);
+        const auto found = [&](QVariantMap hit) {
             hit.insert(QStringLiteral("nth"), nth++);
-            hits.push_back(hit);
+            keep(std::move(hit), page);
         };
-        for (const auto& match : reader::findMatches(words, query, options)) {
-            if (hits.size() >= most) return true;
-            keep(snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length)));
+        for (const auto& match : reader::findMatches(words, phrase, options)) {
+            if (hits.size() >= most) return {};
+            found(snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length)));
         }
-        for (const auto& over : reader::findOverPages(words, next.toStdU16String(), query, options)) {
-            if (hits.size() >= most) return true;
-            keep(snippetOver(text, over.onFirst, next, over.onNext));
+        for (const auto& over : reader::findOverPages(words, next.toStdU16String(), phrase, options)) {
+            if (hits.size() >= most) return {};
+            found(snippetOver(text, over.onFirst, next, over.onNext));
         }
     }
-    return true;
+    return {};
 }
 
-void BooksSearchWorker::run(quint64 id, std::vector<Book> books, const QStringList& folders, const QString& query, const reader::SearchOptions& options) {
+void BooksSearchWorker::run(quint64 id, std::vector<Book> books, const QStringList& folders, const QString& query, int flags) {
     for (const QString& folder : folders) collect(id, folder, books);
     if (superseded(id)) return;
     // A folder inside another library folder brings its books twice.
     std::unordered_set<QString> seen;
     std::erase_if(books, [&](const Book& book) { return !seen.insert(QDir::cleanPath(book.path).toCaseFolded()).second; });
     emit started(id, static_cast<int>(books.size()));
-    const std::u16string words = query.toStdU16String();
     int room = BooksSearch::kMostResults;
     for (const Book& book : books) {
         if (superseded(id)) return;
         QVariantList hits;
-        const bool searched = searchBook(id, book, words, options, room + 1, hits);
+        const QString skipped = searchBook(id, book, query, flags, room + 1, hits);
         const bool more = hits.size() > room;
         if (more) hits.resize(room);
         room -= static_cast<int>(hits.size());
-        emit bookDone(id, book.path, hits, searched);
+        emit bookDone(id, book.path, hits, skipped, hits.isEmpty() ? 0 : QFileInfo{book.path}.lastModified().toMSecsSinceEpoch());
         if (more) {
             emit finished(id, true);
             return;
@@ -107,8 +129,8 @@ void BooksSearchWorker::run(quint64 id, std::vector<Book> books, const QStringLi
     emit finished(id, false);
 }
 
-BooksSearch::BooksSearch(ReaderController* books, QObject* parent) : QAbstractListModel{parent}, controller_{books} {
-    worker_ = new BooksSearchWorker{latest_};
+BooksSearch::BooksSearch(ReaderController* books, const std::filesystem::path& profile, QObject* parent) : QAbstractListModel{parent}, controller_{books} {
+    worker_ = new BooksSearchWorker{latest_, profile};
     worker_->moveToThread(&thread_);
     connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
     connect(worker_, &BooksSearchWorker::started, this, [this](quint64 id, int count) {
@@ -116,14 +138,17 @@ BooksSearch::BooksSearch(ReaderController* books, QObject* parent) : QAbstractLi
         total_ = count;
         emit changed();
     });
-    connect(worker_, &BooksSearchWorker::bookDone, this, [this](quint64 id, const QString& path, const QVariantList& hits, bool searched) {
+    connect(worker_, &BooksSearchWorker::bookDone, this, [this](quint64 id, const QString& path, const QVariantList& hits, const QString& skipped, qint64 changedAt) {
         if (id != latest_->load()) return;
         ++done_;
-        if (!searched) ++skipped_;
+        if (!skipped.isEmpty()) skipped_.push_back(QVariantMap{{QStringLiteral("title"), QFileInfo{path}.completeBaseName()}, {QStringLiteral("path"), path}, {QStringLiteral("reason"), skipped}});
         if (!hits.isEmpty()) {
-            const int row = rowCount();
+            Found book{path, hits, changedAt, done_};
+            const auto at = std::ranges::upper_bound(books_, book, [this](const Found& a, const Found& b) { return before(a, b); });
+            int row = 0;
+            for (auto earlier = books_.begin(); earlier != at; ++earlier) row += earlier->rows();
             beginInsertRows({}, row, row + static_cast<int>(hits.size()));
-            books_.push_back({path, hits});
+            books_.insert(at, std::move(book));
             endInsertRows();
             found_ += static_cast<int>(hits.size());
         }
@@ -164,14 +189,15 @@ void BooksSearch::start(std::vector<BooksSearchWorker::Book> books, const QStrin
     endResetModel();
     query_ = query.trimmed();
     flags_ = flags;
-    found_ = done_ = total_ = skipped_ = 0;
+    found_ = done_ = total_ = 0;
+    skipped_.clear();
     full_ = false;
     running_ = !query_.isEmpty();
     emit changed();
     if (!running_) return;
     if (!thread_.isRunning()) thread_.start(QThread::LowPriority);
-    QMetaObject::invokeMethod(worker_, [worker = worker_, id, books = std::move(books), folders, words = query_, options = reader::searchOptions(flags)] {
-        worker->run(id, books, folders, words, options);
+    QMetaObject::invokeMethod(worker_, [worker = worker_, id, books = std::move(books), folders, words = query_, flags] {
+        worker->run(id, books, folders, words, flags);
     }, Qt::QueuedConnection);
 }
 
@@ -179,6 +205,27 @@ void BooksSearch::stop() {
     if (!running_) return;
     latest_->fetch_add(1);
     running_ = false;
+    emit changed();
+}
+
+bool BooksSearch::before(const Found& a, const Found& b) const {
+    if (order_ == ByName) {
+        QCollator names;
+        names.setNumericMode(true);
+        names.setCaseSensitivity(Qt::CaseInsensitive);
+        if (const int by = names.compare(QFileInfo{a.path}.completeBaseName(), QFileInfo{b.path}.completeBaseName()); by != 0) return by < 0;
+    }
+    if (order_ == NewestFirst && a.changed != b.changed) return a.changed > b.changed;
+    if (order_ == MostFirst && a.hits.size() != b.hits.size()) return a.hits.size() > b.hits.size();
+    return a.place < b.place;
+}
+
+void BooksSearch::setOrder(int order) {
+    if (order == order_) return;
+    beginResetModel();
+    order_ = order;
+    std::ranges::sort(books_, [this](const Found& a, const Found& b) { return before(a, b); });
+    endResetModel();
     emit changed();
 }
 
@@ -210,6 +257,15 @@ QVariant BooksSearch::data(const QModelIndex& index, int role) const {
                        {QStringLiteral("title"), QFileInfo{book.path}.completeBaseName()},
                        {QStringLiteral("count"), book.hits.size()},
                        {QStringLiteral("folded"), book.folded}};
+}
+
+void BooksSearch::copy(const QString& path, const QString& text) {
+    QtConcurrent::run([path, password = controller_->passwordForPath(path)] {
+        return checkDocumentCapabilities(path, password, {}).assessment.capabilities.canCopyText;
+    }).then(this, [this, text](bool allowed) {
+        if (!allowed) emit copyRefused();
+        else if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(text);
+    });
 }
 
 void BooksSearch::fold(int row, bool folded) {

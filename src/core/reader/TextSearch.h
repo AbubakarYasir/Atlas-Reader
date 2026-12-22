@@ -28,6 +28,10 @@ struct SearchOptions final {
 };
 // The same in one number, for the interface: 1 case, 2 whole words, 4 diacritics, 8 all words, 16 any word, 32 words near each other.
 [[nodiscard]] SearchOptions searchOptions(int flags) noexcept;
+// Where to look, in the same number.
+inline constexpr int kSearchNoText = 64;
+inline constexpr int kSearchBookmarks = 128;
+inline constexpr int kSearchComments = 256;
 
 struct TextMatch final {
     std::size_t start{};  // index into the original text

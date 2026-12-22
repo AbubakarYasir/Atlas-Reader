@@ -49,7 +49,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int defaultReadingDirection READ defaultReadingDirection WRITE setDefaultReadingDirection NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool rememberPosition READ rememberPosition WRITE setRememberPosition NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
-    Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
+    Q_PROPERTY(bool searchText READ searchText WRITE setSearchText NOTIFY searchOptionsChanged) // where to look
+    Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
     Q_PROPERTY(int snapshotDpi READ snapshotDpi WRITE setSnapshotDpi NOTIFY readingDefaultsChanged) // of copied pictures
     Q_PROPERTY(int defaultZoomPercent READ defaultZoomPercent WRITE setDefaultZoomPercent NOTIFY readingDefaultsChanged) // of defaultZoom 4
@@ -204,6 +205,8 @@ public:
     void setRememberPosition(bool value);
     [[nodiscard]] bool searchMatchCase() const { return searchMatchCase_; }
     void setSearchMatchCase(bool value);
+    [[nodiscard]] bool searchText() const { return searchText_; }
+    void setSearchText(bool value);
     [[nodiscard]] bool searchBookmarks() const { return searchBookmarks_; }
     void setSearchBookmarks(bool value);
     [[nodiscard]] bool searchComments() const { return searchComments_; }
@@ -468,6 +471,7 @@ private:
     bool keepZoom_{};
     bool textCursor_{};
     bool bookView_{true};
+    bool searchText_{true};
     bool searchBookmarks_{};
     bool searchComments_{};
     QString identityName_;

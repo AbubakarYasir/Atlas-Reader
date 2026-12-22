@@ -362,7 +362,7 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
     }
     atlas::app::LibraryController& libraryController = *library;
     atlas::app::ReaderController readerController(filesystemPath(profileDirectory));
-    atlas::app::BooksSearch booksSearch(&readerController);
+    atlas::app::BooksSearch booksSearch(&readerController, database);
     // N5.3: bookmark storage on its own worker, in the same profile database.
     atlas::app::BookmarkService bookmarkService(database);
     // Safe save asks the open reader session for a PDF's password (never QML).

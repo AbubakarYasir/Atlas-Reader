@@ -95,6 +95,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QVariantList searchExtras MEMBER searchExtras_ NOTIFY searchChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchChanged)
     Q_PROPERTY(bool searchFull READ searchFull NOTIFY searchChanged) // it ended at the most it takes
+    Q_PROPERTY(QRectF covered MEMBER covered_) // by the Find bar: a result is not shown under it
     Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged) // in searchHits
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
@@ -318,7 +319,7 @@ public:
     // A page's own frame in the view (zero-based).
     Q_INVOKABLE QRectF pageFrame(int page) const;
     // Search & Highlight: marks every match found so far, as one step. Returns how many.
-    Q_INVOKABLE int markSearchHits();
+    Q_INVOKABLE int markSearchHits(const QVariantList& leftOut = {}); // places in searchHits
     [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
     // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool.
     Q_INVOKABLE bool markSelection(int tool);
@@ -372,6 +373,10 @@ public:
     Q_INVOKABLE void findNext();
     Q_INVOKABLE void findPrevious();
     Q_INVOKABLE void showSearchHit(int index);
+    // Ends a search and keeps what it found.
+    Q_INVOKABLE void stopSearch();
+    // Where the result in turn is in this item; empty when it cannot be seen.
+    Q_INVOKABLE [[nodiscard]] QRectF searchHitPlace() const;
     Q_INVOKABLE void clearSearch();
     // joined: the lines of a paragraph as one, words divided at a line's end as one.
     Q_INVOKABLE void copySelection(bool joined = false);
@@ -698,6 +703,8 @@ private:
     std::pair<int, int> wantedHit_{-1, 0}; // page, nth
     bool highlightAllHits_{true};
     QVariantList searchHits_;
+    QRectF covered_;
+    void sortHits();
     std::unordered_map<int, std::vector<int>> hitsOn_; // page to places in searchHits_
     // Its part of a hit: a phrase can go on over the end of a page.
     [[nodiscard]] static QVariantList hitRects(const QVariantMap& hit, int page) {

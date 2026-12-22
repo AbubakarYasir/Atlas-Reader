@@ -1,6 +1,7 @@
 #include "app/settings/AppPreferences.h"
 
 #include "app/annotations/AnnotationStyle.h"
+#include "core/reader/TextSearch.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -201,6 +202,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     textCursor_ = settings.value(QStringLiteral("textCursor"), false).toBool();
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     bookView_ = settings.value(QStringLiteral("bookView"), true).toBool();
+    searchText_ = settings.value(QStringLiteral("searchText"), true).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
     searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
     identityName_ = settings.value(QStringLiteral("identityName")).toString();
@@ -634,7 +636,8 @@ void AppPreferences::setSearchMatch(int value) {
 }
 
 int AppPreferences::searchFlags() const {
-    return (searchMatchCase_ ? 1 : 0) | (searchWholeWords_ ? 2 : 0) | (searchDiacritics_ ? 4 : 0) | (searchMatch_ == 1 ? 8 : searchMatch_ == 2 ? 16 : searchMatch_ == 3 ? 32 : 0);
+    return (searchMatchCase_ ? 1 : 0) | (searchWholeWords_ ? 2 : 0) | (searchDiacritics_ ? 4 : 0) | (searchMatch_ == 1 ? 8 : searchMatch_ == 2 ? 16 : searchMatch_ == 3 ? 32 : 0)
+        | (searchText_ ? 0 : reader::kSearchNoText) | (searchBookmarks_ ? reader::kSearchBookmarks : 0) | (searchComments_ ? reader::kSearchComments : 0);
 }
 
 void AppPreferences::setSearchHighlightAll(bool value) {
@@ -681,6 +684,13 @@ void AppPreferences::setKeepZoom(bool value) {
     keepZoom_ = value;
     save();
     emit readingDefaultsChanged();
+}
+
+void AppPreferences::setSearchText(bool value) {
+    if (value == searchText_) return;
+    searchText_ = value;
+    save();
+    emit searchOptionsChanged();
 }
 
 void AppPreferences::setSearchBookmarks(bool value) {
@@ -1053,6 +1063,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
     settings.setValue(QStringLiteral("textCursor"), textCursor_);
     settings.setValue(QStringLiteral("bookView"), bookView_);
+    settings.setValue(QStringLiteral("searchText"), searchText_);
     settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
     settings.setValue(QStringLiteral("searchComments"), searchComments_);
     settings.setValue(QStringLiteral("identityName"), identityName_);

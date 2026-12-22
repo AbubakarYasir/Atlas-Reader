@@ -968,12 +968,14 @@ void checkShapesAndLooks() {
         require(grouped.add(box(id, Kind::rectangle, {left, 0.1 + left / 2, left + 0.1, 0.2 + left / 2})).ok, "A box.");
     }
     require(grouped.group(Ids{"b", "a"}).ok && grouped.groupOf("a") == Ids{"a", "b"} && grouped.groupOf("c") == Ids{"c"}, "Two are a group.");
+    require(grouped.undoKind() == EditKind::group, "Undo names it.");
     require(grouped.align(Ids{"a", "b", "c"}, Align::right).ok && near(grouped.find("b")->rect.right, 0.7) && near(grouped.find("a")->rect.right, 0.5),
             "Its two keep their distance.");
     require(grouped.align(Ids{"a", "b"}, Align::left).reason == "nothingSelected", "Alone it has nothing to be lined up with.");
     require(grouped.duplicate(Ids{"a", "b"}, Ids{"a2", "b2"}, 0, 0.1).ok && grouped.groupOf("a2") == Ids{"a2", "b2"}, "The copies are a group of their own.");
     require(grouped.remove(Ids{"a"}).ok && grouped.find("b")->group.empty(), "One alone is no group.");
-    require(grouped.undo().ok && grouped.groupOf("b").size() == 2 && grouped.ungroup(Ids{"a", "b"}).ok && grouped.groupOf("b").size() == 1, "And apart again.");
+    require(grouped.undo().ok && grouped.groupOf("b").size() == 2 && grouped.ungroup(Ids{"a", "b"}).ok && grouped.groupOf("b").size() == 1
+                && grouped.undoKind() == EditKind::ungroup, "And apart again.");
 
     // Pencil drawings become one.
     AnnotationEditor pencil("doc-1");
@@ -995,7 +997,8 @@ void checkShapesAndLooks() {
     drawn("two", 0.2, "");
     drawn("three", 0.3, "third");
     answered("said", "two");
-    require(pencil.combine(Ids{"three", "one", "two"}).ok && pencil.size() == 2, "Three drawings are one, and its reply.");
+    require(pencil.combine(Ids{"three", "one", "two"}).ok && pencil.size() == 2 && pencil.undoKind() == EditKind::combine,
+            "Three drawings are one, and its reply.");
     require(pencil.find("two")->strokes.size() == 3 && near(pencil.find("two")->strokes[0].points[0].y, 0.1) && pencil.find("two")->contents == "first\nthird",
             "All their lines and words, in the one that was answered.");
     require(pencil.undo().ok && pencil.size() == 4 && pencil.find("two")->strokes.size() == 1, "One step.");

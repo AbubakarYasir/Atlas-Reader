@@ -876,7 +876,7 @@ EditResult AnnotationEditor::combine(std::span<const std::string> ids) {
         one.contents += a->contents;
     }
     if (std::string reason = validate(one); !reason.empty()) return refuse(std::move(reason));
-    Entry entry{EditKind::style, {}};
+    Entry entry{EditKind::combine, {}};
     edit(entry, *kept, std::move(one));
     for (const Annotation* a : selected) {
         if (a == kept) continue;
@@ -893,7 +893,7 @@ EditResult AnnotationEditor::group(std::span<const std::string> ids) {
     const Annotation* first = *std::ranges::min_element(selected, {}, &Annotation::order);
     if (!std::ranges::all_of(selected, [first](const Annotation* a) { return a->page == first->page && a->replyTo.empty(); })) return refuse("severalPages");
     const std::string name = first->id;
-    Entry entry{EditKind::style, {}};
+    Entry entry{EditKind::group, {}};
     for (const Annotation* a : selected) {
         Annotation changed = *a;
         changed.group = name;
@@ -907,7 +907,7 @@ EditResult AnnotationEditor::ungroup(std::span<const std::string> ids) {
     if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
     if (std::ranges::any_of(selected, &Annotation::locked)) return refuse("locked");
     if (std::ranges::any_of(selected, [](const Annotation* a) { return a->state == StorageState::conflict; })) return refuse("resolveFirst");
-    Entry entry{EditKind::style, {}};
+    Entry entry{EditKind::ungroup, {}};
     for (const Annotation* a : selected) {
         Annotation changed = *a;
         changed.group.clear();

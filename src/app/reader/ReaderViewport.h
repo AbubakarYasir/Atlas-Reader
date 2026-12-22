@@ -95,6 +95,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(qreal eraserSize MEMBER eraserSize_ WRITE setEraserSize NOTIFY inkStyleChanged) // points across
     Q_PROPERTY(bool eraserPartial MEMBER eraserPartial_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool penPressure MEMBER penPressureOn_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(int pressureResponse MEMBER pressureResponse_ NOTIFY inkStyleChanged) // 0 soft, 1 medium, 2 hard
+    Q_PROPERTY(bool steadyPen MEMBER steadyPen_ NOTIFY inkStyleChanged) // evens out a shaking hand
     Q_PROPERTY(int joinStrokesMs MEMBER joinStrokesMs_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool keepTool MEMBER keepTool_ NOTIFY inkStyleChanged)
     // The selected annotations' frame in item coordinates; empty when none is in view.
@@ -214,6 +216,12 @@ public:
     Q_INVOKABLE bool markSelection(int tool);
     // Typed text at a place on a page, sized to fit what was typed.
     Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
+    // New words, size or both for typed text, with its box made to fit again.
+    Q_INVOKABLE bool retype(const QString& id, const QString& text, qreal fontSize);
+    // Where a point of a page (fractions) is in the view, and the size of a page point there.
+    Q_INVOKABLE QPointF placeOf(int page, qreal fx, qreal fy) const;
+    // The words under text marks, by annotation ID; answered once by markedTextReady.
+    Q_INVOKABLE void requestMarkedText(const QStringList& ids);
     Q_INVOKABLE void selectAnnotation(const QString& id, bool show); // show: bring it into view
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
@@ -297,6 +305,7 @@ signals:
     void drawingChanged();
     // The reader wants to write in it: a new note, or a double-click.
     void noteRequested(const QString& id);
+    void markedTextReady(const QVariantMap& texts);
     void typingRequested(int page, qreal fx, qreal fy, qreal x, qreal y);
     void annotationMenuRequested(const QString& id, qreal x, qreal y);
 
@@ -344,7 +353,9 @@ private:
     void annotationRelease(QMouseEvent* event);
     void endGesture(bool keep);
     void setGesture(Gesture gesture);
-    void addPoint(QPointF itemPos, qreal pressure);
+    void addPoint(QPointF itemPos, qreal pressure, bool lifting = false);
+    [[nodiscard]] atlas::annotations::Rect textBox(std::size_t page, atlas::annotations::Point corner, const QString& text,
+                                                   double fontSize) const;
     void finishStroke();
     void finishShape();
     void finishSelecting(bool byLasso);
@@ -495,6 +506,8 @@ private:
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};
     bool penPressureOn_{true};
+    int pressureResponse_{1};
+    bool steadyPen_{false};
     int joinStrokesMs_{2000};
     bool keepTool_{false};
     std::size_t gesturePage_{};

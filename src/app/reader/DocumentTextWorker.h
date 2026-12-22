@@ -8,10 +8,13 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QObject>
+#include <QList>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <atomic>
 #include <memory>
@@ -29,6 +32,13 @@ class DocumentTextWorker final : public QObject {
     Q_OBJECT
 
 public:
+    // A highlight or underline: its lines in points from the top left of the page.
+    struct TextMark final {
+        QString id;
+        int page{};
+        QList<QRectF> lines;
+    };
+
     explicit DocumentTextWorker(std::shared_ptr<std::atomic<quint64>> latestSearch);
     ~DocumentTextWorker() override;
 
@@ -40,6 +50,7 @@ public slots:
     void search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords, int fromPage);
     void select(quint64 requestId, int page, QPointF start, QPointF end);
     void selectPage(quint64 requestId, int page);
+    void readMarks(const QList<atlas::app::DocumentTextWorker::TextMark>& marks);
     void links(int page);
     void wordCount(quint64 requestId);
     // Bounding box of the page's visible content as fractions (Fit Visible).
@@ -54,6 +65,7 @@ signals:
     void textFound(quint64 revision); // later than info(): the first pages were scans
     void searchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
     void selected(quint64 requestId, int page, const QString& text, const QVariantList& rects);
+    void markedText(const QVariantMap& texts);
     void pageLinks(quint64 revision, int page, const QVariantList& links);
     void wordCountReady(quint64 requestId, int words, int characters, int pages);
     void contentBoxReady(quint64 requestId, int page, const QRectF& fraction);

@@ -46,6 +46,7 @@ void ReaderViewport::ensureTextWorker() {
     });
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
+    connect(textWorker_, &DocumentTextWorker::markedText, this, &ReaderViewport::markedTextReady);
     connect(textWorker_, &DocumentTextWorker::pageLinks, this, &ReaderViewport::onPageLinks);
     connect(textWorker_, &DocumentTextWorker::wordCountReady, this,
             [this](quint64 id, int words, int characters, int pages) {

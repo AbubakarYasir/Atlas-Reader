@@ -420,6 +420,27 @@ void DocumentTextWorker::select(quint64 requestId, int page, QPointF start, QPoi
     emit selected(requestId, page, selection.text(), rectsOf(selection));
 }
 
+void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
+    QVariantMap texts;
+    if (!document_) {
+        emit markedText(texts);
+        return;
+    }
+    for (const TextMark& mark : marks) {
+        if (mark.page < 0 || mark.page >= document_->pageCount()) continue;
+        QStringList lines;
+        for (const QRectF& line : mark.lines) {
+            // Along the middle of the line; a hair inside, or the neighbours come too.
+            const double inset = std::min(1.0, line.width() / 4);
+            const QString text = document_->getSelection(mark.page, {line.left() + inset, line.center().y()},
+                                                         {line.right() - inset, line.center().y()}).text().simplified();
+            if (!text.isEmpty()) lines << text;
+        }
+        texts.insert(mark.id, lines.join(u' ').normalized(QString::NormalizationForm_KC));
+    }
+    emit markedText(texts);
+}
+
 void DocumentTextWorker::selectPage(quint64 requestId, int page) {
     if (!document_ || page < 0 || page >= document_->pageCount()) return;
     const QPdfSelection selection = document_->getAllText(page);

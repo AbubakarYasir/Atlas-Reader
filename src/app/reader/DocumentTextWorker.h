@@ -5,6 +5,8 @@
 // Opens the same in-memory bytes the renderer already read (implicitly shared,
 // never written), so the file is never reopened or locked.
 
+#include "core/reader/TextCaret.h"
+
 #include <QBuffer>
 #include <QByteArray>
 #include <QObject>
@@ -32,6 +34,15 @@ class PdfPlaces;
 [[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {},
                                        std::unique_ptr<PdfPlaces>* places = nullptr);
 
+// The two ends of a selection, and the caret at its moving end.
+struct TextCaret final {
+    atlas::reader::TextSpot anchor;
+    atlas::reader::TextSpot head;
+    QRectF line;      // in points on head's page, without width; empty when there is no caret
+    double goalX{-1};
+    QString passed;   // what the last key went over, for screen readers
+};
+
 class DocumentTextWorker final : public QObject {
     Q_OBJECT
 
@@ -52,10 +63,22 @@ public slots:
     // Matches with Arabic/Urdu-aware normalization (core TextSearch). Results
     // stream in batches; a newer search id cancels this one between pages.
     void search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords, int fromPage);
-    // From one place to another, also when they are on different pages.
-    void select(quint64 requestId, int page, QPointF start, int lastPage, QPointF end);
-    void selectWord(quint64 requestId, int page, QPointF at);
+    // From where the reader began to where the pointer is, on the same page or another, whole
+    // words or lines if asked. With an anchor the selection begins there instead.
+    void select(quint64 requestId, int page, QPointF from, int headPage, QPointF to, atlas::reader::TextUnit unit = atlas::reader::TextUnit::letter,
+                atlas::reader::TextSpot anchor = {});
     void selectPage(quint64 requestId, int page);
+    // The words inside a box, line by line, with a tab between columns.
+    void selectBox(quint64 requestId, int page, const QRectF& box);
+    void placeCaret(quint64 requestId, int page, QPointF at);
+    // A key moves the caret, and the selection with it when `extend` is on. A caret that
+    // stands nowhere yet starts on the line nearest to `at`. goalX: where Up and Down aim, or -1.
+    void moveCaret(quint64 requestId, atlas::reader::TextSpot anchor, atlas::reader::TextSpot head, atlas::reader::CaretMove move, bool extend, double goalX,
+                   int page, QPointF at);
+    // The lines of a page, to show that everything is selected.
+    void pageLines(quint64 revision, int page);
+    // The text of the whole book, a few pages at a time; a newer id or 0 ends it.
+    void collectText(quint64 collectId);
     void readMarks(const QList<atlas::app::DocumentTextWorker::TextMark>& marks);
     void links(int page);
     void wordCount(quint64 requestId);
@@ -71,7 +94,9 @@ signals:
     void textFound(quint64 revision); // later than info(): the first pages were scans
     void searchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
     // pages: [{page, rects}], in the order of the book.
-    void selected(quint64 requestId, const QString& text, const QVariantList& pages);
+    void selected(quint64 requestId, const QString& text, const QVariantList& pages, const atlas::app::TextCaret& caret);
+    void pageLinesReady(quint64 revision, int page, const QVariantList& rects);
+    void textCollected(quint64 collectId, const QString& text);
     void markedText(const QVariantMap& texts);
     // links: what PdfPlaces::actionOf gives, with `rects`, one for each line of the link.
     void pageLinks(quint64 revision, int page, const QVariantList& links);
@@ -83,7 +108,14 @@ signals:
 
 private:
     [[nodiscard]] bool pageHasText(int page) const;
-    [[nodiscard]] int letterAt(int page, QPointF at, bool nearest) const;
+    [[nodiscard]] int letterAt(int page, QPointF at, bool nearest);
+    [[nodiscard]] QRectF boxOf(int page, std::size_t start, std::size_t length) const;
+    [[nodiscard]] const std::u16string& textOf(int page); // the last page asked for is kept
+    [[nodiscard]] atlas::reader::TextSpot spotAt(int page, QPointF at);
+    [[nodiscard]] QRectF caretAt(atlas::reader::TextSpot spot);
+    [[nodiscard]] atlas::reader::TextSpot movedCaret(atlas::reader::TextSpot from, atlas::reader::CaretMove move, double& goalX);
+    void emitSelection(quint64 requestId, atlas::reader::TextSpot anchor, atlas::reader::TextSpot head, double goalX = -1, const QString& passed = {});
+    void collectSlice(int fromPage);
     void lookForText(quint64 revision, int fromPage);
     void scanSlice();
 
@@ -92,6 +124,10 @@ private:
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
     QByteArray bytes_;
     std::unique_ptr<PdfPlaces> places_;
+    int textPage_{-1};
+    std::u16string pageText_;
+    quint64 collectId_{};
+    QStringList collected_;
     QBuffer buffer_;
     QPdfDocument* document_{};
     quint64 revision_{};

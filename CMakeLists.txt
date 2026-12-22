@@ -71,6 +71,8 @@ add_library(atlas_reader_viewport STATIC
     src/core/reader/ViewHistory.h
     src/core/reader/TextSearch.cpp
     src/core/reader/TextSearch.h
+    src/core/reader/TextCaret.cpp
+    src/core/reader/TextCaret.h
     src/core/reader/ViewportLayout.h
     src/core/reader/RenderPlanner.cpp
     src/core/reader/RenderPlanner.h
@@ -677,6 +679,12 @@ target_compile_definitions(atlas_annotation_tools_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_annotation_tools_tests)
 add_test(NAME atlas_annotation_tools COMMAND atlas_annotation_tools_tests)
+add_executable(atlas_text_selection_tests tests/reader/text_selection_tests.cpp)
+target_link_libraries(atlas_text_selection_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
+target_compile_definitions(atlas_text_selection_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_text_selection_tests)
+add_test(NAME atlas_text_selection COMMAND atlas_text_selection_tests)
 
 add_executable(atlas_save_in_app_tests tests/annotations/save_in_app_tests.cpp)
 target_link_libraries(atlas_save_in_app_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)

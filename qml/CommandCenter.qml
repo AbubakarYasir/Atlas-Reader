@@ -77,6 +77,8 @@ Item {
         { id: "colors3", key: "view.colors.3", keys: "", icon: "accessibility", doc: true },
         { id: "copy", key: "action.copy", keys: "Ctrl+C", icon: "copy", doc: true },
         { id: "selectAll", key: "action.selectAll", keys: "Ctrl+A", icon: "cursor", doc: true },
+        { id: "selectAllPage", key: "action.selectAllPage", keys: "", icon: "cursor", doc: true },
+        { id: "textCursor", key: "cmd.textCursor", keys: "F7", icon: "text_t", doc: true },
         { id: "wordCount", key: "wordCount.title", keys: "", icon: "text_word_count", doc: true },
         { id: "marqueeZoom", key: "cmd.marqueeZoom", keys: "", icon: "zoom_in", doc: true },
         { id: "previousView", key: "nav.previousView", keys: "Alt+Left", icon: "arrow_left", doc: true },

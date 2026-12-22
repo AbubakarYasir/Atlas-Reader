@@ -4,6 +4,7 @@ import QtQuick
 // Window-level UI state shared by views (not persisted).
 QtObject {
     property bool readMode: false
+    property bool textCursor: false // the arrow keys go through the text (F7)
     property bool fullScreen: false
     readonly property bool chromeHidden: readMode || fullScreen
     // The two Windows keys for a right-click menu. Laptops often have only the second.

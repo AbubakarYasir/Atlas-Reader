@@ -4,6 +4,7 @@
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
 #include <QRunnable>
@@ -53,7 +54,14 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::OpenHandCursor);
-    connect(this, &QQuickItem::activeFocusChanged, this, [this] { if (linkFocus_) update(); });
+    connect(this, &QQuickItem::activeFocusChanged, this, [this] {
+        if (linkFocus_) update();
+        restartCaretBlink();
+    });
+    connect(&caretTimer_, &QTimer::timeout, this, [this] {
+        caretOn_ = !caretOn_;
+        update();
+    });
     setClip(true);
     edgeTimer_.setInterval(16);
     connect(&edgeTimer_, &QTimer::timeout, this, [this] {
@@ -566,6 +574,7 @@ void ReaderViewport::openDocument() {
     emit hasTextChanged();
     clearSearch();
     clearSelection();
+    caret_ = {};
     history_.clear();
     emit historyChanged();
     documentRevision_ = source->revision;
@@ -935,7 +944,7 @@ bool ReaderViewport::escape() {
         annotations_->clearSelection();
         ended = true;
     }
-    if (!selectedText().isEmpty()) {
+    if (hasSelection()) {
         clearSelection();
         ended = true;
     }
@@ -1042,6 +1051,10 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
             return;
         }
     }
+    if (caretKey(event)) {
+        event->accept();
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Down: scrollBy(kLineStep); break;
     case Qt::Key_Up: scrollBy(-kLineStep); break;
@@ -1049,7 +1062,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         if (!ctrl || shift || !annotations_ || currentPage_ < 1 || !annotations_->paste(currentPage_ - 1)) return QQuickItem::keyPressEvent(event);
         break;
     case Qt::Key_C:
-        if (!ctrl || selectedText().isEmpty()) return QQuickItem::keyPressEvent(event);
+        if (!ctrl || !hasSelection()) return QQuickItem::keyPressEvent(event);
         copySelection();
         break;
     case Qt::Key_A:
@@ -1057,7 +1070,8 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         // With comments in hand, all the comments of the page; else all its words.
         if (annotations_ && (tool_ == SelectAnnotationTool || tool_ == LassoTool || !annotations_->selected().empty())
             && annotations_->selectPage(currentPage_ - 1)) break;
-        selectAllOnPage();
+        if (shift) return QQuickItem::keyPressEvent(event);
+        selectAll();
         break;
     case Qt::Key_Right:
     case Qt::Key_Left: {
@@ -1335,6 +1349,14 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
                     QColor{11, 79, 174, 80}); // Atlas Blue at 30 %
         }
     }
+    if (selectedAll_) {
+        for (auto page = band->first; page <= band->last; ++page) {
+            const auto lines = allLines_.find(static_cast<int>(page));
+            if (lines == allLines_.end()) continue;
+            for (const QVariant& r : lines->second) addRect(pointsToContent(page, r.toRectF()).translated(shift), QColor{11, 79, 174, 80});
+        }
+    }
+    if (const QRectF caret = caretPlace(); !caret.isEmpty() && caretOn_ && hasActiveFocus()) addRect(caret, readingColors_ >= 2 ? Qt::white : Qt::black);
     if (!rubberBand_.isEmpty()) {
         addRect(rubberBand_, QColor{11, 79, 174, 40});
         const QRectF b = rubberBand_;

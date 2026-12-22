@@ -10,6 +10,7 @@
 
 #include "app/annotations/AnnotationDocument.h"
 #include "app/annotations/AnnotationPainter.h"
+#include "app/reader/DocumentTextWorker.h"
 #include "core/annotations/PagePaint.h"
 #include "core/reader/RenderPlanner.h"
 #include "core/reader/ViewHistory.h"
@@ -28,6 +29,7 @@
 #include <QStringList>
 
 #include <atomic>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -90,6 +92,9 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
     // The PDF allows copying text and pictures out of it (its own permission).
     Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
+    Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
+    // Text cursor: the arrow keys go through the text instead of moving the page (F7).
+    Q_PROPERTY(bool caretMode READ caretMode WRITE setCaretMode NOTIFY caretModeChanged)
     Q_PROPERTY(bool keepZoom MEMBER keepZoom_ NOTIFY keepZoomChanged) // following links and bookmarks leaves the zoom alone
     Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
     Q_PROPERTY(int tool READ tool WRITE setTool NOTIFY toolChanged)
@@ -233,7 +238,10 @@ public:
     [[nodiscard]] bool searching() const { return searching_; }
     [[nodiscard]] qreal searchProgress() const { return searchProgress_; }
     [[nodiscard]] QString searchQuery() const { return searchQuery_; }
-    [[nodiscard]] QString selectedText() const { return selectedText_; }
+    [[nodiscard]] QString selectedText() const { return selectedText_; } // empty when the whole book is selected
+    [[nodiscard]] bool hasSelection() const { return selectedAll_ || !selectedText_.isEmpty(); }
+    [[nodiscard]] bool caretMode() const { return caretMode_; }
+    void setCaretMode(bool on);
     [[nodiscard]] int tool() const { return tool_; }
     void setTool(int tool);
     [[nodiscard]] AnnotationDocument* annotations() const { return annotations_; }
@@ -294,6 +302,7 @@ public:
     Q_INVOKABLE void showSearchHit(int index);
     Q_INVOKABLE void clearSearch();
     Q_INVOKABLE void copySelection();
+    Q_INVOKABLE void selectAll(); // the whole book; copying reads it in the background
     Q_INVOKABLE void selectAllOnPage();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE bool escape();
@@ -365,6 +374,10 @@ signals:
     void rowChanged();
     void copyAllowedChanged();
     void keepZoomChanged();
+    void caretModeChanged();
+    void caretPassed(const QString& text); // what a key went over
+    void bookCopying(int pages);
+    void bookCopied(int pages);
     void contextMenuRequested(qreal x, qreal y);
     void annotationsChanged();
     void inkStyleChanged();
@@ -464,7 +477,7 @@ private:
     [[nodiscard]] QRectF linkPlace(const PageLink& link) const;
     static void appendPageShadow(QSGNode* root, const QRectF& page, const QColor& color);
     void askSelection(std::function<void(quint64)> ask);
-    void selectWord(std::size_t page, QPointF at);
+    void selectUnit(std::size_t page, QPointF at, atlas::reader::TextUnit unit);
     void openMenuByKey();
     void markWhenSelected();
     void nudge(QPointF pixels);
@@ -504,7 +517,14 @@ private:
     void stopTextWorker();
     void onTextInfo(quint64 revision, const QVariantList& outline, const QStringList& labels, bool hasText);
     void onSearchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
-    void onSelected(quint64 requestId, const QString& text, const QVariantList& pages);
+    void onSelected(quint64 requestId, const QString& text, const QVariantList& pages, const atlas::app::TextCaret& caret);
+    [[nodiscard]] bool caretKey(QKeyEvent* event);
+    void moveCaret(atlas::reader::CaretMove move, bool extend);
+    void runCaretMoves();
+    void revealCaret();
+    [[nodiscard]] QRectF caretPlace() const; // item coordinates; empty when none is shown
+    void restartCaretBlink();
+    void requestSelectedLines();
     void onPageLinks(quint64 revision, int page, const QVariantList& links);
     void requestVisibleLinks();
     void requestPageText();
@@ -576,6 +596,22 @@ private:
     bool turnedNow_{};            // this drag or touchpad stroke has turned its page
     QElapsedTimer lastFineWheel_;
     QString selectedText_;
+    TextCaret caret_;                   // its ends, and where the next key starts from
+    bool caretMode_{};
+    bool caretOn_{true};                // blinks
+    QTimer caretTimer_;
+    std::deque<std::pair<atlas::reader::CaretMove, bool>> caretMoves_; // keys still to do
+    bool caretByKey_{};
+    atlas::reader::TextUnit dragUnit_{atlas::reader::TextUnit::letter}; // after a double click whole words
+    bool dragFromCaret_{};              // Shift was held: the old start stays
+    bool boxSelecting_{};               // Alt was held
+    int clicks_{};
+    QElapsedTimer lastClick_;
+    bool selectedAll_{};
+    std::unordered_map<int, QVariantList> allLines_; // of the pages seen while all is selected
+    std::unordered_set<int> allAsked_;
+    quint64 collecting_{}; // the copy of the whole book being made, or 0
+    quint64 copyRequest_{};
     bool copyAllowed_{true};
     bool keepZoom_{};
     std::unordered_map<int, QVariantList> links_;

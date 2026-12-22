@@ -64,7 +64,7 @@ inline bool near(QColor a, QColor b, int by = 12) {
 inline std::string hex(QColor c) { return c.name().toStdString(); }
 
 // One open book in a window, with everything the app gives it.
-struct Reader final {
+struct Reader {
     QTemporaryDir folder;
     std::unique_ptr<ReaderController> controller;
     std::unique_ptr<AnnotationService> service;

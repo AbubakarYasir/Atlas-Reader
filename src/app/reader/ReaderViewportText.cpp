@@ -13,6 +13,7 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QQuickWindow>
+#include <QStyleHints>
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,9 @@ bool followsText(int tool) {
     return tool == ReaderViewport::SelectTool || (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool);
 }
 } // namespace
+
+using atlas::reader::CaretMove;
+using atlas::reader::TextUnit;
 
 namespace {
 constexpr qreal kDragThreshold = 4.0;
@@ -48,6 +52,17 @@ void ReaderViewport::ensureTextWorker() {
     });
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
+    connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
+        if (revision != documentRevision_ || !selectedAll_) return;
+        allLines_[page] = rects;
+        update();
+    });
+    connect(textWorker_, &DocumentTextWorker::textCollected, this, [this](quint64 id, const QString& text) {
+        if (id != collecting_) return;
+        collecting_ = 0;
+        if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(text.normalized(QString::NormalizationForm_KC));
+        emit bookCopied(pageCount());
+    });
     connect(textWorker_, &DocumentTextWorker::markedText, this, &ReaderViewport::markedTextReady);
     connect(textWorker_, &DocumentTextWorker::pageLinks, this, &ReaderViewport::onPageLinks);
     connect(textWorker_, &DocumentTextWorker::wordCountReady, this,
@@ -95,6 +110,7 @@ void ReaderViewport::onTextInfo(quint64 revision, const QVariantList& outline, c
     if (revision != documentRevision_) return;
     outline_ = outline;
     pageLabels_ = labels;
+    collecting_ = 0; // the worker forgot it with the old file
     const bool known = std::exchange(textReady_, true); // the same book, saved by Atlas
     hasText_ = hasText || (known && hasText_);
     if (!known) emit textInfoChanged();
@@ -219,7 +235,7 @@ void ReaderViewport::clearSearch() {
 
 // ------------------------------------------------------------- selection
 
-void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QVariantList& pages) {
+void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QVariantList& pages, const TextCaret& caret) {
     if ((requestId & kPageTextBit) != 0) {
         if (requestId != (kPageTextBit | pageTextRequest_)) return;
         const QString plain = text.normalized(QString::NormalizationForm_KC).simplified();
@@ -236,19 +252,35 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
         }
         selectedText_ = text;
         selectionArrived_ = true;
+        caret_ = caret;
     }
     if (nextSelection_) askSelection(std::exchange(nextSelection_, nullptr));
     if (!wanted) return;
     emit selectionChanged();
-    update();
+    if (caretByKey_) {
+        if (!caret_.head.valid()) caretMoves_.clear(); // no text to go through
+        else if (caretMoves_.empty()) {
+            revealCaret();
+            if (!caret_.passed.isEmpty()) emit caretPassed(caret_.passed);
+        }
+    }
+    restartCaretBlink();
+    runCaretMoves();
     if (selectionArrived_ && markupPending_ >= 0) markWhenSelected();
     if (selectionArrived_ && remarkPending_) remarkWhenSelected();
 }
 
 void ReaderViewport::copySelection() {
-    if (selectedText_.isEmpty()) return;
+    if (!hasSelection()) return;
     if (!copyAllowed_) {
         emit copyRefused();
+        return;
+    }
+    if (selectedAll_) {
+        if (collecting_ != 0 || !textWorker_) return;
+        collecting_ = ++copyRequest_;
+        emit bookCopying(pageCount());
+        QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id = collecting_] { worker->collectText(id); }, Qt::QueuedConnection);
         return;
     }
     // Shaped Arabic glyphs and typographic ligatures copy as plain letters (NFKC).
@@ -257,24 +289,140 @@ void ReaderViewport::copySelection() {
     }
 }
 
+void ReaderViewport::selectAll() {
+    if (!textReady_ || !hasText_) return;
+    if (layout_.pageCount() == 1) {
+        selectAllOnPage();
+        return;
+    }
+    clearSelection();
+    caret_ = {};
+    selectedAll_ = true;
+    requestSelectedLines();
+    emit selectionChanged();
+    update();
+}
+
+void ReaderViewport::requestSelectedLines() {
+    const auto band = selectedAll_ && textWorker_ ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
+    if (!band) return;
+    for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
+        if (!allAsked_.insert(page).second) continue;
+        QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, revision = documentRevision_, page] { worker->pageLines(revision, page); }, Qt::QueuedConnection);
+    }
+}
+
 void ReaderViewport::selectAllOnPage() {
     if (!textWorker_ || currentPage_ < 1) return;
+    clearSelection();
     askSelection([worker = textWorker_, page = currentPage_ - 1](quint64 id) { worker->selectPage(id, page); });
 }
 
 void ReaderViewport::clearSelection() {
     ++selectionRequest_;
     nextSelection_ = nullptr;
-    if (selectedText_.isEmpty() && selection_.empty()) return;
+    caretMoves_.clear();
+    if (caretMode_) caret_.anchor = caret_.head;
+    else caret_ = {};
+    update();
+    if (!hasSelection() && selection_.empty()) return;
     selection_.clear();
     selectedText_.clear();
+    selectedAll_ = false;
+    allLines_.clear();
+    allAsked_.clear();
     emit selectionChanged();
     update();
+}
+
+// ----------------------------------------------------------------- caret
+
+void ReaderViewport::setCaretMode(bool on) {
+    if (on == caretMode_) return;
+    caretMode_ = on;
+    if (on && !caret_.head.valid()) moveCaret(CaretMove::lineStart, false); // stands on the first line in view
+    else if (!on && selection_.empty()) caret_ = {};
+    restartCaretBlink();
+    emit caretModeChanged();
+}
+
+// Shift with the arrows, Home and End selects, from the caret or from the first line in
+// view. With the text cursor on, the same keys without Shift move it.
+bool ReaderViewport::caretKey(QKeyEvent* event) {
+    const auto mods = event->modifiers();
+    const bool shift = mods.testFlag(Qt::ShiftModifier);
+    const bool ctrl = mods.testFlag(Qt::ControlModifier);
+    if ((!shift && !caretMode_) || mods.testFlag(Qt::AltModifier) || pressed_ || !textReady_ || !hasText_) return false;
+    switch (event->key()) {
+    case Qt::Key_Left: moveCaret(ctrl ? CaretMove::wordLeft : CaretMove::left, shift); return true;
+    case Qt::Key_Right: moveCaret(ctrl ? CaretMove::wordRight : CaretMove::right, shift); return true;
+    case Qt::Key_Up: moveCaret(CaretMove::up, shift); return true;
+    case Qt::Key_Down: moveCaret(CaretMove::down, shift); return true;
+    case Qt::Key_Home: moveCaret(ctrl ? CaretMove::bookStart : CaretMove::lineStart, shift); return true;
+    case Qt::Key_End: moveCaret(ctrl ? CaretMove::bookEnd : CaretMove::lineEnd, shift); return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter: {
+        const QRectF caret = caretPlace();
+        const auto link = caret.isEmpty() ? std::nullopt : linkAt(caret.center());
+        if (link) followLink(link->link);
+        return link.has_value();
+    }
+    default: return false;
+    }
+}
+
+void ReaderViewport::moveCaret(CaretMove move, bool extend) {
+    if (selectedAll_) clearSelection();
+    caretMoves_.emplace_back(move, extend); // each key starts from where the one before ended
+    runCaretMoves();
+}
+
+void ReaderViewport::runCaretMoves() {
+    if (selectionBusy_ || caretMoves_.empty() || !textWorker_ || currentPage_ < 1) return;
+    const auto [move, extend] = caretMoves_.front();
+    caretMoves_.pop_front();
+    caretByKey_ = true;
+    selectionBusy_ = true;
+    selectionArrived_ = false;
+    const auto page = static_cast<std::size_t>(currentPage_ - 1);
+    const auto r = layout_.pageRect(page);
+    const QPointF at = contentToPoints(page, {r.x + r.width / 2, std::clamp(contentY_ + 8.0, r.y, r.bottom())});
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id = ++selectionRequest_, from = caret_, move, extend, page = static_cast<int>(page), at] {
+        worker->moveCaret(id, from.anchor, from.head, move, extend, from.goalX, page, at);
+    }, Qt::QueuedConnection);
+}
+
+QRectF ReaderViewport::caretPlace() const {
+    if (!caret_.head.valid() || caret_.line.height() <= 0 || static_cast<std::size_t>(caret_.head.page) >= layout_.pageCount()) return {};
+    if (!caretMode_ && (tool_ != SelectTool || !selection_.empty())) return {};
+    const double scale = zoom() * atlas::reader::kPointsToLogicalPixels;
+    return pointsToContent(static_cast<std::size_t>(caret_.head.page), caret_.line.adjusted(-1 / scale, 0, 1 / scale, 0)).translated(horizontalInset() - contentX_, -contentY_);
+}
+
+void ReaderViewport::restartCaretBlink() {
+    caretOn_ = true;
+    const int flash = QGuiApplication::styleHints()->cursorFlashTime(); // 0: Windows is told not to blink
+    if (hasActiveFocus() && flash > 0 && !caretPlace().isEmpty()) caretTimer_.start(flash / 2);
+    else caretTimer_.stop();
+    update();
+}
+
+void ReaderViewport::revealCaret() {
+    if (caret_.line.height() <= 0) return;
+    const auto page = static_cast<std::size_t>(caret_.head.page);
+    if (page >= layout_.pageCount()) return;
+    if (singlePageMode() && layout_.rowOf(page) != singleRow_) jumpToIndex(page);
+    const QRectF line = pointsToContent(page, caret_.line.adjusted(-0.5, 0, 0.5, 0));
+    const double margin = std::min(24.0, height() / 8);
+    if (line.top() < contentY_ + margin) scrollToPage(page, line.top() - margin);
+    else if (line.bottom() > contentY_ + height() - margin) scrollToPage(page, line.bottom() + margin - height());
+    if (line.left() < contentX_ + margin || line.right() > contentX_ + width() - margin) setContentX(line.center().x() - width() / 2);
 }
 
 // ----------------------------------------------------------------- links
 
 void ReaderViewport::requestVisibleLinks() {
+    if (selectedAll_) requestSelectedLines();
     if (!textWorker_ || !textReady_ || layout_.pageCount() == 0) return;
     const auto band = layout_.pagesInBand(contentY_, height());
     if (!band) return;
@@ -535,6 +683,12 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     }
     pressed_ = true;
     dragged_ = false;
+    const bool again = lastClick_.isValid() && lastClick_.elapsed() < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
+                       (event->position() - pressPos_).manhattanLength() < 2 * kDragThreshold;
+    clicks_ = clicks_ >= 2 && again ? clicks_ + 1 : 1;
+    dragUnit_ = TextUnit::letter;
+    dragFromCaret_ = false;
+    boxSelecting_ = false;
     pressPos_ = event->position();
     pressScroll_ = {contentX_, contentY_};
     pressPage_ = pageAtContent(toContent(pressPos_));
@@ -551,7 +705,17 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (tool_ == HandTool) updateToolCursor();
-    if (followsText(tool_)) clearSelection();
+    if (tool_ == SelectTool && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
+        lastClick_.restart();
+        dragUnit_ = clicks_ == 3 ? TextUnit::line : TextUnit::page;
+        selectUnit(*pressPage_, pressPoints_, dragUnit_);
+    } else if (tool_ == SelectTool && pressPage_ && event->modifiers().testFlag(Qt::ShiftModifier) && caret_.anchor.valid()) {
+        dragFromCaret_ = true;
+        selectTo(pressPos_);
+    } else {
+        boxSelecting_ = tool_ == SelectTool && pressPage_ && event->modifiers().testFlag(Qt::AltModifier);
+        if (followsText(tool_)) clearSelection();
+    }
     event->accept();
 }
 
@@ -584,7 +748,8 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     const QPointF delta = event->position() - pressPos_;
     if (!dragged_ && std::hypot(delta.x(), delta.y()) < kDragThreshold) return;
     dragged_ = true;
-    switch (tool_) {
+    if (dragUnit_ == TextUnit::page) return;
+    switch (boxSelecting_ ? static_cast<int>(SnapshotTool) : tool_) { // a box, as SnapShot draws it
     case HandTool:
         setContentX(pressScroll_.x() - delta.x());
         dragPage(pressScroll_.y() - delta.y(), event->position());
@@ -621,8 +786,18 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
     if (tool_ == HandTool) updateToolCursor();
     if (dragged_ && tool_ != SelectTool && followsText(tool_)) markWhenSelected();
     if (!dragged_) {
-        // A click: follow a link (any tool), otherwise clear the selection.
-        followLinkAt(event->position().x(), event->position().y());
+        // A click: follow a link (any tool), otherwise put the caret there.
+        if (clicks_ > 1 || dragFromCaret_) {
+            // the words are chosen already
+        } else if (const auto link = linkAt(event->position())) {
+            followLink(link->link);
+        } else if (pressPage_ && (tool_ == SelectTool || caretMode_)) {
+            askSelection([worker = textWorker_, page = static_cast<int>(*pressPage_), at = pressPoints_](quint64 id) { worker->placeCaret(id, page, at); });
+        }
+    } else if (boxSelecting_) {
+        const auto page = static_cast<std::size_t>(*pressPage_);
+        const QRectF box = QRectF{pressPoints_, contentToPoints(page, toContent(event->position()))}.normalized();
+        askSelection([worker = textWorker_, page = static_cast<int>(page), box](quint64 id) { worker->selectBox(id, page, box); });
     } else if (tool_ == SnapshotTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
         finishSnapshot(QRectF{rubberBand_}); // a copy: finishSnapshot clears the box
     } else if (tool_ == MarqueeTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
@@ -641,8 +816,15 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     if (followsText(tool_)) {
+        if (clicks_ >= 3) { // Windows calls the fourth click a double one too
+            event->accept();
+            return;
+        }
+        clicks_ = 2;
+        lastClick_.restart();
         if (const auto page = pageAtContent(toContent(event->position()))) {
-            selectWord(*page, contentToPoints(*page, toContent(event->position())));
+            if (tool_ == SelectTool) dragUnit_ = TextUnit::word;
+            selectUnit(*page, contentToPoints(*page, toContent(event->position())), TextUnit::word);
             if (tool_ != SelectTool) markWhenSelected();
         }
     } else if (tool_ == HandTool || tool_ == SelectAnnotationTool) {

@@ -196,7 +196,9 @@ ApplicationWindow {
         case "reverseView": view.rightToLeft = !view.rightToLeft; break
         case "wordCount": readerDialogs.openWordCount(view); return
         case "copy": if (!root.currentHub.annotations.copySelected()) view.copySelection(); break
-        case "selectAll": view.selectAllOnPage(); break
+        case "selectAll": view.selectAll(); break
+        case "selectAllPage": view.selectAllOnPage(); break
+        case "textCursor": AppState.textCursor = !AppState.textCursor; break
         case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
         case "colors0": case "colors1": case "colors2": case "colors3":
             preferences.readingColors = parseInt(command.slice(6)); break
@@ -253,6 +255,7 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
+    Shortcut { sequence: "F7"; enabled: root.activeViewport !== null; onActivated: AppState.textCursor = !AppState.textCursor }
     Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
     // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
@@ -268,7 +271,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+3"; enabled: root.besidePage; onActivated: root.activeViewport.fitVisible() }
     Shortcut { sequence: "Alt+Left"; enabled: root.besidePage; onActivated: root.activeViewport.goBack() }
     Shortcut { sequence: "Alt+Right"; enabled: root.besidePage; onActivated: root.activeViewport.goForward() }
-    Shortcut { sequence: "Ctrl+A"; enabled: root.besidePage; onActivated: root.activeViewport.selectAllOnPage() }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.besidePage; onActivated: root.activeViewport.selectAll() }
     Shortcut { sequence: "Ctrl+C"; enabled: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
     Shortcut { sequence: "Ctrl+X"; enabled: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
     Shortcut { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }

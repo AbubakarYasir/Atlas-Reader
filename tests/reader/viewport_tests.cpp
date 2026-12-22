@@ -2,6 +2,7 @@
 // Pure C++: no Qt, no PDF engine, no GUI.
 
 #include "core/reader/RenderPlanner.h"
+#include "core/reader/TextCaret.h"
 #include "core/reader/TextSearch.h"
 #include "core/reader/ViewHistory.h"
 #include "core/reader/ViewportLayout.h"
@@ -323,6 +324,22 @@ void testTwoThousandPageMemorySeries() {
 
 } // namespace
 
+void testTextCaret() {
+    const std::u16string_view text = u"One fox\r\nTwo";
+    require(lineAt(text, 5).start == 0 && lineAt(text, 5).length == 7, "The line around a place.");
+    require(lineAt(text, 9).start == 9 && lineAt(text, 12).length == 3, "The last line, also from its end.");
+    require(nextLetter(text, 7) == 9 && previousLetter(text, 9) == 7, "A line end is one step.");
+    require(nextWord(text, 1) == 4 && nextWord(text, 4) == 9 && nextWord(text, 9) == 12, "On by words.");
+    require(previousWord(text, 9) == 4 && previousWord(text, 6) == 4 && previousWord(text, 4) == 0 && previousWord(text, 0) == 0, "Back by words.");
+    require(nextLetter(text, 12) == 12 && previousLetter(text, 0) == 0 && nextLetter(u"", 0) == 0, "The ends hold.");
+    // A letter keeps its vowel marks, an emoji its two halves.
+    const std::u16string_view arabic = u"\u0642\u064E\u0627\u0644\u0651\u064E x";
+    require(nextLetter(arabic, 0) == 2 && nextLetter(arabic, 3) == 6 && previousLetter(arabic, 6) == 3 && previousLetter(arabic, 2) == 0, "Vowel marks go with their letter.");
+    require(nextLetter(u"\U0001F600a", 0) == 2 && previousLetter(u"\U0001F600a", 2) == 0, "A pair is one letter.");
+    require(rightToLeftAt(arabic, 0) && rightToLeftAt(arabic, 6) && !rightToLeftAt(arabic, 7), "Direction is that of the letters beside.");
+    require(!rightToLeftAt(u"\u0633\u0646\u0629 1446", 5) && !rightToLeftAt(u"", 0), "Numbers run left to right.");
+}
+
 void testTextSearch() {
     {   // Older Arabic PDFs hold letters as printed shapes; each finds its plain letters.
         const atlas::reader::SearchOptions plain{};
@@ -461,6 +478,7 @@ int main() {
         testViewHistory();
         testSpreads();
         testTextSearch();
+        testTextCaret();
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;

@@ -1,0 +1,216 @@
+// Selecting text in the real page view with the mouse and the keyboard: the text
+// cursor, words, lines, a box, the whole book, in English and in Arabic.
+
+#include "../annotations/ReaderWindow.h"
+
+#include <QClipboard>
+
+#include <iostream>
+#include <utility>
+
+namespace {
+
+using namespace atlas::testing;
+
+constexpr double kWide = 595;
+constexpr double kHigh = 842;
+
+void writeLines(const QString& path) {
+    QPdfWriter writer{path};
+    writer.setPageSize(QPageSize{QPageSize::A4});
+    writer.setPageMargins({});
+    writer.setResolution(72);
+    QPainter painter{&writer};
+    QFont font{QStringLiteral("Arial")};
+    font.setPixelSize(20);
+    painter.setFont(font);
+    painter.drawText(60, 100, QStringLiteral("One little fox"));
+    painter.drawText(60, 140, QStringLiteral("Two brown dogs"));
+    painter.drawText(60, 180, QStringLiteral("Three birds"));
+    painter.drawText(60, 300, QStringLiteral("Apples"));
+    painter.drawText(300, 300, QStringLiteral("Seven"));
+    painter.drawText(60, 340, QStringLiteral("Pears"));
+    painter.drawText(300, 340, QStringLiteral("Eight"));
+    painter.drawText(QRect{60, 400, 475, 40}, Qt::AlignRight, QStringLiteral("قال الشيخ كلاما"));
+    writer.newPage();
+    painter.drawText(60, 100, QStringLiteral("Last page"));
+}
+
+struct Text final : Reader {
+    Text() : Reader{writeLines} {
+        waitFor([&] { return view->property("textReady").toBool(); }, "the text");
+        view->setTool(View::SelectTool);
+        view->forceActiveFocus();
+    }
+    [[nodiscard]] QPointF pt(double x, double y) const { return at(x / kWide, y / kHigh); }
+    void click(QPointF p, Qt::KeyboardModifiers keys = {}) {
+        mouse(QEvent::MouseButtonPress, p, keys);
+        mouse(QEvent::MouseButtonRelease, p, keys);
+        settle(120);
+    }
+    // As Windows sends them: every second press is a double click.
+    void clicks(QPointF p, int count) {
+        for (int i = 1; i <= count; ++i) {
+            mouse(QEvent::MouseButtonPress, p);
+            if (i % 2 == 0) mouse(QEvent::MouseButtonDblClick, p);
+            mouse(QEvent::MouseButtonRelease, p);
+        }
+        settle(150);
+    }
+    void press(int k, Qt::KeyboardModifiers keys = {}, int times = 1) {
+        for (int i = 0; i < times; ++i) key(k, keys);
+        settle(200);
+    }
+    [[nodiscard]] std::string words() const { return view->selectedText().simplified().toStdString(); }
+    void expect(const char* wanted, const std::string& what) const { require(words() == wanted, what + " Got: \"" + words() + "\""); }
+};
+
+void checkKeys() {
+    Text t;
+    t.click(t.pt(61, 94)); // before the O
+    require(!t.view->hasSelection(), "A click selects nothing.");
+    t.press(Qt::Key_Right, Qt::ShiftModifier, 3);
+    t.expect("One", "Shift+Right takes letters, also when pressed quickly.");
+    t.press(Qt::Key_Left, Qt::ShiftModifier);
+    t.expect("On", "Shift+Left gives one back.");
+    t.press(Qt::Key_Right, Qt::ShiftModifier | Qt::ControlModifier, 2);
+    t.expect("One little", "Ctrl+Shift+Right goes by words.");
+    t.press(Qt::Key_End, Qt::ShiftModifier);
+    t.expect("One little fox", "Shift+End reaches the end of the line.");
+    t.press(Qt::Key_Down, Qt::ShiftModifier);
+    require(t.words().starts_with("One little fox Two brown"), "Shift+Down takes the next line: " + t.words());
+    t.press(Qt::Key_Up, Qt::ShiftModifier);
+    t.expect("One little fox", "And Shift+Up gives it back, at the same place.");
+    t.press(Qt::Key_Home, Qt::ShiftModifier);
+    require(!t.view->hasSelection(), "Shift+Home back to the start: nothing is left. Got: " + t.words());
+    t.press(Qt::Key_End, Qt::ShiftModifier | Qt::ControlModifier);
+    require(t.words().starts_with("One little fox") && t.words().ends_with("Last page"), "Ctrl+Shift+End takes the rest of the book: " + t.words());
+    t.press(Qt::Key_Escape);
+    require(!t.view->hasSelection(), "Esc lets go.");
+
+    // Without the text cursor the plain arrows still move the page.
+    const double before = t.view->contentY();
+    t.press(Qt::Key_Down);
+    require(t.view->contentY() > before, "A plain arrow scrolls.");
+}
+
+void checkTextCursor() {
+    Text t;
+    QString heard;
+    QObject::connect(t.view, &View::caretPassed, t.view, [&](const QString& text) { heard = text; });
+    t.view->setCaretMode(true);
+    settle(200);
+    const double before = t.view->contentY();
+    t.press(Qt::Key_Down);
+    require(heard == QStringLiteral("Two brown dogs"), "The line reached is spoken: " + heard.toStdString());
+    require(t.view->contentY() == before && !t.view->hasSelection(), "The cursor moves, not the page.");
+    t.press(Qt::Key_Right, Qt::ControlModifier);
+    require(heard == QStringLiteral("brown"), "By word: " + heard.toStdString());
+    t.press(Qt::Key_End, Qt::ShiftModifier);
+    t.expect("brown dogs", "Shift selects from the cursor.");
+    t.press(Qt::Key_Left);
+    require(!t.view->hasSelection(), "An arrow alone lets the selection go.");
+    t.press(Qt::Key_Right, Qt::ShiftModifier);
+    t.expect("b", "And goes to its start.");
+    t.press(Qt::Key_End, Qt::ControlModifier);
+    require(t.view->contentY() > before, "Ctrl+End brings the end of the book into view.");
+    t.view->setCaretMode(false);
+    t.press(Qt::Key_Escape);
+}
+
+void checkClicks() {
+    Text t;
+    const QPointF brown = t.pt(125, 134);
+    t.clicks(brown, 2);
+    t.expect("brown", "Two clicks take the word.");
+    settle(600);
+    t.clicks(brown, 3);
+    t.expect("Two brown dogs", "Three clicks take the line.");
+    settle(600);
+    t.clicks(brown, 4);
+    require(t.words().starts_with("One little") && !t.words().contains("Last"), "Four clicks take the page: " + t.words());
+    settle(600);
+    t.click(t.pt(61, 94));
+    t.click(t.pt(175, 134), Qt::ShiftModifier);
+    require(t.words().starts_with("One little fox Two brown"), "Shift+click selects up to there: " + t.words());
+    t.click(t.pt(125, 94), Qt::ShiftModifier);
+    require(t.words().starts_with("One l") && !t.words().contains("Two"), "A second one moves only that end: " + t.words());
+    settle(600);
+
+    // A double click held and dragged goes on by whole words, in both directions.
+    const auto dragWord = [&](QPointF to) {
+        for (const auto step : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress, QEvent::MouseButtonDblClick}) t.mouse(step, brown);
+        for (int i = 1; i <= 6; ++i) t.mouse(QEvent::MouseMove, brown + (to - brown) * i / 6.0);
+        t.mouse(QEvent::MouseButtonRelease, to);
+        settle(700);
+    };
+    dragWord(t.pt(185, 134));
+    t.expect("brown dogs", "Whole words forwards.");
+    dragWord(t.pt(70, 134));
+    t.expect("Two brown", "Whole words backwards.");
+}
+
+void checkBox() {
+    Text t;
+    t.drag({t.pt(290, 270), t.pt(400, 350)}, Qt::AltModifier);
+    settle(200);
+    require(t.view->selectedText() == QStringLiteral("Seven\nEight"), "Alt and drag take one column: " + t.view->selectedText().toStdString());
+    t.drag({t.pt(50, 270), t.pt(400, 350)}, Qt::AltModifier);
+    settle(200);
+    require(t.view->selectedText() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Two columns keep a tab between: " + t.view->selectedText().toStdString());
+    t.view->copySelection();
+    require(QGuiApplication::clipboard()->text() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Copied so.");
+}
+
+void checkWholeBook() {
+    Text t;
+    int copied = 0;
+    QObject::connect(t.view, &View::bookCopied, t.view, [&](int pages) { copied = pages; });
+    t.press(Qt::Key_A, Qt::ControlModifier);
+    require(t.view->hasSelection() && t.view->selectedText().isEmpty(), "Ctrl+A selects the book.");
+    settle(200);
+    require(!near(t.pixel(t.pt(64, 94) + QPointF{0, 6}), Qt::white), "It shows on the page.");
+    t.press(Qt::Key_C, Qt::ControlModifier);
+    waitFor([&] { return copied > 0; }, "the copy");
+    const QString text = QGuiApplication::clipboard()->text();
+    require(copied == 2 && text.startsWith(QStringLiteral("One little fox")) && text.trimmed().endsWith(QStringLiteral("Last page")), "All pages are copied.");
+    t.press(Qt::Key_Escape);
+    require(!t.view->hasSelection(), "Esc lets go of the book.");
+}
+
+void checkArabic() {
+    Text t;
+    t.clicks(t.pt(525, 415), 3);
+    // Arial draws both kinds of yeh alike at the start of a word, and the PDF says the Persian one.
+    const QString line = t.view->selectedText().normalized(QString::NormalizationForm_KC).simplified().replace(QChar{0x06CC}, QChar{0x064A});
+    require(line == QStringLiteral("قال الشيخ كلاما"), "The line: " + line.toStdString());
+    settle(600);
+    t.click(t.pt(534, 415)); // the right edge, where the line begins
+    t.press(Qt::Key_Left, Qt::ShiftModifier, 3);
+    const QString word = t.view->selectedText().normalized(QString::NormalizationForm_KC).simplified();
+    require(word == QStringLiteral("قال"), "In Arabic the left arrow goes on: " + word.toStdString());
+    t.press(Qt::Key_Right, Qt::ShiftModifier);
+    require(t.view->selectedText().normalized(QString::NormalizationForm_KC).simplified() == QStringLiteral("قا"), "And the right arrow back.");
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    QGuiApplication app{argc, argv};
+    QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
+    int failed = 0;
+    const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
+                                                         {"box", checkBox},   {"whole book", checkWholeBook},   {"arabic", checkArabic}};
+    for (const auto& [name, check] : checks) {
+        try {
+            check();
+            std::cout << name << " passed" << std::endl;
+        } catch (const std::exception& error) {
+            std::cerr << "Text selection test failed (" << name << "): " << error.what() << '\n';
+            ++failed;
+        }
+    }
+    return failed == 0 ? 0 : 1;
+}

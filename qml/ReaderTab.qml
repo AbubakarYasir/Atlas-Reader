@@ -717,6 +717,13 @@ Rectangle {
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onLinkRequested(action) { tab.follow(readerController.checkedLink(action, tab.sourcePath)) }
         function onCopyRefused() { tab.problemReported(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
+        function onCaretModeChanged() {
+            if (!tab.visible) return
+            tab.toastRequested(I18n.t(view.caretMode ? "toast.textCursorOn" : "toast.textCursorOff"))
+            if (view.caretMode) view.forceActiveFocus()
+        }
+        function onBookCopying() { tab.toastRequested(I18n.t("toast.bookCopying")) }
+        function onBookCopied() { tab.toastRequested(I18n.t("toast.bookCopied")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
             pageMenu.link = view.hoveredLink
@@ -852,6 +859,8 @@ Rectangle {
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
                     keepZoom: preferences.keepZoom
+                    caretMode: AppState.textCursor
+                    onCaretPassed: (text) => Accessible.announce(text)
                     onFocusedLinkChanged: if (focusedLink.rects !== undefined) Accessible.announce(tab.linkName(focusedLink))
                     focus: tab.visible
                     Keys.onTabPressed: event => {
@@ -1542,7 +1551,7 @@ Rectangle {
             onTriggered: readerController.copyText(pageMenu.address)
         }
         AtlasMenuSeparator {}
-        AtlasMenuItem { applies: pageMenu.marked; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
+        AtlasMenuItem { applies: view.hasSelection; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
         AtlasMenuItem {
             applies: hub.annotations.canEdit && pageMenu.canPaste
             iconName: "clipboard"
@@ -1555,7 +1564,8 @@ Rectangle {
             onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
         }
         AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
-        AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAllOnPage() }
+        AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAll() }
+        AtlasMenuItem { applies: view.hasText && !pageMenu.marked; text: I18n.t("action.selectAllPage"); onTriggered: view.selectAllOnPage() }
         AtlasMenuItem {
             applies: !pageMenu.marked && hub.comments.total > 0
             text: I18n.t("comments.selectPage")

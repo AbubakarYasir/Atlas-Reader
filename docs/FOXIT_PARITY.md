@@ -357,7 +357,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 |---|---|
 | Page background (paste, add bookmark, read mode, full screen, zoom, fit, rotate, reverse view, print, rulers, navigation panels) | Implemented, rebuilt in N6 against live Foxit · print N7 · rulers Track A |
 | Document tab (close, others, left, right, copy path, open folder, print, tab groups) | Done (N4.4) · print N7 · tab groups Track A |
-| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: across pages, a word by double-click, copy, find, select all, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
+| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: across pages, by word, line and page (two, three, four clicks), Shift+click, Shift with the arrow keys, a text cursor (F7), a box (Alt and drag), the whole book, copy, find, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
 | Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · targets that give only a height or a fit, their zoom (can be switched off), links over several lines, commands, other PDFs at their page, a tip with the destination: Done (N6) |
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
@@ -406,7 +406,7 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Ctrl+3 | none | Fit Visible (done) |
 | Ctrl+M | none | Zoom To (done) |
 | F3 / Shift+F3 | none | Next / previous result (done) |
-| Ctrl+C / Ctrl+A | none | Copy selection / select all on the page (done) |
+| Ctrl+C / Ctrl+A | none | Copy selection / select all, the whole book (done) |
 | Ctrl+Shift+H | none | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
 | Alt+Left / Alt+Right | none | Previous / Next View (done) |
 | F6 / Shift+F6 | none | Next / previous part of the window (done) |

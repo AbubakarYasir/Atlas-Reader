@@ -640,7 +640,7 @@ Rectangle {
         AtlasMenuItem {
             iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
-            enabled: ribbon.hasDocument && ribbon.viewport.selectedText.length > 0
+            enabled: ribbon.hasDocument && ribbon.viewport.hasSelection
             onTriggered: ribbon.viewport.copySelection()
         }
         AtlasMenuItem {
@@ -652,11 +652,16 @@ Rectangle {
         AtlasMenuItem {
             text: I18n.t("action.selectAll") + "\tCtrl+A"
             enabled: ribbon.hasDocument && ribbon.viewport.hasText
+            onTriggered: ribbon.viewport.selectAll()
+        }
+        AtlasMenuItem {
+            text: I18n.t("action.selectAllPage")
+            enabled: ribbon.hasDocument && ribbon.viewport.hasText
             onTriggered: ribbon.viewport.selectAllOnPage()
         }
         AtlasMenuItem {
             text: I18n.t("action.deselectAll")
-            enabled: ribbon.hasDocument && ribbon.viewport.selectedText.length > 0
+            enabled: ribbon.hasDocument && ribbon.viewport.hasSelection
             onTriggered: ribbon.viewport.clearSelection()
         }
     }

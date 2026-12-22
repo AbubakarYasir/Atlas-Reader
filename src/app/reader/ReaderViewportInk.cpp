@@ -1123,6 +1123,8 @@ bool ReaderViewport::needsRender(const TextureKey& key) const {
 
 void ReaderViewport::askSelection(std::function<void(quint64)> ask) {
     if (!textWorker_) return;
+    caretMoves_.clear();
+    caretByKey_ = false;
     selectionArrived_ = false;
     if (selectionBusy_) {
         nextSelection_ = std::move(ask);
@@ -1142,19 +1144,15 @@ void ReaderViewport::selectTo(QPointF itemPos) {
         // Between two pages or beside them: the page at that height, unless it is the first one's own row.
         if (layout_.rowOf(*row) != layout_.rowOf(*pressPage_)) page = *row;
     }
-    QPointF from = pressPoints_;
-    QPointF to = contentToPoints(page, content);
-    int first = static_cast<int>(*pressPage_);
-    int last = static_cast<int>(page);
-    if (last < first) {
-        std::swap(first, last);
-        std::swap(from, to);
-    }
-    askSelection([worker = textWorker_, first, from, last, to](quint64 id) { worker->select(id, first, from, last, to); });
+    askSelection([worker = textWorker_, first = static_cast<int>(*pressPage_), from = pressPoints_, last = static_cast<int>(page), to = contentToPoints(page, content),
+                  unit = dragUnit_, anchor = dragFromCaret_ ? caret_.anchor : atlas::reader::TextSpot{}](quint64 id) { worker->select(id, first, from, last, to, unit, anchor); });
 }
 
-void ReaderViewport::selectWord(std::size_t page, QPointF at) {
-    askSelection([worker = textWorker_, p = static_cast<int>(page), at](quint64 id) { worker->selectWord(id, p, at); });
+void ReaderViewport::selectUnit(std::size_t page, QPointF at, atlas::reader::TextUnit unit) {
+    askSelection([worker = textWorker_, p = static_cast<int>(page), at, unit](quint64 id) {
+        if (unit == atlas::reader::TextUnit::page) worker->selectPage(id, p);
+        else worker->select(id, p, at, p, at, unit);
+    });
 }
 
 // A markup tool marks what was dragged over, once the text is known.

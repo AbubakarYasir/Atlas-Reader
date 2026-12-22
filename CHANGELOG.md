@@ -53,6 +53,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Previous View and Next View also bring back the zoom and the place on the page. Books reopen at that place, not at the top of the page.
 - Thumbnails turn with the pages. A page number that does not exist is refused with a message.
 - The last page can always be reached in Single Page view. Fit Page fits each page as you turn. Fit Visible works on rotated pages. Marquee Zoom goes to the area you marked. Links and bookmarks scroll sideways when they need to.
+- Select text with the keyboard: Shift with the arrows, Home and End, and Ctrl+Shift for words or the rest of the book. In Arabic and Urdu the arrows follow the line. F7 turns on a text cursor that the arrows move, and screen readers speak what it passes.
+- Three clicks select a line and four the page. Shift+click moves the end of a selection. A double click held and dragged goes on by whole words.
+- Hold Alt and drag to select a box, such as one column of a table. Columns are copied with a tab between them, ready for a spreadsheet.
+- Ctrl+A selects the whole book, and Ctrl+C copies all of it while you read on. Select All on This Page is a command of its own.
 - Links go to the exact place the book names, with the zoom or fit it asks for, and so do bookmarks. Links over two lines work on both, links into another PDF open it at the right page, and commands such as Next Page work. Rest on a link to see where it leads.
 - To keep your own zoom when you follow links and bookmarks, tick it in Preferences → Page Display. Fit Height is a new page fit.
 - The status bar has the full zoom list. Links inside the book no longer offer to open in a browser.

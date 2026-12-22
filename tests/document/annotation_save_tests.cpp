@@ -14,6 +14,7 @@
 #include "app/index/SqliteLibraryIndex.h"
 #include "app/reader/DocumentTextWorker.h"
 #include "core/annotations/AnnotationReconcile.h"
+#include "core/bookmarks/Reconcile.h"
 #include "core/bookmarks/BookmarkEditor.h"
 
 #include <QCryptographicHash>
@@ -745,6 +746,139 @@ void checkOldCipher() {
                 && after.assessment.capabilities.canEmbedAnnotations, "Its permissions are as they were.");
 }
 
+// Some programs copy a page and leave one comment in both pages' lists.
+void checkSharedComment() {
+    QTemporaryDir dir;
+    const QString raw = dir.filePath(QStringLiteral("raw.pdf"));
+    const QString pdf = dir.filePath(QStringLiteral("shared.pdf"));
+    QFile file{raw};
+    require(file.open(QIODevice::WriteOnly), "write");
+    file.write("%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>endobj\n"
+               "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Annots[5 0 R]>>endobj\n"
+               "4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Annots[5 0 R]>>endobj\n"
+               "5 0 obj<</Type/Annot/Subtype/Square/Rect[50 50 150 120]/C[1 0 0]/P 3 0 R/BS<</W 2>>/NM(both)/Contents(twice)/F 4>>endobj\n"
+               "trailer<</Root 1 0 R/Size 6>>\n%%EOF\n");
+    file.close();
+    static_cast<void>(QProcess::execute(atlas::app::QpdfInspector::locate(), {raw, pdf}));
+    const auto onPage = [](Book& book, std::uint32_t page) {
+        const auto found = book.editor.onPage(page);
+        require(found.size() == 1, "One comment on the page.");
+        return found.front()->id;
+    };
+    {
+        Book book{pdf};
+        const std::string ids[] = {onPage(book, 1)};
+        book.run(book.editor.remove(ids));
+        const auto outcome = book.save();
+        require(outcome.ok, "Deleting it on the second page is saved: " + outcome.reason.toStdString());
+        requireAllSaved(book, 1, "Shared, deleted");
+        require(book.editor.onPage(0).size() == 1, "The first page keeps it.");
+    }
+    Book book{pdf};
+    const auto first = *book.editor.find(onPage(book, 0));
+    const std::string second[] = {onPage(book, 1)};
+    book.run(book.editor.setStyle(second, {0x0B4FAEFFu, {}, {}}));
+    const auto outcome = book.save();
+    require(outcome.ok, "Changing it on the second page is saved: " + outcome.reason.toStdString());
+    requireAllSaved(book, 2, "Shared, changed");
+    require(book.editor.find(first.id)->color == first.color && book.editor.find(second[0])->color == 0x0B4FAEFFu, "Only the second page changes.");
+}
+
+// A page is put in front by another program while Atlas has work of its own.
+void checkInsertedPage() {
+    Book book{fixture("A020_annotations.pdf")};
+    const auto saved = book.add(everyKind(1).front());
+    require(book.save().ok, "saved");
+    book.open();
+    const auto count = book.editor.all().size();
+    const auto mine = book.add(everyKind(1).back());
+    const QString longer = book.dir.filePath(QStringLiteral("longer.pdf"));
+    require(QProcess::execute(atlas::app::QpdfInspector::locate(),
+                              {book.pdf, QStringLiteral("--pages"), fixture("A001_simple_text.pdf"), QStringLiteral("1"), book.pdf,
+                               QStringLiteral("1-z"), QStringLiteral("--"), longer}) == 0, "qpdf puts a page in front");
+    require(QFile::remove(book.pdf) && QFile::rename(longer, book.pdf), "replaced");
+    {
+        auto snapshot = book.store->load("doc");
+        const auto reading = book.read(book.pdf);
+        book.lastReading = reconcile(snapshot.stored, reading.annotations, newId, {snapshot.source.pageCount, reading.pageCount});
+        book.store->replace("doc", snapshot.stored.revision,
+                            {book.lastReading.annotations, book.lastReading.pdfVersions,
+                             {atlas::app::fileRevision(book.pdf), reading.fileId, reading.pageCount}, {}});
+        book.open();
+        // The bookmarks follow the PDF first, as when the app opens the book.
+        QPdfDocument document;
+        document.load(book.pdf);
+        QFile file{book.pdf};
+        require(file.open(QIODevice::ReadOnly), "read");
+        const auto base = atlas::app::baseFromOutline(atlas::app::readOutline(document, file.readAll()), atlas::app::fileRevision(book.pdf));
+        const auto known = book.outline->load("doc");
+        require(base && known.base, "bookmarks");
+        auto merged = atlas::bookmarks::reconcile("doc", known.nodes, *known.base, *base);
+        book.outline->commitReconcile("doc", known.revision, {*base, std::move(merged.nodes), std::move(merged.removed)});
+    }
+    require(book.editor.all().size() == count + 1 && book.lastReading.added == 0 && book.lastReading.conflicts == 0, "Nothing is doubled.");
+    require(book.editor.find(saved)->page == 2 && book.editor.find(mine)->page == 2, "Both are on the page they were drawn on.");
+    const auto outcome = book.save();
+    require(outcome.ok, "And saved there: " + outcome.reason.toStdString());
+    requireAllSaved(book, count + 1, "Inserted page");
+}
+
+// Atlas is ended in the middle of a save with comments, at every step.
+int crashSave(const QStringList& args) {
+    const QDir root{args.at(2)};
+    const auto database = fsPath(root.filePath(QStringLiteral("library.sqlite3")));
+    atlas::bookmarks::SqliteBookmarkOverlay outline{database};
+    SqliteAnnotationStore store{database};
+    const auto overlay = outline.load("doc");
+    AnnotationEditor editor{"doc"};
+    if (!editor.load(store.load("doc").stored).ok) return 75;
+    SafeSaveInput input;
+    input.path = args.at(3);
+    input.documentId = "doc";
+    input.base = overlay.base;
+    input.overlayRevision = overlay.revision;
+    const atlas::bookmarks::BookmarkEditor bookmarks{"doc", overlay.nodes, overlay.base, overlay.revision};
+    for (const auto* node : bookmarks.inOrder()) input.nodes.push_back(*node);
+    input.backupRoot = fsPath(root.filePath(QStringLiteral("backups")));
+    input.comments = atlas::app::SaveComments{editor.saveSnapshot(), &store};
+    const auto phase = args.at(4).toStdString();
+    const auto outcome = atlas::app::saveOutlineSafely(outline, input, [&phase](std::string_view step) {
+        if (step == phase) std::_Exit(73);
+        return true;
+    });
+    std::cerr << outcome.reason.toStdString();
+    return 74;
+}
+
+void checkKilledSaves() {
+    for (const char* phase : {"write", "verify", "beforeReplace", "replace", "afterReplace", "reindex", "commitOverlay", "commitComments", "afterOverlayCommit"}) {
+        Book book{fixture("A020_annotations.pdf")};
+        const auto count = book.editor.all().size();
+        std::vector<std::string> mine;
+        for (auto a : everyKind(0)) mine.push_back(book.add(std::move(a)));
+        static_cast<void>(book.input()); // the bookmarks are known, as in an open book
+        const auto original = sha(book.pdf);
+        book.outline.reset();
+        book.store.reset();
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--crash-save"), book.dir.path(), book.pdf, QString::fromLatin1(phase)});
+        require(child.waitForFinished(60000) && child.exitCode() == 73,
+                std::string{"Ended at "} + phase + ": " + std::to_string(child.exitCode()) + ' ' + child.readAllStandardError().toStdString());
+        const auto database = fsPath(book.dir.filePath(QStringLiteral("library.sqlite3")));
+        book.outline = std::make_unique<atlas::bookmarks::SqliteBookmarkOverlay>(database);
+        book.store = std::make_unique<SqliteAnnotationStore>(database);
+        const auto recovery = atlas::app::recoverOutlineSave(*book.outline, book.pdf, "doc", fsPath(book.dir.filePath(QStringLiteral("backups"))));
+        require(recovery != atlas::app::SaveRecovery::required, std::string{"Settled without a question after "} + phase);
+        book.open();
+        require(book.editor.all(true).size() == count + mine.size(), std::string{"Every comment once after "} + phase + ": "
+                                                                       + std::to_string(book.editor.all(true).size()));
+        const auto state = sha(book.pdf) == original ? StorageState::localOnly : StorageState::embedded;
+        for (const auto& id : mine)
+            require(book.editor.find(id) != nullptr && book.editor.find(id)->state == state, std::string{"Its state is true after "} + phase);
+        require(state == StorageState::embedded || book.save().ok, std::string{"It can be saved again after "} + phase);
+    }
+}
+
 void checkNumbers() {
     atlas::app::PdfSourceOutline source;
     const QByteArray update = atlas::app::QpdfOutlineWriter::updateDocument(
@@ -760,6 +894,7 @@ int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "windows"); // no window opens; "offscreen" has no fonts for the typed text
 #endif
     QGuiApplication app{argc, argv};
+    if (app.arguments().size() == 5 && app.arguments().at(1) == QStringLiteral("--crash-save")) return crashSave(app.arguments());
     try {
         if (qEnvironmentVariableIsSet("ATLAS_LOCAL_PDFS")) {
             checkLocalFiles();
@@ -776,6 +911,9 @@ int main(int argc, char** argv) {
         checkOldCipher();
         checkChanges();
         checkFailures();
+        checkSharedComment();
+        checkInsertedPage();
+        checkKilledSaves();
         checkCopies();
         checkFlattenedDrawings();
         checkProtected();

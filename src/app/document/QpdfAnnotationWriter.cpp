@@ -188,20 +188,20 @@ bool sameDrawing(const Annotation& now, const Annotation& before) {
 AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, const PdfAnnotations& reading, const SaveSnapshot& work) {
     AnnotationSavePlan plan;
     const auto listed = byPlace(reading);
-    std::unordered_map<std::string, Place> places; // by object reference
+    std::map<std::pair<std::string, std::uint32_t>, Place> places; // by object reference and page: two pages can list one object
     for (const Annotation& a : reading.annotations) {
-        if (!a.pdfRef.empty()) places.emplace(a.pdfRef, Place{a.page, static_cast<std::uint32_t>(a.order)});
+        if (!a.pdfRef.empty()) places.emplace(std::pair{a.pdfRef, a.page}, Place{a.page, static_cast<std::uint32_t>(a.order)});
     }
     // Where the PDF has it, or nothing when the PDF is not the one Atlas knows.
     const auto placeOf = [&](const Annotation& a) -> std::optional<Place> {
         Place place{a.page, a.pdfIndex.value_or(0)};
         if (!a.pdfRef.empty()) {
-            const auto found = places.find(a.pdfRef);
+            const auto found = places.find({a.pdfRef, a.page});
             if (found == places.end()) return std::nullopt;
             place = found->second;
         }
         const auto there = listed.find(place);
-        if (there == listed.end() || there->second->kind != a.kind || place.first != a.page) return std::nullopt;
+        if (there == listed.end() || there->second->kind != a.kind) return std::nullopt;
         return place;
     };
 
@@ -281,6 +281,13 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
                                           const AnnotationSavePlan& plan, int& next) {
     QJsonObject out;
     const auto listed = byPlace(reading);
+    std::unordered_map<std::string, int> uses;
+    for (const Annotation& a : reading.annotations) {
+        if (!a.pdfRef.empty()) ++uses[a.pdfRef];
+    }
+    const auto onOtherPages = [&uses](const PlannedAnnotation& entry) {
+        return entry.before && entry.atlas != nullptr && uses[entry.atlas->pdfRef] > 1;
+    };
     // Every reference first: a reply can come before the one it answers.
     std::map<std::uint32_t, QStringList> refs;
     for (const auto& [page, entries] : plan.pages) {
@@ -288,7 +295,8 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
         QStringList& list = refs[page];
         for (const PlannedAnnotation& entry : entries) {
             QString ref;
-            if (entry.before && isRef(annots.at(*entry.before))) ref = annots.at(*entry.before).toString();
+            // Changing one that another page lists too must not change it there.
+            if (entry.before && !onOtherPages(entry) && isRef(annots.at(*entry.before))) ref = annots.at(*entry.before).toString();
             else ref = refOf(next++);
             list << ref;
         }
@@ -306,6 +314,8 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
                 if (!isRef(annots.at(*entry.before))) putObject(out, ref, dict);
                 continue;
             }
+            if (onOtherPages(entry) && dict.contains(QStringLiteral("/P")))
+                dict.insert(QStringLiteral("/P"), source.pageRefs.at(static_cast<qsizetype>(page)));
             const Annotation& a = *entry.atlas;
             const auto before = entry.before ? listed.find({page, *entry.before}) : listed.end();
             const bool keepDrawing = before != listed.end() && dict.contains(QStringLiteral("/AP")) && sameDrawing(a, *before->second);

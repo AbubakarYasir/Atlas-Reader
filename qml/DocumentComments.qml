@@ -30,8 +30,9 @@ Item {
         onAboutToSave: hub.overlay.finishWriting()
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
-        onPdfFollowed: (added, updated, removed, conflicts) => {
-            if (conflicts > 0) hub.say(I18n.t("comments.conflicts", conflicts))
+        onPdfFollowed: (added, updated, removed, conflicts, left) => {
+            if (left > 0) hub.say(I18n.t("comments.left", left))
+            else if (conflicts > 0) hub.say(I18n.t("comments.conflicts", conflicts))
             else if (added + updated + removed > 0) hub.say(I18n.t("comments.followed"))
         }
     }
@@ -47,7 +48,13 @@ Item {
     DocumentHistory { id: history; bookmarks: hub.bookmarks; annotations: annotations }
 
     function say(text) { if (text.length > 0) toastRequested(text) }
-    function attach() { if (bookmarks.documentId.length > 0) annotations.attach(sourcePath, bookmarks.documentId) }
+    // Not until the reader has said which book and which file this is: comments read from
+    // a file that is then put back would pass for saved ones.
+    readonly property string held: ["differentBook", "recoveryRequired", "recoveredReopen"].indexOf(bookmarks.statusReason) >= 0 ? bookmarks.statusReason : ""
+    function attach() {
+        if (held.length > 0) annotations.detach()
+        else if (bookmarks.documentId.length > 0) annotations.attach(sourcePath, bookmarks.documentId)
+    }
     Component.onCompleted: attach()
     Connections { target: hub.bookmarks; function onStatusChanged() { hub.attach() } }
 

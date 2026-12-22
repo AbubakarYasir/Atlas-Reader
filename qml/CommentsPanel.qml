@@ -17,8 +17,10 @@ Rectangle {
     signal menuRequested(string id, Item from, real x, real y)
     signal exportRequested()
     signal identityRequested()
-    property bool differentBook: false // the reader has to say first which book this is
+    // Why comments wait ("differentBook", "recoveryRequired", "recoveredReopen"), or "".
+    property string held: ""
     signal differentBookRequested()
+    signal recoveryRequested()
 
     readonly property bool mirrored: LayoutMirroring.enabled
     property string editingId: ""
@@ -179,17 +181,31 @@ Rectangle {
                     color: Theme.ink
                     font.family: I18n.uiFamily
                     font.pixelSize: Theme.fontCaption
-                    text: panel.differentBook ? I18n.t("bookmarks.readOnly.differentBook")
+                    text: panel.held.length > 0 ? I18n.t("bookmarks.readOnly." + panel.held)
                         : panel.annotations.status === "storageError" ? I18n.t("comment.refused.storageError")
                         : panel.annotations.status === "pdfUnread" ? I18n.t("comments.pdfUnread")
                         : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
+                        : panel.annotations.leftCount > 0 ? I18n.t("comments.left", panel.annotations.leftCount)
+                        : panel.annotations.unplacedCount > 0 ? I18n.t("comments.unplaced", panel.annotations.unplacedCount)
                         : panel.annotations.conflictCount > 0 ? I18n.t("comments.conflicts", panel.annotations.conflictCount)
                         : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
                 }
                 AtlasButton {
-                    visible: panel.differentBook
-                    text: I18n.t("different.choose")
-                    onClicked: panel.differentBookRequested()
+                    visible: panel.held === "differentBook" || panel.held === "recoveryRequired"
+                    text: panel.held === "recoveryRequired" ? I18n.t("recovery.review") : I18n.t("different.choose")
+                    onClicked: panel.held === "recoveryRequired" ? panel.recoveryRequested() : panel.differentBookRequested()
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: panel.held.length === 0 && panel.annotations.leftCount > 0
+                    spacing: Theme.xs
+                    AtlasButton { text: I18n.t("comments.keepAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(true) }
+                    AtlasButton { text: I18n.t("comments.removeAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(false) }
+                }
+                AtlasButton {
+                    visible: panel.held.length === 0 && panel.annotations.leftCount === 0 && panel.annotations.unplacedCount > 0
+                    text: I18n.t("action.close")
+                    onClicked: panel.annotations.unplacedCount = 0
                 }
             }
         }
@@ -261,6 +277,7 @@ Rectangle {
                 required property bool isSelected
                 required property bool isEditable
                 required property bool isConflict
+                readonly property bool isLeft: isConflict && panel.annotations.info(annotationId).left === true
                 readonly property bool isHeader: rowType === CommentsModel.HeaderRow
                 readonly property bool isReply: rowType === CommentsModel.ReplyRow
                 readonly property bool editing: !isHeader && annotationId.length > 0 && panel.editingId === annotationId
@@ -422,7 +439,7 @@ Rectangle {
                             Layout.fillWidth: true
                             visible: text.length > 0
                             horizontalAlignment: Text.AlignLeft
-                            text: card.isConflict ? I18n.t("comments.conflict") : CommentTools.dateText(card.date)
+                            text: card.isLeft ? I18n.t("comments.leftOne") : card.isConflict ? I18n.t("comments.conflict") : CommentTools.dateText(card.date)
                             color: card.isConflict ? Theme.warning : Theme.muted
                             wrapMode: Text.WordWrap
                             font.pixelSize: Theme.fontCaption
@@ -431,8 +448,8 @@ Rectangle {
                             Layout.fillWidth: true
                             visible: card.isConflict
                             spacing: Theme.xs
-                            AtlasButton { text: I18n.t("comments.keepAtlas"); onClicked: panel.annotations.resolve(card.annotationId, true) }
-                            AtlasButton { text: I18n.t("comments.keepPdf"); onClicked: panel.annotations.resolve(card.annotationId, false) }
+                            AtlasButton { text: card.isLeft ? I18n.t("comments.keep") : I18n.t("comments.keepAtlas"); onClicked: panel.annotations.resolve(card.annotationId, true) }
+                            AtlasButton { text: card.isLeft ? I18n.t("comments.remove") : I18n.t("comments.keepPdf"); onClicked: panel.annotations.resolve(card.annotationId, false) }
                         }
                         Loader {
                             Layout.fillWidth: true

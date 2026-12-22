@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace atlas::annotations {
@@ -28,8 +29,8 @@ bool nearColor(std::uint32_t a, std::uint32_t b) {
     return true;
 }
 
-bool sameShape(const Annotation& a, const Annotation& b) {
-    if (a.kind != b.kind || a.page != b.page || a.strokes.size() != b.strokes.size() || a.quads.size() != b.quads.size()
+bool sameShapeOnAnyPage(const Annotation& a, const Annotation& b) {
+    if (a.kind != b.kind || a.strokes.size() != b.strokes.size() || a.quads.size() != b.quads.size()
         || !near(a.rect, b.rect) || !near(a.from, b.from) || !near(a.to, b.to)) {
         return false;
     }
@@ -44,6 +45,160 @@ bool sameShape(const Annotation& a, const Annotation& b) {
     });
 }
 
+bool sameShape(const Annotation& a, const Annotation& b) { return a.page == b.page && sameShapeOnAnyPage(a, b); }
+
+using Pairs = std::vector<std::pair<std::size_t, std::size_t>>; // before, now
+
+// The same name, once on each side, wherever it is in the book. Atlas gives its own
+// ID as the name when it changes one that had none.
+Pairs sameNames(const std::vector<const Annotation*>& before, const std::vector<Annotation>& now,
+                const std::function<bool(std::size_t)>& openBefore, const std::function<bool(std::size_t)>& openNow) {
+    struct Found final { std::size_t before{}, now{}; int inBefore{}, inNow{}; };
+    std::map<std::pair<Kind, std::string>, Found> names;
+    for (std::size_t n = 0; n < now.size(); ++n) {
+        if (!openNow(n) || now[n].pdfName.empty()) continue;
+        Found& found = names[{now[n].kind, now[n].pdfName}];
+        found.now = n;
+        ++found.inNow;
+    }
+    for (std::size_t b = 0; b < before.size(); ++b) {
+        if (!openBefore(b)) continue;
+        const auto found = names.find({before[b]->kind, before[b]->pdfName.empty() ? before[b]->id : before[b]->pdfName});
+        if (found == names.end()) continue;
+        found->second.before = b;
+        ++found->second.inBefore;
+    }
+    Pairs pairs;
+    for (const auto& [name, found] : names) {
+        if (found.inBefore == 1 && found.inNow == 1) pairs.emplace_back(found.before, found.now);
+    }
+    return pairs;
+}
+
+// The same drawing and words, once on each side, on whatever page.
+Pairs sameLooks(const std::vector<const Annotation*>& before, const std::vector<Annotation>& now,
+                const std::function<bool(std::size_t)>& openBefore, const std::function<bool(std::size_t)>& openNow) {
+    constexpr std::size_t mostAlike = 2000; // comparing each with each: a book full of twins says nothing
+    struct Group final { std::vector<std::size_t> before, now; };
+    std::map<std::pair<Kind, std::string>, Group> groups;
+    for (std::size_t b = 0; b < before.size(); ++b) {
+        if (openBefore(b)) groups[{before[b]->kind, before[b]->contents}].before.push_back(b);
+    }
+    for (std::size_t n = 0; n < now.size(); ++n) {
+        if (openNow(n)) groups[{now[n].kind, now[n].contents}].now.push_back(n);
+    }
+    Pairs pairs;
+    for (const auto& [key, group] : groups) {
+        if (group.before.size() > mostAlike || group.now.size() > mostAlike) continue;
+        std::vector<int> wanted(group.now.size(), 0);
+        std::vector<std::vector<std::size_t>> fits(group.before.size());
+        for (std::size_t b = 0; b < group.before.size(); ++b) {
+            for (std::size_t n = 0; n < group.now.size(); ++n) {
+                if (!sameShapeOnAnyPage(*before[group.before[b]], now[group.now[n]])) continue;
+                fits[b].push_back(n);
+                ++wanted[n];
+            }
+        }
+        for (std::size_t b = 0; b < group.before.size(); ++b) {
+            if (fits[b].size() == 1 && wanted[fits[b].front()] == 1) pairs.emplace_back(group.before[b], group.now[fits[b].front()]);
+        }
+    }
+    return pairs;
+}
+
+// Where the pages of the earlier PDF are now, from the annotations found again.
+class PageMoves final {
+public:
+    PageMoves(const std::vector<const Annotation*>& before, const std::vector<Annotation>& now, PageCounts pages) : pages_{pages} {
+        const auto any = [](std::size_t) { return true; };
+        std::vector<bool> named(before.size(), false), taken(now.size(), false);
+        std::map<std::uint32_t, std::map<std::uint32_t, std::size_t>> votes;
+        const auto count = [&](const Pairs& pairs) {
+            for (const auto& [b, n] : pairs) {
+                named[b] = taken[n] = true;
+                ++votes[before[b]->page][now[n].page];
+            }
+        };
+        count(sameNames(before, now, any, any));
+        count(sameLooks(before, now, [&](std::size_t b) { return !named[b]; }, [&](std::size_t n) { return !taken[n]; }));
+        for (const auto& [page, targets] : votes) {
+            std::size_t all = 0;
+            const auto best = std::max_element(targets.begin(), targets.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+            for (const auto& [target, times] : targets) all += times;
+            if (best->second * 2 > all) known_.emplace(page, best->first);
+        }
+        std::int64_t last = -1;
+        for (const auto& [page, target] : known_) {
+            inOrder_ = inOrder_ && static_cast<std::int64_t>(target) > last;
+            last = target;
+        }
+    }
+
+    struct Place final { std::uint32_t page{}; bool certain{false}; };
+    [[nodiscard]] Place of(std::uint32_t page) const {
+        if (const auto found = known_.find(page); found != known_.end()) return {found->second, true};
+        const std::uint32_t last = pages_.now - 1;
+        if (!inOrder_) return {std::min(page, last), false};
+        // Pages between two known ones moved as far as both did, when those agree.
+        const auto after = known_.lower_bound(page);
+        const std::int64_t below = after == known_.begin() ? 0 : shift(*std::prev(after));
+        const std::int64_t above = after == known_.end() ? std::int64_t{pages_.now} - pages_.before : shift(*after);
+        const std::int64_t most = after == known_.end() ? last : after->second;
+        const std::int64_t now = std::clamp<std::int64_t>(std::int64_t{page} + below, 0, most);
+        return {static_cast<std::uint32_t>(now), below == above};
+    }
+
+private:
+    static std::int64_t shift(const std::pair<const std::uint32_t, std::uint32_t>& known) {
+        return std::int64_t{known.second} - known.first;
+    }
+    PageCounts pages_;
+    std::map<std::uint32_t, std::uint32_t> known_;
+    bool inOrder_{true};
+};
+
+// `stored`, with everything on the page where its old page is now. Counts Atlas's own
+// comments whose place is a guess.
+StoredAnnotations onMovedPages(StoredAnnotations stored, const PageMoves& moves, std::size_t& unplaced) {
+    std::map<std::uint32_t, std::vector<std::pair<std::uint32_t, Annotation*>>> pages; // by new page: old page
+    for (Annotation& a : stored.annotations) {
+        const auto place = moves.of(a.page);
+        if (!place.certain && !isFromPdf(a) && a.replyTo.empty()) ++unplaced;
+        pages[place.page].emplace_back(a.page, &a);
+        a.page = place.page;
+    }
+    std::unordered_map<std::string, const Annotation*> byId;
+    for (auto& [page, list] : pages) {
+        std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) {
+            return std::pair{a.first, a.second->order} < std::pair{b.first, b.second->order};
+        });
+        const bool several = list.front().first != list.back().first;
+        std::int64_t order = 0;
+        for (auto& [from, a] : list) {
+            if (several) a->order = order++;
+            byId.emplace(a->id, a);
+        }
+    }
+    for (Annotation& version : stored.pdfVersions) {
+        if (const auto owner = byId.find(version.id); owner != byId.end()) {
+            version.page = owner->second->page;
+            version.order = owner->second->order;
+        }
+    }
+    return stored;
+}
+
+// A reply without what it answers cannot be shown or saved as one: it becomes a note.
+void freeReplies(std::vector<Annotation>& annotations, std::vector<Annotation>& pdfVersions) {
+    std::unordered_set<std::string> ids;
+    for (const Annotation& a : annotations) ids.insert(a.id);
+    const auto free = [&ids](Annotation& a) {
+        if (!a.replyTo.empty() && !ids.contains(a.replyTo)) a.replyTo.clear();
+    };
+    for (Annotation& a : annotations) free(a);
+    for (Annotation& a : pdfVersions) free(a);
+}
+
 // Pairs each old annotation with the one in the new reading that is it. A pair
 // is made only when nothing else fits as well: a wrong pair would show one
 // annotation's changes on another.
@@ -52,7 +207,7 @@ public:
     Matcher(std::vector<const Annotation*> before, const std::vector<Annotation>& now)
         : before_{std::move(before)}, now_{now}, toNow_(before_.size()), taken_(now.size(), false) {}
 
-    [[nodiscard]] std::vector<std::optional<std::size_t>> run() {
+    [[nodiscard]] std::vector<std::optional<std::size_t>> run(bool pagesChanged) {
         // The name other programs keep, then the same thing in the same place,
         // then the same object, moved or edited.
         pass([](const Annotation& a, const Annotation& b) { return !a.pdfName.empty() && a.pdfName == b.pdfName && a.kind == b.kind; });
@@ -66,10 +221,22 @@ public:
             return !a.pdfRef.empty() && a.pdfRef == b.pdfRef && a.kind == b.kind && a.page == b.page
                    && !a.created.empty() && a.created == b.created && a.author == b.author;
         });
+        // Another program moved it to another page.
+        const auto openBefore = [this](std::size_t b) { return !toNow_[b]; };
+        const auto openNow = [this](std::size_t n) { return !taken_[n]; };
+        take(sameNames(before_, now_, openBefore, openNow));
+        if (pagesChanged) take(sameLooks(before_, now_, openBefore, openNow));
         return toNow_;
     }
 
 private:
+    void take(const Pairs& pairs) {
+        for (const auto& [b, n] : pairs) {
+            toNow_[b] = n;
+            taken_[n] = true;
+        }
+    }
+
     template <typename Same> void pass(Same&& same) {
         std::vector<std::vector<std::size_t>> candidates(before_.size());
         std::vector<std::size_t> wanted(now_.size(), 0);
@@ -136,6 +303,7 @@ Resolution resolveConflict(StoredAnnotations stored, std::string_view id, Confli
         stored.pdfVersions.erase(pdf);
     } else {
         stored.annotations.erase(mine);
+        freeReplies(stored.annotations, stored.pdfVersions);
         result.dropped = true;
     }
     result.stored = std::move(stored);
@@ -143,9 +311,23 @@ Resolution resolveConflict(StoredAnnotations stored, std::string_view id, Confli
     return result;
 }
 
-ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Annotation>& reading,
-                          const std::function<std::string()>& newId) {
+ReconcileResult reconcile(const StoredAnnotations& earlier, const std::vector<Annotation>& reading,
+                          const std::function<std::string()>& newId, PageCounts pages) {
     ReconcileResult result;
+    const bool pagesChanged = pages.before > 0 && pages.now > 0 && pages.before != pages.now;
+    std::optional<StoredAnnotations> moved;
+    if (pagesChanged) {
+        std::unordered_map<std::string, const Annotation*> versionOf;
+        for (const Annotation& version : earlier.pdfVersions) versionOf.emplace(version.id, &version);
+        std::vector<const Annotation*> had;
+        for (const Annotation& a : earlier.annotations) {
+            if (!isFromPdf(a)) continue;
+            const auto version = versionOf.find(a.id);
+            had.push_back(version == versionOf.end() ? &a : version->second);
+        }
+        moved = onMovedPages(earlier, PageMoves{had, reading, pages}, result.unplaced);
+    }
+    const StoredAnnotations& stored = moved ? *moved : earlier;
     std::unordered_map<std::string, const Annotation*> versions;
     for (const Annotation& version : stored.pdfVersions) versions.emplace(version.id, &version);
 
@@ -160,12 +342,14 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
         const auto version = versions.find(a.id);
         asRead.push_back(version == versions.end() ? &a : version->second);
     }
-    const auto toNow = Matcher{asRead, reading}.run();
+    const auto toNow = Matcher{asRead, reading}.run(pagesChanged);
 
     // What the PDF has now, under the ID, order and visibility Atlas knows it by.
     std::vector<bool> known(reading.size(), false);
+    std::unordered_map<std::string, std::string> idOf; // by object reference
     const auto follow = [&](const Annotation& current, std::size_t index) {
         known[index] = true;
+        if (!reading[index].pdfRef.empty()) idOf.emplace(reading[index].pdfRef, current.id);
         Annotation a = reading[index];
         a.id = current.id;
         a.order = current.order;
@@ -187,20 +371,42 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
         result.annotations.push_back(std::move(current));
         ++result.conflicts;
     };
+    // The same comment on the page where the PDF has it now, on top of what is there.
+    const auto onPageOf = [&next](Annotation a, const Annotation& pdf) {
+        a.page = pdf.page;
+        a.order = next[a.page]++;
+        return a;
+    };
 
     for (std::size_t i = 0; i < mine.size(); ++i) {
-        const Annotation& current = *mine[i];
+        // Atlas wrote it into the PDF under its own ID. It may be gone because another
+        // program deleted it, or because an older copy of the file came back.
+        const bool ownInPdf = mine[i]->pdfName == mine[i]->id;
         if (!toNow[i]) {
-            if (current.state == StorageState::embedded || current.state == StorageState::locallyHidden) ++result.removed;
-            else conflict(current, nullptr); // the reader's changes to something that is gone
+            if (mine[i]->state == StorageState::locallyHidden || (mine[i]->state == StorageState::embedded && !ownInPdf)) {
+                ++result.removed;
+            } else {
+                conflict(*mine[i], nullptr);
+                ++result.left;
+            }
             continue;
         }
         ++result.matched;
+        const Annotation& there = reading[*toNow[i]];
+        const bool otherPage = there.page != mine[i]->page;
+        const Annotation current = otherPage ? onPageOf(*mine[i], there) : *mine[i];
+        Annotation was = *asRead[i];
+        was.page = there.page;
         Annotation pdf = follow(current, *toNow[i]);
-        const bool unchanged = sameLook(*asRead[i], pdf);
+        const bool unchanged = sameLook(was, pdf);
         switch (current.state) {
         case StorageState::embedded:
-            if (!unchanged) ++result.updated;
+            // An older version than the one Atlas knows: not an edit, an older copy.
+            if (!unchanged && !pdf.modified.empty() && pdf.modified < current.modified) {
+                conflict(current, &pdf);
+                break;
+            }
+            if (!unchanged || otherPage) ++result.updated;
             result.annotations.push_back(std::move(pdf));
             break;
         case StorageState::locallyHidden:
@@ -245,13 +451,15 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
     for (const Annotation& a : stored.annotations) {
         if (isFromPdf(a)) continue;
         const auto found = written.find(a.id);
-        if (found == written.end() || reading[found->second].page != a.page || reading[found->second].kind != a.kind) {
+        if (found == written.end() || known[found->second] || reading[found->second].kind != a.kind) {
             result.annotations.push_back(a);
             continue;
         }
-        Annotation pdf = follow(a, found->second);
-        if (sameLook(a, pdf)) result.annotations.push_back(std::move(pdf));
-        else conflict(a, &pdf);
+        const Annotation& there = reading[found->second];
+        const Annotation current = there.page == a.page ? a : onPageOf(a, there);
+        Annotation pdf = follow(current, found->second);
+        if (sameLook(current, pdf)) result.annotations.push_back(std::move(pdf));
+        else conflict(current, &pdf);
     }
     for (std::size_t i = 0; i < reading.size(); ++i) {
         if (known[i]) continue;
@@ -259,15 +467,12 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
         a.id = newId();
         a.order = next[a.page]++;
         a.state = StorageState::embedded;
+        if (!a.pdfRef.empty()) idOf.emplace(a.pdfRef, a.id);
         result.annotations.push_back(std::move(a));
         ++result.added;
     }
 
     // A reading names what a reply answers by its object reference.
-    std::unordered_map<std::string, std::string> idOf;
-    for (const Annotation& a : result.annotations) {
-        if (!a.pdfRef.empty()) idOf.emplace(a.pdfRef, a.id);
-    }
     const auto nameParent = [&idOf](Annotation& a) {
         if (!isObjectRef(a.replyTo)) return;
         const auto parent = idOf.find(a.replyTo);
@@ -280,6 +485,21 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
     };
     for (Annotation& a : result.annotations) nameParent(a);
     for (Annotation& a : result.pdfVersions) nameParent(a);
+    freeReplies(result.annotations, result.pdfVersions);
+    // Atlas's own reply goes with the comment it answers when that is on another page.
+    std::unordered_map<std::string, std::uint32_t> pageOf;
+    for (const Annotation& a : result.annotations) pageOf.emplace(a.id, a.page);
+    bool more = true;
+    for (std::size_t depth = 0; more && depth < pageOf.size(); ++depth) { // a reply can answer a reply
+        more = false;
+        for (Annotation& a : result.annotations) {
+            if (isFromPdf(a) || a.replyTo.empty() || pageOf.at(a.replyTo) == a.page) continue;
+            a.page = pageOf.at(a.replyTo);
+            a.order = next[a.page]++;
+            pageOf[a.id] = a.page;
+            more = true;
+        }
+    }
     return result;
 }
 

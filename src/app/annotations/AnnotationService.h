@@ -29,7 +29,7 @@ struct AnnotationOpenResult final {
     Status status{Status::storageError};
     QString error; // stable reason with pdfUnread
     annotations::StoredAnnotations stored;
-    std::size_t added{}, updated{}, removed{}, returned{}, conflicts{}; // since the last reading
+    std::size_t added{}, updated{}, removed{}, returned{}, conflicts{}, left{}, unplaced{}; // since the last reading (ReconcileResult)
 };
 
 struct AnnotationWriteResult final {
@@ -57,7 +57,7 @@ public:
     // The last write of a closing book: nobody waits for the answer. One earlier
     // write may still be on its way, so the store may be one revision further.
     void flush(const std::string& documentId, std::int64_t revision, annotations::AnnotationChange change);
-    void resolve(const std::string& documentId, const std::string& id, annotations::ConflictChoice choice,
+    void resolve(const std::string& documentId, std::vector<std::string> ids, annotations::ConflictChoice choice,
                  QObject* receiver, std::function<void(AnnotationOpenResult)> done);
 
     void setPasswordSource(std::function<QString(const QString& path)> source) { passwordSource_ = std::move(source); }

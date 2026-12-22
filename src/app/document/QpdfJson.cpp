@@ -1,13 +1,16 @@
 #include "app/document/QpdfJson.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QThread>
 
 namespace atlas::app::qpdfjson {
 namespace {
 
-constexpr int kQpdfTimeoutMs = 120000;
+constexpr qint64 kQpdfTimeoutMs = 120000;
+constexpr qsizetype kMostOutput = 1024LL * 1024 * 1024; // a PDF made to fill the memory
 
 } // namespace
 
@@ -25,13 +28,21 @@ Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files
     if (!process.waitForStarted(5000)) return result;
     if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
     process.closeWriteChannel();
-    if (!process.waitForFinished(kQpdfTimeoutMs)) {
-        process.kill();
-        process.waitForFinished(2000);
-        return result;
+    QElapsedTimer timer;
+    timer.start();
+    QByteArray output;
+    bool running = true;
+    while (running) {
+        running = !process.waitForFinished(25) && process.state() != QProcess::NotRunning;
+        output += process.readAllStandardOutput();
+        if (running && (output.size() > kMostOutput || timer.elapsed() > kQpdfTimeoutMs || QThread::currentThread()->isInterruptionRequested())) {
+            process.kill();
+            process.waitForFinished(2000);
+            return result;
+        }
     }
     result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
-    result.output = validUtf8(process.readAllStandardOutput());
+    result.output = validUtf8(std::move(output));
     result.errors = process.readAllStandardError();
     return result;
 }

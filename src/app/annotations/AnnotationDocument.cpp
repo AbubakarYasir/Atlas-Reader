@@ -73,6 +73,13 @@ int AnnotationDocument::conflictCount() const {
     return static_cast<int>(std::count_if(all.begin(), all.end(), [](const Annotation* a) { return a->state == StorageState::conflict; }));
 }
 
+int AnnotationDocument::leftCount() const {
+    const auto all = editor_.all();
+    return static_cast<int>(std::count_if(all.begin(), all.end(), [this](const Annotation* a) {
+        return a->state == StorageState::conflict && editor_.pdfVersion(a->id) == nullptr;
+    }));
+}
+
 QStringList AnnotationDocument::selection() const {
     QStringList ids;
     for (const auto& id : selection_) ids << QString::fromStdString(id);
@@ -127,6 +134,7 @@ void AnnotationDocument::detach() {
     emit storedChanged();
     setStatus(QStringLiteral("none"));
     if (!pages.isEmpty()) emit pagesChanged(pages);
+    setProperty("unplacedCount", 0);
     emit changed();
 }
 
@@ -178,8 +186,9 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
     emit changed();
     if (!ownSave && result.updated + result.removed + result.returned + result.conflicts > 0) {
         emit pdfFollowed(static_cast<int>(result.added), static_cast<int>(result.updated + result.returned),
-                         static_cast<int>(result.removed), static_cast<int>(result.conflicts));
+                         static_cast<int>(result.removed), static_cast<int>(result.conflicts), static_cast<int>(result.left));
     }
+    if (result.unplaced > 0) setProperty("unplacedCount", static_cast<int>(result.unplaced));
     doLater();
     if (later_.empty() && !editor_.hasUnstored()) setNotStored(false);
     continueSave();
@@ -326,6 +335,7 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("box"), QRectF{QPointF{a->rect.left, a->rect.top}, QPointF{a->rect.right, a->rect.bottom}}},
         {QStringLiteral("replyTo"), qs(a->replyTo)},
         {QStringLiteral("conflict"), a->state == StorageState::conflict},
+        {QStringLiteral("left"), a->state == StorageState::conflict && editor_.pdfVersion(a->id) == nullptr},
         {QStringLiteral("editable"), canEdit() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict},
     };
 }
@@ -483,16 +493,35 @@ bool AnnotationDocument::styleSelected(const QColor& color, qreal opacity, qreal
     return finish(editor_.setStyle(selection_, style));
 }
 
-void AnnotationDocument::resolve(const QString& id, bool keepAtlas) {
+void AnnotationDocument::resolve(const QString& id, bool keepAtlas) { resolveAll({id.toStdString()}, keepAtlas); }
+
+void AnnotationDocument::resolveLeft(bool keep) {
+    std::vector<std::string> ids;
+    for (const Annotation* a : editor_.all()) {
+        if (a->state == StorageState::conflict && editor_.pdfVersion(a->id) == nullptr) ids.push_back(a->id);
+    }
+    if (!ids.empty()) resolveAll(std::move(ids), keep);
+}
+
+void AnnotationDocument::resolveAll(std::vector<std::string> ids, bool keepAtlas) {
     if (!service_ || !allowed()) return;
     if (writing_ || editor_.hasUnstored()) { // settle on top of everything that is stored
         emit refused(QStringLiteral("notStored"));
         return;
     }
+    // One the PDF no longer has exists only here: letting it go is a deletion like any
+    // other, so Undo brings it back.
+    std::vector<std::string> gone;
+    if (!keepAtlas) {
+        std::copy_if(ids.begin(), ids.end(), std::back_inserter(gone), [this](const std::string& id) { return editor_.pdfVersion(id) == nullptr; });
+    }
+    const bool keep = keepAtlas || gone.size() == ids.size();
     setStatus(QStringLiteral("loading"));
-    service_->resolve(documentId_, id.toStdString(), keepAtlas ? ConflictChoice::keepAtlas : ConflictChoice::takePdf, this,
-                      [this, asked = generation_](AnnotationOpenResult result) {
-        if (asked == generation_) opened(std::move(result));
+    service_->resolve(documentId_, std::move(ids), keep ? ConflictChoice::keepAtlas : ConflictChoice::takePdf, this,
+                      [this, asked = generation_, gone = std::move(gone)](AnnotationOpenResult result) {
+        if (asked != generation_) return;
+        opened(std::move(result));
+        if (!gone.empty() && editable()) finish(editor_.remove(gone));
     });
 }
 

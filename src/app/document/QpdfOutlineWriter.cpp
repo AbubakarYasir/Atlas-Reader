@@ -318,7 +318,14 @@ QJsonObject QpdfOutlineWriter::preservationOf(const PdfSourceOutline& source, co
     QHash<QString, int> pageIndex;
     QHash<QString, QByteArray> named;
     QJsonArray pages;
-    for (qsizetype i = 0; i < source.pageRefs.size(); ++i) pageIndex.insert(source.pageRefs[i], static_cast<int>(i));
+    QHash<QString, int> uses; // pages that list the same annotation
+    for (qsizetype i = 0; i < source.pageRefs.size(); ++i) {
+        pageIndex.insert(source.pageRefs[i], static_cast<int>(i));
+        if (mask.pages.isEmpty()) continue;
+        for (const auto& value : objects.resolve(objects.dict(source.pageRefs[i]).value(QStringLiteral("/Annots"))).toArray()) {
+            if (isRef(value)) ++uses[value.toString()];
+        }
+    }
     for (qsizetype i = 0; i < source.pageRefs.size(); ++i) {
         const int page = static_cast<int>(i);
         const QJsonObject dict = objects.dict(source.pageRefs[i]);
@@ -336,7 +343,8 @@ QJsonObject QpdfOutlineWriter::preservationOf(const PdfSourceOutline& source, co
                 const QByteArray name = "comment" + QByteArray::number(page) + '.' + QByteArray::number(place++) + ';';
                 if (entry.index < 0) continue;
                 const QJsonValue value = annots.at(entry.index);
-                if (isRef(value)) named.insert(value.toString(), name);
+                // On another page too: that page must still have it as it was.
+                if (isRef(value) && uses.value(value.toString()) == 1) named.insert(value.toString(), name);
                 if (entry.compare) compared.append(objects.resolve(value));
             }
             summary.remove(QStringLiteral("/Annots"));

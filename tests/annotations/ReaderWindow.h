@@ -16,6 +16,8 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPageSize>
+#include <QPointingDevice>
+#include <QTabletEvent>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QQuickWindow>
@@ -87,7 +89,8 @@ struct Reader final {
         notes->setService(service.get());
 
         window.resize(900, 1000);
-        view = new View{window.contentItem()};
+        view = new View;
+        view->setParentItem(window.contentItem()); // now it sees the window's pen events
         view->setPosition({0, 40});
         view->setSize({900, 960});
         view->setController(controller.get());
@@ -122,6 +125,25 @@ struct Reader final {
     void mouse(QEvent::Type type, QPointF p, Qt::KeyboardModifiers keys = {}, Qt::MouseButton button = Qt::LeftButton) {
         const auto buttons = type == QEvent::MouseButtonRelease ? Qt::MouseButtons{} : Qt::MouseButtons{button};
         QMouseEvent event{type, p, window.mapToGlobal(p), type == QEvent::MouseMove ? Qt::NoButton : button, buttons, keys};
+        QCoreApplication::sendEvent(&window, &event);
+    }
+    // A pen as Windows sends it: the pen event, then a mouse event with its place.
+    void stylus(QEvent::Type type, QPointF p, double pressure, QPointingDevice::PointerType end = QPointingDevice::PointerType::Pen) {
+        static const QPointingDevice tip{QStringLiteral("pen"), 1, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                                         QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2};
+        static const QPointingDevice back{QStringLiteral("eraser"), 2, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Eraser,
+                                          QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2};
+        const bool up = type == QEvent::TabletRelease;
+        QTabletEvent event{type, end == QPointingDevice::PointerType::Eraser ? &back : &tip, p, window.mapToGlobal(p), pressure, 0, 0, 0, 0, 0, {},
+                           type == QEvent::TabletMove ? Qt::NoButton : Qt::LeftButton, up ? Qt::MouseButtons{} : Qt::MouseButtons{Qt::LeftButton}};
+        QCoreApplication::sendEvent(&window, &event);
+        mouse(up ? QEvent::MouseButtonRelease : type == QEvent::TabletPress ? QEvent::MouseButtonPress : QEvent::MouseMove, p);
+    }
+    void finger(QEvent::Type type, QPointF p) {
+        static const QPointingDevice screen{QStringLiteral("screen"), 3, QInputDevice::DeviceType::TouchScreen, QPointingDevice::PointerType::Finger,
+                                            QInputDevice::Capability::Position, 10, 0};
+        QMouseEvent event{type, p, window.mapToGlobal(p), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::MouseButtons{} : Qt::MouseButtons{Qt::LeftButton}, {}, &screen};
         QCoreApplication::sendEvent(&window, &event);
     }
     void drag(const std::vector<QPointF>& path, Qt::KeyboardModifiers keys = {}) {

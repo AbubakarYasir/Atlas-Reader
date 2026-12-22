@@ -99,6 +99,16 @@ tracked in the [closure ledger](baselines/N1_N5_CLOSURE.md).
 
 **Reconcile (N5.4):** when a book opens and its PDF outline differs from the base Atlas read before, the outlines are matched (title and page in reading order, then title, then same parent and page). Atlas follows the PDF where the reader did nothing; keeps the reader's own bookmarks and changes; marks a conflict where both changed one bookmark, or the PDF dropped one the reader changed (kept, never lost); drops only untouched PDF bookmarks the PDF dropped; and waits for the reader's go-ahead if that would remove most of them (a reading problem looks the same). All of it is one transaction. A conflict is settled by the reader: keep Atlas's version, or take the PDF's.
 
+**Comments (N6):** the same rules, read and matched on their own.
+
+- Every finished stroke, note and change is stored at once, before any save. If Atlas or Windows stops, what can be lost is the stroke under the pen or the words of a note still being typed.
+- A comment Atlas saved and the PDF no longer has is never dropped in silence: an older copy of the file came back, or another program removed it. It stays, marked, and the reader keeps or removes it, one by one or all at once. Removing can be undone.
+- A comment another program wrote goes when the PDF drops it, unless the reader changed it. A reply to it becomes a note.
+- Words older than the ones Atlas knows never replace them; that is a conflict.
+- When pages were added or removed, comments are found again on their new pages, and the reader's unsaved ones move with their neighbours. Where nothing shows how far the pages moved, Atlas says how many comments to check.
+- While Atlas waits to hear which book or which file this is (another book in its place, an interrupted save), no comment can be added or changed.
+- A comment that two pages share is changed or deleted only on the page where the reader did it.
+
 **Save a Copy (N5.4):** the same verified write into a new file, for books Atlas may not change in place (read-only, in use, signed, certified). A PDF whose own security forbids changing its outline gets no changed copy either. The original and the overlay stay as they are. A changed copy of a signed/certified PDF is not represented as retaining the original signature validity.
 
 ## Import and export (N5.5)

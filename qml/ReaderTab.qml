@@ -748,8 +748,9 @@ Rectangle {
                 onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                 onExportRequested: hub.exportComments("all", false)
                 onIdentityRequested: tab.preferencesPageRequested("identity")
-                differentBook: bookmarkModel.statusReason === "differentBook"
+                held: hub.held
                 onDifferentBookRequested: differentBook.open()
+                onRecoveryRequested: recoveryDialog.open()
             }
             Rectangle { // splitter: drag to resize, double-click to hide (Foxit)
                 Layout.preferredWidth: 6

@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 
 namespace atlas::app {
 
@@ -37,6 +38,8 @@ constexpr double keptDetail = 0.08;       // points; finer than any screen or pr
 constexpr double grabSlop = 3.0;          // points around a line that still select it
 constexpr qreal handleReach = 9.0;        // logical pixels around a handle
 constexpr int restingHandMs = 1000;
+constexpr std::size_t mostJoinedStrokes = 50;
+constexpr std::size_t mostJoinedPoints = 2000;
 constexpr double steadyShare = 0.45;      // of the way to the pointer, when steadying
 constexpr double noteSide = 20.0;         // points
 constexpr double textPadding = 2.0;       // points
@@ -707,7 +710,11 @@ void ReaderViewport::finishStroke() {
     Annotation ink = *live_;
     Stroke stroke = simplify(ink.strokes.back(), pageSize(gesturePage_), keptDetail);
     const Annotation* last = strokeJoins_ ? annotations_->editor().find(lastDrawing_) : nullptr;
-    const bool joins = last != nullptr && last->page == ink.page && last->color == ink.color && last->width == ink.width
+    // A page of handwriting is many drawings: one that only grew would make each stroke slower.
+    const auto points = [](const Annotation& a) {
+        return std::accumulate(a.strokes.begin(), a.strokes.end(), std::size_t{0}, [](std::size_t n, const Stroke& s) { return n + s.points.size(); });
+    };
+    const bool joins = last != nullptr && last->strokes.size() < mostJoinedStrokes && points(*last) < mostJoinedPoints && last->page == ink.page && last->color == ink.color && last->width == ink.width
                        && last->opacity == ink.opacity && last->state == StorageState::localOnly;
     if (!joins || !annotations_->addStroke(lastDrawing_, stroke)) {
         ink.strokes = {std::move(stroke)};

@@ -55,7 +55,7 @@ AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path,
         result.status = Status::pdfUnread;
         return result;
     }
-    ReconcileResult merged = reconcile(snapshot.stored, pdf.annotations, newId);
+    ReconcileResult merged = reconcile(snapshot.stored, pdf.annotations, newId, {snapshot.source.pageCount, pdf.pageCount});
     const auto stored = store.replace(documentId, snapshot.stored.revision,
                                       {merged.annotations, merged.pdfVersions, {revision, pdf.fileId, pdf.pageCount}, {}});
     result.stored = {std::move(merged.annotations), std::move(merged.pdfVersions), revision, stored};
@@ -64,6 +64,8 @@ AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path,
     result.removed = merged.removed;
     result.returned = merged.returned;
     result.conflicts = merged.conflicts;
+    result.left = merged.left;
+    result.unplaced = merged.unplaced;
     result.status = Status::ready;
     return result;
 }
@@ -119,6 +121,7 @@ AnnotationService::AnnotationService(std::filesystem::path databasePath, QObject
 
 AnnotationService::~AnnotationService() {
     post([](Storage& storage) { storage.store.reset(); }); // after every queued write
+    thread_.requestInterruption(); // a PDF still being read is read at the next opening
     waitForIdle();
     thread_.quit();
     thread_.wait();
@@ -187,20 +190,27 @@ void AnnotationService::flush(const std::string& documentId, std::int64_t revisi
     });
 }
 
-void AnnotationService::resolve(const std::string& documentId, const std::string& id, ConflictChoice choice,
+void AnnotationService::resolve(const std::string& documentId, std::vector<std::string> ids, ConflictChoice choice,
                                 QObject* receiver, std::function<void(AnnotationOpenResult)> done) {
-    post([this, documentId, id, choice, target = QPointer<QObject>{receiver},
+    post([this, documentId, ids = std::move(ids), choice, target = QPointer<QObject>{receiver},
           callback = std::move(done)](Storage& storage) mutable {
         AnnotationOpenResult result;
         try {
             auto& store = storage.open();
             StoreSnapshot snapshot = store.load(documentId);
-            auto settled = resolveConflict(snapshot.stored, id, choice);
-            if (settled.ok) {
-                ReplaceCommit commit{settled.stored.annotations, settled.stored.pdfVersions, snapshot.source, {}};
-                if (settled.dropped) commit.discarded.push_back(id);
-                store.replace(documentId, snapshot.stored.revision, commit);
+            std::vector<std::string> dropped;
+            bool any = false;
+            StoredAnnotations now = snapshot.stored;
+            for (const std::string& id : ids) {
+                auto settled = resolveConflict(now, id, choice);
+                if (!settled.ok) continue;
+                any = true;
+                now = std::move(settled.stored);
+                if (settled.dropped) dropped.push_back(id);
             }
+            if (any)
+                store.replace(documentId, snapshot.stored.revision,
+                              {std::move(now.annotations), std::move(now.pdfVersions), snapshot.source, std::move(dropped)});
             result.stored = store.load(documentId).stored;
             result.status = AnnotationOpenResult::Status::ready;
         } catch (const std::exception&) {

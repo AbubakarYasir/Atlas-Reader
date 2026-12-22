@@ -42,6 +42,9 @@ class AnnotationDocument : public QObject {
     Q_PROPERTY(int count READ count NOTIFY changed)
     Q_PROPERTY(int unsavedCount READ unsavedCount NOTIFY changed) // not in the PDF yet
     Q_PROPERTY(int conflictCount READ conflictCount NOTIFY changed)
+    Q_PROPERTY(int leftCount READ leftCount NOTIFY changed) // of these, the ones the PDF no longer has
+    // Atlas's own whose page may have another number since pages were added or removed.
+    Q_PROPERTY(int unplacedCount MEMBER unplaced_ NOTIFY unplacedChanged)
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
     // What the selection has in common: count, kind and page ("" and -1 when mixed),
     // color, opacity, width, fontSize, contents, editable, markup. Empty without one.
@@ -70,6 +73,7 @@ public:
     [[nodiscard]] int count() const;
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] int conflictCount() const;
+    [[nodiscard]] int leftCount() const;
     [[nodiscard]] QStringList selection() const;
     [[nodiscard]] QVariantMap selectionInfo() const;
     [[nodiscard]] bool showAll() const { return showAll_; }
@@ -95,6 +99,7 @@ public:
     Q_INVOKABLE QString reply(const QString& id, const QString& text); // the reply's ID, or ""
     Q_INVOKABLE bool remove(const QString& id);
     Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
+    Q_INVOKABLE void resolveLeft(bool keep); // every one the PDF no longer has
     // What a save would write now: {added, changed, removed}.
     Q_INVOKABLE QVariantMap saveCounts() const;
 
@@ -146,10 +151,11 @@ signals:
     void showAllChanged();
     void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
+    void unplacedChanged();
     void refused(const QString& reason);
     void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.
-    void pdfFollowed(int added, int updated, int removed, int conflicts);
+    void pdfFollowed(int added, int updated, int removed, int conflicts, int left);
 
 private:
     void opened(AnnotationOpenResult result);
@@ -161,6 +167,7 @@ private:
     void flush();
     void continueSave();
     bool allowed(); // says so when a save is why not
+    void resolveAll(std::vector<std::string> ids, bool keepAtlas);
     void drag(const std::function<annotations::EditResult()>& edit);
 
     QPointer<AnnotationService> service_;
@@ -179,6 +186,7 @@ private:
     std::vector<std::string> dragged_;
     bool notStored_{false};
     bool showAll_{true};
+    int unplaced_{0};
     QTimer retry_;
     std::vector<std::function<void()>> later_; // see afterSave
     void doLater();

@@ -185,6 +185,62 @@ void checkConflictKept() {
     require(kept != nullptr && kept->state == StorageState::localOnly && kept->contents == "first thought", "Kept as Atlas's own.");
 }
 
+// An older copy of the book comes back after a save.
+void checkOlderCopy() {
+    Book book{"A020_annotations.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    for (int i = 0; i < 5; ++i) document.add(stroke(0.1 * i));
+    settle(document);
+    document.detach();
+    service.waitForIdle();
+    { // as after a save: the PDF has them under Atlas's names
+        SqliteAnnotationStore store{book.profile};
+        auto known = store.load("book-1");
+        for (auto& a : known.stored.annotations) {
+            if (a.state != StorageState::localOnly) continue;
+            a.state = StorageState::embedded;
+            a.pdfName = a.id;
+            a.pdfIndex = static_cast<std::uint32_t>(a.order);
+        }
+        store.replace("book-1", known.stored.revision, {known.stored.annotations, known.stored.pdfVersions, {"another copy", known.source.fileId, 3}, {}});
+    }
+    int left = 0;
+    QObject::connect(&document, &AnnotationDocument::pdfFollowed, [&](int, int, int, int gone) { left = gone; });
+    open(document, book);
+    const auto removed = document.editor().all().back()->id;
+    require(document.editor().pdfVersion(removed) == nullptr, "The last one is gone from the PDF.");
+    require(left == 5 && document.leftCount() == 5 && document.count() == 24, "Nothing goes without a word: " + std::to_string(document.count()));
+    require(document.editor().saveSnapshot().refusal == "resolveFirst", "A save waits for the answer.");
+    document.resolveLeft(true);
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "keeping");
+    require(document.leftCount() == 0 && document.unsavedCount() == 5 && document.count() == 24, "All are kept at once.");
+
+    // Removing them all is one step back.
+    document.detach();
+    service.waitForIdle();
+    {
+        SqliteAnnotationStore store{book.profile};
+        auto known = store.load("book-1");
+        for (auto& a : known.stored.annotations) {
+            if (a.state != StorageState::localOnly) continue;
+            a.state = StorageState::conflict;
+            a.pdfName = a.id;
+            a.pdfIndex = static_cast<std::uint32_t>(a.order);
+        }
+        store.replace("book-1", known.stored.revision, {known.stored.annotations, known.stored.pdfVersions, known.source, {}});
+    }
+    open(document, book);
+    require(document.leftCount() == 5, "They ask again.");
+    document.resolveLeft(false);
+    waitFor([&] { return document.status() != QStringLiteral("loading"); }, "removing");
+    require(document.count() == 19 && document.leftCount() == 0, "All are removed.");
+    require(document.undo() && document.count() == 24 && document.unsavedCount() == 5, "Undo brings them back.");
+    settle(document);
+}
+
 void checkUnreadPdf() {
     Book book{"A008_password_rc4_40.pdf"};
     AnnotationService service{book.profile};
@@ -208,6 +264,7 @@ int main(int argc, char** argv) {
         checkBook();
         checkTwoAtOnce();
         checkConflictKept();
+        checkOlderCopy();
         checkUnreadPdf();
     } catch (const std::exception& error) {
         std::cerr << "Annotation document test failed: " << error.what() << '\n';

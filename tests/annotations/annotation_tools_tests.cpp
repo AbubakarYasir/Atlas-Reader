@@ -52,6 +52,64 @@ void checkPen() {
     require(r.notes->undo() && near(r.pixel(r.at(0.4, 0.5)), Qt::blue), "One undo brings it back.");
 }
 
+void checkStylus() {
+    Reader r{writeBook};
+    r.view->setProperty("joinStrokesMs", 0);
+    r.pen(View::PencilTool, Qt::blue, 8);
+    const auto draw = [&](double y, QPointingDevice::PointerType end = QPointingDevice::PointerType::Pen) {
+        r.stylus(QEvent::TabletPress, r.at(0.2, y), 0.1, end);
+        for (int i = 1; i <= 20; ++i) r.stylus(QEvent::TabletMove, r.at(0.2 + 0.02 * i, y), 0.1 + 0.04 * i, end);
+        r.stylus(QEvent::TabletRelease, r.at(0.6, y), 0, end);
+    };
+    draw(0.5);
+    require(r.notes->count() == 1, "The pen draws.");
+    const Stroke line = r.notes->editor().all().front()->strokes.front();
+    require(line.pressure.size() == line.points.size() && line.pressure.front() < line.pressure.back(), "Pressing harder is kept.");
+
+    // Its other end rubs out, whatever tool is in hand, and the tool stays.
+    draw(0.5, QPointingDevice::PointerType::Eraser);
+    require(r.notes->count() == 0 && r.view->tool() == View::PencilTool, "The eraser end erases.");
+    require(r.notes->undo() && r.notes->count() == 1, "One undo.");
+
+    // A resting hand does nothing; a while after, a finger moves the page and never draws.
+    draw(0.6);
+    const auto swipe = [&] {
+        r.finger(QEvent::MouseButtonPress, r.at(0.5, 0.8));
+        for (int i = 1; i <= 8; ++i) r.finger(QEvent::MouseMove, r.at(0.5, 0.8 - 0.03 * i));
+        r.finger(QEvent::MouseButtonRelease, r.at(0.5, 0.56));
+    };
+    const double before = r.view->contentY();
+    swipe();
+    require(r.notes->count() == 2 && r.view->contentY() == before, "A resting hand is left out.");
+    settle(1100);
+    swipe();
+    require(r.notes->count() == 2 && r.view->contentY() > before, "A finger moves the page.");
+
+    r.view->setProperty("penPressure", false);
+    r.measure();
+    draw(0.3);
+    require(r.notes->editor().all().back()->strokes.front().pressure.empty(), "Pressure can be switched off.");
+}
+
+// Handwriting stays quick: a drawing takes only so many strokes, then a new one begins.
+void checkLongWriting() {
+    Reader r{writeBook};
+    r.view->setProperty("joinStrokesMs", 60000);
+    r.pen(View::PencilTool, Qt::blue, 2);
+    for (int i = 0; i < 120; ++i) {
+        const double x = 0.1 + 0.006 * i;
+        r.mouse(QEvent::MouseButtonPress, r.at(x, 0.5));
+        r.mouse(QEvent::MouseMove, r.at(x + 0.004, 0.52));
+        r.mouse(QEvent::MouseButtonRelease, r.at(x + 0.004, 0.52));
+    }
+    std::size_t strokes = 0;
+    for (const auto* a : r.notes->editor().all()) {
+        strokes += a->strokes.size();
+        require(a->strokes.size() <= 50, "No drawing grows without end.");
+    }
+    require(strokes == 120 && r.notes->count() == 3, "Every stroke is there: " + std::to_string(strokes));
+}
+
 void checkMarkerAndColors() {
     Reader r{writeBook};
     r.pen(View::MarkerTool, QColor{255, 224, 0}, 20, 0.5);
@@ -216,7 +274,8 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting},
-        {"text", checkText}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations}};
+        {"text", checkText}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {
             check();

@@ -23,7 +23,9 @@ struct ReconcileResult final {
     std::size_t updated{};   // changed in the PDF, followed
     std::size_t removed{};   // gone from the PDF, nothing local lost
     std::size_t returned{};  // deleted in Atlas but changed in the PDF since: shown again
-    std::size_t conflicts{}; // both changed: the reader decides
+    std::size_t conflicts{}; // the reader decides: both changed, or the reader's own has left the PDF
+    std::size_t left{};      // of these, the ones the PDF no longer has
+    std::size_t unplaced{};  // Atlas's own on a page that may have another number now
     std::size_t matched{};   // of the PDF's earlier annotations, still there
 };
 
@@ -31,13 +33,21 @@ struct ReconcileResult final {
 // they save, so those are compared with a small tolerance.
 [[nodiscard]] bool sameLook(const Annotation& a, const Annotation& b);
 
-// `reading` is what the PDF has now, in page and drawing order, without IDs.
+// How many pages the PDF had and has. 0: not known.
+struct PageCounts final {
+    std::uint32_t before{};
+    std::uint32_t now{};
+};
+
+// `reading` is what the PDF has now, in page and drawing order, without IDs. When the
+// number of pages changed, annotations found again show how far the pages moved.
 [[nodiscard]] ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Annotation>& reading,
-                                        const std::function<std::string()>& newId);
+                                        const std::function<std::string()>& newId, PageCounts pages = {});
 
 // The reader's decision about a conflict. Keeping Atlas's version makes it a change
 // to be saved (or Atlas's own again, when the PDF no longer has it); taking the
-// PDF's drops Atlas's, and with it an annotation that has left the PDF.
+// PDF's drops Atlas's, and with it an annotation that has left the PDF. A reply to one
+// that was dropped becomes a note in its place.
 enum class ConflictChoice : std::uint8_t { keepAtlas, takePdf };
 struct Resolution final {
     bool ok{false};

@@ -111,7 +111,7 @@ void checkLocalWork() {
     second[1].contents = "edited after I deleted it";
     second.erase(second.begin() + 2); // the one I also changed
     const auto both = again(stored, second);
-    require(both.conflicts == 2 && find(both.annotations, id[0])->state == StorageState::conflict
+    require(both.conflicts == 2 && both.left == 1 && find(both.annotations, id[0])->state == StorageState::conflict
                 && find(both.annotations, id[0])->contents == "mine",
             "Two different changes are a conflict, and mine is what shows.");
     require(find(both.pdfVersions, id[0])->contents == "theirs", "The PDF's version is kept beside it.");
@@ -146,6 +146,126 @@ void checkInterruptedSave() {
             "One already written to the PDF is not shown twice.");
 }
 
+Annotation saved(Annotation a, std::string id, std::string when = "2026-12-20T10:00:00Z") {
+    a.id = id;
+    a.pdfName = std::move(id); // as after a save
+    a.modified = std::move(when);
+    return a;
+}
+
+// A sync program put back an older copy: nothing the reader wrote goes without a word.
+void checkOlderCopy() {
+    const Annotation theirs = inPdf(0, 0.1, "not Atlas's");
+    std::vector<Annotation> now{theirs};
+    for (int i = 1; i <= 40; ++i) now.push_back(saved(inPdf(i, 0.1 + 0.02 * i, "mine"), "own-" + std::to_string(i)));
+    StoredAnnotations stored;
+    stored.annotations = now;
+    stored.annotations[0].id = "theirs";
+    auto old = again(stored, {theirs});
+    require(old.left == 40 && old.conflicts == 40 && old.removed == 0 && old.annotations.size() == 41, "Every one is kept and asks.");
+    require(again(stored, {now.begin() + 1, now.end()}).removed == 1, "One that another program wrote follows the PDF.");
+
+    StoredAnnotations kept{old.annotations, old.pdfVersions, "rev-2", 2};
+    auto one = resolveConflict(kept, "own-1", ConflictChoice::keepAtlas);
+    require(one.ok && !one.dropped && find(one.stored.annotations, "own-1")->state == StorageState::localOnly, "Kept: Atlas's own again.");
+    require(resolveConflict(kept, "own-1", ConflictChoice::takePdf).dropped, "Or removed.");
+    const auto back = again(one.stored, now);
+    require(back.conflicts == 0 && back.added == 0 && back.annotations.size() == 41, "The newer copy returns: all is settled.");
+
+    // The older copy has the comment with earlier words.
+    StoredAnnotations edited;
+    edited.annotations = {saved(inPdf(0, 0.1, "the long version"), "own", "2026-12-21T10:00:00Z")};
+    const auto shorter = again(edited, {saved(inPdf(0, 0.1, "short"), "own", "2026-12-20T10:00:00Z")});
+    require(shorter.conflicts == 1 && find(shorter.annotations, "own")->contents == "the long version"
+                && find(shorter.pdfVersions, "own")->contents == "short", "Older words never replace newer ones.");
+    const auto newer = again(edited, {saved(inPdf(0, 0.1, "longer still"), "own", "2026-12-22T10:00:00Z")});
+    require(newer.updated == 1 && find(newer.annotations, "own")->contents == "longer still", "A later edit is followed.");
+}
+
+// Someone deleted the comment I answered.
+void checkLostParent() {
+    std::string parent;
+    const auto stored = after({inPdf(0, 0.1, "question"), inPdf(1, 0.3)}, [&](AnnotationEditor& editor, const std::vector<Annotation>& read) {
+        parent = read[0].id;
+        Annotation answer;
+        answer.id = "answer";
+        answer.kind = Kind::note;
+        answer.rect = {0.1, 0.1, 0.13, 0.13};
+        answer.contents = "my answer";
+        answer.replyTo = parent;
+        require(editor.add(answer).ok, "Reply.");
+    });
+    const auto alone = again(stored, {inPdf(1, 0.3)});
+    const auto* note = find(alone.annotations, "answer");
+    require(note != nullptr && note->replyTo.empty() && note->contents == "my answer" && note->state == StorageState::localOnly,
+            "The reply stays, as a note.");
+    StoredAnnotations asked = stored;
+    for (auto& a : asked.annotations) {
+        if (a.id == parent) a.state = StorageState::conflict;
+    }
+    const auto dropped = resolveConflict(asked, parent, ConflictChoice::takePdf);
+    require(dropped.dropped && find(dropped.stored.annotations, "answer")->replyTo.empty(), "The same when the reader lets the comment go.");
+}
+
+Annotation onPage(Annotation a, std::uint32_t page) {
+    a.page = page;
+    return a;
+}
+
+// Another program put a page in front, or took one out.
+void checkMovedPages() {
+    std::vector<Annotation> first;
+    for (std::uint32_t page = 0; page < 6; page += 2) first.push_back(onPage(inPdf(static_cast<int>(page), 0.1 + 0.05 * page, "p"), page));
+    first[1].pdfName = "named";
+    std::string changed, deleted;
+    const auto stored = after(first, [&](AnnotationEditor& editor, const std::vector<Annotation>& read) {
+        changed = read[1].id;
+        deleted = read[2].id;
+        require(editor.setContents(changed, "mine").ok && editor.remove(std::vector<std::string>{deleted}).ok, "Change and delete.");
+        for (const std::uint32_t page : {2u, 3u, 5u}) {
+            Annotation own = onPage(inPdf(20 + static_cast<int>(page), 0.6), page);
+            own.id = "own-" + std::to_string(page);
+            own.state = StorageState::localOnly;
+            own.pdfRef.clear();
+            require(editor.add(own).ok, "Atlas's own.");
+        }
+    });
+    auto second = first;
+    for (auto& a : second) {
+        a.page += 1;
+        a.pdfRef = std::to_string(a.order + 50) + " 0 R";
+    }
+    const auto pages = [&](const std::vector<Annotation>& reading, PageCounts count) {
+        auto result = reconcile(stored, reading, nextId, count);
+        AnnotationEditor editor{"doc"};
+        const auto loaded = editor.load({result.annotations, result.pdfVersions, "rev-2", 2});
+        require(loaded.ok, loaded.ok ? "" : "The result does not open: " + loaded.rejected.front().reason);
+        return result;
+    };
+    const auto front = pages(second, {6, 7});
+    require(front.added == 0 && front.removed == 0 && front.conflicts == 0 && front.unplaced == 0, "Every comment is found on its new page.");
+    require(find(front.annotations, changed)->page == 3 && find(front.annotations, changed)->contents == "mine"
+                && find(front.annotations, changed)->state == StorageState::localOverride, "A change goes with it.");
+    require(find(front.annotations, deleted)->state == StorageState::locallyHidden, "A deletion is remembered.");
+    require(find(front.annotations, "own-2")->page == 3 && find(front.annotations, "own-3")->page == 4 && find(front.annotations, "own-5")->page == 6,
+            "Atlas's own move with their page.");
+
+    // One page less, and nothing on the pages says which: say so, and stay inside the book.
+    StoredAnnotations bare;
+    for (const auto& a : stored.annotations) {
+        if (a.state == StorageState::localOnly) bare.annotations.push_back(a);
+    }
+    const auto unknown = reconcile(bare, {}, nextId, {6, 5});
+    require(unknown.unplaced == 3 && find(unknown.annotations, "own-5")->page == 4, "A guess is told, and no comment is left outside the book.");
+
+    // The page count is the same: one comment was taken to another page, the others stay.
+    auto carried = first;
+    carried[1].page = 4;
+    const auto moved = pages(carried, {6, 6});
+    require(moved.conflicts == 0 && moved.added == 0 && find(moved.annotations, changed)->page == 4 && find(moved.annotations, "own-2")->page == 2,
+            "Only what was moved is moved.");
+}
+
 void checkTwins() {
     // Two that look the same and were renumbered: never guess, never lose work.
     const std::vector<Annotation> first{inPdf(0, 0.1), inPdf(1, 0.1)};
@@ -170,6 +290,9 @@ int main() {
         checkLocalWork();
         checkInterruptedSave();
         checkTwins();
+        checkOlderCopy();
+        checkLostParent();
+        checkMovedPages();
     } catch (const std::exception& error) {
         std::cerr << "Annotation reconcile test failed: " << error.what() << '\n';
         return 1;

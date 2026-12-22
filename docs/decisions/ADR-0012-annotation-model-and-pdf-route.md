@@ -60,9 +60,11 @@ reach the PDF.
    undoing a change gives back what the PDF has. An annotation is never stored
    as `Embedded` unless it matches that version. Reading the PDF again follows
    the PDF where the reader did nothing, keeps all local work, and marks a
-   conflict where both changed the same annotation. Annotations are matched by
-   the PDF's own name for them (`/NM`), then by look and place; an uncertain
-   match is never made.
+   conflict where both changed the same annotation, where the PDF has older
+   words than Atlas, and where one Atlas saved is no longer in the PDF.
+   Annotations are matched by the PDF's own name for them (`/NM`), then by look
+   and place on the page, then by look over the whole book, so they are found
+   when pages move; an uncertain match is never made.
    Atlas edits an annotation only when it can write back all of its look. One
    with a dashed or cloudy border, a fill, a callout, mixed text formatting, a
    reply link or a lock is shown read-only.

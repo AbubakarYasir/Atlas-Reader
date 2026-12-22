@@ -26,6 +26,12 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Books saved by Atlas or another program no longer show as missing after the next scan.
 - A bookmark that is already in the PDF is not added a second time.
 - An interrupted save can be repaired after the book was moved.
+- When an older copy of a PDF comes back, the comments you had saved are kept and Atlas asks what to do with them. Before, they disappeared.
+- Comments stay on their page when another program adds or removes pages.
+- A reply whose comment was deleted in another program no longer stops every save. It becomes a note.
+- Deleting or changing a comment that two pages share works, and only on the page you chose.
+- Comments wait while an interrupted save is being settled, so none are lost when the original is restored.
+- A long piece of handwriting no longer makes each new stroke slower.
 
 **Library**
 

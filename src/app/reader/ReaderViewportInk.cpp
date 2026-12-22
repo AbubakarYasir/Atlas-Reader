@@ -1515,7 +1515,8 @@ void ReaderViewport::askSelection(std::function<void(quint64)> ask) {
         return;
     }
     selectionBusy_ = true;
-    QMetaObject::invokeMethod(textWorker_, [ask = std::move(ask), id = ++selectionRequest_] { ask(id); }, Qt::QueuedConnection);
+    sentSelection_ = ++selectionRequest_;
+    QMetaObject::invokeMethod(textWorker_, [ask = std::move(ask), id = sentSelection_] { ask(id); }, Qt::QueuedConnection);
 }
 
 // The words from where the drag began to the pointer, over as many pages as lie between.

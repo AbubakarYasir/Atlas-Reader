@@ -106,6 +106,11 @@ Item {
     Connections {
         target: hub.view
         function onToolChanged() { hub.useStyle(CommentTools.styleOf(hub.view.tool)) }
+        function onSelectionSettled() {
+            const tool = hub.toolWaits
+            hub.toolWaits = -1
+            if (tool >= 0) hub.useTool(tool)
+        }
         function onSearchHitsMarked(count) { hub.say(I18n.t("comments.markedHits", count)) }
         function onMarkedTextReady(texts) { comments.addMarkedText(texts); hub.finishCopy() }
         function onNoteRequested(id, again) { if (again && hub.overlay.isNoteOpen(id)) hub.overlay.closeNote(id); else hub.overlay.openNote(id) }
@@ -114,10 +119,13 @@ Item {
         function onCornersMenuRequested(x, y) { cornersMenu.popup(hub.view, x, y) }
     }
 
-    // Marks the selected text at once; without one, the tool is chosen.
+    // Marks the selected text at once; without one, the tool is chosen. Right after a
+    // drag the words may still be on their way.
+    property int toolWaits: -1
     function useTool(tool) {
         overlay.finishWriting() // a click on the ribbon leaves the keyboard where it was
         if (!annotations.canEdit && CommentTools.styleOf(tool).length > 0) { warn(CommentTools.refusal(annotations.status)); return }
+        if (CommentTools.marksText(tool) && !CommentTools.marksText(view.tool) && view.selecting()) { toolWaits = tool; return }
         if (CommentTools.marksText(tool) && view.selectedText.length > 0) { mark(tool); return }
         view.tool = view.tool === tool ? ReaderViewport.HandTool : tool
         view.forceActiveFocus()

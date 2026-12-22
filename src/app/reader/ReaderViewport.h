@@ -393,7 +393,9 @@ public:
     Q_INVOKABLE [[nodiscard]] QRectF searchHitPlace() const;
     Q_INVOKABLE void clearSearch();
     // joined: the lines of a paragraph as one, words divided at a line's end as one.
+    // Right after a drag the words may still be on their way: copying waits for them.
     Q_INVOKABLE void copySelection(bool joined = false);
+    Q_INVOKABLE bool selecting() const; // then selectionSettled() follows
     Q_INVOKABLE void selectAll(); // the whole book; copying reads it in the background
     Q_INVOKABLE void selectAllOnPage();
     Q_INVOKABLE void clearSelection();
@@ -465,6 +467,7 @@ signals:
     void hasTextChanged(); // also later than the rest, when the text begins far into the book
     void searchChanged();
     void selectionChanged();
+    void selectionSettled();
     void toolChanged();
     void autoScrollChanged();
     void handSelectsTextChanged();
@@ -752,6 +755,8 @@ private:
     bool searchWantsFirstHit_{};
     int searchFromPage_{}; // zero-based page the search started on
     quint64 selectionRequest_{};
+    quint64 sentSelection_{};       // the one the worker has; clearing makes it unwanted
+    std::optional<bool> copyWaits_; // Copy was asked before the words came: joined or not
     struct SelectedLines final {
         int page{};
         QVariantList rects; // page points

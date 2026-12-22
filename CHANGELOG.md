@@ -99,6 +99,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Closing a book while a question about it is open closes the question too.
 - A shape picked in the Drawing menu stays chosen when it was already in use. A screen reader hears whether a colour is for the line, the border or the inside.
 - The keyboard stays in a note, a reply or a bookmark's name opened from a menu. It went back to the page a moment later, and the rest of the words were taken as tool letters.
+- Copy and Highlight pressed right after selecting wait for the words you chose, also on a slow computer. Before, they could take the words chosen earlier, or none.
+- In the contrast themes of Windows, controls that cannot be used now are a clear gray instead of almost invisible.
+- A comment deleted while one of its answers was being changed no longer causes an error.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

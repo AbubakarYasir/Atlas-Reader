@@ -461,12 +461,22 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
     }
     restartCaretBlink();
     runCaretMoves();
+    if (copyWaits_ && !selecting()) copySelection(*std::exchange(copyWaits_, std::nullopt));
     if (selectionArrived_ && markupPending_ >= 0) markWhenSelected();
     if (selectionArrived_ && insertAt_) insertWhenPlaced();
     if (selectionArrived_ && remarkPending_) remarkWhenSelected();
+    if (!selecting()) emit selectionSettled();
+}
+
+bool ReaderViewport::selecting() const {
+    return nextSelection_ || !caretMoves_.empty() || (selectionBusy_ && sentSelection_ == selectionRequest_);
 }
 
 void ReaderViewport::copySelection(bool joined) {
+    if (selecting()) {
+        copyWaits_ = joined;
+        return;
+    }
     if (!hasSelection()) return;
     if (!copyAllowed_) {
         emit copyRefused();
@@ -520,12 +530,15 @@ void ReaderViewport::selectAllOnPage() {
 }
 
 void ReaderViewport::clearSelection() {
+    const bool waited = selecting();
+    copyWaits_.reset();
     ++selectionRequest_;
     nextSelection_ = nullptr;
     caretMoves_.clear();
     if (caretMode_) caret_.anchor = caret_.head;
     else caret_ = {};
     update();
+    if (waited) emit selectionSettled();
     if (!hasSelection() && selection_.empty()) return;
     selection_.clear();
     selectedText_.clear();
@@ -586,7 +599,8 @@ void ReaderViewport::runCaretMoves() {
     const auto page = static_cast<std::size_t>(currentPage_ - 1);
     const auto r = layout_.pageRect(page);
     const QPointF at = contentToPoints(page, {r.x + r.width / 2, std::clamp(contentY_ + 8.0, r.y, r.bottom())});
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id = ++selectionRequest_, from = caret_, move, extend, page = static_cast<int>(page), at] {
+    sentSelection_ = ++selectionRequest_;
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id = sentSelection_, from = caret_, move, extend, page = static_cast<int>(page), at] {
         worker->moveCaret(id, from.anchor, from.head, move, extend, from.goalX, page, at);
     }, Qt::QueuedConnection);
 }

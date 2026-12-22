@@ -1162,7 +1162,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         break;
     case Qt::Key_C:
     case Qt::Key_Insert:
-        if (!ctrl || !hasSelection()) return QQuickItem::keyPressEvent(event);
+        if (!ctrl || (!hasSelection() && !selecting())) return QQuickItem::keyPressEvent(event);
         copySelection();
         break;
     case Qt::Key_A:

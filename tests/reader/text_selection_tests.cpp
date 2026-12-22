@@ -194,6 +194,23 @@ void checkBox() {
     require(QGuiApplication::clipboard()->text() == QStringLiteral("Apples\tSeven Pears\tEight"), "Or without the line breaks: " + QGuiApplication::clipboard()->text().toStdString());
 }
 
+// A quick hand: copied before the worker could answer.
+void checkQuickCopy() {
+    Text t;
+    t.click(t.pt(61, 94));
+    QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+    for (int i = 0; i < 3; ++i) t.key(Qt::Key_Right, Qt::ShiftModifier);
+    require(t.view->selecting(), "The words are still on their way.");
+    t.view->copySelection();
+    waitFor([] { return QGuiApplication::clipboard()->text() == QStringLiteral("One"); }, "Copy takes all three letters");
+    // Given up before they came: nothing is copied.
+    for (int i = 0; i < 3; ++i) t.key(Qt::Key_Right, Qt::ShiftModifier);
+    t.view->copySelection();
+    t.view->clearSelection();
+    settle(200);
+    require(QGuiApplication::clipboard()->text() == QStringLiteral("One") && !t.view->selecting(), "Cleared words are not copied.");
+}
+
 void checkWholeBook() {
     Text t;
     int copied = 0;
@@ -444,7 +461,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"marked hits", checkMarkedHits}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"marked hits", checkMarkedHits}, {"addresses", checkAddresses},   {"quick copy", checkQuickCopy}, {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

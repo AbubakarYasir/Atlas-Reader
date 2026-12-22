@@ -47,9 +47,12 @@ Rectangle {
             return
         }
         covering = false
+        // At once: a window opened by the command gives the keyboard back to who has it now.
         if (returnFocus && returnFocus.visible && returnFocus.enabled) returnFocus.forceActiveFocus(Qt.OtherFocusReason)
+        else pageRequested()
         returnFocus = null
     }
+    signal pageRequested() // the keyboard has nowhere to go back to
 
     component StageItem: AbstractButton {
         id: stageItem
@@ -65,10 +68,10 @@ Rectangle {
         Keys.onUpPressed: step(false)
         Keys.onDownPressed: step(true)
         // Up and Down go round the list the item is in.
+        readonly property bool inStage: true
         function step(forward) {
-            let next = stageItem.nextItemInFocusChain(forward)
-            while (next && next !== stageItem && next.parent !== stageItem.parent) next = next.nextItemInFocusChain(forward)
-            if (next) next.forceActiveFocus(Qt.TabFocusReason)
+            const items = Array.from(stageItem.parent.children).filter(one => one.inStage === true && one.visible && one.enabled).sort((a, b) => a.y - b.y)
+            if (items.length > 0) items[(items.indexOf(stageItem) + (forward ? 1 : -1) + items.length) % items.length].forceActiveFocus(Qt.TabFocusReason)
         }
         Accessible.role: Accessible.MenuItem
         Accessible.name: text

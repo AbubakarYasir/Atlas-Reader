@@ -848,10 +848,10 @@ ApplicationWindow {
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
                         onUnstoredCloseRequested: (tab) => readerDialogs.askUnstored(tab)
                         onSaveCloseRequested: (tab) => readerDialogs.askSave(tab)
+                        onTabRemoved: (tab) => readerDialogs.forget(tab)
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onCommandRequested: (command) => root.runCommand(command)
                         onProblemReported: (text) => readerDialogs.showProblem(text)
-                        onTabRemoved: (tab) => readerDialogs.forget(tab)
                         onProblemSolved: (text) => readerDialogs.notices.solved(text)
                     }
                 }
@@ -863,6 +863,7 @@ ApplicationWindow {
                 visible: false
                 z: 10
                 onCloseRequested: visible = false
+                onPageRequested: root.enterPage()
                 onOpenFileRequested: { visible = false; pdfDialog.open() }
                 onOpenFolderRequested: (folder) => { visible = false; pdfDialog.currentFolder = readerController.fileUrl(folder); pdfDialog.open() }
                 onPreferencesRequested: { visible = false; preferencesDialog.openPage("") }

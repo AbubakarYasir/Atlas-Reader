@@ -98,6 +98,7 @@ Rectangle {
     function startRename(row) {
         if (!canEdit || row < 0) return
         const data = rowData(row)
+        if (data.nodeId === undefined) return // the list was read again
         if (data.storage === "locally_hidden" || data.storage === "conflict") {
             problemReported(I18n.t(data.storage === "conflict" ? "bookmarks.refused.resolveFirst" : "bookmarks.refused.unhideFirst"))
             return

@@ -86,6 +86,13 @@ Rectangle {
         else if (action === "flatten") saveCopy(true)
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
+        else if (action === "signs") {
+            for (const id of hub.annotations.selectPage(0) ? hub.annotations.selection : []) if (!CommentTools.isTyped(hub.annotations.info(id).kind)) hub.annotations.setContents(id, "یہاں کیا مراد ہے؟")
+            view.selectAnnotation(first, false)
+            view.forceActiveFocus()
+            view.focusedAnnotation = first
+        }
+        else if (action === "corners") { view.tool = ReaderViewport.PolygonTool; view.cornersMenuRequested(200, 160) }
         else if (action === "filter") commentsPanel.openFilter()
         else if (action === "turned") {
             hub.addTyped("textbox", 0, Qt.rect(0.35, 0.3, 0.3, 0.05), Qt.point(0, 0), "گھمائے ہوئے الفاظ\nturned words", 14)
@@ -1067,6 +1074,7 @@ Rectangle {
                     caretMode: preferences.textCursor
                     onCaretPassed: (text) => Accessible.announce(text)
                     onFocusedLinkChanged: if (focusedLink.rects !== undefined) Accessible.announce(tab.linkName(focusedLink))
+                    onFocusedAnnotationChanged: if (focusedAnnotation.length > 0) Accessible.announce(overlay.commentTip(hub.annotations.info(focusedAnnotation)))
                     focus: tab.visible
                     Keys.onTabPressed: event => {
                         if (AppState.chromeHidden && !miniBar.shown) {

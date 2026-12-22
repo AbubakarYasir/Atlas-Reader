@@ -454,18 +454,25 @@ Item {
     }
     signal typed(string tool, int page, rect box, point tip, string text, real points)
 
-    // ------------------------------------------------- who wrote it, on hover
+    // ---------------- what it is, who wrote it and its words, under the pointer or reached with Tab
+    function commentTip(about) {
+        const words = CommentTools.isTyped(about.kind) ? "" : about.contents || ""
+        return [I18n.t(CommentTools.kind(about.kind).key), I18n.content(about.author || ""), I18n.content(words.length > 300 ? words.slice(0, 300) + "…" : words)]
+            .filter(line => line.length > 0).join("\n")
+    }
     Item {
         id: hover
-        readonly property string id: overlay.view.hoveredAnnotation
+        readonly property bool byKey: overlay.view.focusedAnnotation.length > 0 && overlay.view.activeFocus
+        readonly property string id: byKey ? overlay.view.focusedAnnotation : overlay.view.hoveredAnnotation
         property var about: ({})
         readonly property rect mark: { overlay.tick; return overlay.view.frameOf(id) }
         onIdChanged: about = id.length > 0 ? overlay.annotations.info(id) : ({})
         x: mark.x; y: mark.y; width: mark.width; height: mark.height
-        readonly property string words: [about.author || "", CommentTools.isTyped(about.kind) ? "" : (about.contents || "")].filter(s => s.length > 0).join("\n")
         AtlasToolTip {
-            visible: hover.words.length > 0 && hover.id.length > 0 && !overlay.view.drawing && !overlay.chosen && !overlay.isNoteOpen(hover.id)
-            text: I18n.content(hover.words.length > 300 ? hover.words.slice(0, 300) + "…" : hover.words)
+            // Under the comment for the keyboard: over it is its small bar.
+            y: hover.byKey ? hover.height + Theme.sm : -implicitHeight - Theme.xs
+            visible: hover.id.length > 0 && hover.about.kind !== undefined && !overlay.view.drawing && (hover.byKey || !overlay.chosen) && !overlay.isNoteOpen(hover.id)
+            text: hover.about.kind !== undefined ? overlay.commentTip(hover.about) : ""
         }
     }
 }

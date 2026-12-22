@@ -114,6 +114,7 @@ private:
     [[nodiscard]] bool pageHasText(int page) const;
     [[nodiscard]] int letterAt(int page, QPointF at, bool nearest);
     [[nodiscard]] QRectF boxOf(int page, std::size_t start, std::size_t length) const;
+    void readBox(int page, const QRectF& box, QStringList& lines, QVariantList& rects);
     [[nodiscard]] const std::u16string& textOf(int page); // the last page asked for is kept
     [[nodiscard]] atlas::reader::TextSpot spotAt(int page, QPointF at);
     [[nodiscard]] QRectF caretAt(atlas::reader::TextSpot spot);

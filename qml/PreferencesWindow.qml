@@ -153,6 +153,8 @@ ApplicationWindow {
         property bool keepTool
         property bool wordsInNote
         property bool commentBar
+        property bool noteSigns
+        property bool inkChooses
         property bool openNewNotes
         property bool tidyShapes
         property int noteTextSize
@@ -174,7 +176,7 @@ ApplicationWindow {
         "snapshotDpi", "recentLimit", "themeMode", "skin", "themeColor",
         "pageGaps", "recheckOnReturn", "showDocumentStatus", "updateCheckDays", "installUpdates",
         "askBeforeSave", "welcomeAgain", "askBeforeClose", "identityName", "identityOrganization", "identityEmail",
-        "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes",
+        "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes", "noteSigns", "inkChooses",
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
         "doubleClickClosesTab", "askBeforeCloseAll", "textCursor"
@@ -832,6 +834,11 @@ ApplicationWindow {
                                         onToggled: draft.tidyShapes = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.commenting.tidyShapesHint") }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.inkChooses")
+                                        checked: draft.inkChooses
+                                        onToggled: draft.inkChooses = checked
+                                    }
                                 }
                                 SettingsGroup {
                                     title: I18n.t("prefs.commenting.notes")
@@ -844,6 +851,11 @@ ApplicationWindow {
                                         text: I18n.t("prefs.commenting.openNewNotes")
                                         checked: draft.openNewNotes
                                         onToggled: draft.openNewNotes = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.noteSigns")
+                                        checked: draft.noteSigns
+                                        onToggled: draft.noteSigns = checked
                                     }
                                     AtlasCheckBox {
                                         text: I18n.t("prefs.commenting.bar")

@@ -168,6 +168,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     autoBookmarks_ = cleanAutoBookmarks(choices);
     openNewNotes_ = settings.value(QStringLiteral("openNewNotes"), false).toBool();
     commentBar_ = settings.value(QStringLiteral("commentBar"), true).toBool();
+    noteSigns_ = settings.value(QStringLiteral("noteSigns"), true).toBool();
+    inkChooses_ = settings.value(QStringLiteral("inkChooses"), false).toBool();
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
     eraserSize_ = numberIn(settings, QStringLiteral("eraserSize"), 12.0, 2.0, 72.0);
@@ -1010,6 +1012,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
     settings.setValue(QStringLiteral("openNewNotes"), openNewNotes_);
     settings.setValue(QStringLiteral("commentBar"), commentBar_);
+    settings.setValue(QStringLiteral("noteSigns"), noteSigns_);
+    settings.setValue(QStringLiteral("inkChooses"), inkChooses_);
     for (auto choice = autoBookmarks_.cbegin(); choice != autoBookmarks_.cend(); ++choice)
         settings.setValue(QStringLiteral("autoBookmarks/") + choice.key(), *choice);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);

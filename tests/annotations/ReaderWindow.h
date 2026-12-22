@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QHoverEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPageSize>
@@ -126,6 +127,10 @@ struct Reader {
         const auto buttons = type == QEvent::MouseButtonRelease ? Qt::MouseButtons{} : Qt::MouseButtons{button};
         QMouseEvent event{type, p, window.mapToGlobal(p), type == QEvent::MouseMove ? Qt::NoButton : button, buttons, keys};
         QCoreApplication::sendEvent(&window, &event);
+    }
+    void hover(QPointF p) {
+        QHoverEvent event{QEvent::HoverMove, p - view->position(), window.mapToGlobal(p), QPointF{}};
+        QCoreApplication::sendEvent(view, &event);
     }
     // A pen as Windows sends it: the pen event, then a mouse event with its place.
     void stylus(QEvent::Type type, QPointF p, double pressure, QPointingDevice::PointerType end = QPointingDevice::PointerType::Pen,

@@ -58,6 +58,7 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     setCursor(Qt::OpenHandCursor);
     connect(this, &QQuickItem::activeFocusChanged, this, [this] {
         if (linkFocus_) update();
+        if (spaceHeld_ && !hasActiveFocus()) letGoOfSpace();
         restartCaretBlink();
     });
     connect(&caretTimer_, &QTimer::timeout, this, [this] {
@@ -1095,8 +1096,8 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
-    // Tab goes through the links in view, then on to the rest of the window.
-    if ((event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) && !ctrl && focusNextLink(event->key() == Qt::Key_Tab ? 1 : -1)) {
+    // Tab goes through the links and comments in view, then on to the rest of the window.
+    if ((event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) && !ctrl && focusNext(event->key() == Qt::Key_Tab ? 1 : -1)) {
         event->accept();
         return;
     }
@@ -1187,7 +1188,16 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         if (ctrl) previousPage();
         else scrollByPages(-1.0);
         break;
-    case Qt::Key_Space: scrollByPages(shift ? -1.0 : 1.0); break;
+    case Qt::Key_Space:
+        // With another tool on, Space held down is the Hand; pressed and let go it scrolls.
+        if (tool_ == HandTool) {
+            scrollByPages(shift ? -1.0 : 1.0);
+        } else if (!event->isAutoRepeat() && !pressed_) {
+            spaceHeld_ = true;
+            spaceUsed_ = false;
+            updateToolCursor();
+        }
+        break;
     case Qt::Key_Home:
         goToPage(1);
         break;
@@ -1228,6 +1238,17 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
+void ReaderViewport::keyReleaseEvent(QKeyEvent* event) {
+    if (event->key() != Qt::Key_Space || event->isAutoRepeat() || !spaceHeld_) return QQuickItem::keyReleaseEvent(event);
+    letGoOfSpace();
+    if (!spaceUsed_) scrollByPages(event->modifiers().testFlag(Qt::ShiftModifier) ? -1.0 : 1.0);
+    event->accept();
+}
+
+void ReaderViewport::letGoOfSpace() {
+    spaceHeld_ = false;
+    updateToolCursor();
+}
 
 // ----------------------------------------------------------------- textures
 
@@ -1451,6 +1472,16 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             const auto lines = allLines_.find(static_cast<int>(page));
             if (lines == allLines_.end()) continue;
             for (const QVariant& r : lines->second) addRect(pointsToContent(page, r.toRectF()).translated(shift), QColor{11, 79, 174, 80});
+        }
+    }
+    // The sign of a note: a small sheet with two lines, seen on every paper.
+    for (auto page = band->first; page <= band->last; ++page) {
+        for (const auto& [id, place] : signs(page)) {
+            const QColor line{0x33, 0x33, 0x33};
+            addRect(place, line);
+            addRect(place.adjusted(1, 1, -1, -1), Qt::white);
+            const qreal row = place.height() / 3;
+            for (const int at : {1, 2}) addRect({place.x() + 3, std::round(place.y() + at * row), place.width() - 6, 1}, line);
         }
     }
     if (const QRectF caret = caretPlace(); !caret.isEmpty() && caretOn_ && hasActiveFocus()) addRect(caret, isDarkPaper(readingColors_) ? Qt::white : Qt::black);

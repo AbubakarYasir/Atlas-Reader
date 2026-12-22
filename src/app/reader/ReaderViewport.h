@@ -122,6 +122,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool tidyShapes MEMBER tidyShapes_ NOTIFY inkStyleChanged) // the pencil held still makes a rough shape tidy
     Q_PROPERTY(bool keepTool MEMBER keepTool_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool wordsInNote MEMBER wordsInNote_ NOTIFY inkStyleChanged) // a new mark's note has the marked words
+    Q_PROPERTY(bool inkChooses MEMBER inkChooses_ NOTIFY inkStyleChanged) // a click with the pencil on a drawing chooses it
+    Q_PROPERTY(bool noteSigns MEMBER noteSigns_ WRITE setNoteSigns NOTIFY inkStyleChanged) // at marks and shapes with a note
     // The selected annotations' frame in item coordinates; empty when none is in view.
     Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
@@ -134,9 +136,11 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QRectF textSelectionFrame READ textSelectionFrame NOTIFY selectionFrameChanged) // the selected text
     Q_PROPERTY(bool selectingText READ selectingText NOTIFY drawingChanged) // the text drag is still going on
     Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
+    Q_PROPERTY(bool cornersDropped READ cornersDropped NOTIFY drawingChanged) // a shape was given up and can come back
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
     Q_PROPERTY(bool autoScrollPaused READ autoScrollPaused NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
+    Q_PROPERTY(QString focusedAnnotation MEMBER focusedAnnotation_ NOTIFY focusedAnnotationChanged) // the one Tab has reached, or ""
     // What the link does (PdfPlaces::actionOf); empty when there is none.
     Q_PROPERTY(QVariantMap hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
     Q_PROPERTY(QRectF hoveredLinkPlace READ hoveredLinkPlace NOTIFY hoveredLinkChanged)
@@ -270,6 +274,7 @@ public:
     void setInkColor(const QColor& color);
     void setInkWidth(qreal width);
     void setEraserSize(qreal size);
+    void setNoteSigns(bool show);
     [[nodiscard]] QRectF selectionFrame() const;
     [[nodiscard]] bool selectionResizable() const;
     [[nodiscard]] bool selectionTurnable() const;
@@ -308,6 +313,10 @@ public:
     // fontSize, family, bold, italic, underline, strikeout, align of all selected typed text; one step.
     Q_INVOKABLE bool styleText(const QVariantMap& changes);
     Q_INVOKABLE bool undoCorner(); // takes back the last corner clicked; false when none is being drawn
+    [[nodiscard]] Q_INVOKABLE bool cornersMakeShape() const; // there are enough of them
+    Q_INVOKABLE void endCorners(bool keep);
+    [[nodiscard]] bool cornersDropped() const { return !dropped_.empty(); }
+    Q_INVOKABLE bool bringBackCorners(); // of the shape given up last; false when there is none
     Q_INVOKABLE bool pasteAt(qreal x, qreal y); // comments, with their middle at a place in the view
     // Where a point of a page (fractions) is in the view, and the size of a page point there.
     Q_INVOKABLE QRectF placeOf(int page, const QRectF& box) const; // of a part of the page, as shown now
@@ -412,6 +421,7 @@ signals:
     void focusedLinkChanged();
     void pagePictureChanged(int page);
     void hoveredAnnotationChanged();
+    void focusedAnnotationChanged();
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
     void linkRequested(const QVariantMap& action); // a link that leads elsewhere than to a page
@@ -444,12 +454,14 @@ signals:
     void textboxRequested(int page, const QRectF& box); // page fractions
     void calloutRequested(int page, const QRectF& box, const QPointF& tip);
     void annotationMenuRequested(const QString& id, qreal x, qreal y);
+    void cornersMenuRequested(qreal x, qreal y); // a right click while a shape is clicked together
 
 protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) override;
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -499,6 +511,7 @@ private:
     void finishStroke();
     void finishShape();
     void finishSelecting(bool byLasso);
+    void rubOver(QPointF itemPos);
     void updateShape(QPointF itemPos, Qt::KeyboardModifiers modifiers);
     void addCorner(QPointF itemPos, Qt::KeyboardModifiers modifiers);
     void updateCorners(QPointF itemPos, Qt::KeyboardModifiers modifiers); // the next corner follows the pointer
@@ -507,6 +520,14 @@ private:
     [[nodiscard]] QPointF itemPoint(std::size_t page, atlas::annotations::Point at) const;
     [[nodiscard]] const atlas::annotations::Annotation* onlySelected() const;
     [[nodiscard]] int gripAt(QPointF itemPos) const;
+    [[nodiscard]] bool holdsWithTool() const;
+    bool chooseWithTool(QPointF itemPos);
+    [[nodiscard]] std::string ownKindAt(QPointF itemPos) const; // what a click with this drawing tool chooses, or ""
+    [[nodiscard]] QRectF signPlace(const atlas::annotations::Annotation& annotation) const;
+    [[nodiscard]] std::vector<std::pair<std::string, QRectF>> signs(std::size_t page) const; // topmost last
+    [[nodiscard]] QString signAt(QPointF itemPos) const;
+    void setFocusedAnnotation(const QString& id);
+    void letGoOfSpace();
     void remarkTo(QPointF itemPos);
     void remarkWhenSelected();
     [[nodiscard]] atlas::annotations::TextEdit fitted(const atlas::annotations::Annotation& typed, const QString& text, double fontSize,
@@ -516,6 +537,7 @@ private:
     [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, 8 turns, or -1
     [[nodiscard]] QPointF upright(QPointF itemPos, QPointF middle) const; // seen from a turned selection
     [[nodiscard]] int activeTool() const {
+        if (spaceHeld_) return HandTool;
         if (penErasing_ || (penHeld_ && penButton_ == 1)) return EraserTool;
         return penHeld_ ? static_cast<int>(LassoTool) : tool_;
     }
@@ -530,7 +552,7 @@ private:
         bool operator==(const PageLink&) const = default;
     };
     void followLink(const QVariantMap& link);
-    bool focusNextLink(int step);
+    bool focusNext(int step);
     void dropLinkFocus();
     [[nodiscard]] QRectF linkPlace(const PageLink& link) const;
     static void appendPageShadow(QSGNode* root, const QRectF& page, const QColor& color);
@@ -695,10 +717,13 @@ private:
     std::unordered_map<int, bool> linksRequested_;
     std::optional<PageLink> hoveredLink_;
     std::optional<PageLink> linkFocus_; // reached with Tab
+    QString focusedAnnotation_;         // the same for a comment; it is chosen too
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
-    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, -1 none of them
+    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, 11 one the tool chooses, 12 a sign, -1 none of them
+    bool spaceHeld_{};  // the Hand for as long as Space is down
+    bool spaceUsed_{};  // and it has moved the page
     QPointF pressPos_;
     QPointF pressScroll_;
     std::optional<std::size_t> pressPage_;
@@ -762,6 +787,8 @@ private:
     QString hoveredAnnotation_;
     bool keepTool_{false};
     bool wordsInNote_{false};
+    bool inkChooses_{false};
+    bool noteSigns_{true};
     bool tidyShapes_{false};
     bool tidied_{false};    // the stroke being drawn has become a shape
     QTimer holdTimer_;      // the pencil has not moved for a while
@@ -776,6 +803,8 @@ private:
     int turnedTo_{};
     std::vector<atlas::annotations::Point> lasso_;
     std::vector<atlas::annotations::Point> corners_; // of the shape being clicked together
+    std::vector<atlas::annotations::Point> dropped_; // of the one given up last, on gesturePage_
+    void forgetCorners();
     std::string remarking_;  // the mark whose words are being chosen anew
     std::optional<std::size_t> straightFrom_; // Shift: the stroke is straight from this point on
     bool remarkPending_{};   // the drag is over and waits for the text under it
@@ -787,6 +816,8 @@ private:
     int markupPending_{-1};   // a markup tool waits for the text under the drag
     bool selectionArrived_{};
     bool clickLetsGo_{}; // the press fell beside a selection
+    std::string clicked_; // chosen by a click with a drawing tool in hand
+    bool passedOver_{};   // the eraser went over something it does not rub out
     bool strokeJoins_{}; // begun soon enough after the last one
     QPointer<QQuickWindow> filtered_;
     std::unordered_map<atlas::reader::TextureKey, std::unordered_map<int, QImage>, atlas::reader::TextureKeyHash> tileUploads_;

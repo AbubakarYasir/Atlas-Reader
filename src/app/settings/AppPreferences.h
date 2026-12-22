@@ -86,6 +86,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QVariantMap autoBookmarks READ autoBookmarks WRITE setAutoBookmarks NOTIFY commentingChanged) // the last choices of Auto Create Bookmarks
     Q_PROPERTY(bool openNewNotes READ openNewNotes WRITE setOpenNewNotes NOTIFY commentingChanged)
     Q_PROPERTY(bool commentBar READ commentBar WRITE setCommentBar NOTIFY commentingChanged) // the small bar at a chosen comment
+    Q_PROPERTY(bool noteSigns READ noteSigns WRITE setNoteSigns NOTIFY commentingChanged)    // on the page, at marks and shapes with a note
+    Q_PROPERTY(bool inkChooses READ inkChooses WRITE setInkChooses NOTIFY commentingChanged) // a click with the pencil on a drawing chooses it
     Q_PROPERTY(bool wordsInNote READ wordsInNote WRITE setWordsInNote NOTIFY commentingChanged) // the marked words go into the note
     Q_PROPERTY(bool singleKeys READ singleKeys WRITE setSingleKeys NOTIFY commentingChanged)    // one letter chooses a tool
     Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
@@ -291,6 +293,10 @@ public:
     void setOpenNewNotes(bool open) { setCommenting(openNewNotes_, open); }
     [[nodiscard]] bool commentBar() const { return commentBar_; }
     void setCommentBar(bool show) { setCommenting(commentBar_, show); }
+    [[nodiscard]] bool noteSigns() const { return noteSigns_; }
+    void setNoteSigns(bool show) { setCommenting(noteSigns_, show); }
+    [[nodiscard]] bool inkChooses() const { return inkChooses_; }
+    void setInkChooses(bool on) { setCommenting(inkChooses_, on); }
     [[nodiscard]] bool wordsInNote() const { return wordsInNote_; }
     void setWordsInNote(bool copy) { setCommenting(wordsInNote_, copy); }
     [[nodiscard]] bool singleKeys() const { return singleKeys_; }
@@ -448,6 +454,8 @@ private:
     bool wordsInNote_{false};
     bool openNewNotes_{false};
     bool commentBar_{true};
+    bool noteSigns_{true};
+    bool inkChooses_{false};
     QVariantMap autoBookmarks_;
     bool singleKeys_{false};
     qreal eraserSize_{12.0};

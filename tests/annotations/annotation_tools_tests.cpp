@@ -358,6 +358,15 @@ void checkCorners() {
     r.drag({r.at(0.9, 0.6)});
     r.key(Qt::Key_Escape);
     require(r.notes->count() == 2 && !r.view->drawing(), "Escape drops the shape.");
+    require(r.view->property("cornersDropped").toBool() && r.view->bringBackCorners() && r.view->drawing(), "Undo brings its corners back.");
+    require(!r.view->bringBackCorners() && r.view->cornersMakeShape(), "Once, with both corners.");
+    int menus = 0;
+    QObject::connect(r.view, &View::cornersMenuRequested, r.view, [&] { ++menus; });
+    r.mouse(QEvent::MouseButtonPress, r.at(0.7, 0.7), {}, Qt::RightButton);
+    r.mouse(QEvent::MouseButtonRelease, r.at(0.7, 0.7), {}, Qt::RightButton);
+    require(menus == 1 && r.view->drawing(), "A right click asks what to do with it.");
+    r.view->endCorners(false);
+    require(r.notes->count() == 2 && !r.view->drawing(), "Cancel gives it up.");
     r.drag({r.at(0.6, 0.6)});
     r.drag({r.at(0.9, 0.6)});
     r.drag({r.at(0.9, 0.8)});
@@ -410,6 +419,164 @@ void checkGrips() {
     require(marker->kind == Kind::ink && marker->strokes[0].points.size() == 2
                 && std::abs(marker->strokes[0].points[0].y - marker->strokes[0].points[1].y) < 0.0001,
             "The highlighter draws a level line.");
+}
+
+// With a tool on, a click on a comment of its own kind chooses it; a drag still draws.
+void checkClickWithTool() {
+    Reader r{writeBook};
+    r.view->setProperty("keepTool", true);
+    r.pen(View::RectangleTool, Qt::red, 4);
+    r.drag({r.at(0.2, 0.3), r.at(0.6, 0.5)});
+    const std::string first = r.notes->selected().front();
+    r.notes->clearSelection();
+    r.hover(r.at(0.3, 0.3));
+    require(r.view->cursor().shape() == Qt::ArrowCursor, "An arrow over one of the same kind.");
+    r.hover(r.at(0.3, 0.7));
+    require(r.view->cursor().shape() == Qt::CrossCursor, "A cross where it draws.");
+    r.drag({r.at(0.3, 0.3)});
+    require(r.notes->count() == 1 && r.notes->selected() == std::vector{first} && r.view->tool() == View::RectangleTool, "Chosen, with the tool still on.");
+    r.drag({r.at(0.3, 0.3), r.at(0.3, 0.4)});
+    require(r.notes->count() == 1 && std::abs(r.notes->editor().find(first)->rect.top - 0.4) < 0.01, "Then it can be moved.");
+    r.notes->clearSelection();
+    r.drag({r.at(0.3, 0.4), r.at(0.5, 0.8)});
+    require(r.notes->count() == 2 && r.notes->selected().front() != first, "Not chosen, a drag from its edge draws the next one.");
+    r.notes->clearSelection();
+    r.view->setTool(View::EllipseTool);
+    r.drag({r.at(0.25, 0.4)});
+    require(r.notes->selection().isEmpty() && r.notes->count() == 2, "Another kind is left alone.");
+
+    // The pencil draws on drawings, unless the reader wants to choose them.
+    r.pen(View::PencilTool, Qt::blue, 6);
+    r.drag({r.at(0.1, 0.9), r.at(0.4, 0.9)});
+    r.drag({r.at(0.2, 0.9)});
+    require(r.notes->selection().isEmpty(), "A dot, as always.");
+    const int drawings = r.notes->count();
+    r.view->setProperty("inkChooses", true);
+    r.drag({r.at(0.3, 0.9)});
+    require(r.notes->selection().size() == 1 && r.notes->count() == drawings, "With the setting on, the drawing is chosen.");
+
+    // The Note tool stays too.
+    r.view->setTool(View::NoteTool);
+    r.drag({r.at(0.8, 0.2)});
+    require(r.view->tool() == View::NoteTool && r.notes->editor().find(r.notes->selected().front())->kind == Kind::note, "Keep Tool Selected holds for notes.");
+
+    // The eraser says why nothing happens.
+    QString why;
+    QObject::connect(r.notes.get(), &AnnotationDocument::refused, r.view, [&](const QString& reason) { why = reason; });
+    r.view->setTool(View::EraserTool);
+    r.drag({r.at(0.25, 0.38), r.at(0.25, 0.42)});
+    require(why == QStringLiteral("eraserInkOnly"), "Over a rectangle: " + why.toStdString());
+}
+
+// Space held down is the Hand while another tool is on.
+void checkSpace() {
+    Reader r{writeBook};
+    r.view->setZoom(2);
+    r.pen(View::RectangleTool, Qt::red, 4);
+    r.view->forceActiveFocus();
+    const double top = r.view->contentY();
+    r.key(Qt::Key_Space);
+    r.drag({{300, 600}, {300, 400}});
+    require(r.notes->count() == 0 && std::abs(r.view->contentY() - top - 200) < 2, "The page is pulled, nothing is drawn.");
+    const auto release = [&] {
+        QKeyEvent up{QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier};
+        QCoreApplication::sendEvent(&r.window, &up);
+    };
+    release();
+    require(std::abs(r.view->contentY() - top - 200) < 2 && r.view->tool() == View::RectangleTool, "Let go, the tool is back.");
+    r.key(Qt::Key_Space);
+    release();
+    require(r.view->contentY() > top + 300, "Pressed alone it scrolls.");
+}
+
+// Two pages in view: a frame over both, and the arrow keys for what it took.
+void checkOverTwoPages() {
+    Reader r{writeBook};
+    r.view->setZoom(0.5);
+    settle(300);
+    r.measure();
+    r.view->setProperty("keepTool", true);
+    r.pen(View::RectangleTool, Qt::red, 2);
+    r.drag({r.at(0.2, 0.8), r.at(0.4, 0.9)});
+    r.drag({r.at(0.5, 1.1), r.at(0.7, 1.2)});
+    require(r.notes->editor().onPage(0).size() == 1 && r.notes->editor().onPage(1).size() == 1, "One on each page.");
+    r.view->setTool(View::SelectAnnotationTool);
+    r.drag({r.at(0.1, 0.7), r.at(0.9, 1.3)});
+    require(r.notes->selection().size() == 2, "The frame goes on over the next page.");
+    const double left = r.notes->editor().onPage(1).front()->rect.left;
+    r.key(Qt::Key_Right, Qt::ShiftModifier);
+    require(std::abs((r.notes->editor().onPage(1).front()->rect.left - left) * 595 - 10) < 0.5
+                && std::abs((r.notes->editor().onPage(0).front()->rect.left - 0.2) * 595 - 10) < 2, "The arrows move both.");
+    require(r.notes->undo() && r.notes->editor().onPage(1).front()->rect.left == left, "One step.");
+}
+
+// Tab goes through comments as it goes through links.
+void checkTabThroughComments() {
+    Reader r{writeBook};
+    r.view->setProperty("keepTool", false);
+    r.pen(View::RectangleTool, Qt::red, 2);
+    r.drag({r.at(0.2, 0.6), r.at(0.4, 0.7)});
+    const QString low = r.notes->selection().front();
+    r.pen(View::RectangleTool, Qt::red, 2);
+    r.drag({r.at(0.2, 0.3), r.at(0.4, 0.4)});
+    const QString high = r.notes->selection().front();
+    r.notes->clearSelection();
+    r.view->forceActiveFocus();
+    r.key(Qt::Key_Tab);
+    require(r.notes->selection() == QStringList{high} && r.view->property("focusedAnnotation").toString() == high, "The upper one first.");
+    r.key(Qt::Key_Tab);
+    require(r.notes->selection() == QStringList{low}, "Then the lower one.");
+    r.key(Qt::Key_Backtab, Qt::ShiftModifier);
+    require(r.notes->selection() == QStringList{high}, "Shift+Tab goes back.");
+    QString asked;
+    QObject::connect(r.view, &View::noteRequested, r.view, [&](const QString& id) { asked = id; });
+    r.key(Qt::Key_Return);
+    require(asked == high, "Enter opens its note.");
+    r.key(Qt::Key_Escape);
+    require(r.notes->selection().isEmpty() && r.view->property("focusedAnnotation").toString().isEmpty(), "Esc lets go.");
+}
+
+// A mark or a shape with words has a small sign, and a click on it opens the note.
+void checkNoteSigns() {
+    Reader r{writeBook};
+    r.view->setProperty("keepTool", false);
+    r.pen(View::RectangleTool, Qt::red, 2);
+    r.drag({r.at(0.2, 0.3), r.at(0.4, 0.4)});
+    const QString id = r.notes->selection().front();
+    r.notes->clearSelection();
+    const auto dark = [&] {
+        settle(50);
+        const QImage image = r.window.grabWindow();
+        int count = 0;
+        for (int y = -8; y <= 8; ++y) {
+            for (int x = -8; x <= 8; ++x) count += near(image.pixelColor((r.at(0.4, 0.3) + QPointF(x, y)).toPoint()), QColor{0x33, 0x33, 0x33}, 6) ? 1 : 0;
+        }
+        return count;
+    };
+    require(dark() == 0, "No words, no sign.");
+    r.notes->setContents(id, QStringLiteral("why?"));
+    require(dark() > 30, "Words bring the sign: " + std::to_string(dark()));
+    QString asked;
+    QObject::connect(r.view, &View::noteRequested, r.view, [&](const QString& note) { asked = note; });
+    r.drag({r.at(0.4, 0.3)});
+    require(asked == id, "A click on it opens the note.");
+    r.notes->clearSelection();
+    r.view->setProperty("noteSigns", false);
+    require(dark() == 0, "It can be hidden.");
+}
+
+// A finger covers what it touches: its reach is wider, but something small can still be moved.
+void checkFingerReach() {
+    Reader r{writeBook};
+    r.view->setProperty("keepTool", false);
+    r.pen(View::RectangleTool, Qt::red, 4);
+    r.drag({r.at(0.3, 0.3), r.at(0.6, 0.6)});
+    const auto rect = [&] { return r.notes->editor().find(r.notes->selected().front())->rect; };
+    const QPointF beside = r.at(0.6, 0.6) + QPointF{18, 18};
+    r.finger(QEvent::MouseButtonPress, beside);
+    for (int step = 1; step <= 8; ++step) r.finger(QEvent::MouseMove, beside + QPointF{5.0 * step, 5.0 * step});
+    r.finger(QEvent::MouseButtonRelease, beside + QPointF{40, 40});
+    require(rect().right > 0.62 && std::abs(rect().left - 0.3) < 0.01, "The corner is caught from beside it.");
 }
 
 // The wrong words were marked: the ends of the mark are dragged, its note is kept.
@@ -607,7 +774,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting}, {"turning", checkTurning}, {"tidying", checkTidying},
-        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"clicks", checkClickWithTool}, {"space", checkSpace}, {"pages", checkOverTwoPages}, {"tab", checkTabThroughComments}, {"signs", checkNoteSigns}, {"finger", checkFingerReach}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

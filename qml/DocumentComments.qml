@@ -83,6 +83,8 @@ Item {
     }
     Binding { target: hub.view; property: "keepTool"; value: preferences.keepTool }
     Binding { target: hub.view; property: "tidyShapes"; value: preferences.tidyShapes }
+    Binding { target: hub.view; property: "noteSigns"; value: preferences.noteSigns }
+    Binding { target: hub.view; property: "inkChooses"; value: preferences.inkChooses }
     Binding { target: hub.view; property: "wordsInNote"; value: preferences.wordsInNote && hub.copyAllowed }
     Binding { target: hub.view; property: "eraserSize"; value: preferences.eraserSize }
     Binding { target: hub.view; property: "eraserPartial"; value: preferences.eraserPartial }
@@ -99,6 +101,7 @@ Item {
         function onNoteRequested(id) { hub.overlay.openNote(id) }
         function onCommentMade(id) { if (preferences.openNewNotes && !CommentTools.isTyped(annotations.info(id).kind)) hub.overlay.openNote(id) }
         function onAnnotationMenuRequested(id, x, y) { hub.openMenu(id, hub.view, x, y) }
+        function onCornersMenuRequested(x, y) { cornersMenu.popup(hub.view, x, y) }
     }
 
     // Marks the selected text at once; without one, the tool is chosen.
@@ -109,9 +112,9 @@ Item {
         view.tool = view.tool === tool ? ReaderViewport.HandTool : tool
         view.forceActiveFocus()
     }
-    readonly property bool canUndo: history.canUndo || view.drawing
+    readonly property bool canUndo: history.canUndo || view.drawing || view.cornersDropped
     function undo() {
-        if (view.undoCorner()) return   // of a shape still being drawn
+        if (view.undoCorner() || view.bringBackCorners()) return   // of a shape still being drawn, or given up with Esc
         overlay.finishWriting()
         history.undo()
     }
@@ -276,6 +279,12 @@ Item {
         say(I18n.t("comment.defaultSet"))
     }
     CommentPropertiesDialog { id: properties; annotations: annotations; view: hub.view; transientParent: hub.Window.window }
+    AtlasMenu { // a right click while a shape is clicked together, as in Foxit
+        id: cornersMenu
+        AtlasMenuItem { iconName: "checkmark"; text: I18n.t("comment.completeShape") + "\tEnter"; enabled: hub.view.drawing && hub.view.cornersMakeShape(); onTriggered: hub.view.endCorners(true) }
+        AtlasMenuItem { text: I18n.t("comment.removeCorner") + "\tBackspace"; onTriggered: hub.view.undoCorner() }
+        AtlasMenuItem { text: I18n.t("prefs.cancel") + "\tEsc"; onTriggered: hub.view.endCorners(false) }
+    }
     AtlasMenu {
         id: menu
         property var about: ({})

@@ -154,6 +154,9 @@ int main(int argc, char** argv) {
                         && usual.value(QStringLiteral("recentLimit")).toInt() == 20 && !usual.value(QStringLiteral("doubleClickClosesTab")).toBool(),
                     "The usual settings are those of a new profile.");
             require(prefs.commentBar() && !prefs.openNewNotes(), "Comments begin as they always did.");
+            require(prefs.noteSigns() && !prefs.inkChooses(), "A sign at each note, and the pencil draws on drawings.");
+            prefs.setNoteSigns(false);
+            prefs.setInkChooses(true);
             prefs.setCommentBar(false);
             prefs.setOpenNewNotes(true);
             prefs.trustLink(QStringLiteral("https://Shamela.WS/book/1?x=y"));
@@ -183,7 +186,7 @@ int main(int argc, char** argv) {
             require(!prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options persist.");
             require(!prefs.recentTabOrder() && !prefs.wheelSwitchesTabs() && prefs.doubleClickClosesTab() && !prefs.askBeforeCloseAll(), "Tab choices persist.");
             require(prefs.navPanel() == QStringLiteral("signatures"), "The Signatures panel stays open across restarts.");
-            require(!prefs.installUpdates() && !prefs.askBeforeSave() && !prefs.askBeforeClose() && !prefs.commentBar() && prefs.openNewNotes() && prefs.trustsLink(QStringLiteral("https://shamela.ws/x")), "What is not asked again stays so.");
+            require(!prefs.installUpdates() && !prefs.askBeforeSave() && !prefs.askBeforeClose() && !prefs.commentBar() && !prefs.noteSigns() && prefs.inkChooses() && prefs.openNewNotes() && prefs.trustsLink(QStringLiteral("https://shamela.ws/x")), "What is not asked again stays so.");
             require(prefs.welcomeShown() && prefs.updateCheckDays() == 7 && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
                         && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
                     "Welcome and update choices persist.");

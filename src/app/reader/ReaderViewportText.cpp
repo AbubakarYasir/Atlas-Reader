@@ -577,28 +577,46 @@ void ReaderViewport::dropLinkFocus() {
     update();
 }
 
-// The next link that can be seen, from the top of the view down. False when there is
-// none left that way: Tab then leaves the page.
-bool ReaderViewport::focusNextLink(int step) {
+void ReaderViewport::setFocusedAnnotation(const QString& id) {
+    if (id == focusedAnnotation_) return;
+    focusedAnnotation_ = id;
+    emit focusedAnnotationChanged();
+}
+
+// The next link or comment that can be seen, from the top of the view down. False when
+// there is none left that way: Tab then leaves the page.
+bool ReaderViewport::focusNext(int step) {
     const auto band = layout_.pageCount() == 0 ? std::nullopt : layout_.pagesInBand(contentY_, height());
     if (!band) return false;
-    std::vector<PageLink> seen;
+    struct Stop final {
+        QRectF place;
+        std::optional<PageLink> link;
+        std::string comment;
+    };
+    std::vector<Stop> seen;
     for (std::size_t page = band->first; page <= band->last; ++page) {
         if (singlePageMode() && layout_.rowOf(page) != singleRow_) continue; // not on the screen
-        const auto links = links_.find(static_cast<int>(page));
-        if (links == links_.end()) continue;
-        for (const QVariant& link : links->second) {
-            PageLink one{static_cast<int>(page), link.toMap()};
-            if (boundingRect().intersects(linkPlace(one))) seen.push_back(std::move(one));
+        if (const auto links = links_.find(static_cast<int>(page)); links != links_.end()) {
+            for (const QVariant& link : links->second) {
+                PageLink one{static_cast<int>(page), link.toMap()};
+                const QRectF place = linkPlace(one);
+                if (boundingRect().intersects(place)) seen.push_back({place, std::move(one), {}});
+            }
+        }
+        if (!annotations_ || !annotations_->showAll()) continue;
+        for (const annotations::Annotation* a : annotations_->editor().onPage(static_cast<std::uint32_t>(page))) {
+            if (a->hidden || !a->replyTo.empty()) continue;
+            const QRectF place = toItem(page, bounds(*a));
+            if (boundingRect().intersects(place)) seen.push_back({place, {}, a->id});
         }
     }
-    std::stable_sort(seen.begin(), seen.end(), [this](const PageLink& a, const PageLink& b) {
-        const QRectF one = linkPlace(a);
-        const QRectF two = linkPlace(b);
-        if (std::abs(one.top() - two.top()) > std::min(one.height(), two.height()) / 2) return one.top() < two.top();
-        return one.left() < two.left();
+    std::stable_sort(seen.begin(), seen.end(), [](const Stop& a, const Stop& b) {
+        if (std::abs(a.place.top() - b.place.top()) > std::min(a.place.height(), b.place.height()) / 2) return a.place.top() < b.place.top();
+        return a.place.left() < b.place.left();
     });
-    auto next = linkFocus_ ? std::find(seen.begin(), seen.end(), *linkFocus_) : seen.end();
+    // From the link reached last, or from the comment chosen, whichever way it was chosen.
+    const std::string chosen = annotations_ && annotations_->selected().size() == 1 ? annotations_->selected().front() : std::string{};
+    auto next = std::find_if(seen.begin(), seen.end(), [&](const Stop& stop) { return linkFocus_ ? stop.link == linkFocus_ : !stop.link && stop.comment == chosen; });
     if (next == seen.end()) {
         if (seen.empty()) {
             dropLinkFocus();
@@ -611,7 +629,15 @@ bool ReaderViewport::focusNextLink(int step) {
     } else {
         next += step;
     }
-    linkFocus_ = *next;
+    const Stop& stop = *next;
+    if (!stop.link) {
+        dropLinkFocus();
+        annotations_->select({stop.comment});
+        setFocusedAnnotation(QString::fromStdString(stop.comment));
+        return true;
+    }
+    if (annotations_) annotations_->clearSelection(); // Delete is not for a comment one has left
+    linkFocus_ = stop.link;
     emit focusedLinkChanged();
     update();
     return true;
@@ -731,6 +757,7 @@ void ReaderViewport::setTool(int tool) {
     if (tool == tool_) return;
     endGesture(true);
     tool_ = tool;
+    forgetCorners();
     markupPending_ = -1;
     lastDrawing_.clear(); // the next drawing is a new one
     // A click beside a selection only lets go of it. The first click of a tool just picked must do its work.
@@ -755,6 +782,7 @@ void ReaderViewport::askForMenu(qreal x, qreal y) {
 void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
     dropLinkFocus();
+    setFocusedAnnotation({});
     glideTimer_.stop();
     pull_.clear();
     pullClock_.start();
@@ -775,7 +803,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::RightButton && !penHeld_) {
         if (gesture_ != Gesture::none) {
-            if (gesture_ == Gesture::corners) endGesture(true);
+            if (gesture_ == Gesture::corners) emit cornersMenuRequested(event->position().x(), event->position().y());
             event->accept();
             return;
         }
@@ -921,6 +949,8 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         // A click: follow a link (any tool), otherwise put the caret there.
         if (clicks_ > 1 || dragFromCaret_) {
             // the words are chosen already
+        } else if (chooseWithTool(event->position())) {
+            // a mark of the tool's own kind
         } else if (pressPage_ && tool_ == SnapshotTool) { // takes the page
             const auto r = layout_.pageRect(*pressPage_);
             copyPicture({r.x, r.y, r.width, r.height});
@@ -952,7 +982,11 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    if (followsText(tool_)) {
+    if (const std::string own = ownKindAt(event->position()); !own.empty() && holdsWithTool() && own == clicked_) {
+        pressed_ = false;
+        endGesture(false);
+        emit noteRequested(QString::fromStdString(own));
+    } else if (followsText(tool_)) {
         if (clicks_ >= 3) { // Windows calls the fourth click a double one too
             event->accept();
             return;
@@ -993,7 +1027,8 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         if (hoveredLink_) setCursor(Qt::PointingHandCursor);
         else updateToolCursor();
     }
-    const QString over = drawing() ? QString{} : annotationAt(event->position().x(), event->position().y());
+    const QString sign = drawing() ? QString{} : signAt(event->position());
+    const QString over = drawing() ? QString{} : sign.isEmpty() ? annotationAt(event->position().x(), event->position().y()) : sign;
     if (over != hoveredAnnotation_) {
         hoveredAnnotation_ = over;
         emit hoveredAnnotationChanged();
@@ -1001,13 +1036,17 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     int kind = -1;
     if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
         kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
-        if (kind < 0 && !over.isEmpty()) kind = 9;
+        if (kind < 0 && !over.isEmpty()) kind = !sign.isEmpty() && tool_ != LassoTool ? 12 : 9;
+    } else if (annotations_) {
+        if (holdsWithTool()) kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
+        if (kind < 0 && !ownKindAt(event->position()).empty()) kind = 11;
     }
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
     if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
+    else if (kind == 11) setCursor(Qt::ArrowCursor);
+    else if (kind == 8 || kind == 12) setCursor(Qt::PointingHandCursor);
     else if (kind >= 9) setCursor(Qt::SizeAllCursor);
-    else if (kind == 8) setCursor(Qt::PointingHandCursor);
     else if (kind >= 0) { // from the top left, going round; a turned selection turns them along
         constexpr Qt::CursorShape shapes[] = {Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
         setCursor(shapes[(kind + static_cast<int>(std::lround(selectionTurn() / 45))) % 4]);

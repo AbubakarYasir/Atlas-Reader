@@ -7,7 +7,7 @@ ToolTip {
     property int wide: 320
     delay: 600
     padding: Theme.sm
-    contentWidth: Math.min(implicitContentWidth, wide)
+    contentWidth: Math.min(Math.ceil(contentItem.implicitWidth), wide)
     contentItem: Text {
         text: tip.text
         font.family: I18n.uiFamily

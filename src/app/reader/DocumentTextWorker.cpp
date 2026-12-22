@@ -682,10 +682,14 @@ void DocumentTextWorker::placeCaret(quint64 requestId, int page, QPointF at) {
 }
 
 void DocumentTextWorker::selectBox(quint64 requestId, int page, const QRectF& box) {
-    if (!document_ || page < 0 || page >= document_->pageCount() || box.isEmpty()) {
-        emit selected(requestId, {}, {}, {});
-        return;
-    }
+    QStringList lines;
+    QVariantList rects;
+    if (document_ && page >= 0 && page < document_->pageCount() && !box.isEmpty()) readBox(page, box, lines, rects);
+    if (closing()) return;
+    emit selected(requestId, lines.join(u'\n'), rects.isEmpty() ? QVariantList{} : QVariantList{QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rects}}}, {});
+}
+
+void DocumentTextWorker::readBox(int page, const QRectF& box, QStringList& lines, QVariantList& rects) {
     struct Piece final { QRectF place; QString text; bool leftwards; };
     std::vector<Piece> pieces;
     const std::u16string text = textOf(page);
@@ -749,8 +753,6 @@ void DocumentTextWorker::selectBox(quint64 requestId, int page, const QRectF& bo
         if (begin >= 0) takeColumns(begin, to, line.height());
     }
     std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.place.center().y() < b.place.center().y(); });
-    QStringList lines;
-    QVariantList rects;
     for (std::size_t i = 0; i < pieces.size();) {
         std::size_t end = i + 1;
         while (end < pieces.size() && pieces[end].place.center().y() < pieces[i].place.bottom()) ++end;
@@ -765,7 +767,6 @@ void DocumentTextWorker::selectBox(quint64 requestId, int page, const QRectF& bo
         lines << cells.join(u'\t');
         i = end;
     }
-    emit selected(requestId, lines.join(u'\n'), rects.isEmpty() ? QVariantList{} : QVariantList{QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rects}}}, {});
 }
 
 TextSpot DocumentTextWorker::movedCaret(TextSpot from, CaretMove move, double& goalX) {
@@ -891,7 +892,12 @@ void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
         if (closing()) return;
         if (mark.page < 0 || mark.page >= document_->pageCount()) continue;
         QStringList lines;
-        for (const QRectF& line : mark.lines) {
+        constexpr double tallestLine = 24; // points: a taller mark may be a box over several lines
+        if (mark.lines.size() == 1 && mark.lines.front().height() > tallestLine) {
+            QVariantList rects;
+            readBox(mark.page, mark.lines.front(), lines, rects);
+            for (QString& line : lines) line = line.simplified();
+        } else for (const QRectF& line : mark.lines) {
             // Along the middle of the line; a hair inside, or the neighbours come too.
             const double inset = std::min(1.0, line.width() / 4);
             const QString text = document_->getSelection(mark.page, {line.left() + inset, line.center().y()},

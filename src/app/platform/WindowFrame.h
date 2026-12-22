@@ -43,7 +43,7 @@ public:
     // As a click on the button of a system frame, with its movement on the screen.
     Q_INVOKABLE void toggleMaximized();
     // The window menu (Restore, Move, Size, Minimise, Maximise, Close) at the mouse.
-    Q_INVOKABLE void showSystemMenu();
+    Q_INVOKABLE void showSystemMenu(bool atPicture = false); // under the title bar's picture, or at the mouse
 
 public:
     // A press that became something else (press and hold): the item forgets it, so letting go is no click.

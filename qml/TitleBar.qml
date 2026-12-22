@@ -19,8 +19,11 @@ Rectangle {
     property bool canSave: false
     property bool canUndo: false
     property bool canRedo: false
-    property bool commentChosen: false
+    property string undoStep: "" // what Undo and Redo would take back or bring back
+    property string redoStep: ""
     property bool hasDocument: false
+    property var whyNot: (id) => ""
+    property var settingsFor: (words, most) => []
     property var bookmarks: null
     signal commandRequested(string command)
     signal bookRequested(string documentId, string path)
@@ -74,6 +77,12 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
             smooth: true
             Accessible.ignored: true
+            MouseArea { // as in every Windows program: a click opens the window's menu, a double click closes it
+                anchors.fill: parent
+                anchors.margins: -8
+                enabled: bar.customFrame
+                onPressed: atlasFrame.showSystemMenu(true)
+            }
         }
         Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 16; color: Qt.alpha(Theme.titleBarText, 0.45) }
 
@@ -120,7 +129,7 @@ Rectangle {
                 cornerRadius: 2
                 enabled: bar.canUndo
                 text: I18n.t("action.undo")
-                help: I18n.t("help.undo")
+                help: bar.undoStep || I18n.t("help.undo")
                 shortcutHint: "Ctrl+Z"
                 onClicked: bar.undoRequested()
             }
@@ -134,7 +143,7 @@ Rectangle {
                 cornerRadius: 2
                 enabled: bar.canRedo
                 text: I18n.t("action.redo")
-                help: I18n.t("help.redo")
+                help: bar.redoStep || I18n.t("help.redo")
                 shortcutHint: "Ctrl+Y"
                 onClicked: bar.redoRequested()
             }
@@ -147,7 +156,9 @@ Rectangle {
                 hoverColor: Theme.titleBarHover
                 cornerRadius: 2
                 text: I18n.t("cmd.mouseTouch")
-                help: I18n.t("help.touchMode")
+                help: I18n.t(preferences.touchMode ? "help.mouseMode" : "help.touchMode")
+                Accessible.checkable: true
+                Accessible.checked: preferences.touchMode
                 onClicked: preferences.touchMode = !preferences.touchMode
             }
         }
@@ -177,10 +188,9 @@ Rectangle {
             Layout.preferredHeight: Theme.qatButton
             Layout.leftMargin: Theme.sm
             Layout.rightMargin: bar.customFrame ? 6 : 10
-            canUndo: bar.canUndo
-            canRedo: bar.canRedo
-            commentChosen: bar.commentChosen
             hasDocument: bar.hasDocument
+            whyNot: bar.whyNot
+            settingsFor: bar.settingsFor
             bookmarks: bar.bookmarks
             onCommandRequested: (command) => bar.commandRequested(command)
             onBookRequested: (documentId, path) => bar.bookRequested(documentId, path)

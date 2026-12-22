@@ -12,6 +12,14 @@ DialogWindow {
 
     // Keys that are no command of their own.
     readonly property var others: [
+        { id: "nextScreen", key: "shortcuts.nextScreen", keys: "Page Down, Space" },
+        { id: "previousScreen", key: "shortcuts.previousScreen", keys: "Page Up, Shift+Space" },
+        { id: "tabRight", key: "shortcuts.tabRight", keys: "Ctrl+Shift+Page Down" },
+        { id: "tabLeft", key: "shortcuts.tabLeft", keys: "Ctrl+Shift+Page Up" },
+        { id: "deleteChosen", key: "shortcuts.deleteChosen", keys: "Delete" },
+        { id: "goToRibbon", key: "shortcuts.ribbon", keys: "F10" },
+        { id: "goToThePage", key: "shortcuts.page", keys: "F5" },
+        { id: "goToPanel", key: "shortcuts.panel", keys: "Ctrl+Shift+F5" },
         { id: "nextTab", key: "shortcuts.nextTab", keys: "Ctrl+Tab" },
         { id: "previousTab", key: "shortcuts.previousTab", keys: "Ctrl+Shift+Tab" },
         { id: "nextResult", key: "shortcuts.nextResult", keys: "F3" },
@@ -23,19 +31,18 @@ DialogWindow {
         { id: "rightPanel", key: "shortcuts.rightPanel", keys: "Shift+F4" },
         { id: "nextPart", key: "shortcuts.nextPart", keys: "F6" },
         { id: "previousPart", key: "shortcuts.previousPart", keys: "Shift+F6" },
-        { id: "ribbon", key: "ribbon.collapse", keys: "Ctrl+F11" },
         { id: "commandSearch", key: "commandCenter.open", keys: "Alt+Q" },
         { id: "menu", key: "shortcuts.menu", keys: "Shift+F10" },
         { id: "leave", key: "shortcuts.leave", keys: "Esc" }
     ]
     readonly property var groups: [
-        { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveAs", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "preferences", "exit"] },
-        { key: "shortcuts.pages", ids: ["goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "previousView", "nextView", "autoScroll"] },
+        { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveAs", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "tabRight", "tabLeft", "preferences", "exit"] },
+        { key: "shortcuts.pages", ids: ["goToPage", "nextScreen", "previousScreen", "firstPage", "previousPage", "nextPage", "lastPage", "previousView", "nextView", "autoScroll"] },
         { key: "ribbon.view", ids: ["zoomIn", "zoomOut", "zoomTo", "actualSize", "fitPage", "fitWidth", "fitVisible", "rotateClockwise", "rotateCounterclockwise", "readMode", "fullScreen", "togglePanels", "rightPanel", "ribbon"] },
-        { key: "ribbon.edit", ids: ["undo", "redo", "copy", "cut", "paste", "pasteInPlace", "selectAll", "deselect", "find", "search", "nextResult", "previousResult", "bookmark"] },
-        { key: "shortcuts.tools", ids: ["hand", "selectText", "snapshot", "textCursor"] },
+        { key: "ribbon.edit", ids: ["undo", "redo", "copy", "cut", "paste", "pasteInPlace", "selectAll", "deselect", "deleteChosen", "find", "search", "nextResult", "previousResult", "bookmark"] },
+        { key: "shortcuts.tools", ids: ["hand", "selectText", "marqueeZoom", "snapshot", "textCursor"] },
         { key: "ribbon.comment", ids: [] }, // the comment tools, and what is said below
-        { key: "ribbon.accessibility", ids: ["shortcutList", "commandSearch", "nextPart", "previousPart", "menu", "leave"] }
+        { key: "ribbon.accessibility", ids: ["shortcutList", "commandSearch", "goToRibbon", "goToThePage", "goToPanel", "nextPart", "previousPart", "menu", "leave"] }
     ]
     readonly property var commentIds: ["showComments", "hideComments", "exportComments", "exportHighlights", "savedStyle"]
 

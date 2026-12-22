@@ -5,6 +5,8 @@
 #include <QOperatingSystemVersion>
 #include <QScreen>
 
+#include <cstdlib>
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -143,7 +145,7 @@ void WindowFrame::toggleMaximized() {
 #endif
 }
 
-void WindowFrame::showSystemMenu() {
+void WindowFrame::showSystemMenu([[maybe_unused]] bool atPicture) {
 #ifdef Q_OS_WIN
     if (!window_) return;
     const auto handle = reinterpret_cast<HWND>(id_);
@@ -159,8 +161,24 @@ void WindowFrame::showSystemMenu() {
     SetMenuDefaultItem(menu, maximized ? SC_RESTORE : SC_MAXIMIZE, FALSE);
     POINT at{};
     GetCursorPos(&at);
-    const UINT flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | (QGuiApplication::isRightToLeft() ? TPM_LAYOUTRTL | TPM_RIGHTALIGN : 0U);
+    const POINT click = at;
+    const bool mirrored = QGuiApplication::isRightToLeft();
+    if (atPicture) {
+        RECT inside{};
+        GetClientRect(handle, &inside);
+        at = {mirrored ? inside.right : 0, static_cast<LONG>(48 * window_->devicePixelRatio())};
+        ClientToScreen(handle, &at);
+    }
+    const UINT flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | (mirrored ? TPM_LAYOUTRTL | TPM_RIGHTALIGN : 0U);
+    const auto opened = GetTickCount64();
     const auto command = TrackPopupMenu(menu, flags, at.x, at.y, 0, handle, nullptr);
+    POINT now{};
+    GetCursorPos(&now);
+    if (atPicture && command == 0 && GetTickCount64() - opened <= GetDoubleClickTime() && (GetAsyncKeyState(VK_LBUTTON) & 0x8001) != 0
+        && std::abs(now.x - click.x) <= GetSystemMetrics(SM_CXDOUBLECLK) && std::abs(now.y - click.y) <= GetSystemMetrics(SM_CYDOUBLECLK)) {
+        PostMessageW(handle, WM_CLOSE, 0, 0); // the second click of a double click shut the menu
+        return;
+    }
     if (command != 0) PostMessageW(handle, WM_SYSCOMMAND, static_cast<WPARAM>(command), MAKELPARAM(at.x, at.y));
 #endif
 }

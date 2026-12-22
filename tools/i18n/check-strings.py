@@ -17,6 +17,12 @@ STRINGS = ROOT / "qml" / "i18n" / "Strings.js"
 LANGUAGES = ("en", "ar", "ur")
 # Keys built at runtime from a prefix plus a known suffix set.
 DYNAMIC = {
+    "step.": ["comment." + kind for kind in ("add", "remove", "restore", "move", "resize", "rotate", "style", "contents", "hide",
+                                             "show", "erase", "duplicate", "paste", "importFile", "revert")]
+             + ["bookmark." + kind for kind in ("create", "rename", "setLocation", "setNotes", "move", "remove", "hide", "unhide",
+                                                "requestEmbed", "cancelEmbed", "autoCreate", "resolve", "setLook", "revert")],
+    "why.": ["noBook", "nothingUndo", "nothingRedo", "noSelection", "noComment", "emptyClipboard", "noView", "noClosed",
+             "noTabs", "saved", "isDefault", "notInstalled"],
     "availability.": ["available", "locked", "offline", "missing", "unreadable",
                       "unsupported", "readOnly", "unavailable", "cloud"],
     "prefs.": ["ownPaper", "ownInk"],

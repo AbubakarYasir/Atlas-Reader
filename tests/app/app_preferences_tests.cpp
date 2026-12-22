@@ -75,6 +75,10 @@ int main(int argc, char** argv) {
                 require(atlas::app::AppPreferences{dir.filePath(QStringLiteral("folders.ini"))}.recentFolders()
                             == QStringList{QStringLiteral("E:/b"), QStringLiteral("D:/a")}, "Kept for the next start, and moved with its folder.");
             }
+            for (int i = 0; i < 7; ++i) prefs.addRecentCommand(QString::number(i));
+            prefs.addRecentCommand(QStringLiteral("4"));
+            require(prefs.recentCommands() == QStringList{QStringLiteral("4"), QStringLiteral("6"), QStringLiteral("5"), QStringLiteral("3"), QStringLiteral("2")},
+                    "The last five commands, each once, the newest first.");
             require(prefs.bookView(), "A book is shown as it asks to be, unless the reader says otherwise.");
             prefs.setBookView(false);
 

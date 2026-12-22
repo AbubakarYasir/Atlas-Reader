@@ -59,6 +59,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int searchFlags READ searchFlags NOTIFY searchOptionsChanged) // all of these, for reader::searchOptions
     Q_PROPERTY(bool searchHighlightAll READ searchHighlightAll WRITE setSearchHighlightAll NOTIFY searchHighlightAllChanged)
     Q_PROPERTY(QStringList recentSearches READ recentSearches NOTIFY recentSearchesChanged)
+    Q_PROPERTY(QStringList recentCommands READ recentCommands NOTIFY recentSearchesChanged)
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
     Q_PROPERTY(QStringList pinnedFiles READ pinnedFiles NOTIFY recentFilesChanged)
     // N5.3 Preferences → Identity: who you are, for notes, bookmarks and exports
@@ -203,6 +204,8 @@ public:
     [[nodiscard]] bool searchHighlightAll() const { return searchHighlightAll_; }
     void setSearchHighlightAll(bool value);
     [[nodiscard]] QStringList recentSearches() const { return recentSearches_; }
+    [[nodiscard]] QStringList recentCommands() const { return recentCommands_; } // run from the title bar's search
+    Q_INVOKABLE void addRecentCommand(const QString& id);
     Q_INVOKABLE void addRecentSearch(const QString& words);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
@@ -418,6 +421,7 @@ private:
     int searchMatch_{};
     bool searchHighlightAll_{true};
     QStringList recentSearches_;
+    QStringList recentCommands_;
     int snapshotDpi_{300};
     bool keepZoom_{};
     bool bookView_{true};

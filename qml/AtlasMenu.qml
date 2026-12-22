@@ -50,6 +50,19 @@ Menu {
         }
     }
 
+    // A letter goes to the next row that begins with it.
+    function stepTo(letter) {
+        const wanted = I18n.fold(letter)
+        if (wanted.trim().length === 0) return false
+        for (let n = 1; n <= count; ++n) {
+            const at = (Math.max(currentIndex, -1) + n) % count
+            const item = itemAt(at)
+            if (!item || item.applies === false || item.separatorOf !== undefined || !item.enabled) continue
+            if (I18n.fold(item.text).indexOf(wanted) === 0) { currentIndex = at; return true }
+        }
+        return false
+    }
+
     margins: Theme.sm
     padding: Theme.xs
     overlap: Theme.xs
@@ -75,7 +88,8 @@ Menu {
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Home) menu.step(-1, 1)
             else if (event.key === Qt.Key_End) menu.step(0, -1)
-            else return
+            else if (event.key === Qt.Key_F10) menu.dismiss()
+            else if (!menu.stepTo(event.text)) return
             event.accepted = true
         }
         interactive: contentHeight > height

@@ -52,8 +52,8 @@ ApplicationWindow {
     readonly property bool customFrame: !nativeFrame && !AppState.fullScreen
     readonly property var activeViewport: inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab.viewport : null
     title: readerController.activeIndex >= 0 && reader.currentTab
-        ? reader.currentTab.title + " — " + I18n.t("app.name")
-        : I18n.t("library.title") + " — " + I18n.t("app.name")
+        ? reader.currentTab.title + " - " + I18n.t("app.name")
+        : I18n.t("library.title") + " - " + I18n.t("app.name")
 
     font.family: I18n.uiFamily
     font.pixelSize: Theme.fontBody
@@ -117,15 +117,33 @@ ApplicationWindow {
     function nextPart(step) {
         const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts(), [readerDialogs.notices.closeButton])
             .filter(part => part.visible && part.enabled)
-        const inside = (item, part) => { for (let up = item; up; up = up.parent) if (up === part) return true; return false }
-        const from = parts.findIndex(part => inside(root.activeFocusItem, part))
+        const from = parts.findIndex(part => root.hasKeyboard(part))
         for (let i = 1; i <= parts.length; ++i) {
             const part = parts[(Math.max(from, step > 0 ? -1 : 0) + step * i + parts.length * 2) % parts.length]
             if (part.autoHide && !part.shown) part.asked = true // a status bar that hides itself
-            const first = part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
-            if (!first || !inside(first, part)) continue
-            first.forceActiveFocus(Qt.TabFocusReason)
-            return
+            if (root.enterPart(part)) return
+        }
+    }
+    function isInside(item, part) { for (let up = item; up; up = up.parent) if (up === part) return true; return false }
+    function hasKeyboard(part) { return isInside(root.activeFocusItem, part) }
+    function enterPart(part) {
+        const first = part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
+        if (!first || !isInside(first, part)) return false
+        first.forceActiveFocus(Qt.TabFocusReason)
+        return true
+    }
+    function enterPage() {
+        if (root.activeViewport) root.activeViewport.forceActiveFocus(Qt.TabFocusReason)
+        else libraryView.focusDefault()
+    }
+    // F10 goes to the ribbon and back, as in Office and Foxit.
+    Shortcut { sequence: "F10"; enabled: !(AppState.chromeHidden && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
+    Shortcut {
+        sequence: "Ctrl+Shift+F5"
+        enabled: root.activeViewport !== null
+        onActivated: {
+            reader.currentTab.openPanel(preferences.navPanel || AppState.lastPanel)
+            Qt.callLater(() => root.enterPart(reader.currentTab.openNavPanel))
         }
     }
     Shortcut { sequence: "F6"; onActivated: root.nextPart(1) }
@@ -175,6 +193,32 @@ ApplicationWindow {
     readonly property var currentHub: currentBookmarks ? reader.currentTab.commentHub : null
     readonly property var currentHistory: currentHub ? currentHub.history : null
 
+    // Why a command would do nothing now, for the title bar's search.
+    function whyNot(id) {
+        switch (id) {
+        case "reopenTab": return readerController.canReopen ? "" : "noClosed"
+        case "closeAll": return readerController.hasSessions ? "" : "noTabs"
+        case "setDefault": return !atlasSystem.installed ? "notInstalled" : atlasSystem.defaultPdfReader ? "isDefault" : ""
+        }
+        const hub = root.currentHub
+        const view = root.activeViewport
+        if (!hub || !view) return ""
+        const chosen = hub.annotations.selectionInfo.count > 0
+        switch (id) {
+        case "undo": return titleBar.canUndo ? "" : "nothingUndo"
+        case "redo": return titleBar.canRedo ? "" : "nothingRedo"
+        case "copy": return chosen || view.hasSelection ? "" : "noSelection"
+        case "copyJoined": return view.hasSelection ? "" : "noSelection"
+        case "cut": case "commentProperties": return chosen ? "" : "noComment"
+        case "paste": return hub.canPaste() ? "" : "emptyClipboard"
+        case "previousView": return view.canGoBack ? "" : "noView"
+        case "nextView": return view.canGoForward ? "" : "noView"
+        case "save": return reader.currentTab.canSave ? "" : "saved"
+        case "revert": return reader.currentTab.canRevert ? "" : "saved"
+        }
+        return ""
+    }
+
     // Command Center (Alt+Q) and anything else that runs a command by id.
     function runCommand(command) {
         const view = root.activeViewport
@@ -194,6 +238,11 @@ ApplicationWindow {
         case "pageGaps": preferences.pageGaps = !preferences.pageGaps; return
         case "rescan": readerController.showLibrary(); libraryController.rescan(); return
         case "shortcuts": shortcutsDialog.open(); return
+        case "setDefault": atlasSystem.openDefaultAppsSettings(); return
+        case "touchMode": preferences.touchMode = !preferences.touchMode; return
+        case "mode:light": case "mode:dark": case "mode:system": preferences.themeMode = command.slice(5); return
+        case "ribbon": preferences.ribbonCollapsed = !preferences.ribbonCollapsed; return
+        case "status:0": case "status:1": case "status:2": preferences.statusBarMode = parseInt(command.slice(7)); return
         }
         if (command.indexOf("language:") === 0) { preferences.language = command.slice(9); return }
         if (!view || !tab) return
@@ -307,7 +356,8 @@ ApplicationWindow {
     // The letters of other PDF programs, for readers who turn them on. Typing keeps its letters.
     Instantiator {
         model: CommentTools.all.filter(t => t.letter !== undefined)
-               .concat([{ tool: ReaderViewport.HandTool, letter: "H" }, { tool: ReaderViewport.SelectTool, letter: "V" }])
+               .concat([{ tool: ReaderViewport.HandTool, letter: "H" }, { tool: ReaderViewport.SelectTool, letter: "V" },
+                       { tool: ReaderViewport.MarqueeTool, letter: "Z" }])
         delegate: Shortcut {
             required property var modelData
             sequences: root.keys(modelData.letter)
@@ -325,6 +375,7 @@ ApplicationWindow {
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
+    Shortcut { sequence: "Alt+5"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.MarqueeTool }
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
     Shortcut { sequence: "F7"; enabled: root.activeViewport !== null; onActivated: AppState.textCursor = !AppState.textCursor }
@@ -348,6 +399,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+X"; enabled: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
     Shortcut { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }
     Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.paste() }
+    Shortcut { sequence: "Ctrl+Ins"; enabled: root.activeViewport !== null; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
+    Shortcut { sequence: "Shift+Del"; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.cutSelected() }
+    Shortcut { sequence: "Shift+Ins"; enabled: root.activeViewport !== null; onActivated: root.currentHub.paste() }
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }
@@ -380,7 +434,10 @@ ApplicationWindow {
             AppState.readMode = false; AppState.fullScreen = false
         }
     }
-    Shortcut { sequence: "F5"; enabled: !root.inReader; onActivated: libraryController.rescan() }
+    Shortcut { sequence: "F5"; onActivated: { if (root.inReader) root.enterPage(); else libraryController.rescan() } }
+    // Known from every PDF program; saying so is better than a key that does nothing.
+    Shortcut { sequence: "Ctrl+P"; enabled: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.print")) }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.properties")) }
 
     FolderDialog {
         id: folderDialog
@@ -408,14 +465,18 @@ ApplicationWindow {
         active: false
         property string requestedPage: "general"
         sourceComponent: PreferencesWindow { transientParent: root }
+        property bool wanted: false
         function openPage(page) {
             requestedPage = page
+            wanted = true
             if (item) item.openPage(page)
             else active = true
         }
+        function prepare() { active = true } // the title bar's search looks through its settings
         onLoaded: {
             item.checkUpdatesRequested.connect(updateDialog.checkNow)
-            item.openPage(requestedPage)
+            if (wanted) item.openPage(requestedPage)
+            else if (titleBar.commandCenter.active) Qt.callLater(titleBar.commandCenter.refresh)
         }
     }
     ReaderDialogs { id: readerDialogs; z: 50 }
@@ -639,10 +700,13 @@ ApplicationWindow {
             onSaveRequested: if (reader.currentTab) reader.currentTab.save()
             canUndo: root.currentHistory !== null && root.currentHistory.canUndo
             canRedo: root.currentHistory !== null && root.currentHistory.canRedo
-            commentChosen: root.currentHub !== null && root.currentHub.annotations.selectionInfo.count > 0
+            undoStep: canUndo && root.currentHistory.undoKind ? I18n.t("step." + root.currentHistory.undoKind) : ""
+            redoStep: canRedo && root.currentHistory.redoKind ? I18n.t("step." + root.currentHistory.redoKind) : ""
             onUndoRequested: root.currentHub.undo()
             onRedoRequested: root.currentHub.redo()
             hasDocument: root.activeViewport !== null
+            whyNot: root.whyNot
+            settingsFor: (words, most) => preferencesDialog.item ? preferencesDialog.item.settingsWith(words, most) : []
             bookmarks: root.currentBookmarks
             onCommandRequested: (command) => root.runCommand(command)
             onBookRequested: (documentId, path) => libraryController.openFoundBook(documentId, path)
@@ -652,6 +716,8 @@ ApplicationWindow {
         // The title-bar search hands the keyboard back when it closes.
         Connections {
             target: titleBar.commandCenter
+            function onOpening() { Qt.callLater(preferencesDialog.prepare) }
+            function onSettingRequested(page, title) { preferencesDialog.openPage(page); preferencesDialog.item.setQuery(title) }
             function onFocusFallbackRequested() {
                 if (root.activeViewport) root.activeViewport.forceActiveFocus()
                 else libraryView.focusDefault()

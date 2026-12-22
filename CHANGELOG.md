@@ -21,6 +21,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
 - The File page has Save As and Revert. Save As makes a new PDF that takes the place of the open book, and Ctrl+Shift+S does the same; Save a Copy leaves the book open as before. Revert asks first, and one Undo brings your changes back.
+- The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
+- A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
+- Undo and Redo say what they will take back or bring back.
+- New keys: F10 (ribbon), F5 (page), Ctrl+Shift+F5 (panel), Alt+5 (Marquee Zoom), Ctrl+Insert, Shift+Insert, Shift+Delete, and a letter to reach a menu row. Up and Down move through the panel buttons.
+- A click on the picture in the title bar opens the window menu; a double click closes Atlas.
 - Recent documents can be searched and walked through with the arrow keys, and Delete takes one off the list. Recent folders can be pinned, removed or shown in File Explorer.
 - File and folder addresses are written the Windows way, on the screen and when copied.
 - Ctrl+Tab goes through the tabs in the order you last used them, and the mouse wheel over the tabs switches them. Preferences → General can turn both off, and can let a double-click close a tab. Tabs show the whole file name while there is room.

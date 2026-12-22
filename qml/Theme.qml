@@ -143,7 +143,7 @@ QtObject {
     readonly property int iconButton: touch ? 40 : 32
     readonly property int iconSize: touch ? 20 : 18
     readonly property int toolButton: touch ? 40 : 26 // in panels, the find bar and the status bar
-    readonly property int splitter: touch ? 16 : 6
+    readonly property int splitter: touch ? 16 : 10
     readonly property int tipDelay: 600
     readonly property int spinnerDelay: 400
     readonly property int titleBarHeight: (touch ? 56 : 48)

@@ -741,6 +741,7 @@ Rectangle {
     }
     // The parts F6 goes through.
     function parts() { return [rail, signaturesPanel, pagesPanel, bookmarksPanel, commentsPanel, view, findBar, searchPanel, formatPanel, statusArea] }
+    readonly property var openNavPanel: ({ signatures: signaturesPanel, pages: pagesPanel, bookmarks: bookmarksPanel, comments: commentsPanel })[navPanel] || rail
     function closeFind() {
         if (!findBar.visible) return false
         findBar.close()
@@ -936,7 +937,20 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 18
                     spacing: 8
+                    // Up and Down go to the next button and open its panel.
+                    Keys.onUpPressed: railButtons.step(-1)
+                    Keys.onDownPressed: railButtons.step(1)
                     Repeater {
+                        id: railButtons
+                        function step(by) {
+                            for (let i = 0; i < count; ++i) {
+                                if (!itemAt(i).activeFocus) continue
+                                const next = itemAt((i + by + count) % count)
+                                next.forceActiveFocus(Qt.TabFocusReason)
+                                if (!next.on) next.clicked()
+                                return
+                            }
+                        }
                         model: [
                             { panel: "bookmarks", icon: "bookmark", key: "panel.bookmarks" },
                             { panel: "pages", icon: "document_copy", key: "panel.pages" },
@@ -1012,11 +1026,13 @@ Rectangle {
                 onRecoveryRequested: recoveryDialog.open()
             }
             PanelSplitter {
-                visible: tab.navPanel !== "" && !AppState.chromeHidden
+                visible: !AppState.chromeHidden
                 Layout.fillHeight: true
+                open: tab.navPanel !== ""
+                name: I18n.t("panel.navigation")
                 panelWidth: preferences.navPanelWidth
                 onMoved: (width) => preferences.navPanelWidth = width
-                onHideRequested: preferences.navPanel = ""
+                onToggled: tab.togglePanels()
             }
 
 
@@ -1313,12 +1329,16 @@ Rectangle {
             }
 
             PanelSplitter {
-                visible: preferences.rightPanel !== "" && !AppState.chromeHidden
+                visible: !AppState.chromeHidden
                 Layout.fillHeight: true
                 trailing: true
+                open: preferences.rightPanel !== ""
+                name: I18n.t("panel.right")
+                narrowest: 260
+                widest: 560
                 panelWidth: preferences.rightPanelWidth
                 onMoved: (width) => preferences.rightPanelWidth = width
-                onHideRequested: tab.closeSearch()
+                onToggled: tab.toggleRightPanel()
             }
             SearchPanel {
                 id: searchPanel

@@ -5,21 +5,23 @@ import QtQuick.Layouts
 
 // Command Center (Foxit title-bar search; N5.3). A magnifier in the title bar
 // opens into a search field (Alt+Q or click). Results in four groups:
-// commands (with their shortcuts), bookmarks in the open book, books in the
-// library, and a search of the open book for the words themselves. ↑/↓ move, Enter runs, Esc closes. Commands are matched by their
-// label in the interface language and in English, so either works.
+// commands (with their shortcuts), settings, bookmarks in the open book, books in
+// the library, and a search of the open book for the words themselves. Before anything
+// is typed, the commands used last. ↑/↓ move, Enter runs, Esc closes. Commands are
+// matched by their label in the interface language and in English, so either works.
 Item {
     id: center
 
     property bool hasDocument: false
     property var bookmarks: null          // BookmarkModel of the current tab, or null
-    property bool canUndo: false
-    property bool canRedo: false
+    property var whyNot: (id) => ""          // why a command can do nothing now, as a "why." key; "" when it can
+    property var settingsFor: (words, most) => [] // rows {page, title, detail} of Preferences
+    signal settingRequested(string page, string title)
+    signal opening()
     signal commandRequested(string command)
     signal bookRequested(string documentId, string path)
     signal bookmarkRequested(var found)
     signal textRequested(string words)
-    property bool commentChosen: false
 
     readonly property bool active: field.visible
     implicitWidth: active ? Math.min(360, Math.max(220, parent ? parent.width * 0.32 : 300)) : button.implicitWidth
@@ -35,6 +37,15 @@ Item {
         { id: "open", key: "action.openPdf", keys: "Ctrl+O", icon: "folder_open", doc: false },
         { id: "addFolder", key: "library.addFolder", keys: "Ctrl+Shift+O", icon: "folder_add", doc: false },
         { id: "library", key: "nav.library", keys: "", icon: "library", doc: false },
+        { id: "setDefault", key: "defaultApp.set", keys: "", icon: "document", doc: false },
+        { id: "touchMode", key: "cmd.mouseTouch", keys: "", icon: "tablet", doc: false },
+        { id: "mode:light", key: "cmd.lightMode", keys: "", icon: "weather_sunny", doc: false },
+        { id: "mode:dark", key: "cmd.darkMode", keys: "", icon: "weather_moon", doc: false },
+        { id: "mode:system", key: "cmd.systemMode", keys: "", icon: "desktop", doc: false },
+        { id: "ribbon", key: "ribbon.collapse", keys: "Ctrl+F11", icon: "chevron_up", doc: false },
+        { id: "status:0", key: "cmd.statusShow", keys: "", icon: "options", doc: false },
+        { id: "status:1", key: "cmd.statusAuto", keys: "", icon: "options", doc: false },
+        { id: "status:2", key: "cmd.statusHide", keys: "", icon: "options", doc: false },
         { id: "rescan", key: "library.rescan", keys: "F5", icon: "arrow_sync", doc: false },
         { id: "shortcuts", key: "shortcuts.title", keys: "", icon: "keyboard", doc: false },
         { id: "preferences", key: "prefs.title", keys: "Ctrl+K", icon: "settings", doc: false },
@@ -63,7 +74,7 @@ Item {
         { id: "save", key: "save.qat", keys: "Ctrl+S", icon: "save", doc: true },
         { id: "saveAs", key: "save.copyNext", keys: "Ctrl+Shift+S", icon: "save", doc: true },
         { id: "saveCopy", key: "save.copy", keys: "", icon: "document_copy", doc: true },
-        { id: "revert", key: "save.revert", keys: "", icon: "history", doc: true, needs: "revert" },
+        { id: "revert", key: "save.revert", keys: "", icon: "history", doc: true },
         { id: "saveFlat", key: "save.flat", keys: "", icon: "document_copy", doc: true },
         { id: "exportBookmarks", key: "exchange.export", keys: "", icon: "arrow_export", doc: true },
         { id: "importBookmarks", key: "exchange.import", keys: "", icon: "arrow_import", doc: true },
@@ -97,7 +108,7 @@ Item {
         { id: "selectAllPage", key: "action.selectAllPage", keys: "", icon: "cursor", doc: true },
         { id: "textCursor", key: "cmd.textCursor", keys: "F7", icon: "text_t", doc: true },
         { id: "wordCount", key: "wordCount.title", keys: "", icon: "text_word_count", doc: true },
-        { id: "marqueeZoom", key: "cmd.marqueeZoom", keys: "", icon: "zoom_in", doc: true },
+        { id: "marqueeZoom", key: "cmd.marqueeZoom", keys: "Alt+5", icon: "zoom_in", doc: true },
         { id: "previousView", key: "nav.previousView", keys: "Alt+Left", icon: "arrow_left", doc: true },
         { id: "zoomIn", key: "zoom.in", keys: "Ctrl++", icon: "zoom_in", doc: true },
         { id: "zoomOut", key: "zoom.out", keys: "Ctrl+-", icon: "zoom_out", doc: true },
@@ -116,29 +127,29 @@ Item {
         { id: "autoScroll", key: "cmd.autoScroll", keys: "Ctrl+Shift+H", icon: "arrow_down", doc: true },
         { id: "closeTab", key: "tab.closeThis", keys: "Ctrl+W", icon: "dismiss", doc: true },
         { id: "reopenTab", key: "tab.reopen", keys: "Ctrl+Shift+T", icon: "history", doc: false },
-        { id: "closeAll", key: "tab.closeAll", keys: "Ctrl+Shift+W", icon: "dismiss", doc: true },
+        { id: "closeAll", key: "tab.closeAll", keys: "Ctrl+Shift+W", icon: "dismiss", doc: false },
         { id: "exit", key: "backstage.exit", keys: "Ctrl+Q", icon: "door_arrow_right", doc: false }
     ]
 
     // ---- matching (case and Arabic/Urdu marks ignored; word starts rank first)
     function score(label, query) {
         const text = I18n.fold(label)
+        if (text === query || text === query + "…") return 4
         if (text.startsWith(query)) return 3
         if (text.indexOf(" " + query) >= 0) return 2
         if (text.indexOf(query) >= 0) return 1
         return 0
     }
-    function commandEnabled(command) {
-        if (command.doc && !center.hasDocument) return false
-        if (command.id === "undo") return center.canUndo
-        if (command.id === "redo") return center.canRedo
-        if (command.id === "cut" || command.id === "commentProperties") return center.commentChosen
-        return true
+    function rowOf(command, kind) {
+        const why = command.doc && !center.hasDocument ? "noBook" : center.whyNot(command.id)
+        return { kind: kind, title: labelOf(command), detail: why.length > 0 ? I18n.t("why." + why) : I18n.ltr(command.keys || ""),
+                 icon: command.icon, enabled: why.length === 0, payload: command.id }
     }
 
     property var results: []      // [{kind, title, detail, icon, enabled, payload}]
     property int current: 0
     property int requestId: 0
+    property bool allCommands: false
 
     function refresh() {
         const query = I18n.fold(field.text.trim())
@@ -146,18 +157,23 @@ Item {
         ++requestId            // late book results for an older query are dropped
         bookRows = []
         current = 0
-        if (query.length === 0) { results = []; return }
+        if (query.length === 0) {
+            results = preferences.recentCommands.map(id => commands.find(c => c.id === id)).filter(c => c).map(c => rowOf(c, "recent"))
+            return
+        }
         const matches = []
         for (const command of commands) {
             const label = labelOf(command)
             const s = Math.max(score(label, query), score(I18n.english(command.key), query), score(command.words || command.id, query))
-            if (s > 0) matches.push({ s: s, command: command, label: label })
+            if (s > 0) matches.push({ s: s, command: command })
         }
         matches.sort((a, b) => b.s - a.s)
-        for (const m of matches.slice(0, 8)) {
-            rows.push({ kind: "command", title: m.label, detail: m.command.keys || "", icon: m.command.icon,
-                        enabled: commandEnabled(m.command), payload: m.command.id })
-        }
+        const shown = allCommands || matches.length <= 9 ? matches : matches.slice(0, 8)
+        for (const m of shown) rows.push(rowOf(m.command, "command"))
+        if (shown.length < matches.length)
+            rows.push({ kind: "command", title: I18n.t("commandCenter.more", matches.length), detail: "", icon: "chevron_down", enabled: true, payload: "" })
+        for (const s of center.settingsFor(field.text, 5))
+            rows.push({ kind: "setting", title: s.title, detail: s.detail, icon: "settings", enabled: true, payload: s })
         if (center.bookmarks) {
             for (const b of center.bookmarks.findBookmarks(field.text, 6)) {
                 rows.push({ kind: "bookmark", title: b.title, detail: b.breadcrumb, icon: "bookmark",
@@ -189,10 +205,11 @@ Item {
     property Item returnFocus: null
     function open() {
         if (!field.visible) returnFocus = Window.activeFocusItem
+        center.opening()
         field.visible = true
         field.text = ""
-        bookRows = []
-        results = []
+        allCommands = false
+        refresh()
         field.forceActiveFocus()
         popup.open()
     }
@@ -211,8 +228,18 @@ Item {
     function run(index) {
         const row = results[index]
         if (!row || !row.enabled) return
+        if (row.payload === "") { // the row that shows the rest of the commands
+            allCommands = true
+            refresh()
+            current = index
+            list.positionViewAtIndex(index, ListView.Beginning)
+            return
+        }
         close()
-        if (row.kind === "command") center.commandRequested(row.payload)
+        if (row.kind === "command" || row.kind === "recent") {
+            preferences.addRecentCommand(row.payload)
+            center.commandRequested(row.payload)
+        } else if (row.kind === "setting") center.settingRequested(row.payload.page, row.payload.title)
         else if (row.kind === "book") center.bookRequested(row.payload.documentId, row.payload.path)
         else if (row.kind === "text") center.textRequested(row.payload)
         else center.bookmarkRequested(row.payload)
@@ -287,7 +314,7 @@ Item {
             sourceSize.width: 14; sourceSize.height: 14
             color: Theme.muted
         }
-        onTextChanged: { center.refresh(); tellResults.restart() }
+        onTextChanged: { center.allCommands = false; center.refresh(); tellResults.restart() }
         Keys.onDownPressed: center.move(1)
         Keys.onUpPressed: center.move(-1)
         Keys.onReturnPressed: center.run(center.current)
@@ -347,6 +374,8 @@ Item {
                         rightPadding: Theme.sm
                         horizontalAlignment: Text.AlignLeft
                         text: I18n.t(entry.modelData.kind === "command" ? "commandCenter.commands"
+                                   : entry.modelData.kind === "recent" ? "commandCenter.recent"
+                                   : entry.modelData.kind === "setting" ? "commandCenter.settings"
                                    : entry.modelData.kind === "book" ? "commandCenter.books"
                                    : entry.modelData.kind === "text" ? "commandCenter.text" : "commandCenter.bookmarks")
                         color: Theme.muted
@@ -359,6 +388,7 @@ Item {
                     id: row
                     readonly property int index: entry.index
                     readonly property var modelData: entry.modelData
+                    readonly property bool isCommand: modelData.kind === "command" || modelData.kind === "recent"
                     width: parent.width
                     implicitHeight: Math.max(30, rowLayout.implicitHeight + 8)
                     enabled: modelData.enabled
@@ -402,7 +432,7 @@ Item {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                visible: row.modelData.kind !== "command" && (row.modelData.detail || "").length > 0
+                                visible: !row.isCommand && (row.modelData.detail || "").length > 0
                                 text: row.modelData.detail || ""
                                 textFormat: Text.PlainText
                                 elide: Text.ElideMiddle
@@ -414,7 +444,7 @@ Item {
                         }
                         Text {   // shortcut: keys read left to right in every language
                             Layout.rightMargin: Theme.sm
-                            visible: row.modelData.kind === "command" && row.modelData.detail.length > 0
+                            visible: row.isCommand && row.modelData.detail.length > 0
                             text: row.modelData.detail
                             color: Theme.muted
                             font.pixelSize: Theme.fontCaption

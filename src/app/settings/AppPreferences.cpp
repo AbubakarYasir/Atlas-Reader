@@ -187,6 +187,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     searchMatch_ = numberIn(settings, QStringLiteral("searchMatch"), 0, 0, 3);
     searchHighlightAll_ = settings.value(QStringLiteral("searchHighlightAll"), true).toBool();
     recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
+    recentCommands_ = settings.value(QStringLiteral("recentCommands")).toStringList();
     snapshotDpi_ = numberIn(settings, QStringLiteral("snapshotDpi"), 300, 72, 600);
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     bookView_ = settings.value(QStringLiteral("bookView"), true).toBool();
@@ -714,6 +715,14 @@ void AppPreferences::setShowDocumentStatus(bool value) {
     emit securityChanged();
 }
 
+void AppPreferences::addRecentCommand(const QString& id) {
+    recentCommands_.removeAll(id);
+    recentCommands_.prepend(id);
+    while (recentCommands_.size() > 5) recentCommands_.removeLast();
+    save();
+    emit recentSearchesChanged();
+}
+
 void AppPreferences::setPinned(const QString& path, bool pinned) {
     if (pinned == pinnedFiles_.contains(path)) return;
     if (pinned) pinnedFiles_.prepend(path);
@@ -877,6 +886,7 @@ void AppPreferences::clearHistory() {
         settings.remove(QStringLiteral("positions"));
     }
     recentSearches_.clear();
+    recentCommands_.clear();
     save();
     emit recentFilesChanged();
     emit recentSearchesChanged();
@@ -1005,6 +1015,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("searchMatch"), searchMatch_);
     settings.setValue(QStringLiteral("searchHighlightAll"), searchHighlightAll_);
     settings.setValue(QStringLiteral("recentSearches"), recentSearches_);
+    settings.setValue(QStringLiteral("recentCommands"), recentCommands_);
     settings.setValue(QStringLiteral("snapshotDpi"), snapshotDpi_);
     settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
     settings.setValue(QStringLiteral("bookView"), bookView_);

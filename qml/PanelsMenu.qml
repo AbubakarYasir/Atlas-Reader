@@ -13,7 +13,7 @@ AtlasMenu {
     AtlasMenuSeparator {}
     AtlasMenuItem {
         text: I18n.t("panel.reset")
-        onTriggered: { preferences.navPanel = "bookmarks"; preferences.navPanelWidth = 240; preferences.rightPanel = "" }
+        onTriggered: { preferences.navPanel = "bookmarks"; preferences.navPanelWidth = 240; preferences.rightPanelWidth = 300; preferences.rightPanel = "" }
     }
     AtlasMenuItem { text: I18n.t("panel.hide") + "\tF4"; applies: preferences.navPanel !== ""; onTriggered: preferences.navPanel = "" }
 }

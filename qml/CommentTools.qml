@@ -67,6 +67,9 @@ QtObject {
     // Its words are on the page itself, not in a pop-up note.
     function isTyped(name) { return name === "freeText" || name === "textbox" || name === "callout" }
 
+    // The pictures a note can have (its name in the PDF), and how far apart typed lines stand.
+    readonly property var noteIcons: ["Note", "Comment", "Help", "Key", "Insert", "Paragraph"]
+    readonly property var lineSpacings: [1, 1.15, 1.5, 2, 2.5, 3]
     // What the Format panel offers for lines (the names of AnnotationStyle.h).
     readonly property var dashes: [{ dash: "", key: "comment.dash.none" }, { dash: "2 2", key: "comment.dash.short" },
                                    { dash: "4 4", key: "comment.dash.medium" }, { dash: "8 4", key: "comment.dash.long" },

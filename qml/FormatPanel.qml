@@ -27,13 +27,13 @@ Rectangle {
     readonly property bool closedEnds: [style ? style.fromEnd : "", style ? style.toEnd : ""].some(end => CommentTools.closedEnds.indexOf(end) >= 0)
     readonly property bool hasFill: has("fill") && (words || !has("toEnd") || closedEnds)
     readonly property bool keeps: !eraser && tool.length > 0 && style !== null // looks can be saved
-    readonly property bool hasOpacity: tool !== "note" && !words
+    readonly property bool hasOpacity: has("opacity")
     // While the slider moves, only the preview follows; the page changes once.
     property real previewOpacity: opacitySlider.pressed ? opacitySlider.value : (style ? style.opacity : 1)
 
     function apply(changes) {
         if (!selected) { if (tool.length > 0) preferences.setToolStyle(tool, changes); return }
-        if (["fontSize", "family", "bold", "italic", "underline", "strikeout", "align"].some(key => changes[key] !== undefined)) view.styleText(changes)
+        if (["fontSize", "family", "bold", "italic", "underline", "strikeout", "align", "direction", "spacing"].some(key => changes[key] !== undefined)) view.styleText(changes)
         else annotations.styleSelected(changes)
     }
 
@@ -292,13 +292,59 @@ Rectangle {
                     spacing: 2
                     LayoutMirroring.enabled: false   // left is left in every language
                     Repeater {
-                        model: ["left", "center", "right"]
+                        model: [{ side: "left", icon: "text_align_left" }, { side: "center", icon: "text_align_center" }, { side: "right", icon: "text_align_right" },
+                                { side: "justify", icon: "arrow_autofit_width" }]
                         delegate: OptionButton {
+                            required property var modelData
+                            iconName: modelData.icon
+                            text: I18n.t("comment.align." + modelData.side)
+                            on: panel.words && panel.style.align === modelData.side
+                            onClicked: panel.apply({ align: on ? "" : modelData.side })   // again: back to where the script begins
+                        }
+                    }
+                    Item { width: Theme.sm; height: 1 }
+                    Repeater {
+                        model: [{ direction: "ltr", icon: "arrow_right" }, { direction: "rtl", icon: "arrow_left" }]
+                        delegate: OptionButton {
+                            required property var modelData
+                            single: false
+                            iconName: modelData.icon
+                            text: I18n.t("comment.direction." + modelData.direction)
+                            on: panel.words && panel.style.direction === modelData.direction
+                            onClicked: panel.apply({ direction: on ? "" : modelData.direction })   // again: as the words say
+                        }
+                    }
+                }
+                Caption { visible: panel.words; text: I18n.t("comment.lineSpacing") }
+                AtlasComboBox {
+                    Layout.preferredWidth: 88
+                    visible: panel.words
+                    name: I18n.t("comment.lineSpacing")
+                    model: CommentTools.lineSpacings.map(times => ({ value: times, label: I18n.ltr(String(times)) }))
+                    value: panel.words ? panel.style.spacing : 1
+                    onChosen: (times) => panel.apply({ spacing: times })
+                }
+
+                Caption { visible: panel.has("icon"); text: I18n.t("comment.noteIcon") }
+                Row {
+                    visible: panel.has("icon")
+                    spacing: 2
+                    Repeater {
+                        model: CommentTools.noteIcons
+                        delegate: OptionButton {
+                            id: picture
                             required property string modelData
-                            iconName: "text_align_" + modelData
-                            text: I18n.t("comment.align." + modelData)
-                            on: panel.words && panel.style.align === modelData
-                            onClicked: panel.apply({ align: on ? "" : modelData })   // again: back to where the script begins
+                            implicitWidth: Theme.touch ? 44 : 36
+                            implicitHeight: implicitWidth
+                            on: panel.has("icon") && panel.style.icon === modelData
+                            text: I18n.t("comment.icon." + modelData)
+                            onClicked: panel.apply({ icon: modelData })
+                            AnnotationSample {
+                                anchors.fill: parent
+                                inset: 4
+                                tool: "note"
+                                look: ({ icon: picture.modelData, color: panel.has("icon") ? panel.style.color : "#ffed00" })
+                            }
                         }
                     }
                 }

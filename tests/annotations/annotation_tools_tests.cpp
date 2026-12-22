@@ -326,6 +326,11 @@ void checkText() {
     require(r.view->retype(boxed, QStringLiteral("short")) && r.notes->editor().find(boxed.toStdString())->rect.height() == tall,
             "Fewer words leave the box as it is.");
     require(!isTextBox(*r.notes->editor().find(typed.toStdString())), "The typewriter draws no box.");
+    r.view->setProperty("inkOpacity", 0.5);
+    const QString faint = r.view->addTextbox(0, drawn, QStringLiteral("faint"), 12);
+    require(r.notes->info(faint).value(QStringLiteral("opacity")).toDouble() == 0.5, "Typed words can be seen through.");
+    r.view->setProperty("inkOpacity", 1.0);
+    require(r.notes->undo(), "Gone again.");
     require(r.view->addTextbox(0, drawn, QStringLiteral("  "), 12).isEmpty(), "Empty words leave nothing.");
 
     // What was copied last is what Ctrl+V gives: comments, or another program's words.

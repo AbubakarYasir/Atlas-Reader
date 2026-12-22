@@ -57,7 +57,7 @@ void AnnotationSample::paint(QPainter* painter) {
         sample->rect = box;
         break;
     case Kind::note:
-        sample->from = {0.5 - 10 / size.width, 0.5 - 10 / size.height};
+        sample->rect = {0.5 - 10 / size.width, 0.5 - 10 / size.height, 0.5 + 10 / size.width, 0.5 + 10 / size.height};
         break;
     case Kind::freeText: {
         sample->fontSize = std::min(sample->fontSize, static_cast<float>(size.height * 0.5));

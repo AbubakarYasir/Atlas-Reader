@@ -51,6 +51,8 @@ struct PaintedShape final {
 // The font of typed words, 100 pixels high.
 [[nodiscard]] QFont fontOf(const annotations::TextLook& look);
 [[nodiscard]] Qt::Alignment alignmentOf(annotations::TextAlign align, bool rightToLeft);
+// Whether these words begin at the right: as the look says, or else as they are written.
+[[nodiscard]] bool readsRightToLeft(const annotations::TextLook& look, const QString& words);
 // From a text box's edge to its words, in points; 0 for the typewriter.
 [[nodiscard]] double textInset(const annotations::Annotation& annotation);
 // A marker darkens the paper and leaves the letters under it black.

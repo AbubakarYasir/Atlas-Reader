@@ -160,6 +160,12 @@ void nameLine(Annotation& a) noexcept {
     a.kind = a.fromEnd == LineEnd::none && a.toEnd == LineEnd::none ? Kind::line : Kind::arrow;
 }
 
+bool validSpacing(float spacing) noexcept { return std::isfinite(spacing) && spacing >= 0.5f && spacing <= 5.0f; }
+
+bool validIcon(std::string_view name) noexcept {
+    return name.size() <= 40 && std::ranges::all_of(name, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); });
+}
+
 std::string textLookText(const TextLook& look) {
     std::string out;
     const auto add = [&out](std::string_view word) {
@@ -173,6 +179,14 @@ std::string textLookText(const TextLook& look) {
     if (look.align == TextAlign::left) add("align=left");
     if (look.align == TextAlign::center) add("align=center");
     if (look.align == TextAlign::right) add("align=right");
+    if (look.align == TextAlign::justify) add("align=justify");
+    if (look.flow == TextFlow::leftToRight) add("direction=ltr");
+    if (look.flow == TextFlow::rightToLeft) add("direction=rtl");
+    if (look.spacing != 1.0f) {
+        char text[32];
+        add("spacing=" + std::string{text, std::to_chars(std::begin(text), std::end(text), look.spacing).ptr});
+    }
+    if (!look.icon.empty()) add("icon=" + look.icon);
     if (!look.family.empty()) add("font=" + look.family); // last: a name has spaces
     return out;
 }
@@ -192,6 +206,13 @@ std::optional<TextLook> textLookFromText(std::string_view text) {
         else if (word == "align=left") look.align = TextAlign::left;
         else if (word == "align=center") look.align = TextAlign::center;
         else if (word == "align=right") look.align = TextAlign::right;
+        else if (word == "align=justify") look.align = TextAlign::justify;
+        else if (word == "direction=ltr") look.flow = TextFlow::leftToRight;
+        else if (word == "direction=rtl") look.flow = TextFlow::rightToLeft;
+        else if (word.starts_with("spacing=")) {
+            const auto [end, error] = std::from_chars(word.data() + 8, word.data() + word.size(), look.spacing);
+            if (error != std::errc{} || end != word.data() + word.size() || !validSpacing(look.spacing)) return std::nullopt;
+        } else if (word.starts_with("icon=")) look.icon = word.substr(5);
         else return std::nullopt;
         text.remove_prefix(std::min(text.size(), word.size() + 1));
     }

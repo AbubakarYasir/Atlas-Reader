@@ -213,7 +213,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
             attribute("replyType", dict.value(QStringLiteral("/RT")).toString() == QStringLiteral("/Group") ? QStringLiteral("group") : QStringLiteral("reply"));
         }
         writeBorder(dict, attribute);
-        if (a->kind == Kind::note) attribute("icon", QStringLiteral("Comment"));
+        if (a->kind == Kind::note) attribute("icon", dict.value(QStringLiteral("/Name")).toString(QStringLiteral("/Note")).mid(1));
         if (isTextMarkup(a->kind)) attribute("coords", list(dict.value(QStringLiteral("/QuadPoints")).toArray()));
         if (a->kind == Kind::line || a->kind == Kind::arrow) {
             const QJsonArray ends = dict.value(QStringLiteral("/L")).toArray();

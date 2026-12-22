@@ -195,6 +195,19 @@ void checkOlderCopy() {
     require(heard.conflicts == 0 && find(heard.annotations, "own")->review.status == "rejected", "A later status is followed.");
 }
 
+// Books read before Atlas knew of the pictures of notes: learning them is no change of the PDF.
+void checkNamedPictures() {
+    Annotation old;
+    old.id = "n";
+    old.kind = Kind::note;
+    old.rect = {0.1, 0.1, 0.13, 0.13};
+    Annotation read = old;
+    read.text.icon = "Help";
+    require(sameLook(old, read), "Not known is not another.");
+    old.text.icon = "Key";
+    require(!sameLook(old, read), "Another picture is another look.");
+}
+
 // Someone deleted the comment I answered.
 void checkLostParent() {
     std::string parent;
@@ -301,6 +314,7 @@ int main() {
     try {
         checkFollowing();
         checkLocalWork();
+        checkNamedPictures();
         checkInterruptedSave();
         checkTwins();
         checkOlderCopy();

@@ -413,6 +413,8 @@ private:
         if (subtype == QStringLiteral("/Text")) {
             a.kind = Kind::note;
             if (value(dict, "/C").toArray().isEmpty()) a.color = 0xFFFF00FFu;
+            const std::string name = utf8(value(dict, "/Name").toString(QStringLiteral("/Note")).mid(1)); // the standard's own
+            a.text.icon = !name.empty() && validIcon(name) ? name : "Note";
             return true;
         }
         if (subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle")) {

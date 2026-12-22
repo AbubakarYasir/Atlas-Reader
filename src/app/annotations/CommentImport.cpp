@@ -552,6 +552,7 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
             words("creationdate", "/CreationDate");
             words("inreplyto", "/IRT");
             if (text("replyType") == key("group")) dict.insert(key("/RT"), key("/Group"));
+            if (const QString icon = text("icon"); !icon.isEmpty()) dict.insert(key("/Name"), u'/' + icon);
             numbers("coords", "/QuadPoints");
             numbers("fringe", "/RD");
             numbers("atlasturned", "/AtlasTurned");

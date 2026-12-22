@@ -1030,6 +1030,12 @@ void checkShapesAndLooks() {
 
     const TextLook look{"Urdu Typesetting", true, false, true, false, TextAlign::center};
     require(textLookFromText(textLookText(look)) == look && textLookText({}).empty() && !textLookFromText("align=around"), "A look is written and read back.");
+    TextLook wide{"Amiri"};
+    wide.align = TextAlign::justify;
+    wide.flow = TextFlow::rightToLeft;
+    wide.spacing = 1.15f;
+    wide.icon = "Help";
+    require(textLookFromText(textLookText(wide)) == wide && !textLookFromText("spacing=fast") && !textLookFromText("spacing=90"), "Spacing, direction and picture too.");
     for (int i = 0; i <= static_cast<int>(LineEnd::slash); ++i) {
         const auto end = static_cast<LineEnd>(i);
         require(lineEndFromName(lineEndName(end)) == end, "Every line end has its own name.");

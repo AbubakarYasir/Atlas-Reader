@@ -160,6 +160,34 @@ void checkText() {
     require(englishLeft > 20 && englishRight == 0, "English starts at the left: " + std::to_string(englishLeft) + "/" + std::to_string(englishRight));
     const auto [urduLeft, urduRight] = inked("نوٹ");
     require(urduRight > 20 && urduLeft == 0, "Urdu starts at the right: " + std::to_string(urduLeft) + "/" + std::to_string(urduRight));
+    text.text.flow = TextFlow::rightToLeft;
+    require(inked("Note").first == 0, "Told to, English starts at the right too.");
+    text.text = {};
+    // Where the letters reach, in the first line and down the page.
+    const auto reach = [&](const std::string& contents) {
+        text.contents = contents;
+        QImage image = paper();
+        paintAnnotations(image, {}, {text}, {image.size(), 0, page});
+        QPoint most;
+        for (int y = 0; y < 800; ++y) {
+            for (int x = 0; x < 600; ++x) {
+                if (image.pixelColor(x, y).lightness() >= 128) continue;
+                most.setY(y);
+                if (y < 105) most.setX(std::max(most.x(), x));
+            }
+        }
+        return most;
+    };
+    const std::string twoLines = "words enough to go on over the end of the first line of the box and a bit more";
+    const QPoint plain = reach(twoLines);
+    text.text.align = TextAlign::justify;
+    text.text.spacing = 2;
+    const QPoint wide = reach(twoLines);
+    require(plain.x() < 536 && wide.x() >= 536, "Drawn out to both edges: " + std::to_string(plain.x()) + " to " + std::to_string(wide.x()));
+    require(wide.y() > plain.y() + 15, "And a line further down.");
+    text.text.flow = TextFlow::rightToLeft;
+    require(reach("یہ ایک لمبی عبارت ہے جو ایک سطر میں پوری نہیں آتی اور اگلی سطر تک جاتی ہے، تاکہ دیکھا جا سکے کہ کنارہ کہاں ہے").x() >= 536, "Read from the right it begins at the edge.");
+    text.text = {};
     // A text box draws its line inside its own edges, and the words inside the line.
     text.width = 3;
     text.contents = "Note";

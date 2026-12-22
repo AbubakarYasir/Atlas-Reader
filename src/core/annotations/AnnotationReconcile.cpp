@@ -291,6 +291,12 @@ private:
 
 } // namespace
 
+// A note stored before Atlas knew of pictures has no name for its own.
+static bool sameText(TextLook a, const TextLook& b) {
+    if (a.icon.empty() || b.icon.empty()) a.icon = b.icon;
+    return a == b;
+}
+
 bool sameLook(const Annotation& a, const Annotation& b) {
     const bool drawnWithLine = a.kind == Kind::ink || a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::rectangle
                                || a.kind == Kind::ellipse || a.kind == Kind::freeText || a.kind == Kind::polygon
@@ -299,7 +305,7 @@ bool sameLook(const Annotation& a, const Annotation& b) {
            && (!drawnWithLine || near(a.width, b.width, 0.01))
            && (a.fill == 0) == (b.fill == 0) && nearColor(a.fill, b.fill)
            && (a.frame == 0) == (b.frame == 0) && nearColor(a.frame, b.frame) && near(a.cloud, b.cloud, 0.01)
-           && a.fromEnd == b.fromEnd && a.toEnd == b.toEnd && a.text == b.text && a.locked == b.locked
+           && a.fromEnd == b.fromEnd && a.toEnd == b.toEnd && sameText(a.text, b.text) && a.locked == b.locked
            && std::ranges::equal(a.dash, b.dash, [](float one, float other) { return near(one, other, 0.01); })
            && (a.kind != Kind::freeText || near(a.fontSize, b.fontSize, 0.01)) && a.contents == b.contents
            && a.author == b.author && a.subject == b.subject

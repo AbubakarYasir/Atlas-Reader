@@ -398,15 +398,17 @@ Item {
         readonly property real boxWidth: turned ? place.height : place.width
         readonly property real boxHeight: turned ? place.width : place.height
         readonly property rect pageFrame: { overlay.tick; return overlay.view.pageFrame(page) }
-        readonly property bool rtl: /^[^A-Za-z\u00C0-\u024F]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(text)
+        readonly property bool rtl: look.direction ? look.direction === "rtl" : /^[^A-Za-z\u00C0-\u024F]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(text)
 
         function start(id, how, onPage, at, pointsAt, words, style) {
             target = id; tool = how; page = onPage; box = at; tip = pointsAt; look = style; changed = {}
             text = words
+            lay()
             active = true
             forceActiveFocus()
             cursorPosition = length
         }
+        function lay() { overlay.view.layTyped(textDocument, look) }
         function finish() {
             if (!active) return
             active = false
@@ -448,7 +450,8 @@ Item {
             font: typing.font
         }
         selectByMouse: true
-        horizontalAlignment: look.align === "center" ? TextEdit.AlignHCenter
+        opacity: look.opacity === undefined ? 1 : look.opacity
+        horizontalAlignment: look.align === "center" ? TextEdit.AlignHCenter : look.align === "justify" ? TextEdit.AlignJustify
                            : look.align === "right" || rtl && look.align !== "left" ? TextEdit.AlignRight : TextEdit.AlignLeft
         color: overlay.view.shownColor(look.color || "#000000", preferences.readingColors)
         font.family: look.family || "Segoe UI"

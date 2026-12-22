@@ -99,6 +99,16 @@ Rectangle {
             view.forceActiveFocus()
             view.focusedAnnotation = first
         }
+        else if (action === "typed") {
+            preferences.setToolStyle("textbox", { align: "justify", spacing: 1.5, direction: "rtl", opacity: 0.6 })
+            hub.addTyped("textbox", 0, Qt.rect(0.3, 0.3, 0.3, 0.05), Qt.point(0, 0), "یہ لمبی عبارت ہے جو ایک سطر میں پوری نہیں آتی اور اگلی سطر تک جاتی ہے، تاکہ دونوں کنارے دیکھے جا سکیں", 14)
+            preferences.rightPanel = "format"
+        }
+        else if (action === "icons") {
+            hub.annotations.selectPage(0)
+            view.selectAnnotation(hub.annotations.selection.find(id => hub.annotations.info(id).kind === "note"), false)
+            preferences.rightPanel = "format"
+        }
         else if (action === "arrange") {
             hub.annotations.selectPage(0)
             hub.annotations.choose(hub.annotations.selection.filter(id => { const about = hub.annotations.info(id); return about.editable && ["rectangle", "ellipse"].indexOf(about.kind) >= 0 }))

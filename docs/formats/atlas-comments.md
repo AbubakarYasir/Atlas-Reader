@@ -47,7 +47,7 @@ A comment:
 | `cloud` | rectangle, ellipse, polygon | How large the bumps of a cloudy border are: `1` or `2`. |
 | `dash` | broken lines | Lengths of line and gap in points, repeated along the line. |
 | `fontSize` | typed text | In points. |
-| `textLook` | typed text with a look of its own | Words with a space between them: `bold`, `italic`, `underline`, `strikeout`, `align=left`, `align=center` or `align=right`, and last `font=` with the name of the font. |
+| `textLook` | typed text with a look of its own, notes | Words with a space between them: `bold`, `italic`, `underline`, `strikeout`; `align=` with `left`, `center`, `right` or `justify`; `direction=ltr` or `direction=rtl`; `spacing=` with the line spacing (1 is single); and last `font=` with the name of the font. A note has only `icon=` with its icon's name in the PDF, such as `Note` or `Help`. |
 | `frame` | text boxes and callouts | Colour of the border when it is not the colour of the words, `#rrggbb`. |
 | `pointer` | callouts | Two or three points, from the tip to the box. |
 | `locked` | locked comments | `true`. |

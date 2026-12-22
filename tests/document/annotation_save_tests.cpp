@@ -206,11 +206,17 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     Annotation note = basic(Kind::note, page, 0xFFB300FF);
     note.rect = {0.75, 0.1, 0.79, 0.13};
     note.contents = "نوٹ: line one\nline two";
+    note.text.icon = "Help";
+    note.opacity = 0.5F;
     list.push_back(note);
     Annotation typed = basic(Kind::freeText, page, 0x131313FF);
     typed.rect = {0.1, 0.5, 0.5, 0.56};
     typed.fontSize = 14;
-    typed.contents = "Typed words (a) \\ 100%";
+    typed.contents = "Typed words (a) \\ 100% that go on over the end of the first line";
+    typed.text.align = TextAlign::justify;
+    typed.text.flow = TextFlow::leftToRight;
+    typed.text.spacing = 1.15F;
+    typed.opacity = 0.6F;
     typed.width = 0;
     list.push_back(typed);
     Annotation arabic = typed;

@@ -21,6 +21,7 @@
 #include <QImage>
 #include <QPointer>
 #include <QQuickItem>
+#include <QQuickTextDocument>
 #include <QSizeF>
 #include <QThread>
 #include <QTimer>
@@ -301,6 +302,8 @@ public:
     [[nodiscard]] QRectF selectionLead() const;
     [[nodiscard]] bool turning() const { return gesture_ == Gesture::turn && dragged_; }
     [[nodiscard]] int turnedTo() const { return turnedTo_; }
+    // Gives words being typed the line spacing and the direction they will have on the page.
+    Q_INVOKABLE void layTyped(QQuickTextDocument* typed, const QVariantMap& style) const;
     Q_INVOKABLE bool turnSelection(qreal degrees); // clockwise
     Q_INVOKABLE bool sizeSelection(qreal width, qreal height); // in points; its top left corner stays, if the page has room
     // What is drawn round the selected ones: each line of a mark on words, each one of several.

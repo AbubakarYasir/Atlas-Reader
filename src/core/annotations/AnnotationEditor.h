@@ -83,6 +83,7 @@ struct Style final {
     std::optional<float> cloud;                 // 0 for none
     std::optional<LineEnd> fromEnd;
     std::optional<LineEnd> toEnd;
+    std::optional<std::string> icon;            // of a note
 };
 
 // New words, box, size or look for typed text.

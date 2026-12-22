@@ -26,6 +26,9 @@
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QTabletEvent>
+#include <QTextBlockFormat>
+#include <QTextCursor>
+#include <QTextDocument>
 
 #include <algorithm>
 #include <array>
@@ -931,7 +934,6 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
     case NoteTool: {
         const PageSize size = pageSize(*page);
         Annotation note = styled(Kind::note, *page);
-        note.opacity = 1;
         const double left = std::clamp(gestureStart_.x, 0.0, std::max(0.0, 1 - noteSide / size.width));
         const double top = std::clamp(gestureStart_.y, 0.0, std::max(0.0, 1 - noteSide / size.height));
         note.rect = {left, top, left + noteSide / size.width, top + noteSide / size.height};
@@ -1571,12 +1573,12 @@ Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text
     const PageSize size = pageSize(page);
     const QFontMetricsF metrics{fontOf(look)};
     const double unit = fontSize / 100.0;
-    const bool rightToLeft = text.isRightToLeft();
+    const bool rightToLeft = readsRightToLeft(look, text);
     const double room = std::max(fontSize * 2.0, (rightToLeft ? corner.x : 1 - corner.x) * size.width);
     double wide = 0;
     for (const QString& line : text.split(u'\n')) wide = std::max(wide, metrics.horizontalAdvance(line) * unit);
     wide = std::min(room, wide + textPadding);
-    const double tall = metrics.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit
+    const double tall = metrics.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit * look.spacing
                         + textPadding;
     const double left = std::clamp(rightToLeft ? corner.x - wide / size.width : corner.x, 0.0, std::max(0.0, 1 - wide / size.width));
     const double top = std::clamp(corner.y, 0.0, std::max(0.0, 1 - tall / size.height));
@@ -1588,7 +1590,7 @@ Rect ReaderViewport::boxFor(std::size_t page, Rect box, const QString& text, dou
     const PageSize size = pageSize(page);
     const double unit = fontSize / 100.0;
     const double wide = std::max(1.0, box.width() * size.width - 2 * inset);
-    const double tall = QFontMetricsF{fontOf(look)}.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit
+    const double tall = QFontMetricsF{fontOf(look)}.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit * look.spacing
                         + 2 * inset;
     box.bottom = std::max(box.bottom, box.top + tall / size.height);
     if (box.bottom > 1) box = {box.left, std::max(0.0, box.top - (box.bottom - 1)), box.right, 1};
@@ -1601,7 +1603,6 @@ QString ReaderViewport::addTextbox(int page, const QRectF& box, const QString& t
             if (self) self->addTextbox(page, box, text, fontSize);
         })) return {};
     Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
-    typed.opacity = 1;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
     typed.rect = boxFor(typed.page, rectBetween(onPage({box.left(), box.top()}), onPage({box.right(), box.bottom()})), text, typed.fontSize,
@@ -1619,7 +1620,6 @@ QString ReaderViewport::addCallout(int page, const QRectF& box, const QPointF& t
             if (self) self->addCallout(page, box, tip, text, fontSize);
         })) return {};
     Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
-    typed.opacity = 1;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
     typed.strokes = {Stroke{{onPage({tip.x(), tip.y()})}, {}}};
@@ -1640,7 +1640,6 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
             if (self) self->addText(page, fx, fy, text, fontSize);
         })) return {};
     Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
-    typed.opacity = 1;
     typed.width = 0;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
@@ -1655,7 +1654,7 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
 TextEdit ReaderViewport::fitted(const Annotation& typed, const QString& text, double fontSize, const TextLook& look) const {
     TextEdit edit{typed.id, text.toStdString(), {}, static_cast<float>(fontSize), look};
     if (isTextBox(typed)) edit.box = boxFor(typed.page, typed.rect, text, fontSize, textInset(typed), look);
-    else edit.box = textBox(typed.page, {text.isRightToLeft() ? typed.rect.right : typed.rect.left, typed.rect.top}, text, fontSize, look);
+    else edit.box = textBox(typed.page, {readsRightToLeft(look, text) ? typed.rect.right : typed.rect.left, typed.rect.top}, text, fontSize, look);
     return edit;
 }
 
@@ -1681,6 +1680,19 @@ bool ReaderViewport::retype(const QString& id, const QString& text, const QVaria
     const Annotation* a = annotations_->editor().find(id.toStdString());
     if (a == nullptr || a->kind != Kind::freeText || a->page >= layout_.pageCount()) return false;
     return annotations_->setText({fitted(*a, text, a->fontSize, textLookFrom(a->text, look))});
+}
+
+void ReaderViewport::layTyped(QQuickTextDocument* typed, const QVariantMap& style) const {
+    if (typed == nullptr || typed->textDocument() == nullptr) return;
+    const TextLook look = textLookFrom({}, style);
+    QTextOption option = typed->textDocument()->defaultTextOption();
+    option.setTextDirection(look.flow == TextFlow::rightToLeft ? Qt::RightToLeft : look.flow == TextFlow::leftToRight ? Qt::LeftToRight : Qt::LayoutDirectionAuto);
+    typed->textDocument()->setDefaultTextOption(option);
+    QTextBlockFormat lines;
+    lines.setLineHeight(look.spacing * 100, QTextBlockFormat::ProportionalHeight);
+    QTextCursor all{typed->textDocument()};
+    all.select(QTextCursor::Document);
+    all.mergeBlockFormat(lines);
 }
 
 QRectF ReaderViewport::placeOf(int page, const QRectF& box) const {

@@ -96,9 +96,10 @@ enum class LineEnd : std::uint8_t {
     slash,
 };
 
-enum class TextAlign : std::uint8_t { natural, left, center, right }; // natural: where the script begins
+enum class TextAlign : std::uint8_t { natural, left, center, right, justify }; // natural: where the script begins
+enum class TextFlow : std::uint8_t { natural, leftToRight, rightToLeft }; // natural: as the words of each paragraph say
 
-// How typed words look, beside their colour and size.
+// How typed words look, beside their colour and size, and which picture a note has.
 struct TextLook final {
     std::string family; // empty: Atlas's own choice
     bool bold{false};
@@ -106,6 +107,9 @@ struct TextLook final {
     bool underline{false};
     bool strikeout{false};
     TextAlign align{TextAlign::natural};
+    TextFlow flow{TextFlow::natural};
+    float spacing{1.0f};  // from line to line; 2 is double
+    std::string icon;     // of a note: its /Name in the PDF ("Note", "Help"); empty when nobody has said
     friend bool operator==(const TextLook&, const TextLook&) = default;
 };
 
@@ -195,9 +199,11 @@ struct Annotation final {
 // Stable machine names ("none", "openArrow", …) for storage, settings and export.
 [[nodiscard]] const char* lineEndName(LineEnd end) noexcept;
 [[nodiscard]] std::optional<LineEnd> lineEndFromName(std::string_view name) noexcept;
-// "bold italic align=center font=Amiri" for storage and settings; "" for the usual look.
+// "bold italic align=center spacing=1.5 font=Amiri" for storage and settings; "" for the usual look.
 [[nodiscard]] std::string textLookText(const TextLook& look);
 [[nodiscard]] std::optional<TextLook> textLookFromText(std::string_view text);
+[[nodiscard]] bool validSpacing(float spacing) noexcept;
+[[nodiscard]] bool validIcon(std::string_view name) noexcept;
 // A line is an arrow when it has an end, and an arrow without one is a line.
 void nameLine(Annotation& annotation) noexcept;
 // "8 3 2 3" for storage and settings; "" for an unbroken line. The other way it is

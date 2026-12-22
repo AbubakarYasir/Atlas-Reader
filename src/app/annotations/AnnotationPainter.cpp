@@ -1,5 +1,6 @@
 #include "app/annotations/AnnotationPainter.h"
 
+#include <QFontMetricsF>
 #include <QGlyphRun>
 #include <QLineF>
 #include <QPainterPathStroker>
@@ -196,10 +197,64 @@ void addMarkup(std::vector<PaintedShape>& shapes, const Annotation& a, const QCo
     }
 }
 
+// The pictures the PDF standard names, each drawn on a field of 20; any other name is a sheet.
 void addNote(std::vector<PaintedShape>& shapes, const Annotation& a, const QColor& color, PageSize page) {
-    // A sheet with a turned corner and three lines of writing.
     const QRectF r = rectOf(a.rect, page);
     const double u = std::min(r.width(), r.height()) / 20.0;
+    QColor edge = color.darker(220);
+    edge.setAlphaF(color.alphaF());
+    const auto at = [&](double x, double y) { return r.topLeft() + QPointF{x, y} * u; };
+    const auto box = [&](double left, double top, double right, double bottom) { return QRectF{at(left, top), at(right, bottom)}; };
+    QPainterPath body;
+    QPainterPath line;
+    body.setFillRule(Qt::WindingFill);
+    if (a.text.icon == "Comment") {
+        body.addRoundedRect(box(1.5, 2.5, 18.5, 13.5), 2 * u, 2 * u);
+        QPainterPath tail{at(5, 13)};
+        for (const QPointF& p : {at(5, 18), at(10, 13)}) tail.lineTo(p);
+        body = body.united(tail);
+        line = body;
+        for (const double y : {6.0, 9.5}) {
+            line.moveTo(at(5, y));
+            line.lineTo(at(y < 7 ? 15 : 12, y));
+        }
+    } else if (a.text.icon == "Help") {
+        body.addEllipse(box(1.5, 1.5, 18.5, 18.5));
+        line = body;
+        line.moveTo(at(7, 8));
+        line.cubicTo(at(7, 3.5), at(13, 3.5), at(13, 7.5));
+        line.cubicTo(at(13, 10), at(10, 9.5), at(10, 12.5));
+        line.moveTo(at(10, 14.2));
+        line.lineTo(at(10, 15.8));
+    } else if (a.text.icon == "Key") {
+        body.addEllipse(box(1.5, 5, 11.5, 15));
+        body.addEllipse(box(4, 8.5, 7, 11.5));
+        body.setFillRule(Qt::OddEvenFill);
+        QPainterPath shaft;
+        shaft.addPolygon(QPolygonF{{at(11, 8.8), at(18.5, 8.8), at(18.5, 14), at(16.3, 14), at(16.3, 11.2), at(14.6, 11.2), at(14.6, 13), at(12.6, 13), at(12.6, 11.2), at(11, 11.2), at(11, 8.8)}});
+        body = body.united(shaft);
+        line = body;
+    } else if (a.text.icon == "Insert") {
+        body.addPolygon(QPolygonF{{at(10, 3), at(18, 17), at(2, 17), at(10, 3)}});
+        line = body;
+    } else if (a.text.icon == "Paragraph") {
+        body.addRoundedRect(box(1.5, 1.5, 18.5, 18.5), 2 * u, 2 * u);
+        line = body;
+        line.moveTo(at(14, 5));
+        line.lineTo(at(9, 5));
+        line.cubicTo(at(5, 5), at(5, 10.5), at(9, 10.5));
+        line.lineTo(at(10, 10.5));
+        for (const double x : {10.0, 12.5}) {
+            line.moveTo(at(x, 5));
+            line.lineTo(at(x, 15.5));
+        }
+    }
+    if (!body.isEmpty()) {
+        shapes.push_back({body, color});
+        shapes.push_back({line, edge, u, Qt::RoundCap, Qt::RoundJoin});
+        return;
+    }
+    // A sheet with a turned corner and three lines of writing.
     const QRectF s = r.adjusted(2 * u, 1.5 * u, -2 * u, -1.5 * u);
     const double fold = 5 * u;
     QPainterPath sheet{s.topLeft()};
@@ -208,8 +263,6 @@ void addNote(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
     sheet.lineTo(s.bottomRight());
     sheet.lineTo(s.bottomLeft());
     sheet.closeSubpath();
-    QColor edge = color.darker(220);
-    edge.setAlphaF(color.alphaF());
     shapes.push_back({sheet, color});
     QPainterPath lines = sheet;
     lines.moveTo(s.right() - fold, s.top());
@@ -260,7 +313,7 @@ void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
     const QStringList paragraphs = QString::fromStdString(a.contents).split(u'\n');
     for (const QString& paragraph : paragraphs) {
         QTextLayout layout{paragraph, font};
-        const bool rightToLeft = paragraph.isRightToLeft();
+        const bool rightToLeft = readsRightToLeft(a.text, paragraph);
         QTextOption option{alignmentOf(a.text.align, rightToLeft)};
         option.setTextDirection(rightToLeft ? Qt::RightToLeft : Qt::LeftToRight);
         option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
@@ -269,12 +322,20 @@ void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
         for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
             line.setLineWidth(r.width() * textUnit);
             line.setPosition({0, y});
-            const QRectF words = line.naturalTextRect();
+            QRectF words = line.naturalTextRect();
+            // A line drawn out to both edges, which the last of a paragraph is not.
+            if (a.text.align == TextAlign::justify && line.textStart() + line.textLength() < paragraph.size()) {
+                words = line.rect();
+                // Read from the right, Qt gives the space it was broken at a place at the edge.
+                int spaces = 0;
+                while (spaces < line.textLength() && paragraph.at(line.textStart() + line.textLength() - 1 - spaces).isSpace()) ++spaces;
+                if (rightToLeft) line.setPosition({spaces * QFontMetricsF{font}.horizontalAdvance(u' '), y});
+            }
             const double base = y + line.ascent();
             const double thick = a.fontSize * textUnit / 16;
             if (a.text.underline && words.width() > 0) rules.addRect(words.left(), base + 1.5 * thick, words.width(), thick);
             if (a.text.strikeout && words.width() > 0) rules.addRect(words.left(), base - a.fontSize * textUnit * 0.27, words.width(), thick);
-            y += line.height();
+            y += line.height() * a.text.spacing;
         }
         layout.endLayout();
         for (const QGlyphRun& run : layout.glyphRuns()) {
@@ -375,9 +436,14 @@ Qt::Alignment alignmentOf(TextAlign align, bool rightToLeft) {
     case TextAlign::left: return Qt::AlignLeft;
     case TextAlign::center: return Qt::AlignHCenter;
     case TextAlign::right: return Qt::AlignRight;
+    case TextAlign::justify: return Qt::AlignJustify;
     case TextAlign::natural: break;
     }
     return rightToLeft ? Qt::AlignRight : Qt::AlignLeft;
+}
+
+bool readsRightToLeft(const TextLook& look, const QString& words) {
+    return look.flow == TextFlow::natural ? words.isRightToLeft() : look.flow == TextFlow::rightToLeft;
 }
 
 double textInset(const Annotation& a) { return isTextBox(a) ? a.width + 2.0 : 0.0; }

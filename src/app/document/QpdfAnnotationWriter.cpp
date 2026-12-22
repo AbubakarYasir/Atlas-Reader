@@ -128,9 +128,11 @@ QString defaultStyle(const Annotation& a, int side) {
     const QString hex = QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0'));
     QString out = QStringLiteral("font-family:'%1';font-size:%2pt;color:%3;text-align:%4")
                       .arg(look.family.empty() ? QStringLiteral("Segoe UI") : qs(look.family).remove(u'\''))
-                      .arg(rounded(a.fontSize)).arg(hex, side == 2 ? QStringLiteral("right") : side == 1 ? QStringLiteral("center") : QStringLiteral("left"));
+                      .arg(rounded(a.fontSize)).arg(hex, look.align == TextAlign::justify ? QStringLiteral("justify") : side == 2 ? QStringLiteral("right") : side == 1 ? QStringLiteral("center") : QStringLiteral("left"));
     if (look.bold) out += QStringLiteral(";font-weight:bold");
     if (look.italic) out += QStringLiteral(";font-style:italic");
+    if (look.spacing != 1.0f) out += QStringLiteral(";line-height:%1").arg(rounded(look.spacing));
+    if (look.flow != TextFlow::natural) out += look.flow == TextFlow::rightToLeft ? QStringLiteral(";direction:rtl") : QStringLiteral(";direction:ltr");
     if (look.underline || look.strikeout) {
         out += QStringLiteral(";text-decoration:");
         if (look.underline) out += QStringLiteral("underline");
@@ -153,7 +155,9 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         dict.insert(QStringLiteral("/DA"), drawn + QStringLiteral("%1 %2 %3 rg /Helv %4 Tf")
                                                .arg(c.at(0).toDouble()).arg(c.at(1).toDouble()).arg(c.at(2).toDouble())
                                                .arg(rounded(a.fontSize)));
-        const Qt::Alignment along = alignmentOf(a.text.align, qs(a.contents).isRightToLeft());
+        const bool rightToLeft = readsRightToLeft(a.text, qs(a.contents));
+        // It has no word for lines drawn out to both edges: there, where the script begins.
+        const Qt::Alignment along = alignmentOf(a.text.align == TextAlign::justify ? TextAlign::natural : a.text.align, rightToLeft);
         const int side = along == Qt::AlignRight ? 2 : along == Qt::AlignHCenter ? 1 : 0;
         dict.insert(QStringLiteral("/Q"), side);
         dict.insert(QStringLiteral("/BS"), borderOf(a));
@@ -181,7 +185,10 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         return;
     }
     dict.insert(QStringLiteral("/C"), colorArray(a.color));
-    if (a.kind == Kind::note) return;
+    if (a.kind == Kind::note) {
+        if (!a.text.icon.empty()) dict.insert(QStringLiteral("/Name"), u'/' + qs(a.text.icon));
+        return;
+    }
     if (isTextMarkup(a.kind)) {
         dict.insert(QStringLiteral("/Subtype"), subtypeOf(a.kind)); // a highlight can become an underline
         QJsonArray quads;

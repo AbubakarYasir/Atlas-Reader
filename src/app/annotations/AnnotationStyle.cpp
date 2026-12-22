@@ -1,6 +1,7 @@
 #include "app/annotations/AnnotationStyle.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace atlas::app {
 
@@ -18,9 +19,14 @@ QString alignName(TextAlign align) {
     case TextAlign::left: return QStringLiteral("left");
     case TextAlign::center: return QStringLiteral("center");
     case TextAlign::right: return QStringLiteral("right");
+    case TextAlign::justify: return QStringLiteral("justify");
     case TextAlign::natural: break;
     }
     return {};
+}
+
+QString flowName(TextFlow flow) {
+    return flow == TextFlow::leftToRight ? QStringLiteral("ltr") : flow == TextFlow::rightToLeft ? QStringLiteral("rtl") : QString{};
 }
 
 // A colour that is there: see-through means none.
@@ -70,6 +76,7 @@ std::optional<Annotation> firstLookOf(const QString& tool) {
     a.fontSize = found->fontSize;
     if (tool == QStringLiteral("arrow")) a.toEnd = LineEnd::openArrow;
     if (tool == QStringLiteral("cloud")) a.cloud = 1;
+    if (tool == QStringLiteral("note")) a.text.icon = "Note";
     if (tool == QStringLiteral("callout")) {
         a.strokes = {Stroke{{{0, 0}, {0, 0}}, {}}};
         a.fromEnd = LineEnd::openArrow;
@@ -99,6 +106,7 @@ QVariantMap styleOf(const Annotation& a) {
     if (canCloud(a.kind)) style.insert(QStringLiteral("cloud"), static_cast<double>(a.cloud));
     if (hasEnds(a.kind) || isCallout(a)) style.insert(QStringLiteral("fromEnd"), QString::fromLatin1(lineEndName(a.fromEnd)));
     if (hasEnds(a.kind)) style.insert(QStringLiteral("toEnd"), QString::fromLatin1(lineEndName(a.toEnd)));
+    if (a.kind == Kind::note) style.insert(QStringLiteral("icon"), a.text.icon.empty() ? QStringLiteral("Note") : QString::fromStdString(a.text.icon));
     if (a.kind == Kind::freeText) {
         if (isTextBox(a)) style.insert(QStringLiteral("frame"), colorFromRgba(a.frame));
         style.insert(QStringLiteral("family"), QString::fromStdString(a.text.family));
@@ -107,6 +115,8 @@ QVariantMap styleOf(const Annotation& a) {
         style.insert(QStringLiteral("underline"), a.text.underline);
         style.insert(QStringLiteral("strikeout"), a.text.strikeout);
         style.insert(QStringLiteral("align"), alignName(a.text.align));
+        style.insert(QStringLiteral("direction"), flowName(a.text.flow));
+        style.insert(QStringLiteral("spacing"), std::round(a.text.spacing * 100.0) / 100.0);
     }
     return style;
 }
@@ -122,10 +132,15 @@ TextLook textLookFrom(TextLook look, const QVariantMap& changes) {
     if (changes.contains(QStringLiteral("family"))) look.family = utf8(changes.value(QStringLiteral("family")).toString().left(60));
     if (changes.contains(QStringLiteral("align"))) {
         const QString name = changes.value(QStringLiteral("align")).toString();
-        for (const TextAlign align : {TextAlign::natural, TextAlign::left, TextAlign::center, TextAlign::right}) {
+        for (const TextAlign align : {TextAlign::natural, TextAlign::left, TextAlign::center, TextAlign::right, TextAlign::justify}) {
             if (alignName(align) == name) look.align = align;
         }
     }
+    if (changes.contains(QStringLiteral("direction"))) {
+        const QString name = changes.value(QStringLiteral("direction")).toString();
+        for (const TextFlow flow : {TextFlow::natural, TextFlow::leftToRight, TextFlow::rightToLeft}) if (flowName(flow) == name) look.flow = flow;
+    }
+    if (const float spacing = changes.value(QStringLiteral("spacing")).toFloat(); validSpacing(spacing)) look.spacing = spacing;
     return look;
 }
 
@@ -139,6 +154,7 @@ Style styleFrom(const QVariantMap& changes) {
     if (changes.contains(QStringLiteral("dash"))) style.dash = dashFromText(utf8(changes.value(QStringLiteral("dash"))));
     if (changes.contains(QStringLiteral("cloud"))) style.cloud = changes.value(QStringLiteral("cloud")).toFloat();
     if (changes.contains(QStringLiteral("fromEnd"))) style.fromEnd = lineEndFromName(utf8(changes.value(QStringLiteral("fromEnd"))));
+    if (const std::string icon = utf8(changes.value(QStringLiteral("icon"))); !icon.empty() && validIcon(icon)) style.icon = icon;
     if (changes.contains(QStringLiteral("toEnd"))) style.toEnd = lineEndFromName(utf8(changes.value(QStringLiteral("toEnd"))));
     return style;
 }
@@ -154,6 +170,7 @@ void applyStyle(Annotation& a, const QVariantMap& style) {
     if (hasEnds(a.kind) || isCallout(a)) a.fromEnd = wanted.fromEnd.value_or(a.fromEnd);
     if (hasEnds(a.kind)) a.toEnd = wanted.toEnd.value_or(a.toEnd);
     nameLine(a);
+    if (wanted.icon && a.kind == Kind::note) a.text.icon = *wanted.icon;
     if (a.kind != Kind::freeText) return;
     if (wanted.frame) a.frame = *wanted.frame;
     a.text = textLookFrom(a.text, style);

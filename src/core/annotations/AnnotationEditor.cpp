@@ -44,7 +44,8 @@ std::string validate(const Annotation& annotation) {
         || (annotation.frame != 0 && (annotation.kind != Kind::freeText || (annotation.frame & 0xFFu) != 0xFFu))
         || !std::isfinite(annotation.cloud) || annotation.cloud < 0.0f || annotation.cloud > 4.0f
         || (annotation.cloud > 0.0f && !canCloud(annotation.kind)) || annotation.text.family.size() > 100
-        || !bookmarks::isValidUtf8(annotation.text.family)) {
+        || !bookmarks::isValidUtf8(annotation.text.family) || !validSpacing(annotation.text.spacing) || !validIcon(annotation.text.icon)
+        || (!annotation.text.icon.empty() && annotation.kind != Kind::note)) {
         return "invalidStyle";
     }
     // A PDF has three decimals of a degree: nearer to upright than this would come back as none.
@@ -994,7 +995,7 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         || (style.width && (!std::isfinite(*style.width) || *style.width < 0.0f || *style.width > 144.0f))
         || (style.fill && *style.fill != 0 && (*style.fill & 0xFFu) != 0xFFu) || (style.dash && !validDash(*style.dash))
         || (style.frame && *style.frame != 0 && (*style.frame & 0xFFu) != 0xFFu)
-        || (style.cloud && !(*style.cloud >= 0.0f && *style.cloud <= 4.0f))) {
+        || (style.cloud && !(*style.cloud >= 0.0f && *style.cloud <= 4.0f)) || (style.icon && !validIcon(*style.icon))) {
         return refuse("invalidStyle");
     }
     std::vector<const Annotation*> selected;
@@ -1010,6 +1011,7 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         if (style.dash && canDash(a->kind)) changed.dash = *style.dash;
         if (style.frame && isTextBox(*a)) changed.frame = *style.frame;
         if (style.cloud && canCloud(a->kind)) changed.cloud = *style.cloud;
+        if (style.icon && a->kind == Kind::note) changed.text.icon = *style.icon;
         if (hasEnds(a->kind) || isCallout(*a)) {
             if (style.fromEnd) changed.fromEnd = *style.fromEnd;
             if (style.toEnd && !isCallout(*a)) changed.toEnd = *style.toEnd;

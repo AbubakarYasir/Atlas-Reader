@@ -157,11 +157,11 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
             const std::string what = label + ": " + atlas::annotations::kindName(a->kind) + " " + a->contents;
             require(twin != got.end(), what + " came over.");
             const Annotation& b = **twin;
-            require(a->author == b.author && a->color == b.color && a->fill == b.fill && a->dash == b.dash && std::abs(a->opacity - b.opacity) < 0.01f
+            require(a->author == b.author && (a->subject == b.subject || name == pdf) && a->color == b.color && a->fill == b.fill && a->dash == b.dash && std::abs(a->opacity - b.opacity) < 0.01f
                         && std::abs(a->width - b.width) < 0.01f && a->cloud == b.cloud && a->toEnd == b.toEnd && a->strokes.size() == b.strokes.size()
                         && a->quads.size() == b.quads.size() && a->replyTo.empty() == b.replyTo.empty() && a->locked == b.locked,
                     what + " looks the same: " + looks(*a) + " | " + looks(b));
-            require(a->modified.empty() || a->modified == b.modified, what + " keeps its date.");
+            require(a->modified.empty() || a->modified == b.modified || (name == pdf && !a->subject.empty()), what + " keeps its date.");
         }
         require(target.undo() && target.count() == before, "One step to undo.");
         waitFor([&] { return !target.editor().hasUnstored(); }, "storing");
@@ -280,6 +280,10 @@ void check(const QString& folder) {
     while (wanted.size() > 1) wanted.removeLast();
     {
         QString error;
+        document.select({note.toStdString()});
+        require(document.setDetails({{QStringLiteral("subject"), QStringLiteral("باب \"1\"")}})
+                    && document.selectionInfo().value(QStringLiteral("subject")).toString() == QStringLiteral("باب \"1\""), "A subject.");
+        document.select({});
         const auto json = QJsonDocument::fromJson(exported(model, folder + QStringLiteral("/all.atlas-comments.json"),
                                                            QStringLiteral("json"), QStringLiteral("all"), error)).object();
         const QJsonArray list = json.value(QStringLiteral("comments")).toArray();

@@ -203,13 +203,15 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout, squiggly Done (N6) · replace/insert text shown only, making them Track D |
 | Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
 | Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
-| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Done (N6) |
+| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |
 | Area | Area Highlight, Search & Highlight | Area highlight N6 · Search & Highlight N6 |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
 | Symbols | Symbols, Numbers, Letters, TickMark (previous/next) | Track D |
 | Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · Summarize Track D · FDF via e-mail Track I |
-| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties, set as default N6 · status, checkmark, labels Track I |
+| Selected words | A small bar beside them: copy, highlight, underline, strikeout, squiggly | Implemented (N6), with five highlight colours in one click and Highlight and Add Note |
+| Paste (Ctrl+V) | A copied comment | Implemented (N6): the newest of a copied comment and copied words; words become typewriter text |
+| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties (author, subject, dates, locked; also for several), set as default N6 · status, checkmark, labels Track I |
 | Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
 
 #### 3.8.1 How the Comment tools behave
@@ -412,7 +414,7 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | F6 / Shift+F6 | none | Next / previous part of the window (done) |
 | Alt+Shift+arrows | Alt+arrows | Move and nest a bookmark. Alt+Left alone is always Back (done) |
 
-Single-key accelerators (H hand, V select, Z zoom, …) are off by default and enabled in Preferences → General, as in Foxit (N7).
+Single keys (H Hand, V Select Text, R Select Comments, S Note, U Highlight, D Pencil, E Eraser, X Typewriter, Q Cloud) are off by default and turned on in Preferences → General, as in Foxit (Implemented, N6).
 
 ## 5. Translation of the layout to Arabic and Urdu
 

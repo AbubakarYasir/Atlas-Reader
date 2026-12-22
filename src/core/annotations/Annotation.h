@@ -132,6 +132,7 @@ struct Annotation final {
     Point to{};
     std::string contents;     // note or comment text, UTF-8 exactly as typed
     std::string author;       // from Preferences → Identity, as typed
+    std::string subject;      // a heading the reader or another program gave it
     std::string created;      // ISO 8601 UTC
     std::string modified;     // ISO 8601 UTC
     bool hidden{false};       // shown or hidden in Atlas (C16); never a deletion

@@ -680,7 +680,9 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
         const auto& planned = plan.items[static_cast<std::size_t>(i)];
         const auto& written = after.items[i];
         if (written.key != keys[i] || written.title != utf8(planned.title)) return QStringLiteral("outlineDiffers");
-        if (titleLookOf(after.objects, written.dict) != planned.look) return QStringLiteral("outlineDiffers");
+        const PdfOutlineItem* source = planned.baseKey ? beforeByKey.value(utf8(*planned.baseKey)) : nullptr;
+        const auto look = source && !planned.lookChanged ? titleLookOf(before.objects, source->dict) : planned.look;
+        if (titleLookOf(after.objects, written.dict) != look) return QStringLiteral("outlineDiffers");
         const QJsonObject writtenDict = withoutLinks(written.dict);
         if (planned.baseKey && !planned.locationChanged) {
             const PdfOutlineItem* original = beforeByKey.value(utf8(*planned.baseKey));

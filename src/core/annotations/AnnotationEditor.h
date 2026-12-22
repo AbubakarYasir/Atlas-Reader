@@ -129,6 +129,7 @@ class AnnotationEditor final {
 public:
     static constexpr std::size_t maxHistory = 500;
     static constexpr std::size_t maxContentsBytes = 64 * 1024;
+    static constexpr std::size_t maxDetailBytes = 1024; // an author or a subject given in Atlas
     static constexpr std::int64_t maxOrder = std::int64_t{1} << 53; // of a loaded annotation
 
     explicit AnnotationEditor(std::string documentId) : documentId_{std::move(documentId)} {}
@@ -176,6 +177,8 @@ public:
     EditResult setLocked(std::span<const std::string> ids, bool locked);
     EditResult setStyle(std::span<const std::string> ids, const Style& style);
     EditResult setContents(std::string_view id, std::string contents);
+    // Who wrote them and what they are about; nothing for what stays.
+    EditResult setDetails(std::span<const std::string> ids, const std::optional<std::string>& author, const std::optional<std::string>& subject);
     // Typed text on the page: its words, box and size as one step.
     EditResult setText(std::span<const TextEdit> edits); // one step
     EditResult setHidden(std::span<const std::string> ids, bool hidden);

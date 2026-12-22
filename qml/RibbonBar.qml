@@ -636,7 +636,7 @@ Rectangle {
     AtlasMenu {
         id: clipboardMenu
         property bool canPaste: false
-        onAboutToShow: canPaste = ribbon.canComment && ribbon.hub.annotations.canPaste()
+        onAboutToShow: canPaste = ribbon.canComment && ribbon.hub.canPaste()
         AtlasMenuItem {
             iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
@@ -645,9 +645,9 @@ Rectangle {
         }
         AtlasMenuItem {
             iconName: "clipboard"
-            text: I18n.t("comment.paste") + "\tCtrl+V"
+            text: I18n.t("action.paste") + "\tCtrl+V"
             enabled: ribbon.canComment && clipboardMenu.canPaste
-            onTriggered: ribbon.hub.annotations.paste(ribbon.viewport.currentPage - 1)
+            onTriggered: ribbon.hub.paste()
         }
         AtlasMenuItem {
             text: I18n.t("action.selectAll") + "\tCtrl+A"

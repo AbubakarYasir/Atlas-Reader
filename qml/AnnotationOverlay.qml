@@ -13,7 +13,7 @@ Item {
     required property var view          // ReaderViewport
     required property var annotations   // AnnotationDocument
     signal menuRequested(string id, Item from, real x, real y)
-    signal markRequested(int tool)
+    signal markRequested(int tool, string color, bool write)  // color "": the tool's own; write: opens its note
     signal copyTextRequested()
     signal formatRequested()
 
@@ -231,17 +231,59 @@ Item {
         Accessible.role: Accessible.ToolBar
         Accessible.name: I18n.t("comment.textBar")
         BarButton { iconName: "copy"; text: I18n.t("action.copy"); shortcutHint: "Ctrl+C"; onClicked: overlay.view.copySelection() }
-        Repeater {
-            model: CommentTools.marks
-            delegate: BarButton {
-                required property int modelData
-                readonly property var entry: CommentTools.entry(modelData)
+        component MarkButton: BarButton {
+            required property int modelData
+            readonly property var entry: CommentTools.entry(modelData)
+            enabled: overlay.annotations.canEdit
+            iconName: entry.icon
+            text: I18n.t(entry.key)
+            shortcutHint: entry.keys
+            onClicked: overlay.markRequested(modelData, "", false)
+        }
+        MarkButton { modelData: ReaderViewport.HighlightTool }
+        Repeater {   // the same in one click, and the next highlight has the colour too
+            model: CommentTools.markColors
+            delegate: AbstractButton {
+                id: dot
+                required property string modelData
+                readonly property bool on: Qt.colorEqual(preferences.toolStyles.highlight.color, modelData)
                 enabled: overlay.annotations.canEdit
-                iconName: entry.icon
-                text: I18n.t(entry.key)
-                shortcutHint: entry.keys
-                onClicked: overlay.markRequested(modelData)
+                implicitWidth: Theme.touch ? 32 : 20
+                implicitHeight: Theme.touch ? 40 : 28
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                text: I18n.t("comment.highlightIn", CommentTools.colorName(modelData))
+                Accessible.name: text
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: text
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                onClicked: overlay.markRequested(ReaderViewport.HighlightTool, modelData, false)
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: dot.on ? Theme.controlBorder : dot.hovered ? Theme.hover : "transparent"
+                    border.width: Theme.markWidth(dot.visualFocus, dot.on, dot.hovered)
+                    border.color: Theme.markColor(dot.visualFocus)
+                }
+                contentItem: Item {
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 14; height: 14; radius: 7
+                        color: dot.modelData
+                        opacity: dot.enabled ? 1 : 0.4
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.ink, 0.35)
+                    }
+                }
             }
+        }
+        Repeater { model: CommentTools.marks.slice(1); delegate: MarkButton {} }
+        BarButton {
+            enabled: overlay.annotations.canEdit
+            iconName: "comment"
+            text: I18n.t("comment.highlightNote")
+            onClicked: overlay.markRequested(ReaderViewport.HighlightTool, "", true)
         }
     }
 

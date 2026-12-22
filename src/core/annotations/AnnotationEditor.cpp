@@ -26,7 +26,8 @@ EditResult refuse(std::string reason) { return {false, std::move(reason), {}, {}
 
 std::string validate(const Annotation& annotation) {
     if (annotation.id.empty()) return "missingId";
-    if (!bookmarks::isValidUtf8(annotation.contents) || !bookmarks::isValidUtf8(annotation.author)) return "invalidText";
+    if (!bookmarks::isValidUtf8(annotation.contents) || !bookmarks::isValidUtf8(annotation.author)
+        || !bookmarks::isValidUtf8(annotation.subject)) return "invalidText";
     if (annotation.contents.size() > AnnotationEditor::maxContentsBytes) return "tooLong";
     if (!annotation.replyTo.empty() && (annotation.kind != Kind::note || annotation.replyTo == annotation.id)) return "invalidReply";
     if (!validColor(annotation.opacity) || !std::isfinite(annotation.width) || annotation.width < 0.0f
@@ -782,6 +783,25 @@ EditResult AnnotationEditor::setContents(std::string_view id, std::string conten
     Annotation changed = *selected.front();
     changed.contents = std::move(contents);
     edit(entry, *selected.front(), std::move(changed));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::setDetails(std::span<const std::string> ids, const std::optional<std::string>& author,
+                                        const std::optional<std::string>& subject) {
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    for (const auto* text : {&author, &subject}) {
+        if (!*text) continue;
+        if (!bookmarks::isValidUtf8(**text)) return refuse("invalidText");
+        if ((*text)->size() > maxDetailBytes) return refuse("tooLong");
+    }
+    Entry entry{EditKind::contents, {}};
+    for (const Annotation* a : selected) {
+        Annotation changed = *a;
+        if (author) changed.author = *author;
+        if (subject) changed.subject = *subject;
+        edit(entry, *a, std::move(changed));
+    }
     return commit(std::move(entry));
 }
 

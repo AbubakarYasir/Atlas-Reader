@@ -5,7 +5,7 @@
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/index/SqliteLibraryIndex.h"
 
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QDateTime>
 #include <QDeadlineTimer>
 #include <QEventLoop>
@@ -317,7 +317,8 @@ void checkUnreadPdf() {
 } // namespace
 
 int main(int argc, char** argv) {
-    QCoreApplication app{argc, argv};
+    qputenv("QT_QPA_PLATFORM", "offscreen"); // copying comments uses the clipboard
+    QGuiApplication app{argc, argv};
     if (atlas::app::QpdfInspector::locate().isEmpty()) {
         std::cout << "qpdf not found; annotation document tests skipped.\n";
         return 0;

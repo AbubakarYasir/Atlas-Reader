@@ -45,6 +45,14 @@ namespace atlas::bookmarks {
     return true;
 }
 
+// The start of the text that fits in so many bytes, whole characters only.
+[[nodiscard]] inline std::string clipUtf8(std::string text, std::size_t bytes) {
+    if (text.size() <= bytes) return text;
+    while (bytes > 0 && (static_cast<unsigned char>(text[bytes]) & 0xC0U) == 0x80U) --bytes;
+    text.resize(bytes);
+    return text;
+}
+
 // UTF-8 → UTF-16 for search. Input must be valid UTF-8 (isValidUtf8).
 [[nodiscard]] inline std::u16string toUtf16(std::string_view text) {
     std::u16string out;

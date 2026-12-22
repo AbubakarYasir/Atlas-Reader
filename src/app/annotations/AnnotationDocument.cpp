@@ -5,7 +5,10 @@
 #include "app/document/FileRevision.h"
 #include "app/document/QpdfAnnotationReader.h"
 
+#include <QClipboard>
 #include <QFile>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <QRectF>
 #include <QUrl>
 #include <QtConcurrentRun>
@@ -28,15 +31,18 @@ constexpr double duplicateOffsetPoints = 12.0;
 
 std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
 
-// What was copied last, in any open book, and how often it was pasted.
+// What was copied last, in any open book, and how often it was pasted. The system's
+// clipboard has `mark` and the words of the comments, so it knows which copy is the newest.
 struct Copied final {
     std::vector<Annotation> annotations;
     int pasted{};
+    QByteArray mark;
 };
 Copied& copied() {
     static Copied last;
     return last;
 }
+const QString markFormat = QStringLiteral("application/x-atlas-comments");
 
 std::string utf8(const QString& text) {
     const QByteArray bytes = text.toUtf8();
@@ -325,6 +331,8 @@ QVariantMap AnnotationDocument::selectionInfo() const {
              return a.editable && !a.locked && a.kind != Kind::other && a.state != StorageState::conflict;
          })},
     });
+    if (all([&first](const Annotation& a) { return a.author == first.author; })) out.insert(QStringLiteral("author"), qs(first.author));
+    if (all([&first](const Annotation& a) { return a.subject == first.subject; })) out.insert(QStringLiteral("subject"), qs(first.subject));
     return out;
 }
 
@@ -337,6 +345,7 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("kind"), QString::fromLatin1(shownKindName(*a))},
         {QStringLiteral("page"), static_cast<int>(a->page)},
         {QStringLiteral("author"), qs(a->author)},
+        {QStringLiteral("subject"), qs(a->subject)},
         {QStringLiteral("created"), qs(a->created)},
         {QStringLiteral("modified"), qs(a->modified)},
         {QStringLiteral("contents"), qs(a->contents)},
@@ -354,6 +363,14 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
 bool AnnotationDocument::setContents(const QString& id, const QString& text) {
     if (afterSave([this, id, text] { setContents(id, text); })) return true;
     return allowed() && finish(editor_.setContents(utf8(id), utf8(text)));
+}
+
+bool AnnotationDocument::setDetails(const QVariantMap& changes) {
+    const auto given = [&changes](const QString& name) {
+        const auto found = changes.find(name);
+        return found == changes.end() ? std::nullopt : std::optional{utf8(found->toString().trimmed())};
+    };
+    return !selection_.empty() && allowed() && finish(editor_.setDetails(selection_, given(QStringLiteral("author")), given(QStringLiteral("subject"))));
 }
 
 bool AnnotationDocument::setText(std::vector<TextEdit> edits) {
@@ -436,17 +453,19 @@ QString AnnotationDocument::firstEditable() const {
     return {};
 }
 
-bool AnnotationDocument::addAll(std::vector<Annotation> annotations) {
-    if (annotations.empty()) return false;
+std::vector<std::string> AnnotationDocument::addAll(std::vector<Annotation> annotations) {
+    if (annotations.empty()) return {};
     if (!editable()) {
         emit refused(status_);
-        return false;
+        return {};
     }
+    std::vector<std::string> ids;
     for (Annotation& a : annotations) {
         a.id = newId();
         a.author = utf8(author_);
+        ids.push_back(a.id);
     }
-    return finish(editor_.paste(std::move(annotations), 0, 0));
+    return finish(editor_.paste(std::move(annotations), 0, 0)) ? ids : std::vector<std::string>{};
 }
 
 bool AnnotationDocument::removeSelected() { return !selection_.empty() && allowed() && finish(editor_.remove(selection_)); }
@@ -472,7 +491,15 @@ bool AnnotationDocument::copySelected() {
     std::sort(list.begin(), list.end(), [](const Annotation& a, const Annotation& b) {
         return std::pair{a.page, a.order} < std::pair{b.page, b.order};
     });
-    copied() = {std::move(list), 0};
+    QStringList words;
+    for (const Annotation& a : list) if (!a.contents.empty()) words << qs(a.contents);
+    copied() = {std::move(list), 0, QByteArray::fromStdString(newId())};
+    if (auto* clipboard = QGuiApplication::clipboard()) {
+        auto* data = new QMimeData;
+        data->setData(markFormat, copied().mark);
+        if (!words.isEmpty()) data->setText(words.join(u'\n'));
+        clipboard->setMimeData(data);
+    }
     return true;
 }
 
@@ -597,7 +624,16 @@ bool AnnotationDocument::markSelectedAs(const QString& kind) {
 
 bool AnnotationDocument::lockSelected(bool locked) { return allowed() && finish(editor_.setLocked(selection_, locked)); }
 
-bool AnnotationDocument::canPaste() { return !copied().annotations.empty(); }
+bool AnnotationDocument::canPaste() {
+    if (copied().annotations.empty()) return false;
+    const auto* clipboard = QGuiApplication::clipboard();
+    return clipboard == nullptr || clipboard->mimeData() == nullptr || clipboard->mimeData()->data(markFormat) == copied().mark;
+}
+
+QString AnnotationDocument::pasteText() {
+    const auto* clipboard = QGuiApplication::clipboard();
+    return clipboard ? clipboard->text() : QString{};
+}
 
 bool AnnotationDocument::paste(int page) {
     if (!canPaste()) return false;

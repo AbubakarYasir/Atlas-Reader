@@ -7,6 +7,7 @@
 #include "core/annotations/InkGeometry.h"
 #include "core/annotations/PageGeometry.h"
 #include "core/annotations/PagePaint.h"
+#include "core/bookmarks/Utf8.h"
 
 #include <algorithm>
 #include <cmath>
@@ -274,6 +275,13 @@ void checkEditor() {
     r = editor.redo();
     require(r.ok && editor.find("pdf-note")->color == 0x2F80EDFFu, "Redo applies it again.");
     require(editor.setContents("pdf-note", "ملاحظة").ok && editor.find("pdf-note")->contents == "ملاحظة", "Note text is edited.");
+    require(editor.setDetails(note, "أحمد", "المقدمة").ok && editor.find("pdf-note")->author == "أحمد" && editor.find("pdf-note")->subject == "المقدمة"
+                && editor.find("pdf-note")->contents == "ملاحظة", "Who and what about.");
+    require(editor.setDetails(note, std::nullopt, "المقدمة").reason == "noChange", "The same again is no change.");
+    require(editor.setDetails(note, std::nullopt, std::string(1025, 'x')).reason == "tooLong"
+                && editor.setDetails(note, "\xff", std::nullopt).reason == "invalidText", "Not everything is a name.");
+    require(editor.undo().ok && editor.find("pdf-note")->subject.empty() && editor.find("pdf-note")->author != "أحمد", "One step takes both back.");
+    require(atlas::bookmarks::clipUtf8("aن", 2) == "a" && atlas::bookmarks::clipUtf8("aن", 3) == "aن", "Text is cut between letters.");
 
     // Read-only PDF types: hide or delete, never edit.
     const std::vector<std::string> stampIds{"pdf-stamp"};

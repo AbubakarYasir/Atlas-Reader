@@ -16,6 +16,7 @@
 #include "core/annotations/AnnotationReconcile.h"
 #include "core/bookmarks/Reconcile.h"
 #include "core/bookmarks/BookmarkEditor.h"
+#include "core/bookmarks/LocationEnvelope.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -72,6 +73,7 @@ struct Book final {
     AnnotationEditor editor{"doc"};
     ReconcileResult lastReading;
     bool readAgain{false};
+    bool withBookmark{false}; // the save also has a new bookmark and a bold one
 
     explicit Book(const QString& source, QString pass = {}) : password{std::move(pass)} {
         require(dir.isValid(), "temporary folder");
@@ -124,6 +126,7 @@ struct Book final {
     std::string add(Annotation a) {
         a.id = newId();
         a.author = "أبو بكر";
+        a.subject = "مقدمة (1)";
         const std::string id = a.id;
         run(editor.add(std::move(a)));
         return id;
@@ -143,10 +146,21 @@ struct Book final {
         require(base.has_value(), "base from outline");
         static_cast<void>(outline->adoptBase("doc", *base));
         const auto overlay = outline->load("doc");
-        const atlas::bookmarks::BookmarkEditor bookmarks{"doc", overlay.nodes, overlay.base, overlay.revision};
+        atlas::bookmarks::BookmarkEditor bookmarks{"doc", overlay.nodes, overlay.base, overlay.revision};
+        if (withBookmark) {
+            const auto keep = [&](const atlas::bookmarks::EditResult& result) {
+                require(result.ok, "bookmark refused: " + result.reason);
+                bookmarks.confirm(outline->apply("doc", bookmarks.revision(), {result.change.upserts, result.change.removals, result.change.restores}));
+            };
+            atlas::bookmarks::LookChange bold;
+            bold.bold = true;
+            bold.color = 0xC00000;
+            if (!overlay.nodes.empty()) keep(bookmarks.setLook({bookmarks.inOrder().front()->id}, bold));
+            keep(bookmarks.create(std::nullopt, 0, "Atlas check", atlas::bookmarks::encodeUri("https://example.org")));
+        }
         for (const auto* node : bookmarks.inOrder()) in.nodes.push_back(*node);
         in.base = overlay.base;
-        in.overlayRevision = overlay.revision;
+        in.overlayRevision = bookmarks.revision();
         in.backupRoot = fsPath(dir.filePath(QStringLiteral("backups")));
         in.comments = atlas::app::SaveComments{editor.saveSnapshot(), store.get()};
         return in;
@@ -425,6 +439,7 @@ void checkLocalFiles() {
         if (info.size() > most) { ++large; continue; }
         try {
             Book book{info.absoluteFilePath()};
+            book.withBookmark = true;
             const auto before = book.editor.all(true).size();
             const auto mine = everyKind(0);
             for (auto a : mine) book.add(std::move(a));
@@ -474,7 +489,7 @@ void checkEveryKind(const QString& source, const QString& password = {}) {
         const Annotation* now = book.editor.find(id);
         require(now != nullptr, name + ": a comment keeps its ID.");
         require(sameLook(was, *now), name + ": " + kindName(was.kind) + " comes back as it was.");
-        require(now->author == was.author && now->created == was.created, name + ": author and date come back.");
+        require(now->author == was.author && now->subject == was.subject && now->created == was.created, name + ": author, subject and date come back.");
         for (std::size_t i = 0; i < was.strokes.size(); ++i)
             require(now->strokes[i].pressure.size() == was.strokes[i].pressure.size(), name + ": the pen's pressure comes back.");
     }

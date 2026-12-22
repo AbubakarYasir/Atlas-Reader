@@ -58,6 +58,7 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         text("contents", qs(a.contents));
         text("markedText", marked.value(qs(a.id)));
         text("author", qs(a.author));
+        text("subject", qs(a.subject));
         text("created", qs(a.created));
         text("modified", qs(a.modified));
         item.insert(QStringLiteral("color"), QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0')));

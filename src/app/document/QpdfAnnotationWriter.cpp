@@ -263,6 +263,7 @@ void setWords(QJsonObject& dict, const Annotation& a) {
     };
     put("/Contents", pdfText(a.contents), !a.contents.empty());
     put("/T", pdfText(a.author), !a.author.empty());
+    put("/Subj", pdfText(a.subject), !a.subject.empty());
     setLock(dict, a);
 }
 
@@ -296,6 +297,7 @@ bool sameDrawing(const Annotation& now, const Annotation& before) {
     Annotation words = now;
     words.contents = before.contents;
     words.author = before.author;
+    words.subject = before.subject;
     words.locked = before.locked;
     if (now.kind == Kind::note) words.rect = before.rect; // moved: the same picture, elsewhere
     return (now.kind != Kind::freeText || now.contents == before.contents) && sameLook(words, before);

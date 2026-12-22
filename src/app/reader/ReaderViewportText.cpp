@@ -304,7 +304,8 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
         selection_.clear();
         for (const QVariant& value : pages) {
             const QVariantMap part = value.toMap();
-            selection_.push_back({part.value(QStringLiteral("page")).toInt(), part.value(QStringLiteral("rects")).toList()});
+            selection_.push_back({part.value(QStringLiteral("page")).toInt(), part.value(QStringLiteral("rects")).toList(),
+                                  part.value(QStringLiteral("text")).toString()});
         }
         selectedText_ = text;
         selectionArrived_ = true;

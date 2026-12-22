@@ -116,6 +116,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool steadyPen MEMBER steadyPen_ NOTIFY inkStyleChanged) // evens out a shaking hand
     Q_PROPERTY(int joinStrokesMs MEMBER joinStrokesMs_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool keepTool MEMBER keepTool_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(bool wordsInNote MEMBER wordsInNote_ NOTIFY inkStyleChanged) // a new mark's note has the marked words
     // The selected annotations' frame in item coordinates; empty when none is in view.
     Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
@@ -277,6 +278,10 @@ public:
     [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
     // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool.
     Q_INVOKABLE bool markSelection(int tool);
+    // Where pasted words go: at this place, else under the pointer, else near the top of what
+    // is shown. {page, fx, fy}.
+    Q_INVOKABLE QVariantMap pasteSpot() const;
+    Q_INVOKABLE QVariantMap pasteSpot(qreal x, qreal y) const;
     // Typed text at a place on a page, sized to fit what was typed.
     Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
     // Words inside a box drawn with the tool's line. The box grows down when they need more room.
@@ -605,6 +610,7 @@ private:
     struct SelectedLines final {
         int page{};
         QVariantList rects; // page points
+        QString text;
     };
     std::vector<SelectedLines> selection_; // of the text, in the order of the book
     bool selectionBusy_{};                 // one request at a time; a fast drag keeps only its last
@@ -710,6 +716,7 @@ private:
     bool selectingText_{false};
     QString hoveredAnnotation_;
     bool keepTool_{false};
+    bool wordsInNote_{false};
     std::size_t gesturePage_{};
     atlas::annotations::Point gestureStart_{};
     atlas::annotations::Rect gestureFrom_{};

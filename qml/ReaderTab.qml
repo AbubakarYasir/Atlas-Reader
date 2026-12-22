@@ -78,6 +78,8 @@ Rectangle {
         if (action === "format") preferences.rightPanel = "format"
         else if (action === "colors") overlay.showColors()
         else if (action === "note") overlay.openNote(first)
+        else if (action === "properties") { view.selectAnnotation(first, false); hub.askProperties() }
+        else if (action === "text") { view.tool = ReaderViewport.SelectTool; view.selectAllOnPage() }
         else if (action === "flatten") saveCopy(true)
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
@@ -923,7 +925,7 @@ Rectangle {
                     view: view
                     annotations: hub.annotations
                     onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
-                    onMarkRequested: (tool) => hub.mark(tool)
+                    onMarkRequested: (tool, color, write) => hub.mark(tool, color, write)
                     onTyped: (tool, page, box, tip, text, points) => hub.addTyped(tool, page, box, tip, text, points)
                     onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
                     onFormatRequested: preferences.rightPanel = "format"
@@ -1536,7 +1538,8 @@ Rectangle {
         readonly property string address: link.kind === "uri" ? link.target : ""
         property point at
         property bool canPaste: false
-        onAboutToShow: canPaste = hub.annotations.canPaste()
+        property bool canPasteComment: false
+        onAboutToShow: { canPaste = hub.canPaste(); canPasteComment = hub.annotations.canPaste() }
         readonly property bool marked: view.selectedText.length > 0
         AtlasMenuItem {
             applies: pageMenu.link.fx !== undefined || pageMenu.link.kind === "file" || pageMenu.link.kind === "named"
@@ -1558,13 +1561,13 @@ Rectangle {
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: view.hasSelection; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
         AtlasMenuItem {
-            applies: hub.annotations.canEdit && pageMenu.canPaste
+            applies: pageMenu.canPaste
             iconName: "clipboard"
-            text: I18n.t("comment.paste") + "\tCtrl+V"
-            onTriggered: view.pasteAt(pageMenu.at.x, pageMenu.at.y)
+            text: I18n.t("action.paste") + "\tCtrl+V"
+            onTriggered: hub.paste(pageMenu.at.x, pageMenu.at.y)
         }
         AtlasMenuItem {
-            applies: hub.annotations.canEdit && pageMenu.canPaste
+            applies: pageMenu.canPaste && pageMenu.canPasteComment
             text: I18n.t("comment.pasteInPlace") + "\tCtrl+Shift+V"
             onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
         }

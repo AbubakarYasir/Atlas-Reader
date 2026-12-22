@@ -12,6 +12,7 @@
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
+#include "core/bookmarks/Utf8.h"
 
 #include <QCursor>
 #include <QFont>
@@ -1182,19 +1183,32 @@ bool ReaderViewport::markSelection(int tool) {
             mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
                                                           onPage({r.right() / size.width, r.bottom() / size.height}))));
         }
-        if (!mark.quads.empty()) marks.push_back(std::move(mark));
+        if (mark.quads.empty()) continue;
+        if (wordsInNote_) mark.contents = atlas::bookmarks::clipUtf8(part.text.normalized(QString::NormalizationForm_KC).simplified().toStdString(),
+                                                                          AnnotationEditor::maxContentsBytes);
+        marks.push_back(std::move(mark));
     }
-    if (marks.empty()) return false;
-    if (marks.size() > 1) {
-        if (!annotations_->addAll(std::move(marks))) return false;
-        clearSelection();
-        return true;
-    }
-    const std::string id = annotations_->add(std::move(marks.front()));
-    if (id.empty()) return false;
+    std::vector<std::string> ids = annotations_->addAll(std::move(marks));
+    if (ids.empty()) return false;
     clearSelection();
-    annotations_->select({id});
+    annotations_->select(std::move(ids));
     return true;
+}
+
+QVariantMap ReaderViewport::pasteSpot() const {
+    const QPointF at = mapFromGlobal(QCursor::pos());
+    return pasteSpot(at.x(), at.y());
+}
+
+QVariantMap ReaderViewport::pasteSpot(qreal x, qreal y) const {
+    QPointF at{x, y};
+    if (!contains(at) || !pageAtContent(toContent(at))) at = {width() / 2, height() / 4};
+    std::optional<std::size_t> page = pageAtContent(toContent(at));
+    if (!page && currentPage_ > 0) page = static_cast<std::size_t>(currentPage_ - 1);
+    if (!page) return {};
+    const Point p = toFraction(*page, at);
+    // Room for a few words before the edge.
+    return {{QStringLiteral("page"), static_cast<int>(*page)}, {QStringLiteral("fx"), std::clamp(p.x, 0.02, 0.8)}, {QStringLiteral("fy"), std::clamp(p.y, 0.02, 0.95)}};
 }
 
 int ReaderViewport::markSearchHits() {
@@ -1215,7 +1229,7 @@ int ReaderViewport::markSearchHits() {
         if (!mark.quads.empty()) marks.push_back(std::move(mark));
     }
     const auto count = static_cast<int>(marks.size());
-    return annotations_->addAll(std::move(marks)) ? count : 0;
+    return annotations_->addAll(std::move(marks)).empty() ? 0 : count;
 }
 
 // As wide as its longest line, up to the page's edge, where it wraps. `corner` is

@@ -7,33 +7,35 @@ import Atlas.Reader
 QtObject {
     id: tools
 
-    // tool, style (its name in preferences.toolStyles), label, icon and Foxit's shortcut
+    // tool, style (its name in preferences.toolStyles), label, icon, Foxit's shortcut (Atlas's own where Foxit has none)
+    // and the single letter other PDF programs use, when the reader has turned those on
     readonly property var all: [
-        { tool: ReaderViewport.HighlightTool, style: "highlight", key: "comment.highlight", icon: "highlight", keys: "Shift+H" },
+        { tool: ReaderViewport.HighlightTool, style: "highlight", key: "comment.highlight", icon: "highlight", keys: "Shift+H", letter: "U" },
         { tool: ReaderViewport.UnderlineTool, style: "underline", key: "comment.underline", icon: "text_underline", keys: "Ctrl+U" },
         { tool: ReaderViewport.StrikeoutTool, style: "strikeout", key: "comment.strikeout", icon: "text_strikethrough", keys: "Shift+S" },
         { tool: ReaderViewport.SquigglyTool, style: "squiggly", key: "comment.squiggly", icon: "text_underline_squiggly", keys: "Shift+U" },
         { tool: ReaderViewport.AreaHighlightTool, style: "areaHighlight", key: "comment.areaHighlight", icon: "color_fill", keys: "" },
-        { tool: ReaderViewport.NoteTool, style: "note", key: "comment.note", icon: "note", keys: "Ctrl+Shift+N" },
-        { tool: ReaderViewport.TypewriterTool, style: "typewriter", key: "comment.typewriter", icon: "text_t", keys: "Shift+T" },
+        { tool: ReaderViewport.NoteTool, style: "note", key: "comment.note", icon: "note", keys: "Ctrl+Shift+N", letter: "S" },
+        { tool: ReaderViewport.TypewriterTool, style: "typewriter", key: "comment.typewriter", icon: "text_t", keys: "Shift+T", letter: "X" },
         { tool: ReaderViewport.TextboxTool, style: "textbox", key: "comment.textbox", icon: "textbox", keys: "Shift+E" },
-        { tool: ReaderViewport.CalloutTool, style: "callout", key: "comment.callout", icon: "tooltip_quote", keys: "" },
-        { tool: ReaderViewport.PencilTool, style: "pencil", key: "comment.pencil", icon: "pen", keys: "Shift+P" },
-        { tool: ReaderViewport.MarkerTool, style: "marker", key: "comment.marker", icon: "inking_tool", keys: "" },
-        { tool: ReaderViewport.EraserTool, style: "", key: "comment.eraser", icon: "eraser", keys: "" },
-        { tool: ReaderViewport.RectangleTool, style: "rectangle", key: "comment.rectangle", icon: "rectangle_landscape", keys: "" },
-        { tool: ReaderViewport.EllipseTool, style: "ellipse", key: "comment.oval", icon: "oval", keys: "" },
+        { tool: ReaderViewport.CalloutTool, style: "callout", key: "comment.callout", icon: "tooltip_quote", keys: "Shift+C" },
+        { tool: ReaderViewport.PencilTool, style: "pencil", key: "comment.pencil", icon: "pen", keys: "Shift+P", letter: "D" },
+        { tool: ReaderViewport.MarkerTool, style: "marker", key: "comment.marker", icon: "inking_tool", keys: "Shift+M" },
+        { tool: ReaderViewport.EraserTool, style: "", key: "comment.eraser", icon: "eraser", keys: "Shift+X", letter: "E" },
+        { tool: ReaderViewport.RectangleTool, style: "rectangle", key: "comment.rectangle", icon: "rectangle_landscape", keys: "Shift+R" },
+        { tool: ReaderViewport.EllipseTool, style: "ellipse", key: "comment.oval", icon: "oval", keys: "Shift+O" },
         { tool: ReaderViewport.PolygonTool, style: "polygon", key: "comment.polygon", icon: "pentagon", keys: "" },
-        { tool: ReaderViewport.CloudTool, style: "cloud", key: "comment.cloud", icon: "cloud", keys: "" },
-        { tool: ReaderViewport.ArrowTool, style: "arrow", key: "comment.arrow", icon: "arrow_up_right", keys: "" },
-        { tool: ReaderViewport.LineTool, style: "line", key: "comment.line", icon: "line", keys: "" },
+        { tool: ReaderViewport.CloudTool, style: "cloud", key: "comment.cloud", icon: "cloud", keys: "", letter: "Q" },
+        { tool: ReaderViewport.ArrowTool, style: "arrow", key: "comment.arrow", icon: "arrow_up_right", keys: "Shift+W" },
+        { tool: ReaderViewport.LineTool, style: "line", key: "comment.line", icon: "line", keys: "Shift+L" },
         { tool: ReaderViewport.PolylineTool, style: "polyline", key: "comment.polyline", icon: "data_line", keys: "" },
-        { tool: ReaderViewport.SelectAnnotationTool, style: "", key: "comment.select", icon: "select_object", keys: "" },
+        { tool: ReaderViewport.SelectAnnotationTool, style: "", key: "comment.select", icon: "select_object", keys: "Shift+A", letter: "R" },
         { tool: ReaderViewport.LassoTool, style: "", key: "comment.lasso", icon: "lasso", keys: "" }
     ]
     readonly property var shapes: [ReaderViewport.RectangleTool, ReaderViewport.EllipseTool, ReaderViewport.PolygonTool, ReaderViewport.CloudTool,
                                   ReaderViewport.ArrowTool, ReaderViewport.LineTool, ReaderViewport.PolylineTool]
     readonly property var marks: [ReaderViewport.HighlightTool, ReaderViewport.UnderlineTool, ReaderViewport.StrikeoutTool, ReaderViewport.SquigglyTool]
+    readonly property var markColors: ["#ffed00", "#33cc00", "#1e90ff", "#ff4fb4", "#ff8000"]   // of `colors`
     readonly property var stays: [ReaderViewport.PencilTool, ReaderViewport.MarkerTool, ReaderViewport.EraserTool] // until another tool is chosen
     function entry(tool) { return all.find(t => t.tool === tool) || null }
     function styleOf(tool) { const found = entry(tool); return found ? found.style : "" }

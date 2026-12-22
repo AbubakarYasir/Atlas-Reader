@@ -63,6 +63,8 @@ class AppPreferences final : public QObject {
     // opacity, width (points) and fontSize (points). setToolStyle changes some of them.
     Q_PROPERTY(QVariantMap toolStyles READ toolStyles NOTIFY toolStylesChanged)
     Q_PROPERTY(bool keepTool READ keepTool WRITE setKeepTool NOTIFY commentingChanged)
+    Q_PROPERTY(bool wordsInNote READ wordsInNote WRITE setWordsInNote NOTIFY commentingChanged) // the marked words go into the note
+    Q_PROPERTY(bool singleKeys READ singleKeys WRITE setSingleKeys NOTIFY commentingChanged)    // one letter chooses a tool
     Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
     Q_PROPERTY(bool eraserPartial READ eraserPartial WRITE setEraserPartial NOTIFY commentingChanged)
     Q_PROPERTY(int joinStrokesMs READ joinStrokesMs WRITE setJoinStrokesMs NOTIFY commentingChanged) // 0: never
@@ -184,6 +186,10 @@ public:
     Q_INVOKABLE void setToolStyle(const QString& tool, const QVariantMap& changes);
     [[nodiscard]] bool keepTool() const { return keepTool_; }
     void setKeepTool(bool keep) { setCommenting(keepTool_, keep); }
+    [[nodiscard]] bool wordsInNote() const { return wordsInNote_; }
+    void setWordsInNote(bool copy) { setCommenting(wordsInNote_, copy); }
+    [[nodiscard]] bool singleKeys() const { return singleKeys_; }
+    void setSingleKeys(bool on) { setCommenting(singleKeys_, on); }
     [[nodiscard]] qreal eraserSize() const { return eraserSize_; }
     void setEraserSize(qreal points);
     [[nodiscard]] bool eraserPartial() const { return eraserPartial_; }
@@ -300,6 +306,8 @@ private:
     bool showDocumentStatus_{true};
     QVariantMap toolStyles_;
     bool keepTool_{true};
+    bool wordsInNote_{false};
+    bool singleKeys_{false};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};
     int joinStrokesMs_{2000};

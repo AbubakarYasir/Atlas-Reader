@@ -97,6 +97,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         toolStyles_.insert(name, changedStyle(name, start, chosen));
     }
     keepTool_ = settings.value(QStringLiteral("keepTool"), true).toBool();
+    wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
+    singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
     eraserSize_ = std::clamp(settings.value(QStringLiteral("eraserSize"), 12.0).toDouble(), 2.0, 72.0);
     eraserPartial_ = settings.value(QStringLiteral("eraserPartial"), true).toBool();
     joinStrokesMs_ = std::clamp(settings.value(QStringLiteral("joinStrokesMs"), 2000).toInt(), 0, 10000);
@@ -650,6 +652,8 @@ void AppPreferences::save() const {
         }
     }
     settings.setValue(QStringLiteral("keepTool"), keepTool_);
+    settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
+    settings.setValue(QStringLiteral("singleKeys"), singleKeys_);
     settings.setValue(QStringLiteral("eraserSize"), eraserSize_);
     settings.setValue(QStringLiteral("eraserPartial"), eraserPartial_);
     settings.setValue(QStringLiteral("joinStrokesMs"), joinStrokesMs_);

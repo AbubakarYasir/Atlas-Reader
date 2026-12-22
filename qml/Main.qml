@@ -250,14 +250,26 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHub !== null && root.currentHub.canUndo; onActivated: root.currentHub.undo() }
     Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.currentHistory !== null && root.currentHistory.canRedo; onActivated: root.currentHistory.redo() }
     // Comments. A text field takes the plain letters first, so typing never picks a tool.
-    Shortcut { sequence: "Shift+H"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.HighlightTool) }
-    Shortcut { sequence: "Ctrl+U"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.UnderlineTool) }
-    Shortcut { sequence: "Shift+S"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.StrikeoutTool) }
-    Shortcut { sequence: "Shift+U"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.SquigglyTool) }
-    Shortcut { sequence: "Ctrl+Shift+N"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.NoteTool) }
-    Shortcut { sequence: "Shift+T"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TypewriterTool) }
-    Shortcut { sequence: "Shift+E"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TextboxTool) }
-    Shortcut { sequence: "Shift+P"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.PencilTool) }
+    Instantiator {
+        model: CommentTools.all.filter(t => t.keys.length > 0)
+        delegate: Shortcut {
+            required property var modelData
+            sequence: modelData.keys
+            enabled: root.currentHub !== null
+            onActivated: root.currentHub.useTool(modelData.tool)
+        }
+    }
+    // The letters of other PDF programs, for readers who turn them on. Typing keeps its letters.
+    Instantiator {
+        model: CommentTools.all.filter(t => t.letter !== undefined)
+               .concat([{ tool: ReaderViewport.HandTool, letter: "H" }, { tool: ReaderViewport.SelectTool, letter: "V" }])
+        delegate: Shortcut {
+            required property var modelData
+            sequence: modelData.letter
+            enabled: root.currentHub !== null && preferences.singleKeys
+            onActivated: root.currentHub.useTool(modelData.tool)
+        }
+    }
     Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
     Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
     Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
@@ -290,7 +302,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
     Shortcut { sequence: "Ctrl+X"; enabled: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
     Shortcut { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }
-    Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.annotations.paste(root.activeViewport.currentPage - 1) }
+    Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.paste() }
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }

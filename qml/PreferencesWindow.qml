@@ -46,8 +46,8 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     readonly property var categories: [
-        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader snapshot picture resolution dpi",
-          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode", "prefs.snapshot"] },
+        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader snapshot picture resolution dpi single key shortcuts letters",
+          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode", "prefs.singleKeys", "prefs.snapshot"] },
         { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen",
           settings: ["prefs.openSetting", "prefs.rememberPosition"] },
         { id: "history", key: "prefs.history", words: "recent history clear",
@@ -58,8 +58,8 @@ ApplicationWindow {
           settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
-        { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes",
-          settings: ["prefs.commenting.keepTool", "prefs.commenting.join", "prefs.commenting.eraser"] },
+        { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
+          settings: ["prefs.commenting.keepTool", "prefs.commenting.wordsInNote", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
           settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
@@ -115,6 +115,8 @@ ApplicationWindow {
         property string identityOrganization
         property string identityEmail
         property bool keepTool
+        property bool wordsInNote
+        property bool singleKeys
         property bool eraserPartial
         property int joinStrokesMs
         property bool penPressure
@@ -148,6 +150,8 @@ ApplicationWindow {
         draft.identityOrganization = preferences.identityOrganization
         draft.identityEmail = preferences.identityEmail
         draft.keepTool = preferences.keepTool
+        draft.wordsInNote = preferences.wordsInNote
+        draft.singleKeys = preferences.singleKeys
         draft.eraserPartial = preferences.eraserPartial
         draft.joinStrokesMs = preferences.joinStrokesMs
         draft.penPressure = preferences.penPressure
@@ -180,6 +184,8 @@ ApplicationWindow {
         || draft.identityOrganization !== preferences.identityOrganization
         || draft.identityEmail !== preferences.identityEmail
         || draft.keepTool !== preferences.keepTool
+        || draft.wordsInNote !== preferences.wordsInNote
+        || draft.singleKeys !== preferences.singleKeys
         || draft.eraserPartial !== preferences.eraserPartial
         || draft.joinStrokesMs !== preferences.joinStrokesMs
         || draft.penPressure !== preferences.penPressure
@@ -209,6 +215,8 @@ ApplicationWindow {
         preferences.identityOrganization = draft.identityOrganization
         preferences.identityEmail = draft.identityEmail
         preferences.keepTool = draft.keepTool
+        preferences.wordsInNote = draft.wordsInNote
+        preferences.singleKeys = draft.singleKeys
         preferences.eraserPartial = draft.eraserPartial
         preferences.joinStrokesMs = draft.joinStrokesMs
         preferences.penPressure = draft.penPressure
@@ -412,6 +420,12 @@ ApplicationWindow {
                                     checked: draft.touchMode
                                     onToggled: draft.touchMode = checked
                                 }
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.singleKeys")
+                                    checked: draft.singleKeys
+                                    onToggled: draft.singleKeys = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.singleKeysHint") }
                             }
                             SettingsGroup {
                                 title: I18n.t("prefs.snapshot")
@@ -674,6 +688,14 @@ ApplicationWindow {
                                     onToggled: draft.keepTool = checked
                                 }
                                 SettingsHint { text: I18n.t("prefs.commenting.keepToolHint") }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.commenting.notes")
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.commenting.wordsInNote")
+                                    checked: draft.wordsInNote
+                                    onToggled: draft.wordsInNote = checked
+                                }
                             }
                             SettingsGroup {
                                 title: I18n.t("prefs.commenting.join")

@@ -190,6 +190,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
         attribute("flags", a->locked ? QStringLiteral("print,locked") : QStringLiteral("print"));
         attribute("name", text("/NM"));
         attribute("title", text("/T"));
+        attribute("subject", text("/Subj"));
         attribute("creationdate", text("/CreationDate"));
         attribute("date", text("/M"));
         if (dict.contains(QStringLiteral("/IRT"))) {

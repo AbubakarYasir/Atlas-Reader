@@ -116,6 +116,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Import comments from FDF, XFDF, an Atlas comments file or another copy of the PDF (Comment → Manage Comments). Comments that are already in the book are not added twice, replies stay under their comment, and one Undo takes the import back.
 - In the Comments panel, choose several comments at once with Ctrl+click, Shift+click or Ctrl+A, then delete, recolor or export them together. Previous and Next step through them, and the list can be filtered by color.
 - The panel lists comments in reading order, right to left on Arabic and Urdu pages.
+- Select words and highlight them in one of five colors with one click, or highlight and write a note in one step.
+- Properties shows who wrote a comment, its subject and dates, and changes them for one comment or several.
+- Ctrl+V puts copied words on the page as text. Copied comments give their words to other programs.
+- By a setting, the note of a new highlight, underline or strikeout has the marked words in it.
+- More shortcuts: Callout Shift+C, Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A. Single letters can be turned on in Preferences → General.
 - Your Windows user name is written on your comments until you give another one in Preferences → Identity.
 
 **New icon**

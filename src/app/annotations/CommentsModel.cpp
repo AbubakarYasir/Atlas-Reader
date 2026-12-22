@@ -277,7 +277,7 @@ QString CommentsModel::groupOf(const Annotation& a) const {
 
 bool CommentsModel::matches(const Annotation& a, const std::u16string& needle) const {
     const auto has = [&needle](const QString& text) { return folded(text).find(needle) != std::u16string::npos; };
-    return has(qs(a.contents)) || has(qs(a.author)) || has(markedText(qs(a.id)));
+    return has(qs(a.contents)) || has(qs(a.author)) || has(qs(a.subject)) || has(markedText(qs(a.id)));
 }
 
 void CommentsModel::rebuild() {

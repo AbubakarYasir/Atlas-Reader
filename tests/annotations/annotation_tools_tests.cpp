@@ -3,6 +3,7 @@
 
 #include "ReaderWindow.h"
 
+#include <QClipboard>
 #include <QFontDatabase>
 
 #include <iostream>
@@ -244,6 +245,17 @@ void checkText() {
             "Fewer words leave the box as it is.");
     require(!isTextBox(*r.notes->editor().find(typed.toStdString())), "The typewriter draws no box.");
     require(r.view->addTextbox(0, drawn, QStringLiteral("  "), 12).isEmpty(), "Empty words leave nothing.");
+
+    // What was copied last is what Ctrl+V gives: comments, or another program's words.
+    r.notes->select({typed.toStdString()});
+    require(r.notes->copySelected() && AnnotationDocument::canPaste(), "A copied comment can be pasted.");
+    require(QGuiApplication::clipboard()->text() == QStringLiteral("ایک نوٹ"), "Other programs get its words.");
+    QGuiApplication::clipboard()->setText(QStringLiteral("from elsewhere"));
+    require(!AnnotationDocument::canPaste() && AnnotationDocument::pasteText() == QStringLiteral("from elsewhere"), "Newer words win.");
+    const QPointF here = r.at(0.3, 0.4) - r.view->position();
+    const QVariantMap spot = r.view->pasteSpot(here.x(), here.y());
+    require(spot.value(QStringLiteral("page")).toInt() == 0 && std::abs(spot.value(QStringLiteral("fx")).toDouble() - 0.3) < 0.01
+                && std::abs(spot.value(QStringLiteral("fy")).toDouble() - 0.4) < 0.01, "Pasted where the pointer is: " + std::to_string(spot.value(QStringLiteral("fx")).toDouble()) + " " + std::to_string(spot.value(QStringLiteral("fy")).toDouble()));
     QString asked;
     QObject::connect(r.view, &View::noteRequested, [&](const QString& id) { asked = id; });
     require(!r.notes->selection().isEmpty(), "Something is selected before the next tool is picked.");
@@ -401,7 +413,17 @@ void checkAcrossPages() {
     r.drag({from, to});
     waitFor([&] { return r.notes->count() == 2; }, "a mark on each page");
     require(r.notes->editor().onPage(0).size() == 1 && r.notes->editor().onPage(1).size() == 1, "One on each.");
+    require(r.notes->selection().size() == 2, "Both are chosen, so a colour or a note goes to them.");
     require(r.notes->undo() && r.notes->count() == 0, "One Undo takes both.");
+
+    // By a setting the marked words are in the note of the mark, each page its own.
+    r.view->setProperty("wordsInNote", true);
+    r.view->setTool(View::HighlightTool);
+    r.drag({from, to});
+    waitFor([&] { return r.notes->count() == 2; }, "a mark on each page again");
+    const QString first = QString::fromStdString(r.notes->editor().onPage(0).front()->contents);
+    const QString second = QString::fromStdString(r.notes->editor().onPage(1).front()->contents);
+    require(!first.isEmpty() && !second.isEmpty() && (first + u' ' + second) == words.simplified(), "The words of each page: " + first.toStdString() + " | " + second.toStdString());
 }
 
 // The small picture of a page is made with what Atlas draws there.

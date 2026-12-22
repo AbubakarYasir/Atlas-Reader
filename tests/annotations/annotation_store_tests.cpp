@@ -83,6 +83,7 @@ Annotation ink(std::string id, double x = 0.1) {
     a.strokes = {{{{x, 0.1}, {x + 1.0 / 3.0, 0.2}, {x + 0.1, 0.3}}, {0.25f, 0.5f, 1.0f}}, {{{x, 0.5}}, {}}};
     a.contents = "حاشیہ ہ\u200C ٱلله\nline 2";
     a.author = "أبو بكر";
+    a.subject = "باب";
     return a;
 }
 

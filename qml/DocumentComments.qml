@@ -77,6 +77,7 @@ Item {
         view.inkStyle = style
     }
     Binding { target: hub.view; property: "keepTool"; value: preferences.keepTool }
+    Binding { target: hub.view; property: "wordsInNote"; value: preferences.wordsInNote && hub.copyAllowed }
     Binding { target: hub.view; property: "eraserSize"; value: preferences.eraserSize }
     Binding { target: hub.view; property: "eraserPartial"; value: preferences.eraserPartial }
     Binding { target: hub.view; property: "joinStrokesMs"; value: preferences.joinStrokesMs }
@@ -108,11 +109,26 @@ Item {
         history.undo()
     }
     function redo() { overlay.finishWriting(); history.redo() }
-    function mark(tool) {
+    function mark(tool, color, write) {
+        if (color) preferences.setToolStyle(CommentTools.styleOf(tool), { color: color })
         useStyle(CommentTools.styleOf(tool))
-        view.markSelection(tool)
+        const done = view.markSelection(tool)
         useStyle(CommentTools.styleOf(view.tool))
         view.forceActiveFocus()
+        if (done && write) overlay.openNote(annotations.selection[0])
+    }
+    // Comments when they were copied last, else the words on the clipboard as typewriter text.
+    function canPaste() { return annotations.canEdit && (annotations.canPaste() || annotations.pasteText().trim().length > 0) }
+    function paste(x, y) {
+        const placed = x !== undefined
+        if (annotations.canPaste()) return placed ? view.pasteAt(x, y) : annotations.paste(view.currentPage - 1)
+        const text = annotations.pasteText().replace(/\r\n?/g, "\n").trim()
+        if (text.length === 0) return false
+        if (!annotations.canEdit) { warn(CommentTools.refusal(annotations.status)); return false }
+        const spot = placed ? view.pasteSpot(x, y) : view.pasteSpot()
+        if (spot.page === undefined) return false
+        addTyped("typewriter", spot.page, Qt.rect(spot.fx, spot.fy, 0, 0), Qt.point(0, 0), text, preferences.toolStyles.typewriter.fontSize)
+        return true
     }
     // tool: "typewriter", "textbox" or "callout", which points at `tip`.
     function addTyped(tool, page, box, tip, text, points) {
@@ -205,6 +221,7 @@ Item {
         menu.about = about
         menu.popup(from, x, y)
     }
+    function askProperties() { properties.ask() }
     function setAsDefault(about) {
         const style = CommentTools.kind(about.kind).style
         if (style.length === 0) return
@@ -212,6 +229,7 @@ Item {
         preferences.setToolStyle(style, info.count === 1 ? info : about)
         say(I18n.t("comment.defaultSet"))
     }
+    CommentPropertiesDialog { id: properties; annotations: annotations; view: hub.view; transientParent: hub.Window.window }
     AtlasMenu {
         id: menu
         property var about: ({})
@@ -345,9 +363,14 @@ Item {
         }
         AtlasMenuItem {
             iconName: "options"
-            text: I18n.t("comment.properties")
+            text: I18n.t("comment.format")
             applies: !menu.reply
             onTriggered: preferences.rightPanel = "format"
+        }
+        AtlasMenuItem {
+            text: I18n.t("comment.properties")
+            applies: !menu.reply
+            onTriggered: properties.ask()
         }
     }
 }

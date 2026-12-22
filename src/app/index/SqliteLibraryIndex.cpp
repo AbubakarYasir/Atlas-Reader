@@ -488,6 +488,7 @@ CREATE TABLE annotations (
     line_ends TEXT NOT NULL,
     text_look TEXT NOT NULL,
     locked INTEGER NOT NULL CHECK (locked IN (0, 1)),
+    subject TEXT NOT NULL,
     storage_state TEXT NOT NULL CHECK (storage_state IN (
         'embedded', 'local_only', 'pending_embed', 'local_override', 'locally_hidden', 'conflict')),
     updated_utc_ms INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
@@ -527,6 +528,7 @@ CREATE TABLE annotation_pdf_versions (
     line_ends TEXT NOT NULL,
     text_look TEXT NOT NULL,
     locked INTEGER NOT NULL CHECK (locked IN (0, 1)),
+    subject TEXT NOT NULL,
     PRIMARY KEY (document_id, annotation_id),
     FOREIGN KEY (document_id, annotation_id) REFERENCES annotations(document_id, annotation_id) ON DELETE CASCADE,
     CHECK (pdf_ref IS NOT NULL OR pdf_index IS NOT NULL)

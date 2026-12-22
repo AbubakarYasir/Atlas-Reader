@@ -147,6 +147,7 @@ public:
         a.pdfName = utf8(textString(value(dict, "/NM")));
         a.contents = utf8(textString(value(dict, "/Contents")));
         a.author = utf8(textString(value(dict, "/T")));
+        a.subject = utf8(textString(value(dict, "/Subj")));
         a.created = QpdfAnnotationReader::isoDate(textString(value(dict, "/CreationDate")));
         a.modified = QpdfAnnotationReader::isoDate(textString(value(dict, "/M")));
         const int flags = value(dict, "/F").toInt(0);

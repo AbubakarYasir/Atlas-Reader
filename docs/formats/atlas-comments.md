@@ -31,6 +31,7 @@ A comment:
 | `contents` | when written | The note. |
 | `markedText` | text marks | The words under the mark. Left out when the PDF does not allow copying. |
 | `author`, `created`, `modified` | when known | Times are ISO 8601. |
+| `subject` | when written | What the comment is about. |
 | `quads` | text marks | One `[topLeft, topRight, bottomRight, bottomLeft]` for each line of text. |
 | `strokes` | ink | `{points, pressure}`. `pressure` has one value from 0 to 1 for each point, and is there only when a pen gave it. |
 | `from`, `to` | line, arrow | The two ends. |
@@ -55,7 +56,7 @@ Never in the file: passwords, file paths, database IDs.
 
 Atlas reads this file, FDF, XFDF and another copy of the PDF (Comment → Manage Comments → Import Comments).
 
-- The comments become Atlas's own in the open book, in the same places, with their author and dates. They get new IDs; `replyTo` still ties a reply to its comment.
+- The comments become Atlas's own in the open book, in the same places, with their author, subject and dates. They get new IDs; `replyTo` still ties a reply to its comment.
 - A comment of the same kind, in the same place and with the same note as one in the book is not added again.
 - Left out and counted for the reader: comments of kind `other`, hidden ones, ones with missing or impossible members, and ones for a page the book does not have.
 - A file with another `format`, or a major version other than 1, is refused.

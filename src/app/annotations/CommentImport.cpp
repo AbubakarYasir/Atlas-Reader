@@ -349,6 +349,7 @@ std::optional<Annotation> fromJson(const QJsonObject& item) {
     a.replyTo = text("replyTo");
     a.contents = text("contents");
     a.author = text("author");
+    a.subject = text("subject");
     a.created = time("created");
     a.modified = time("modified");
     a.color = jsonColor(item.value(key("color")), a.color);
@@ -537,6 +538,7 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
             };
             words("name", "/NM");
             words("title", "/T");
+            words("subject", "/Subj");
             words("date", "/M");
             words("creationdate", "/CreationDate");
             words("inreplyto", "/IRT");

@@ -553,7 +553,7 @@ void DocumentTextWorker::emitSelection(quint64 requestId, TextSpot anchor, TextS
         const QPdfSelection part = document_->getSelectionAtIndex(on, from, to - from);
         if (!part.isValid() || part.text().isEmpty()) continue;
         text.push_back(part.text());
-        pages.push_back(QVariantMap{{QStringLiteral("page"), on}, {QStringLiteral("rects"), rectsOf(part)}});
+        pages.push_back(QVariantMap{{QStringLiteral("page"), on}, {QStringLiteral("rects"), rectsOf(part)}, {QStringLiteral("text"), part.text()}});
     }
     emit selected(requestId, text.join(u'\n'), pages, {anchor, head, caretAt(head), goalX, passed});
 }
@@ -575,7 +575,7 @@ void DocumentTextWorker::select(quint64 requestId, int page, QPointF from, int h
             const bool leftwards = atlas::reader::rightToLeftAt(textOf(page), static_cast<std::size_t>(first.letter));
             const bool back = std::abs(to.y() - from.y()) > height / 2 ? to.y() < from.y() : (to.x() < from.x()) != leftwards;
             const TextSpot head = back ? first : last;
-            emit selected(requestId, part.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rectsOf(part)}}},
+            emit selected(requestId, part.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rectsOf(part)}, {QStringLiteral("text"), part.text()}}},
                           {back ? last : first, head, caretAt(head), -1, {}});
             return;
         }

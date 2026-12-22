@@ -205,6 +205,8 @@ int main(int argc, char** argv) {
                 prefs.setNavPanel(QStringLiteral("comments"));
                 prefs.setEraserSize(1000);
                 prefs.setKeepTool(false);
+                prefs.setWordsInNote(true);
+                prefs.setSingleKeys(true);
             }
             const atlas::app::AppPreferences prefs{ini};
             require(style(prefs, "pencil").value(QStringLiteral("color")).value<QColor>() == QColor(1, 2, 3)
@@ -231,7 +233,7 @@ int main(int argc, char** argv) {
                     "The look of typed words is remembered for each tool.");
             require(!prefs.toolStyles().contains(QStringLiteral("stapler")), "Only tools that exist have a style.");
             require(prefs.rightPanel() == QStringLiteral("format") && prefs.navPanel() == QStringLiteral("comments")
-                        && prefs.eraserSize() == 72.0 && !prefs.keepTool(),
+                        && prefs.eraserSize() == 72.0 && !prefs.keepTool() && prefs.wordsInNote() && prefs.singleKeys(),
                     "The Comments and Format panels and the eraser are remembered.");
         }
         {

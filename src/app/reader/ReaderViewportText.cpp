@@ -83,6 +83,7 @@ void ReaderViewport::stopTextWorker() {
     if (!textWorker_) return;
     if (latestSearch_) latestSearch_->fetch_add(1); // stop a running search
     disconnect(textWorker_, nullptr, this, nullptr);
+    textThread_.requestInterruption();
     textThread_.quit();
     textThread_.wait();
     textWorker_ = nullptr; // deleted by QThread::finished -> deleteLater

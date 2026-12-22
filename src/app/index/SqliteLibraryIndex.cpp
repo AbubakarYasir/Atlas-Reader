@@ -272,7 +272,7 @@ struct SqliteLibraryIndex::Impl final {
                 std::error_code error;
                 std::filesystem::create_directories(parent, error);
                 if (error) {
-                    throw std::runtime_error("Could not prepare the Atlas library profile directory.");
+                    throw ProfileError(ProfileProblem::unusable, "Could not prepare the Atlas library profile directory.");
                 }
             }
         }
@@ -285,7 +285,7 @@ struct SqliteLibraryIndex::Impl final {
             const auto message = db == nullptr ? std::string{sqlite3_errstr(result)} : std::string{sqlite3_errmsg(db)};
             if (db != nullptr) sqlite3_close_v2(db);
             db = nullptr;
-            throw std::runtime_error("Could not open the Atlas library database: " + message);
+            throw ProfileError(ProfileProblem::unusable, "Could not open the Atlas library database: " + message);
         }
 
         try {
@@ -293,12 +293,12 @@ struct SqliteLibraryIndex::Impl final {
         execute(db, "PRAGMA foreign_keys = ON");
         const int storedApplicationId = static_cast<int>(scalarInteger(db, "PRAGMA application_id"));
         if (storedApplicationId != 0 && storedApplicationId != applicationId) {
-            throw std::runtime_error("The selected profile database belongs to another application.");
+            throw ProfileError(ProfileProblem::unusable, "The selected profile database belongs to another application.");
         }
 
         auto version = static_cast<int>(scalarInteger(db, "PRAGMA user_version"));
         if (version < 0 || version > currentSchemaVersion) {
-            throw std::runtime_error("The library database schema is newer than this Atlas build supports.");
+            throw ProfileError(ProfileProblem::newer, "The library database schema is newer than this Atlas build supports.");
         }
 
         constexpr const char* migration1 = R"sql(
@@ -533,10 +533,18 @@ CREATE TABLE annotation_pdf_versions (
         }
         execute(db, "PRAGMA journal_mode = WAL");
         execute(db, "PRAGMA synchronous = FULL");
-        } catch (...) {
+        } catch (const ProfileError&) {
             sqlite3_close_v2(db);
             db = nullptr;
             throw;
+        } catch (const std::exception& error) {
+            const int code = sqlite3_errcode(db) & 0xff;
+            sqlite3_close_v2(db);
+            db = nullptr;
+            throw ProfileError(code == SQLITE_CORRUPT || code == SQLITE_NOTADB  ? ProfileProblem::damaged
+                                   : code == SQLITE_BUSY || code == SQLITE_LOCKED ? ProfileProblem::busy
+                                                                                  : ProfileProblem::unusable,
+                               error.what());
         }
     }
 

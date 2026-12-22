@@ -1,3 +1,4 @@
+#include "app/index/ProfileCopies.h"
 #include "app/index/SqliteLibraryIndex.h"
 
 #include <sqlite3.h>
@@ -6,6 +7,8 @@
 #include <cstdint>
 #include <chrono>
 #include <filesystem>
+#include <iterator>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -458,8 +461,8 @@ void checkNewerSchemaIsPreserved() {
     bool rejected = false;
     try {
         atlas::index::SqliteLibraryIndex unsupported{databasePath};
-    } catch (const std::runtime_error&) {
-        rejected = true;
+    } catch (const atlas::index::ProfileError& error) {
+        rejected = error.problem() == atlas::index::ProfileProblem::newer;
     }
     require(rejected, "A newer schema must be rejected without an automatic downgrade.");
     db = openRaw(databasePath);
@@ -468,6 +471,52 @@ void checkNewerSchemaIsPreserved() {
     require(sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int(statement, 0) == 99, "The newer schema marker must remain unchanged.");
     sqlite3_finalize(statement);
     sqlite3_close_v2(db);
+}
+
+atlas::index::ProfileProblem problemOf(const std::filesystem::path& database) {
+    try {
+        atlas::index::SqliteLibraryIndex index{database};
+    } catch (const atlas::index::ProfileError& error) {
+        return error.problem();
+    }
+    throw std::runtime_error("The library should not open.");
+}
+
+void checkCopiesAndDamage() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto database = temporary.path() / std::filesystem::path{u8"\u0645\u0643\u062A\u0628\u0629"} / "library.sqlite3";
+    const auto folders = [&] { return SqliteLibraryIndex{database}.roots().size(); };
+    const auto before = SqliteLibraryIndex{database}.roots().size();
+    require(!newestCopy(database), "No copy yet.");
+    {
+        SqliteLibraryIndex index{database};
+        index.registerRoot({"root", temporary.path(), LibraryRootAvailability::available, 0, std::nullopt, 0});
+        for (const char* day : {"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"})
+            require(keepDailyCopy(database, day), "A copy while the library is open.");
+        index.registerRoot({"later", temporary.path() / "later", LibraryRootAvailability::available, 0, std::nullopt, 0});
+        require(keepDailyCopy(database, "2026-12-19") && newestCopy(database)->day == "2026-12-19", "One copy a day.");
+    }
+    const auto kept = std::distance(std::filesystem::directory_iterator{database.parent_path() / "library-copies"}, {});
+    require(kept == 5, "The five newest are kept.");
+
+    const auto write = [](const std::filesystem::path& path, const std::string& text) { std::ofstream{path, std::ios::binary} << text; };
+    write(database, std::string(8192, 'x'));
+    require(problemOf(database) == ProfileProblem::damaged, "Damage is recognised.");
+    require(!keepDailyCopy(database, "2026-12-20"), "A damaged file is not copied over good ones.");
+    write(newestCopy(database)->path, "not a database"); // the newest copy is no better
+    const auto copy = newestCopy(database);
+    require(copy && copy->day == "2026-12-18", "The newest sound copy is chosen.");
+    require(replaceDamaged(database, copy, "2026-12-22-100000") && folders() == before + 1, "The library is back as it was that day.");
+    require(std::filesystem::file_size(database.parent_path() / "library-damaged-2026-12-22-100000.sqlite3") == 8192, "The damaged file is kept.");
+    write(database, std::string(8192, 'x'));
+    require(replaceDamaged(database, std::nullopt, "2026-12-22-110000") && folders() == before, "Or a new library begins.");
+
+    sqlite3* other = openRaw(database);
+    executeRaw(other, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE held (value TEXT);");
+    require(problemOf(database) == ProfileProblem::busy, "Another program holds the file.");
+    sqlite3_close_v2(other);
+    require(folders() == before, "It opens once the file is free.");
 }
 
 } // namespace
@@ -482,6 +531,7 @@ int main() {
         checkDurableReconciliation();
         checkLaterMigrationRollbackAndRetry();
         checkNewerSchemaIsPreserved();
+        checkCopiesAndDamage();
     } catch (const std::exception& error) {
         std::cerr << "Library index test failed: " << error.what() << '\n';
         return 1;

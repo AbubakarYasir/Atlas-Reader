@@ -32,6 +32,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Deleting or changing a comment that two pages share works, and only on the page you chose.
 - Comments wait while an interrupted save is being settled, so none are lost when the original is restored.
 - A long piece of handwriting no longer makes each new stroke slower.
+- When the library file is damaged, locked, or was last used by a newer Atlas, Atlas now says so. Before, it closed without a word. It keeps a checked copy of that file for each of the last five days of use and offers the newest one if the file is damaged. The damaged file is kept.
+- Books in very long folder paths can be saved in place.
+- Closing a large book no longer waits for its reading to end.
+- Bookmarks can be nested 48 levels deep, the most that can be saved. Before, deeper ones were accepted and then every save failed.
 
 **Library**
 

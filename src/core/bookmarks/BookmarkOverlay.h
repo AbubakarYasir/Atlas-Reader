@@ -109,7 +109,7 @@ struct BaseSnapshot final {
 // hostile import from exhausting memory (docs/DATA_AND_SAFETY.md, resource limits).
 struct OverlayLimits final {
     static constexpr std::size_t maxNodesPerDocument = 200'000;
-    static constexpr std::size_t maxDepth = 256;
+    static constexpr std::size_t maxDepth = 48; // qpdf reads 50 levels, so nothing deeper can be saved
     static constexpr std::size_t maxIdBytes = 128;
     static constexpr std::size_t maxTitleBytes = 16 * 1024;
     static constexpr std::size_t maxDescriptionBytes = 1024 * 1024;

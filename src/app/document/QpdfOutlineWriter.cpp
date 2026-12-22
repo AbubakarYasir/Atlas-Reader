@@ -598,7 +598,7 @@ QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, con
             return QStringLiteral("tempFile");
         }
     }
-    const Run written = runQpdf(qpdf, {QStringLiteral("--update-from-json=") + QDir::toNativeSeparators(jsonPath)},
+    const Run written = runQpdf(qpdf, {QStringLiteral("--update-from-json=") + qpdfjson::pathForQpdf(jsonPath)},
                                 {source, output}, password);
     if (detail) *detail = QString::fromUtf8(written.errors.left(800));
     if (written.exitCode < 0) return QStringLiteral("qpdfUnavailable");

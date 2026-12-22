@@ -9,6 +9,8 @@
 #include "app/diagnostics/ShellMetrics.h"
 #include "app/fonts/InterfaceFonts.h"
 #include "app/history/DocumentHistory.h"
+#include "app/index/ProfileCopies.h"
+#include "app/index/SqliteLibraryIndex.h"
 #include "app/library/LibraryController.h"
 #include "app/logging/Logging.h"
 #include "app/platform/SingleInstance.h"
@@ -34,7 +36,10 @@
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QStandardPaths>
+#include <QDateTime>
+#include <QLocale>
 #include <QSvgRenderer>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <algorithm>
@@ -42,6 +47,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -52,20 +58,29 @@
 
 namespace {
 
+// Before the window exists, in the three interface languages.
+enum class Ask { nothing, retry, yes };
+bool say(const QString& language, const QString& english, const QString& arabic, const QString& urdu, Ask ask = Ask::nothing) {
+    const QString text = language == QStringLiteral("ar") ? arabic : language == QStringLiteral("ur") ? urdu : english;
+#ifdef Q_OS_WIN
+    const UINT direction = text == english ? 0U : (MB_RTLREADING | MB_RIGHT);
+    const UINT buttons = ask == Ask::retry ? MB_RETRYCANCEL : ask == Ask::yes ? MB_YESNO : MB_OK;
+    const int answer = MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(text.utf16()), L"Atlas Reader",
+                                   buttons | MB_ICONWARNING | direction);
+    return answer == IDRETRY || answer == IDYES;
+#else
+    static_cast<void>(ask);
+    std::fputs(qPrintable(text + QLatin1Char('\n')), stderr);
+    return false;
+#endif
+}
+
 // The running Atlas owns this profile but does not answer. Opening it a second
 // time could mix up two windows' work, so this start says why it stops.
 void showNotAnswering(const QString& language) {
-    const QString text =
-        language == QStringLiteral("ar")   ? QStringLiteral("أطلس مفتوح بالفعل لكنه لا يستجيب. أغلقه ثم حاول مرة أخرى.")
-        : language == QStringLiteral("ur") ? QStringLiteral("اٹلس پہلے سے کھلا ہے مگر جواب نہیں دے رہا۔ اسے بند کر کے دوبارہ کوشش کریں۔")
-                                           : QStringLiteral("Atlas Reader is already open but isn't responding. Close it and try again.");
-#ifdef Q_OS_WIN
-    const UINT direction = language == QStringLiteral("en") ? 0U : (MB_RTLREADING | MB_RIGHT);
-    MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(text.utf16()), L"Atlas Reader",
-                MB_OK | MB_ICONWARNING | direction);
-#else
-    std::fputs(qPrintable(text + QLatin1Char('\n')), stderr);
-#endif
+    say(language, QStringLiteral("Atlas Reader is already open but isn't responding. Close it and try again."),
+        QStringLiteral("أطلس مفتوح بالفعل لكنه لا يستجيب. أغلقه ثم حاول مرة أخرى."),
+        QStringLiteral("اٹلس پہلے سے کھلا ہے مگر جواب نہیں دے رہا۔ اسے بند کر کے دوبارہ کوشش کریں۔"));
 }
 
 std::filesystem::path filesystemPath(const QString& value) {
@@ -74,6 +89,44 @@ std::filesystem::path filesystemPath(const QString& value) {
 #else
     return std::filesystem::path{value.toStdString()};
 #endif
+}
+
+// The library file cannot be opened: says why, and offers what can be done.
+// True when it is worth trying again.
+bool settleProfile(const std::filesystem::path& database, const atlas::index::ProfileError& error, const QString& language) {
+    using atlas::index::ProfileProblem;
+    switch (error.problem()) {
+    case ProfileProblem::newer:
+        return say(language,
+            QStringLiteral("Your library was last used with a newer version of Atlas Reader. Install that version or a later one. Nothing was changed."),
+            QStringLiteral("استُخدمت مكتبتك آخر مرة بإصدار أحدث من أطلس. ثبّت ذلك الإصدار أو ما بعده. لم يتغير شيء."),
+            QStringLiteral("آپ کی لائبریری آخری بار اٹلس کے نئے ورژن میں استعمال ہوئی تھی۔ وہی ورژن یا اس کے بعد کا انسٹال کریں۔ کچھ بھی تبدیل نہیں ہوا۔"));
+    case ProfileProblem::busy:
+        return say(language,
+            QStringLiteral("Another program is using the Atlas library file, perhaps a backup or sync program. Close it and try again."),
+            QStringLiteral("يستخدم برنامج آخر ملف مكتبة أطلس، ربما برنامج نسخ احتياطي أو مزامنة. أغلقه ثم أعد المحاولة."),
+            QStringLiteral("کوئی اور پروگرام اٹلس کی لائبریری فائل استعمال کر رہا ہے، شاید بیک اپ یا سنک کا پروگرام۔ اسے بند کر کے دوبارہ کوشش کریں۔"), Ask::retry);
+    case ProfileProblem::unusable: {
+        const QString folder = QDir::toNativeSeparators(QString::fromStdU16String(database.parent_path().u16string()));
+        return say(language, QStringLiteral("Atlas can't open its library file. Check that you can save files in this folder:\n%1").arg(folder),
+            QStringLiteral("تعذّر على أطلس فتح ملف مكتبته. تأكد من إمكان حفظ الملفات في هذا المجلد:\n%1").arg(folder),
+            QStringLiteral("اٹلس اپنی لائبریری فائل نہیں کھول سکا۔ دیکھیں کہ اس فولڈر میں فائلیں محفوظ ہو سکتی ہیں:\n%1").arg(folder), Ask::retry);
+    }
+    case ProfileProblem::damaged: break;
+    }
+    const auto copy = atlas::index::newestCopy(database);
+    const QString day = copy ? QLocale{language}.toString(QDate::fromString(QString::fromStdString(copy->day), Qt::ISODate), QLocale::LongFormat) : QString{};
+    const bool wanted = copy
+        ? say(language,
+            QStringLiteral("The Atlas library file is damaged.\n\nStart with the copy from %1? Bookmarks and comments added since then and not saved in the PDFs will be missing. The damaged file is kept.").arg(day),
+            QStringLiteral("ملف مكتبة أطلس تالف.\n\nهل تريد البدء بالنسخة المحفوظة في %1؟ ستغيب الإشارات والتعليقات التي أُضيفت بعدها ولم تُحفظ في ملفات PDF. يبقى الملف التالف محفوظًا.").arg(day),
+            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے۔\n\nکیا %1 کی نقل سے شروع کریں؟ اس کے بعد کے وہ بُک مارکس اور تبصرے اس میں نہیں ہوں گے جو پی ڈی ایف میں محفوظ نہیں ہوئے۔ خراب فائل بھی رکھی جائے گی۔").arg(day), Ask::yes)
+        : say(language,
+            QStringLiteral("The Atlas library file is damaged, and there is no copy of it.\n\nStart with an empty library? Your PDFs are not touched. The damaged file is kept."),
+            QStringLiteral("ملف مكتبة أطلس تالف، ولا توجد نسخة منه.\n\nهل تريد البدء بمكتبة فارغة؟ لن تُمس ملفات PDF. يبقى الملف التالف محفوظًا."),
+            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے اور اس کی کوئی نقل نہیں ہے۔\n\nکیا خالی لائبریری سے شروع کریں؟ آپ کی پی ڈی ایف فائلوں کو نہیں چھیڑا جائے گا۔ خراب فائل بھی رکھی جائے گی۔"), Ask::yes);
+    return wanted && atlas::index::replaceDamaged(database, copy,
+        QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss")).toStdString());
 }
 
 } // namespace
@@ -279,19 +332,28 @@ int main(int argc, char* argv[]) {
         }
         if (!singleInstance.listen()) qCInfo(atlas::logging::startup) << "Another start could not reach this window";
     }
-    atlas::app::LibraryController libraryController(
-        filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
+    const auto database = filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3")));
+    std::optional<atlas::app::LibraryController> library;
+    while (!library) {
+        try {
+            library.emplace(database);
+        } catch (const atlas::index::ProfileError& error) {
+            qCCritical(atlas::logging::startup) << "The library file cannot be opened:" << error.what();
+            if (qaRun) return EXIT_FAILURE;
+            const atlas::app::AppPreferences saved{QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini"))};
+            if (!settleProfile(database, error, saved.language())) return EXIT_FAILURE;
+        }
+    }
+    atlas::app::LibraryController& libraryController = *library;
     atlas::app::ReaderController readerController(filesystemPath(profileDirectory));
     // N5.3: bookmark storage on its own worker, in the same profile database.
-    atlas::app::BookmarkService bookmarkService(
-        filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
+    atlas::app::BookmarkService bookmarkService(database);
     // Safe save asks the open reader session for a PDF's password (never QML).
     bookmarkService.setPasswordSource([&readerController](const QString& path) {
         return readerController.passwordForPath(path);
     });
     // N6.3: annotation storage, the same way.
-    atlas::app::AnnotationService annotationService(
-        filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
+    atlas::app::AnnotationService annotationService(database);
     annotationService.setPasswordSource([&readerController](const QString& path) {
         return readerController.passwordForPath(path);
     });
@@ -372,6 +434,19 @@ int main(int argc, char* argv[]) {
     if (engine.rootObjects().isEmpty()) {
         qCCritical(atlas::logging::startup) << "QML root object was not created";
         return EXIT_FAILURE;
+    }
+
+    QTimer copyTimer; // a copy of the library file for each day Atlas is used
+    if (!qaRun) {
+        const auto keepCopy = [database] {
+            const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
+            QThreadPool::globalInstance()->start([database, today] {
+                if (!atlas::index::keepDailyCopy(database, today)) qCWarning(atlas::logging::startup) << "Could not copy the library file";
+            });
+        };
+        QObject::connect(&copyTimer, &QTimer::timeout, &copyTimer, keepCopy);
+        copyTimer.start(std::chrono::hours{1});
+        QTimer::singleShot(std::chrono::seconds{20}, &copyTimer, keepCopy);
     }
 
     // Files passed on the command line (Open with…, drag onto the icon).

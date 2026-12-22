@@ -47,7 +47,7 @@ Never in the file: passwords, file paths, database IDs.
 | `newerVersion` / `badVersion` | See Versions. |
 | `tooLarge` | Over 64 MiB. |
 | `tooMany` | More bookmarks than one book may hold (200,000). |
-| `tooDeep` | Nested deeper than 256 levels. |
+| `tooDeep` | Nested deeper than 48 levels, the most a PDF can be read back with. |
 | `badItem` | A bookmark without a text `title`; a `location`, `notes`, `tags` or `children` of the wrong type; a damaged destination (e.g. a negative page); a title or notes beyond the overlay's limits. A schema-valid file can still be refused here (fixture `damaged-item`). |
 
 ## Import modes (Bookmarks panel ⋯ → Import Bookmarks…)

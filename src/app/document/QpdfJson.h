@@ -9,6 +9,8 @@
 #include <QString>
 #include <QStringList>
 
+class QProcess;
+
 namespace atlas::app::qpdfjson {
 
 struct Run final {
@@ -24,7 +26,12 @@ struct Run final {
 // bytes in it. The objects themselves are not affected: qpdf escapes names there.
 [[nodiscard]] QByteArray validUtf8(QByteArray json);
 
+// A path as qpdf can open it: past 260 characters it needs the long form Windows has.
+[[nodiscard]] QString pathForQpdf(const QString& path);
+
 // The password goes through standard input, never the command line.
+[[nodiscard]] bool startQpdf(QProcess& process, const QString& qpdf, QStringList arguments, const QStringList& files,
+                             const QString& password);
 [[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
 
 // "12 0 R"

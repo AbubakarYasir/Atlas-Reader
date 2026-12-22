@@ -1,6 +1,7 @@
 #include "app/reader/DocumentTextWorker.h"
 #include "app/reader/SearchSnippet.h"
 
+#include "core/bookmarks/BookmarkOverlay.h"
 #include "core/bookmarks/HeadingDetector.h"
 #include "core/reader/TextSearch.h"
 
@@ -24,6 +25,7 @@
 #include <QPolygonF>
 #include <QRectF>
 #include <QSet>
+#include <QThread>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -147,7 +149,7 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QLis
         process.waitForFinished(25);
         output.add(process.readAllStandardOutput());
         (void)process.readAllStandardError();
-        if (output.size() > 128 * 1024 * 1024 || timer.elapsed() > 60000) {
+        if (output.size() > 128 * 1024 * 1024 || timer.elapsed() > 60000 || QThread::currentThread()->isInterruptionRequested()) {
             process.kill();
             process.waitForFinished(2000);
             return false;
@@ -180,12 +182,13 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QLis
     const auto outline = resolve(outlineRef);
     if (outline.isEmpty()) return true; // nothing in it: no bookmarks
     struct Link { QJsonValue ref; int depth; QString parent; int row; };
+    constexpr int maxDepth = static_cast<int>(bookmarks::OverlayLimits::maxDepth);
     QList<Link> pending{{outline.value("/First"), 0, {}, 0}};
     QSet<QString> visited;
     while (!pending.isEmpty()) {
         const auto link = pending.takeLast();
         if (link.ref.isNull() || link.ref.isUndefined()) continue;
-        if (!link.ref.isString() || link.depth > 32 || visited.size() >= 100000 || visited.contains(link.ref.toString())) return false;
+        if (!link.ref.isString() || link.depth >= maxDepth || visited.size() >= bookmarks::OverlayLimits::maxNodesPerDocument || visited.contains(link.ref.toString())) return false;
         visited.insert(link.ref.toString());
         const auto node = resolve(link.ref);
         if (node.isEmpty()) return false;
@@ -247,7 +250,7 @@ void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model
         entry.insert(QStringLiteral("fy"), hasPoint ? location.y() / size.height() : 0.0);
         if (action != actions.end()) entry.insert(QStringLiteral("action"), action.value());
         out.push_back(entry);
-        if (depth < 32) collectOutline(document, model, index, depth + 1, key, out, rotations, actions); // flat, depth-first
+        if (depth < static_cast<int>(bookmarks::OverlayLimits::maxDepth)) collectOutline(document, model, index, depth + 1, key, out, rotations, actions); // flat, depth-first
     }
 }
 
@@ -564,6 +567,7 @@ void DocumentTextWorker::wordCount(quint64 requestId) {
     int characters = 0;
     const int count = document_->pageCount();
     for (int page = 0; page < count; ++page) {
+        if (QThread::currentThread()->isInterruptionRequested()) return;
         const QString text = document_->getAllText(page).text();
         words += static_cast<int>(atlas::reader::countWords(toU16(text)));
         for (const QChar c : text) {

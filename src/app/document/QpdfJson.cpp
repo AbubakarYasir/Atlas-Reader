@@ -6,6 +6,8 @@
 #include <QRegularExpression>
 #include <QThread>
 
+#include <algorithm>
+
 namespace atlas::app::qpdfjson {
 namespace {
 
@@ -18,16 +20,38 @@ QByteArray validUtf8(QByteArray json) {
     return QUtf8StringView{json}.isValidUtf8() ? json : QString::fromUtf8(json).toUtf8();
 }
 
+QString pathForQpdf(const QString& path) {
+    const QString native = QDir::toNativeSeparators(path);
+#ifdef Q_OS_WIN
+    constexpr qsizetype longest = 247; // what every Windows call takes as it is
+    if (native.size() <= longest) return native;
+    const QString whole = QDir::toNativeSeparators(QDir::cleanPath(path));
+    return whole.startsWith(QLatin1String("\\\\")) ? QStringLiteral("\\\\?\\UNC") + whole.mid(1) : QStringLiteral("\\\\?\\") + whole;
+#else
+    return native;
+#endif
+}
+
+bool startQpdf(QProcess& process, const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
+    QStringList paths;
+    for (const auto& file : files) paths << pathForQpdf(file);
+    // On the command line qpdf would take the "?" of a long path for a wildcard.
+    const auto isLong = [](const QString& text) { return text.contains(QLatin1String("\\\\?\\")); };
+    const bool throughInput = std::any_of(paths.begin(), paths.end(), isLong) || std::any_of(arguments.begin(), arguments.end(), isLong);
+    if (!password.isEmpty()) arguments << (throughInput ? QStringLiteral("--password=") + password : QStringLiteral("--password-file=-"));
+    arguments << QStringLiteral("--") << paths;
+    process.start(qpdf, throughInput ? QStringList{QStringLiteral("@-")} : arguments, QIODevice::ReadWrite);
+    if (!process.waitForStarted(5000)) return false;
+    if (throughInput) process.write(arguments.join(u'\n').toUtf8() + '\n');
+    else if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
+    process.closeWriteChannel();
+    return true;
+}
+
 Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
     Run result;
-    if (!password.isEmpty()) arguments << QStringLiteral("--password-file=-");
-    arguments << QStringLiteral("--");
-    for (const auto& file : files) arguments << QDir::toNativeSeparators(file);
     QProcess process;
-    process.start(qpdf, arguments, QIODevice::ReadWrite);
-    if (!process.waitForStarted(5000)) return result;
-    if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
-    process.closeWriteChannel();
+    if (!startQpdf(process, qpdf, std::move(arguments), files, password)) return result;
     QElapsedTimer timer;
     timer.start();
     QByteArray output;

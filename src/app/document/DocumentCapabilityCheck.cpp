@@ -1,4 +1,5 @@
 #include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfJson.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -31,12 +32,7 @@ struct ProcessResult {
 ProcessResult runQpdf(const QString& qpdf, QStringList arguments, const QString& path, const QString& password) {
     ProcessResult result;
     QProcess process;
-    if (!password.isEmpty()) arguments << QStringLiteral("--password-file=-");
-    arguments << QStringLiteral("--") << QDir::toNativeSeparators(path);
-    process.start(qpdf, arguments, QIODevice::ReadWrite);
-    if (!process.waitForStarted(5000)) return result;
-    if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
-    process.closeWriteChannel();
+    if (!qpdfjson::startQpdf(process, qpdf, std::move(arguments), {path}, password)) return result;
     result.finished = process.waitForFinished(kQpdfTimeoutMs);
     if (!result.finished) {
         process.kill();

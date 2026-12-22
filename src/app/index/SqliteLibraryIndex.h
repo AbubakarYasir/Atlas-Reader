@@ -9,10 +9,22 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace atlas::index {
+
+// Why the library database cannot be opened. The file is left as it is.
+enum class ProfileProblem { newer, damaged, busy, unusable };
+class ProfileError final : public std::runtime_error {
+public:
+    ProfileError(ProfileProblem problem, const std::string& message) : std::runtime_error{message}, problem_{problem} {}
+    [[nodiscard]] ProfileProblem problem() const noexcept { return problem_; }
+
+private:
+    ProfileProblem problem_;
+};
 
 enum class LibraryRootAvailability {
     available,

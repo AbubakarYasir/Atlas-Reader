@@ -140,6 +140,8 @@ Multiple and overlapping folders without duplicate rows · Unicode and long path
 
 **Backup package** (versioned, Atlas-owned, documented, testable without a live install): manifest and schema version · overlays, tombstones and conflicts · notes, tags and collections · favorites and progress · folders and settings · identity and relink data · migration metadata · integrity checksums. Source PDFs are excluded by default. Restore validates the package and schema first, previews unresolved books, and never relinks by filename. The container format (ZIP or similar) is chosen in N8; inner records stay versioned.
 
+**Copies of the profile database:** once on each day Atlas is used, the library worker writes a compacted copy into `library-copies`, checks it with SQLite's `quick_check`, and keeps the five newest. A copy that fails the check replaces nothing. When the database cannot be opened, Atlas names the reason before any window appears (newer version, damaged, in use, folder not usable). For a damaged one it offers the newest sound copy, or an empty library when there is none. The damaged file is renamed `library-damaged-<time>.sqlite3` and never deleted.
+
 **Flutter migration:** identify the legacy schema → read into a neutral model → resolve documents conservatively → preview matched, unresolved and skipped items → write the native state in a transaction → record source, version and result → safe to re-run without duplicates. The legacy profile is input only and is never modified. Don't shape the native schema after Flutter's. Embedded PDF outlines and annotations come across naturally through indexing.
 
 ## Format rules for every Atlas-owned file

@@ -188,6 +188,47 @@ void checkSave() {
     require(book.save().reason == QStringLiteral("nothingToSave"), "A second save has nothing to do.");
 }
 
+// A book deep in folders, its path longer than the 260 characters old programs take.
+void checkLongPath() {
+#ifdef Q_OS_WIN
+    QTemporaryDir root;
+    QString deep = root.path();
+    while (deep.size() < 300) deep += QStringLiteral("/a folder with a long name, as in an archive");
+    require(QDir{}.mkpath(deep), "deep folder");
+    std::error_code error;
+    if (!std::filesystem::exists(fsPath(deep), error)) {
+        std::cout << "Long paths are switched off in this Windows; the long-path save is not checked.\n";
+        return;
+    }
+    const QString usual = std::exchange(g_bookRoot, deep);
+    {
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto saved = book.save();
+        require(saved.ok && saved.pdfChanged, "A long path is saved in place: " + saved.reason.toStdString());
+        book.open();
+        require(book.lastAdoption == BaseAdoption::unchanged, "And read back.");
+    }
+    g_bookRoot = usual;
+#endif
+}
+
+// As deep as Atlas allows, and back.
+void checkDeepTree() {
+    Book book{"A003_outlines_links.pdf"};
+    std::optional<std::string> parent;
+    for (std::size_t level = 0; level < atlas::bookmarks::OverlayLimits::maxDepth; ++level) {
+        const auto made = book.editor->create(parent, 0, "Level " + std::to_string(level), at(0, 0.1));
+        book.run(made);
+        parent = made.nodeId;
+    }
+    require(!book.editor->create(parent, 0, "Too deep", at(0, 0.1)).ok, "No deeper than can be saved.");
+    const auto saved = book.save();
+    require(saved.ok, "The deepest tree is saved: " + saved.reason.toStdString());
+    book.open();
+    require(book.lastAdoption == BaseAdoption::unchanged, "And read back whole.");
+}
+
 void checkProcessRecovery() {
     for (const QString& phase : {QStringLiteral("journalPrepared"), QStringLiteral("afterReplace"),
                                  QStringLiteral("commitSave:beforeCommit"), QStringLiteral("afterOverlayCommit"),
@@ -1097,6 +1138,8 @@ int main(int argc, char** argv) {
     try {
         checkRotatedNavigation();
         checkSave();
+        checkLongPath();
+        checkDeepTree();
         checkProcessRecovery();
         checkHidden();
         checkFailures();

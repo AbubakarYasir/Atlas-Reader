@@ -138,6 +138,8 @@ target_link_libraries(atlas_file_identity PUBLIC atlas_core)
 atlas_enable_warnings(atlas_file_identity)
 
 add_library(atlas_library_index STATIC
+    src/app/index/ProfileCopies.cpp
+    src/app/index/ProfileCopies.h
     src/app/index/SqliteLibraryIndex.cpp
     src/app/index/SqliteLibraryIndex.h
 )
@@ -316,7 +318,9 @@ set(ATLAS_READER_PLATFORM_SOURCES)
 if(WIN32)
     set(ATLAS_WINDOWS_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets/windows")
     configure_file(assets/windows/atlas_reader.rc.in "${CMAKE_CURRENT_BINARY_DIR}/atlas_reader.rc" @ONLY)
-    list(APPEND ATLAS_READER_PLATFORM_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/atlas_reader.rc")
+    # The manifest lets Windows open paths over 260 characters.
+    list(APPEND ATLAS_READER_PLATFORM_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/atlas_reader.rc"
+        assets/windows/atlas_reader.manifest)
 endif()
 
 qt_add_executable(atlas_reader
@@ -588,7 +592,8 @@ target_link_libraries(atlas_bookmark_model_tests PRIVATE atlas_bookmark_ui)
 atlas_enable_warnings(atlas_bookmark_model_tests)
 add_test(NAME atlas_bookmark_model COMMAND atlas_bookmark_model_tests)
 
-add_executable(atlas_outline_safe_save_tests tests/bookmarks/outline_safe_save_tests.cpp)
+add_executable(atlas_outline_safe_save_tests tests/bookmarks/outline_safe_save_tests.cpp
+    $<$<BOOL:${WIN32}>:${CMAKE_CURRENT_SOURCE_DIR}/assets/windows/atlas_reader.manifest>)
 target_link_libraries(atlas_outline_safe_save_tests PRIVATE atlas_bookmark_ui)
 target_compile_definitions(atlas_outline_safe_save_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")

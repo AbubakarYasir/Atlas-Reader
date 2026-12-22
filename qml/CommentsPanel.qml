@@ -16,6 +16,7 @@ Rectangle {
     required property var pageLabel     // function(one-based page) → printed label
     signal menuRequested(string id, Item from, real x, real y)
     signal exportRequested(string scope)
+    signal importRequested()
     // Why comments wait ("differentBook", "recoveryRequired", "recoveredReopen"), or "".
     property string held: ""
     signal differentBookRequested()
@@ -306,6 +307,10 @@ Rectangle {
             ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.comments")
+            TapHandler {   // the empty space under the comments
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => { if (list.itemAt(point.position.x, point.position.y + list.contentY) === null) panelMenu.popup(list, point.position.x, point.position.y) }
+            }
             property int anchor: 0   // where Shift+click and Shift+arrows start
             onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
             function extendTo(row) {
@@ -318,7 +323,10 @@ Rectangle {
             Keys.onShortcutOverride: (event) => event.accepted = event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier
             Keys.onPressed: (event) => {
                 const card = currentItem
-                if (!card) return
+                if (!card) {
+                    if (AppState.isMenuKey(event)) { panelMenu.popup(list, 24, 24); event.accepted = true }
+                    return
+                }
                 let used = true
                 const shift = (event.modifiers & Qt.ShiftModifier) !== 0
                 const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
@@ -656,6 +664,18 @@ Rectangle {
         id: colorMenu
         property string color: "#000000"
         AtlasMenuItem { text: I18n.t("comment.nameColor") + "\tF2"; onTriggered: colorName.ask(colorMenu.color) }
+    }
+    AtlasMenu {
+        id: panelMenu
+        AtlasMenuItem { iconName: "arrow_import"; text: I18n.t("comments.import"); onTriggered: panel.importRequested() }
+        AtlasMenuItem { iconName: "arrow_export"; text: I18n.t("comments.export") + "\tCtrl+L"; enabled: panel.comments.total > 0; onTriggered: panel.exportRequested("all") }
+        AtlasMenuSeparator {}
+        AtlasMenuItem {
+            iconName: panel.annotations.showAll ? "eye_off" : "eye"
+            text: panel.annotations.showAll ? I18n.t("comments.hideAll") + "\tCtrl+Shift+8" : I18n.t("comments.showAll") + "\tCtrl+8"
+            enabled: panel.comments.total > 0
+            onTriggered: panel.annotations.showAll = !panel.annotations.showAll
+        }
     }
     AtlasMenu {
         id: exportMenu

@@ -63,6 +63,7 @@ DialogWindow {
                 }
                 ButtonGroup { id: modes }
                 FieldGroup {
+                    visible: dialog.hasBookmarks || dialog.selectedTitle.length > 0 // otherwise there is one place only
                     title: I18n.t("exchange.place")
                     AtlasRadioButton { id: atEnd; Layout.fillWidth: true; ButtonGroup.group: modes; text: I18n.t("exchange.modeEnd") }
                     AtlasRadioButton {

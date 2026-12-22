@@ -436,6 +436,7 @@ Item {
                         text: I18n.t("library.locateBook")
                         onTriggered: {
                             bookFileDialog.book = { documentId: bookMenu.book.documentId, path: bookMenu.book.sourcePath }
+                            bookFileDialog.currentFolder = readerController.fileUrl(bookFileDialog.book.path.replace(/[\\/][^\\/]*$/, "")) // where the file was
                             bookFileDialog.open()
                         }
                     }

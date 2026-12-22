@@ -391,6 +391,7 @@ Rectangle {
     // become part of the new PDF's pages.
     FileDialog {
         id: locateDialog
+        currentFolder: readerController.fileUrl(tab.sourcePath.replace(/[\\/][^\\/]*$/, "")) // where the file was
         title: I18n.t("reader.locateTitle")
         nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
         onAccepted: {
@@ -1118,6 +1119,7 @@ Rectangle {
                 pageLabel: (page) => tab.pageLabel(page)
                 onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                 onExportRequested: (scope) => hub.exportComments(scope, false)
+                onImportRequested: hub.importComments()
                 held: hub.held
                 onDifferentBookRequested: differentBook.open()
                 onRecoveryRequested: recoveryDialog.open()

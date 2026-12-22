@@ -80,6 +80,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Strikeout, underline and squiggly are as thick as Foxit draws them, and at the same height.
 - The two ends of words marked with Replace Text can be dragged, as with a highlight.
 - After one comment the Hand is back, as in Foxit. Keep Tool Selected, in Manage Comments and in Preferences, keeps the tool; the pencil, highlighter and eraser always stay.
+- A right-click on the empty part of the Comments panel offers Import, Export and Show or Hide.
+- Import Comments and Locate the File start in the folder of the book, and Import Bookmarks no longer asks for a position when there is only one.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

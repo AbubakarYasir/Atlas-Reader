@@ -234,7 +234,7 @@ Item {
         property bool highlights: false
         property int commentType: 0
         property int textType: 0
-        title: highlights ? I18n.t("comments.exportHighlights") : I18n.t("comments.export")
+        title: I18n.t(highlights ? "comments.exportHighlights" : "comments.export").replace("…", "")
         fileMode: FileDialog.SaveFile
         nameFilters: highlights ? [I18n.t("comments.filterText") + " (*.txt)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
                                 : [I18n.t("comments.filterFdf") + " (*.fdf)", I18n.t("comments.filterXfdf") + " (*.xfdf)",
@@ -247,7 +247,10 @@ Item {
             hub.exportTo(selectedFile, scope)
         }
     }
-    function importComments() { importFile.open() }
+    function importComments() {
+        importFile.currentFolder = readerController.fileUrl(sourcePath.replace(/[\\/][^\\/]*$/, ""))
+        importFile.open()
+    }
     property var waiting: []            // lists of comments that were opened before the book was read
     function importFiles(paths) {
         waiting = waiting.concat(paths)
@@ -259,7 +262,7 @@ Item {
     }
     FileDialog {
         id: importFile
-        title: I18n.t("comments.import")
+        title: I18n.t("comments.import").replace("…", "")
         fileMode: FileDialog.OpenFiles
         nameFilters: [I18n.t("comments.filterImport") + " (*.fdf *.xfdf *.atlas-comments.json *.json *.pdf)"]
         onAccepted: annotations.importFrom(selectedFiles)

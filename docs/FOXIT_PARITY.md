@@ -119,7 +119,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Start page with recent files and tool wizard | Start tab | Done as the Library tab; tool wizard Track H |
 | Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · small arrow on the edge Implemented (N6) · float/dock Track A |
 | Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · N6 (Format) |
-| Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) |
+| Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) · a zoom typed in the bar Implemented (N6) |
 | Mouse/Touch mode | QAT | Done (N4.3) |
 | Skins: Light / Dark / System; Colourful theme colour | File → Skins | Done (N4.3) |
 | Minimize to tray; tray menu | System tray | N7 |
@@ -221,7 +221,7 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 
 | Action | Foxit | Atlas |
 |---|---|---|
-| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The tool stays chosen. | Same, without the round handles |
+| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The Hand comes back after one mark. Keep Tool Selected is off at first and keeps the tool when on. | Same, both ends can be dragged, also of replaced words |
 | Selected mark | A small floating bar opens beside it: copy text (text marks only), open note, colour, Format pane. | Same |
 | Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
 | Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order |
@@ -230,14 +230,15 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same. A rectangle, oval or text box turns too, and near a right angle it settles there |
 | Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
 | Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | One click and back to Hand. The typing box opens beside the note on the page |
-| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Selected after drawing. The card does not open by itself |
+| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Selected after drawing. The card does not open by itself. The tool stays only with Keep Tool Selected |
+| Text marks | Of the height of a line: strikeout and underline are an eighth thick, squiggly hangs a quarter below the line. Replace Text is a strikeout and a small mark after it, listed as one comment. | Same weights. A highlight has the height of its line in every script |
 | Typewriter | Click and type. Escape finishes the text and returns to Hand. Default text is blue, 9 pt. | Same |
 | Escape | Leaves the tool and clears the selection. | Same in one press. In Read mode and Full screen the next press leaves that mode |
 | Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same. Ctrl+click and Shift+click choose several cards, on any pages. Comments on one line are listed the way the words of the page run |
 | Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Same |
 | Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Type, author, color, status and checkmark. A choice acts at once, and Escape closes it. |
 | Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. My Styles keeps up to nine looks for each tool (Atlas only). Arrange is in the right-click menu |
-| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same without Arc |
+| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same |
 | Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |
 
 Preferences seen there: Commenting has a Pencil Settings group (select drawings while drawing, highlight text
@@ -276,7 +277,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Modes | Read Mode (Ctrl+H), Full Screen (F11), Reflow, Reverse View, Night Mode, Visual Mode ▾, Text Viewer (Ctrl+6, colours, font, find) | Read Mode, Full Screen, Visual Mode (reading colours incl. Night) Done · Reverse View Done (N4.4) · Reflow, Text Viewer Track A |
+| Modes | Read Mode (Ctrl+H), Full Screen (F11), Reflow, Reverse View, Night Mode, Visual Mode ▾, Text Viewer (Ctrl+6, colours, font, find) | Read Mode (keeps the ribbon tabs and document tabs, as in Foxit), Full Screen, Visual Mode (reading colours incl. Night) Done · Reverse View Done (N4.4) · Reflow, Text Viewer Track A |
 | Rotate | Rotate View ▾ | Done |
 | Ruler | Rulers (units: points, picas, mm, cm, inches), Guides, Line Weights (Ctrl+5), Layout Grid | Track A |
 | Page display | Single Page, Continuous, Facing, Continuous Facing, Show Cover Page, Split (vertical, horizontal, spreadsheet) | Layouts Done (N4.4) · Split Track A |
@@ -336,7 +337,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | User Manual (F1, offline), Command Line Help, Set to Default PDF Reader, Report Error (local diagnostic bundle) | N7 |
 | Help Center, Online Tutorial, Foxit homepage, Registration, Buy, Deactivate, licence manager | Not applicable (Atlas is free and has no licence server); online help links Track J |
 | Plug-in Management | Track H (signed, sandboxed plug-in model; ADR needed) |
-| Check for updates (Updater) | Track J (opt-in) |
+| Check for updates (Updater) | Implemented (N6): checked, fetched and installed in the background for one user; a copy for all users asks once for each version ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)) |
 
 ### 3.15 Navigation panels (all)
 

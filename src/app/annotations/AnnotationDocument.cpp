@@ -32,12 +32,21 @@ std::string utf8(const QString& text) {
     return {bytes.constData(), static_cast<std::size_t>(bytes.size())};
 }
 
+QString qs(const std::string& text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
+
+QColor qColor(std::uint32_t rgba) {
+    return QColor{static_cast<int>(rgba >> 24 & 0xFF), static_cast<int>(rgba >> 16 & 0xFF), static_cast<int>(rgba >> 8 & 0xFF)};
+}
+
 } // namespace
 
 AnnotationDocument::AnnotationDocument(QObject* parent) : QObject(parent) {
     retry_.setSingleShot(true);
     retry_.setInterval(retryMs);
     connect(&retry_, &QTimer::timeout, this, &AnnotationDocument::store);
+    connect(this, &AnnotationDocument::changed, this, &AnnotationDocument::selectionInfoChanged);
+    connect(this, &AnnotationDocument::selectionChanged, this, &AnnotationDocument::selectionInfoChanged);
+    connect(this, &AnnotationDocument::statusChanged, this, &AnnotationDocument::selectionInfoChanged);
 }
 
 AnnotationDocument::~AnnotationDocument() { flush(); }
@@ -213,8 +222,94 @@ void AnnotationDocument::flush() {
     }
 }
 
-bool AnnotationDocument::undo() { return editable() && finish(editor_.undo()); }
-bool AnnotationDocument::redo() { return editable() && finish(editor_.redo()); }
+bool AnnotationDocument::undo() { return editable() && step(editor_.undo()); }
+bool AnnotationDocument::redo() { return editable() && step(editor_.redo()); }
+
+bool AnnotationDocument::step(const EditResult& result) {
+    if (!finish(result)) return false;
+    if (const QSet<int> pages = pagesOf(result.ids); !pages.isEmpty()) emit stepped(*std::min_element(pages.begin(), pages.end()));
+    return true;
+}
+
+void AnnotationDocument::setShowAll(bool show) {
+    if (showAll_ == show) return;
+    showAll_ = show;
+    if (!show) select({});
+    emit showAllChanged();
+}
+
+QVariantMap AnnotationDocument::selectionInfo() const {
+    std::vector<const Annotation*> found;
+    for (const auto& id : selection_) {
+        if (const Annotation* a = editor_.find(id)) found.push_back(a);
+    }
+    if (found.empty()) return {};
+    const Annotation& first = *found.front();
+    const auto all = [&found](auto&& test) { return std::all_of(found.begin(), found.end(), [&](const Annotation* a) { return test(*a); }); };
+    return {
+        {QStringLiteral("count"), static_cast<int>(found.size())},
+        {QStringLiteral("kind"), all([&](const Annotation& a) { return a.kind == first.kind; }) ? QString::fromLatin1(kindName(first.kind)) : QString{}},
+        {QStringLiteral("page"), all([&](const Annotation& a) { return a.page == first.page; }) ? static_cast<int>(first.page) : -1},
+        {QStringLiteral("color"), qColor(first.color)},
+        {QStringLiteral("opacity"), first.opacity},
+        {QStringLiteral("width"), first.width},
+        {QStringLiteral("fontSize"), first.fontSize},
+        {QStringLiteral("contents"), qs(first.contents)},
+        {QStringLiteral("markup"), all([](const Annotation& a) { return isTextMarkup(a.kind); })},
+        {QStringLiteral("editable"), editable() && all([](const Annotation& a) {
+             return a.editable && a.kind != Kind::other && a.state != StorageState::conflict;
+         })},
+    };
+}
+
+QVariantMap AnnotationDocument::info(const QString& id) const {
+    const Annotation* a = editor_.find(utf8(id));
+    if (a == nullptr) return {};
+    return {
+        {QStringLiteral("id"), id},
+        {QStringLiteral("kind"), QString::fromLatin1(kindName(a->kind))},
+        {QStringLiteral("page"), static_cast<int>(a->page)},
+        {QStringLiteral("author"), qs(a->author)},
+        {QStringLiteral("created"), qs(a->created)},
+        {QStringLiteral("modified"), qs(a->modified)},
+        {QStringLiteral("contents"), qs(a->contents)},
+        {QStringLiteral("color"), qColor(a->color)},
+        {QStringLiteral("fontSize"), a->fontSize},
+        {QStringLiteral("replyTo"), qs(a->replyTo)},
+        {QStringLiteral("conflict"), a->state == StorageState::conflict},
+        {QStringLiteral("editable"), editable() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict},
+    };
+}
+
+bool AnnotationDocument::setContents(const QString& id, const QString& text) {
+    return editable() && finish(editor_.setContents(utf8(id), utf8(text)));
+}
+
+bool AnnotationDocument::setText(const std::string& id, const QString& text, const Rect& box, float fontSize) {
+    return editable() && finish(editor_.setText(id, utf8(text), box, fontSize));
+}
+
+QString AnnotationDocument::reply(const QString& id, const QString& text) {
+    const Annotation* parent = editor_.find(utf8(id));
+    if (parent == nullptr || text.trimmed().isEmpty()) return {};
+    Annotation answer;
+    answer.kind = Kind::note;
+    answer.page = parent->page;
+    answer.color = parent->color;
+    // Other programs place a reply where its parent is.
+    const Rect at = bounds(*parent);
+    const double left = std::clamp(at.left, 0.0, 0.96);
+    const double top = std::clamp(at.top, 0.0, 0.96);
+    answer.rect = {left, top, left + 0.03, top + 0.03};
+    answer.contents = utf8(text);
+    answer.replyTo = parent->id;
+    return QString::fromStdString(add(std::move(answer)));
+}
+
+bool AnnotationDocument::remove(const QString& id) {
+    const std::string ids[] = {utf8(id)};
+    return editable() && finish(editor_.remove(ids));
+}
 
 void AnnotationDocument::select(std::vector<std::string> ids) {
     if (ids == selection_) return;

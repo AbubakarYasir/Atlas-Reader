@@ -253,6 +253,8 @@ add_library(atlas_reader_ui STATIC
     src/app/annotations/AnnotationPainter.h
     src/app/annotations/AnnotationService.cpp
     src/app/annotations/AnnotationService.h
+    src/app/annotations/CommentsModel.cpp
+    src/app/annotations/CommentsModel.h
     src/app/document/FileRevision.cpp
     src/app/document/FileRevision.h
     src/app/document/QpdfAnnotationReader.cpp
@@ -293,6 +295,8 @@ add_library(atlas_bookmark_ui STATIC
     src/app/bookmarks/BookmarkService.h
     src/app/bookmarks/OutlineSafeSave.cpp
     src/app/bookmarks/OutlineSafeSave.h
+    src/app/history/DocumentHistory.cpp
+    src/app/history/DocumentHistory.h
 )
 target_include_directories(atlas_bookmark_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_bookmark_ui PUBLIC atlas_bookmark_store atlas_library_index atlas_reader_ui Qt6::Core Qt6::Pdf)
@@ -582,6 +586,13 @@ target_compile_definitions(atlas_annotation_document_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_annotation_document_tests)
 add_test(NAME atlas_annotation_document COMMAND atlas_annotation_document_tests)
+
+add_executable(atlas_comments_model_tests tests/annotations/comments_model_tests.cpp)
+target_link_libraries(atlas_comments_model_tests PRIVATE atlas_bookmark_ui)
+target_compile_definitions(atlas_comments_model_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_comments_model_tests)
+add_test(NAME atlas_comments_model COMMAND atlas_comments_model_tests)
 
 add_executable(atlas_annotation_tools_tests tests/annotations/annotation_tools_tests.cpp)
 target_link_libraries(atlas_annotation_tools_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)

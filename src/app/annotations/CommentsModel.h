@@ -1,0 +1,126 @@
+#pragma once
+
+// N6.4: the Comments panel's rows: a header for each page (or type, author, day
+// or colour), the comments under it and the replies under those. Sorted, filtered
+// and searched here; the panel only draws. The words under a highlight come from
+// the page view, a few marks at a time.
+
+#include "app/annotations/AnnotationDocument.h"
+
+#include <QAbstractListModel>
+#include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+
+#include <string>
+#include <vector>
+
+namespace atlas::app {
+
+// Not final: QML registration subclasses it.
+class CommentsModel : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(atlas::app::AnnotationDocument* document READ document WRITE setDocument NOTIFY documentChanged)
+    Q_PROPERTY(int sortBy READ sortBy WRITE setSortBy NOTIFY viewChanged) // a Sort
+    Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY viewChanged)
+    // Empty: all of them.
+    Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY viewChanged)
+    Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged)
+    Q_PROPERTY(QStringList allKinds READ allKinds NOTIFY countsChanged) // that the book has
+    Q_PROPERTY(QStringList allAuthors READ allAuthors NOTIFY countsChanged)
+    Q_PROPERTY(int total READ total NOTIFY countsChanged) // replies are not counted
+    Q_PROPERTY(int shown READ shown NOTIFY countsChanged)
+
+public:
+    enum Sort : std::uint8_t { byPage, byType, byAuthor, byDate, byColor };
+    enum RowType : std::uint8_t { headerRow, commentRow, replyRow };
+    enum Role : std::uint16_t {
+        RowTypeRole = Qt::UserRole + 1,
+        IdRole,
+        GroupRole,   // header: page number, type, author, ISO day or colour
+        MembersRole, // header: how many comments
+        CollapsedRole,
+        KindRole,
+        AuthorRole,
+        ContentsRole,
+        MarkedTextRole,
+        DateRole,    // ISO 8601 UTC, or ""
+        ColorRole,
+        PageRole,
+        SelectedRole,
+        EditableRole,
+        ConflictRole,
+        SavedRole,   // as the PDF has it
+    };
+
+    explicit CommentsModel(QObject* parent = nullptr);
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
+
+    [[nodiscard]] AnnotationDocument* document() const { return document_; }
+    void setDocument(AnnotationDocument* document);
+    [[nodiscard]] int sortBy() const { return sort_; }
+    void setSortBy(int sort);
+    [[nodiscard]] QString query() const { return query_; }
+    void setQuery(const QString& query);
+    [[nodiscard]] QStringList kinds() const { return kinds_; }
+    void setKinds(const QStringList& kinds);
+    [[nodiscard]] QStringList authors() const { return authors_; }
+    void setAuthors(const QStringList& authors);
+    [[nodiscard]] QStringList allKinds() const { return allKinds_; }
+    [[nodiscard]] QStringList allAuthors() const { return allAuthors_; }
+    [[nodiscard]] int total() const { return total_; }
+    [[nodiscard]] int shown() const { return shown_; }
+
+    Q_INVOKABLE void toggleGroup(int row);
+    Q_INVOKABLE [[nodiscard]] int rowOf(const QString& id) const; // -1 when it is not listed
+    Q_INVOKABLE [[nodiscard]] QString markedText(const QString& id) const;
+    Q_INVOKABLE void addMarkedText(const QVariantMap& texts); // the answer to markedTextNeeded
+
+signals:
+    void documentChanged();
+    void viewChanged();
+    void countsChanged();
+    void markedTextNeeded(const QStringList& ids);
+
+private:
+    struct Row final {
+        RowType type{commentRow};
+        std::string id; // of the comment or reply
+        QString group;
+        int members{};
+        [[nodiscard]] bool sameAs(const Row& other) const { return type == other.type && id == other.id && group == other.group; }
+    };
+    struct Marked final {
+        std::vector<annotations::Quad> quads; // the marks it was read from
+        QString text;
+    };
+
+    void rebuild();
+    void replaceRows(std::vector<Row> rows);
+    void askForText();
+    [[nodiscard]] QString groupOf(const annotations::Annotation& annotation) const;
+    [[nodiscard]] bool matches(const annotations::Annotation& annotation, const std::u16string& needle) const;
+
+    QPointer<AnnotationDocument> document_;
+    std::vector<Row> rows_;
+    int sort_{byPage};
+    QString query_;
+    QStringList kinds_;
+    QStringList authors_;
+    QStringList allKinds_;
+    QStringList allAuthors_;
+    int total_{};
+    int shown_{};
+    QSet<QString> collapsed_;
+    QHash<QString, Marked> marked_;
+    QStringList asked_; // the marks the page view is reading now
+    QTimer rebuild_;
+};
+
+} // namespace atlas::app

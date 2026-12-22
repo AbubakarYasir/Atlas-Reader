@@ -1,0 +1,294 @@
+#include "app/annotations/CommentsModel.h"
+
+#include "core/reader/TextSearch.h"
+
+#include <QColor>
+#include <QDateTime>
+
+#include <algorithm>
+#include <map>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+
+namespace atlas::app {
+
+using namespace annotations;
+
+namespace {
+
+constexpr int marksAtOnce = 40; // a search or a selection gets its turn between two lots
+
+QString qs(const std::string& text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
+std::u16string folded(const QString& text) { return reader::normalizeForSearch(text.toStdU16String(), {}).text; }
+QColor qColor(std::uint32_t rgba) {
+    return QColor{static_cast<int>(rgba >> 24 & 0xFF), static_cast<int>(rgba >> 16 & 0xFF), static_cast<int>(rgba >> 8 & 0xFF)};
+}
+const std::string& dateOf(const Annotation& a) { return a.modified.empty() ? a.created : a.modified; }
+
+} // namespace
+
+CommentsModel::CommentsModel(QObject* parent) : QAbstractListModel(parent) {
+    rebuild_.setSingleShot(true);
+    rebuild_.setInterval(0); // once for everything that changed in this turn
+    connect(&rebuild_, &QTimer::timeout, this, &CommentsModel::rebuild);
+}
+
+void CommentsModel::setDocument(AnnotationDocument* document) {
+    if (document_ == document) return;
+    if (document_) disconnect(document_, nullptr, this, nullptr);
+    document_ = document;
+    if (document_) {
+        connect(document_, &AnnotationDocument::changed, &rebuild_, qOverload<>(&QTimer::start));
+        connect(document_, &AnnotationDocument::statusChanged, &rebuild_, qOverload<>(&QTimer::start));
+        connect(document_, &AnnotationDocument::selectionChanged, this, [this] {
+            if (!rows_.empty()) emit dataChanged(index(0), index(rowCount() - 1), {SelectedRole});
+        });
+    }
+    emit documentChanged();
+    rebuild();
+}
+
+void CommentsModel::setSortBy(int sort) {
+    sort = std::clamp<int>(sort, byPage, byColor);
+    if (sort_ == sort) return;
+    sort_ = sort;
+    collapsed_.clear();
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setQuery(const QString& query) {
+    if (query_ == query) return;
+    query_ = query;
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setKinds(const QStringList& kinds) {
+    if (kinds_ == kinds) return;
+    kinds_ = kinds;
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::setAuthors(const QStringList& authors) {
+    if (authors_ == authors) return;
+    authors_ = authors;
+    emit viewChanged();
+    rebuild();
+}
+
+void CommentsModel::toggleGroup(int row) {
+    if (row < 0 || row >= rowCount() || rows_[static_cast<std::size_t>(row)].type != headerRow) return;
+    const QString group = rows_[static_cast<std::size_t>(row)].group;
+    if (!collapsed_.remove(group)) collapsed_.insert(group);
+    rebuild();
+}
+
+int CommentsModel::rowOf(const QString& id) const {
+    const std::string key = id.toStdString();
+    const auto found = std::find_if(rows_.begin(), rows_.end(), [&key](const Row& row) { return row.id == key; });
+    return found == rows_.end() || key.empty() ? -1 : static_cast<int>(found - rows_.begin());
+}
+
+QString CommentsModel::markedText(const QString& id) const { return marked_.value(id).text; }
+
+void CommentsModel::addMarkedText(const QVariantMap& texts) {
+    if (!document_) return;
+    for (const QString& id : std::exchange(asked_, {})) {
+        const auto mark = marked_.find(id);
+        if (mark != marked_.end()) mark->text = texts.value(id).toString();
+    }
+    if (!query_.isEmpty()) rebuild_.start(); // it can match now
+    if (!rows_.empty()) emit dataChanged(index(0), index(rowCount() - 1), {MarkedTextRole});
+    askForText();
+}
+
+void CommentsModel::askForText() {
+    if (!document_ || !asked_.isEmpty()) return;
+    for (const Annotation* a : document_->editor().all()) {
+        if (!isTextMarkup(a->kind)) continue;
+        const QString id = qs(a->id);
+        if (const auto known = marked_.constFind(id); known != marked_.constEnd() && known->quads == a->quads) continue;
+        marked_.insert(id, {a->quads, {}});
+        asked_ << id;
+        if (asked_.size() == marksAtOnce) break;
+    }
+    if (!asked_.isEmpty()) emit markedTextNeeded(asked_);
+}
+
+QString CommentsModel::groupOf(const Annotation& a) const {
+    switch (sort_) {
+    case byType: return QString::fromLatin1(kindName(a.kind));
+    case byAuthor: return qs(a.author);
+    case byDate: {
+        const QDateTime at = QDateTime::fromString(qs(dateOf(a)), Qt::ISODate);
+        return at.isValid() ? at.toLocalTime().date().toString(Qt::ISODate) : QString{};
+    }
+    case byColor: return qColor(a.color).name();
+    default: return QString::number(a.page + 1);
+    }
+}
+
+bool CommentsModel::matches(const Annotation& a, const std::u16string& needle) const {
+    const auto has = [&needle](const QString& text) { return folded(text).find(needle) != std::u16string::npos; };
+    return has(qs(a.contents)) || has(qs(a.author)) || has(markedText(qs(a.id)));
+}
+
+void CommentsModel::rebuild() {
+    rebuild_.stop();
+    std::vector<const Annotation*> comments;
+    std::unordered_map<std::string, std::vector<const Annotation*>> replies;
+    QSet<QString> kindsHere;
+    QSet<QString> authorsHere;
+    if (document_) {
+        for (const Annotation* a : document_->editor().all()) {
+            if (!a->replyTo.empty()) {
+                replies[a->replyTo].push_back(a);
+                continue;
+            }
+            if (a->hiddenInPdf) continue;
+            comments.push_back(a);
+            kindsHere.insert(QString::fromLatin1(kindName(a->kind)));
+            authorsHere.insert(qs(a->author));
+        }
+    }
+    const int total = static_cast<int>(comments.size());
+    // The whole conversation under a comment, oldest first.
+    const auto threadOf = [&replies](const Annotation& a) {
+        std::vector<const Annotation*> thread;
+        std::vector<std::string> open{a.id};
+        while (!open.empty()) {
+            const auto found = replies.find(open.back());
+            open.pop_back();
+            if (found == replies.end()) continue;
+            for (const Annotation* reply : found->second) {
+                thread.push_back(reply);
+                open.push_back(reply->id);
+            }
+        }
+        std::stable_sort(thread.begin(), thread.end(), [](const Annotation* x, const Annotation* y) { return x->created < y->created; });
+        return thread;
+    };
+
+    const std::u16string needle = folded(query_.trimmed());
+    std::erase_if(comments, [&](const Annotation* a) {
+        if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(kindName(a->kind)))) return true;
+        if (!authors_.isEmpty() && !authors_.contains(qs(a->author))) return true;
+        if (needle.empty() || matches(*a, needle)) return false;
+        const auto thread = threadOf(*a);
+        return std::none_of(thread.begin(), thread.end(), [&](const Annotation* reply) { return matches(*reply, needle); });
+    });
+
+    // Down the page inside every group, the newest day first.
+    std::stable_sort(comments.begin(), comments.end(), [](const Annotation* x, const Annotation* y) {
+        return std::tuple{x->page, bounds(*x).top, x->order} < std::tuple{y->page, bounds(*y).top, y->order};
+    });
+    std::vector<std::pair<QString, std::vector<const Annotation*>>> groups;
+    QHash<QString, std::size_t> groupAt;
+    for (const Annotation* a : comments) {
+        const QString group = groupOf(*a);
+        const auto at = groupAt.constFind(group);
+        if (at == groupAt.constEnd()) {
+            groupAt.insert(group, groups.size());
+            groups.push_back({group, {a}});
+        } else {
+            groups[*at].second.push_back(a);
+        }
+    }
+    if (sort_ == byDate) {
+        std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+    } else if (sort_ == byAuthor) {
+        std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first.localeAwareCompare(y.first) < 0; });
+    } else if (sort_ == byType) {
+        std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.second.front()->kind < y.second.front()->kind; });
+    }
+
+    std::vector<Row> rows;
+    for (const auto& [group, members] : groups) {
+        rows.push_back({headerRow, {}, group, static_cast<int>(members.size())});
+        if (collapsed_.contains(group)) continue;
+        for (const Annotation* a : members) {
+            rows.push_back({commentRow, a->id, group, 0});
+            for (const Annotation* reply : threadOf(*a)) rows.push_back({replyRow, reply->id, group, 0});
+        }
+    }
+    replaceRows(std::move(rows));
+
+    total_ = total;
+    shown_ = static_cast<int>(comments.size());
+    allKinds_ = QStringList{kindsHere.begin(), kindsHere.end()};
+    allAuthors_ = QStringList{authorsHere.begin(), authorsHere.end()};
+    allKinds_.sort();
+    allAuthors_.sort(Qt::CaseInsensitive);
+    emit countsChanged();
+    askForText();
+}
+
+// Only the part that differs is taken out and put in, so the list stays where it was.
+void CommentsModel::replaceRows(std::vector<Row> rows) {
+    std::size_t head = 0;
+    while (head < rows.size() && head < rows_.size() && rows[head].sameAs(rows_[head])) ++head;
+    std::size_t tail = 0;
+    while (tail < rows.size() - head && tail < rows_.size() - head
+           && rows[rows.size() - 1 - tail].sameAs(rows_[rows_.size() - 1 - tail])) ++tail;
+    const std::size_t oldEnd = rows_.size() - tail;
+    const std::size_t newEnd = rows.size() - tail;
+    const auto at = [](auto& list, std::size_t i) { return list.begin() + static_cast<std::ptrdiff_t>(i); };
+    if (oldEnd > head) {
+        beginRemoveRows({}, static_cast<int>(head), static_cast<int>(oldEnd) - 1);
+        rows_.erase(at(rows_, head), at(rows_, oldEnd));
+        endRemoveRows();
+    }
+    if (newEnd > head) {
+        beginInsertRows({}, static_cast<int>(head), static_cast<int>(newEnd) - 1);
+        rows_.insert(at(rows_, head), at(rows, head), at(rows, newEnd));
+        endInsertRows();
+    }
+    rows_ = std::move(rows); // the same rows, with new counts
+    if (!rows_.empty()) emit dataChanged(index(0), index(rowCount() - 1));
+}
+
+int CommentsModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : static_cast<int>(rows_.size()); }
+
+QVariant CommentsModel::data(const QModelIndex& index, int role) const {
+    if (!document_ || !index.isValid() || index.row() < 0 || index.row() >= rowCount()) return {};
+    const Row& row = rows_[static_cast<std::size_t>(index.row())];
+    switch (role) {
+    case RowTypeRole: return static_cast<int>(row.type);
+    case GroupRole: return row.group;
+    case MembersRole: return row.members;
+    case CollapsedRole: return collapsed_.contains(row.group);
+    case IdRole: return qs(row.id);
+    default: break;
+    }
+    const Annotation* a = row.type == headerRow ? nullptr : document_->editor().find(row.id);
+    switch (role) {
+    case KindRole: return a ? QString::fromLatin1(kindName(a->kind)) : QString{};
+    case AuthorRole: return a ? qs(a->author) : QString{};
+    case ContentsRole: return a ? qs(a->contents) : QString{};
+    case MarkedTextRole: return markedText(qs(row.id));
+    case DateRole: return a ? qs(dateOf(*a)) : QString{};
+    case ColorRole: return a ? qColor(a->color) : QColor{Qt::black};
+    case PageRole: return a ? static_cast<int>(a->page) : -1;
+    case SelectedRole: {
+        const auto& selected = document_->selected();
+        return a != nullptr && std::find(selected.begin(), selected.end(), row.id) != selected.end();
+    }
+    case EditableRole:
+        return a != nullptr && document_->editable() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict;
+    case ConflictRole: return a != nullptr && a->state == StorageState::conflict;
+    case SavedRole: return a != nullptr && a->state == StorageState::embedded;
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> CommentsModel::roleNames() const {
+    return {{RowTypeRole, "rowType"}, {IdRole, "annotationId"}, {GroupRole, "group"}, {MembersRole, "members"},
+            {CollapsedRole, "collapsed"}, {KindRole, "kind"}, {AuthorRole, "author"}, {ContentsRole, "contents"},
+            {MarkedTextRole, "markedText"}, {DateRole, "date"}, {ColorRole, "markColor"}, {PageRole, "page"},
+            {SelectedRole, "isSelected"}, {EditableRole, "isEditable"}, {ConflictRole, "isConflict"}, {SavedRole, "isSaved"}};
+}
+
+} // namespace atlas::app

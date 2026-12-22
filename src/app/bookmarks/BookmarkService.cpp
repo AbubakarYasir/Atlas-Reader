@@ -144,6 +144,7 @@ void BookmarkService::open(const QString& path, const QVariantList& outline, QOb
                 result.status = BookmarkOpenResult::Status::ambiguous;
             } else if (!outline.isEmpty() && !result.base) {
                 result.status = BookmarkOpenResult::Status::outlineUnsupported;
+                result.documentId = documents.front();
             } else {
                 result.documentId = documents.front();
                 const auto recovery = recoverOutlineSave(*storage.overlay, path, result.documentId,

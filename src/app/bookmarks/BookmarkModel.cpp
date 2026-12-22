@@ -586,6 +586,7 @@ void BookmarkModel::open(bool followPdf) {
     service_->open(path_, lastOutline_, this, [this, generation](BookmarkOpenResult result) {
         if (generation != generation_) return;
         using Status = BookmarkOpenResult::Status;
+        libraryId_ = result.documentId;
         if (result.status == Status::recoveryRequired || result.status == Status::recoveredReopen) {
             documentId_ = result.documentId;
             adoptSnapshot(std::move(result.snapshot.nodes), std::move(result.snapshot.base), result.snapshot.revision);
@@ -672,6 +673,7 @@ void BookmarkModel::detach() {
     expanded_.clear();
     endResetModel();
     documentId_.clear();
+    libraryId_.clear();
     path_.clear();
     writes_.clear();
     saveQueued_.reset();

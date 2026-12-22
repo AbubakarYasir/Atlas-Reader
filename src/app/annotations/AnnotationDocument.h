@@ -15,6 +15,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariantMap>
 
 #include <functional>
 #include <span>
@@ -24,7 +25,8 @@
 
 namespace atlas::app {
 
-class AnnotationDocument final : public QObject {
+// Not final: QML registration subclasses it.
+class AnnotationDocument : public QObject {
     Q_OBJECT
     Q_PROPERTY(atlas::app::AnnotationService* service READ service WRITE setService NOTIFY serviceChanged)
     // "none", "loading", "ready", "pdfUnread", "differentDocument" or "storageError"
@@ -38,6 +40,10 @@ class AnnotationDocument final : public QObject {
     Q_PROPERTY(int unsavedCount READ unsavedCount NOTIFY changed) // not in the PDF yet
     Q_PROPERTY(int conflictCount READ conflictCount NOTIFY changed)
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
+    // What the selection has in common: count, kind and page ("" and -1 when mixed),
+    // color, opacity, width, fontSize, contents, editable, markup. Empty without one.
+    Q_PROPERTY(QVariantMap selectionInfo READ selectionInfo NOTIFY selectionInfoChanged)
+    Q_PROPERTY(bool showAll READ showAll WRITE setShowAll NOTIFY showAllChanged) // for this window only
     Q_PROPERTY(QString author MEMBER author_ NOTIFY authorChanged)
 
 public:
@@ -56,6 +62,9 @@ public:
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] int conflictCount() const;
     [[nodiscard]] QStringList selection() const;
+    [[nodiscard]] QVariantMap selectionInfo() const;
+    [[nodiscard]] bool showAll() const { return showAll_; }
+    void setShowAll(bool show);
 
     // `documentId` is the library's ID for the open file.
     Q_INVOKABLE void attach(const QString& path, const QString& documentId);
@@ -70,6 +79,11 @@ public:
     Q_INVOKABLE bool paste(int page);
     Q_INVOKABLE static bool canPaste();
     Q_INVOKABLE bool styleSelected(const QColor& color, qreal opacity, qreal width); // negative: leave as it is
+    // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
+    Q_INVOKABLE QVariantMap info(const QString& id) const;
+    Q_INVOKABLE bool setContents(const QString& id, const QString& text);
+    Q_INVOKABLE QString reply(const QString& id, const QString& text); // the reply's ID, or ""
+    Q_INVOKABLE bool remove(const QString& id);
     Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
 
     // For the page view (UI thread).
@@ -79,6 +93,7 @@ public:
     // A new annotation of Atlas's own; the ID, author and time are filled in.
     // Returns its ID, or "" when it was refused.
     std::string add(annotations::Annotation annotation);
+    bool setText(const std::string& id, const QString& text, const annotations::Rect& box, float fontSize);
     // One more stroke for a drawing made a moment ago; false when it cannot take it.
     bool addStroke(const std::string& id, annotations::Stroke stroke);
     // Moves and resizes the selection while it is dragged. Each call starts from
@@ -99,6 +114,9 @@ signals:
     void changed();
     void pagesChanged(const QSet<int>& pages); // to redraw
     void selectionChanged();
+    void selectionInfoChanged();
+    void showAllChanged();
+    void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
     void refused(const QString& reason);
     // The PDF was changed by another program since Atlas last read it.
@@ -107,6 +125,7 @@ signals:
 private:
     void opened(AnnotationOpenResult result);
     void setStatus(const QString& status, const QString& reason = {});
+    bool step(const annotations::EditResult& result);
     bool finish(const annotations::EditResult& result); // announces, then stores
     [[nodiscard]] QSet<int> pagesOf(const std::vector<std::string>& ids) const;
     void store();
@@ -128,6 +147,7 @@ private:
     bool dragging_{false}; // the last undo step is the drag so far
     std::vector<std::string> dragged_;
     bool notStored_{false};
+    bool showAll_{true};
     QTimer retry_;
 };
 

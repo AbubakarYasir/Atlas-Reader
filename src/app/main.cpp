@@ -1,10 +1,14 @@
 #include "app/accessibility/TreeItemAccessible.h"
+#include "app/annotations/AnnotationDocument.h"
+#include "app/annotations/AnnotationService.h"
+#include "app/annotations/CommentsModel.h"
 #include "app/bookmarks/BookmarkModel.h"
 #include "app/bookmarks/BookmarkService.h"
 #include "app/diagnostics/AccessibilityDump.h"
 #include "app/diagnostics/FontFallbackTrace.h"
 #include "app/diagnostics/ShellMetrics.h"
 #include "app/fonts/InterfaceFonts.h"
+#include "app/history/DocumentHistory.h"
 #include "app/library/LibraryController.h"
 #include "app/logging/Logging.h"
 #include "app/platform/SingleInstance.h"
@@ -225,6 +229,11 @@ int main(int argc, char* argv[]) {
 
     qmlRegisterType<atlas::app::ReaderViewport>("Atlas.Reader", 1, 0, "ReaderViewport");
     qmlRegisterType<atlas::app::BookmarkModel>("Atlas.Reader", 1, 0, "BookmarkModel");
+    qmlRegisterType<atlas::app::AnnotationDocument>("Atlas.Reader", 1, 0, "AnnotationDocument");
+    qmlRegisterType<atlas::app::CommentsModel>("Atlas.Reader", 1, 0, "CommentsModel");
+    qmlRegisterType<atlas::app::DocumentHistory>("Atlas.Reader", 1, 0, "DocumentHistory");
+    qmlRegisterUncreatableType<atlas::app::AnnotationService>(
+        "Atlas.Reader", 1, 0, "AnnotationService", QStringLiteral("Provided by the application"));
     qmlRegisterUncreatableType<atlas::app::BookmarkService>(
         "Atlas.Reader", 1, 0, "BookmarkService", QStringLiteral("Provided by the application"));
     qmlRegisterUncreatableType<atlas::app::ReaderController>(
@@ -272,6 +281,12 @@ int main(int argc, char* argv[]) {
         filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
     // Safe save asks the open reader session for a PDF's password (never QML).
     bookmarkService.setPasswordSource([&readerController](const QString& path) {
+        return readerController.passwordForPath(path);
+    });
+    // N6.3: annotation storage, the same way.
+    atlas::app::AnnotationService annotationService(
+        filesystemPath(QDir{profileDirectory}.filePath(QStringLiteral("library.sqlite3"))));
+    annotationService.setPasswordSource([&readerController](const QString& path) {
         return readerController.passwordForPath(path);
     });
     atlas::app::AppPreferences preferences(QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini")));
@@ -322,6 +337,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("libraryController"), &libraryController);
     engine.rootContext()->setContextProperty(QStringLiteral("readerController"), &readerController);
     engine.rootContext()->setContextProperty(QStringLiteral("bookmarkService"), &bookmarkService);
+    engine.rootContext()->setContextProperty(QStringLiteral("annotationService"), &annotationService);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystem"), &systemIntegration);
     engine.rootContext()->setContextProperty(QStringLiteral("updates"), &updates);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasShowWelcome"), !qaRun && !preferences.welcomeShown());

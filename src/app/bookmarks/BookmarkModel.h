@@ -45,6 +45,7 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(QVariantMap reconcileInfo READ reconcileInfo NOTIFY statusChanged)
     Q_PROPERTY(int conflictCount READ conflictCount NOTIFY countsChanged)
     Q_PROPERTY(bool editable READ editable NOTIFY statusChanged)
+    Q_PROPERTY(QString documentId READ documentId NOTIFY statusChanged) // the library's ID for this book, or ""
     Q_PROPERTY(bool busy READ busy NOTIFY historyChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -107,8 +108,11 @@ public:
     [[nodiscard]] bool busy() const;
     [[nodiscard]] bool saving() const { return saving_ || saveQueued_.has_value(); }
     [[nodiscard]] int unsavedCount() const;
+    [[nodiscard]] QString documentId() const { return QString::fromStdString(libraryId_); }
     [[nodiscard]] bool canUndo() const;
     [[nodiscard]] bool canRedo() const;
+    [[nodiscard]] std::uint64_t undoStamp() const { return canUndo() ? editor_->undoStamp() : 0; } // core/EditStamp.h
+    [[nodiscard]] std::uint64_t redoStamp() const { return canRedo() ? editor_->redoStamp() : 0; }
     [[nodiscard]] QString undoKind() const;
     [[nodiscard]] QString redoKind() const;
     [[nodiscard]] int totalCount() const;
@@ -259,7 +263,8 @@ private:
     bool searchStale_{true};
     std::vector<Row> rows_;
     QSet<QString> expanded_;
-    std::string documentId_;
+    std::string documentId_; // set while its stored bookmarks are open
+    std::string libraryId_;  // set for every book the library knows
     QString path_;
     QString status_{QStringLiteral("none")};
     QString statusReason_;

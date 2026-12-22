@@ -52,8 +52,9 @@ class QpdfAnnotationWriter final {
 public:
     // For a file of comments (FDF): each has its page number in /Page, and a reply
     // names the one it answers. Kind `other` is left out. The result points into `list`.
+    // `pdf` gives the page sizes, and the looks only the PDF's own keys describe.
     [[nodiscard]] static StandaloneAnnotations standalone(const std::vector<annotations::Annotation>& list,
-                                                          const std::vector<annotations::PageFrame>& frames, int& next);
+                                                          const PdfAnnotations& pdf, int& next);
     // The plan points into `work`, which must outlive it.
     [[nodiscard]] static AnnotationSavePlan plan(const PdfSourceOutline& source, const PdfAnnotations& reading,
                                                  const annotations::SaveSnapshot& work);

@@ -138,23 +138,31 @@ Item {
         if (highlightsOnly && !copyAllowed) { warn(I18n.t("toast.copyNotAllowed")); return }
         exportFile.scope = scope
         exportFile.highlights = highlightsOnly
-        const folder = "file:///" + sourcePath.replace(/[\\/][^\\/]*$/, "").replace(/^\/+/, "")
-        exportFile.currentFolder = folder
-        exportFile.selectedFile = folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-                                  + (highlightsOnly ? ".txt" : ".fdf")
+        const folder = sourcePath.replace(/[\\/][^\\/]*$/, "")
+        const type = highlightsOnly ? exportFile.textType : exportFile.commentType // the one used last time
+        exportFile.selectedNameFilter.index = type
+        exportFile.currentFolder = readerController.fileUrl(folder)
+        exportFile.selectedFile = readerController.fileUrl(folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
+                                  + (highlightsOnly ? [".txt", ".md"] : [".fdf", ".xfdf", ".atlas-comments.json", ".md"])[type])
         exportFile.open()
     }
     FileDialog {
         id: exportFile
         property string scope: "all"
         property bool highlights: false
+        property int commentType: 0
+        property int textType: 0
         title: highlights ? I18n.t("comments.exportHighlights") : I18n.t("comments.export")
         fileMode: FileDialog.SaveFile
         nameFilters: highlights ? [I18n.t("comments.filterText") + " (*.txt)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
                                 : [I18n.t("comments.filterFdf") + " (*.fdf)", I18n.t("comments.filterXfdf") + " (*.xfdf)",
                                    I18n.t("comments.filterJson") + " (*.atlas-comments.json *.json)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
         defaultSuffix: highlights ? "txt" : "fdf" // Windows then changes it with the type chosen
-        onAccepted: hub.exportTo(selectedFile, scope)
+        onAccepted: {
+            if (highlights) textType = selectedNameFilter.index
+            else commentType = selectedNameFilter.index
+            hub.exportTo(selectedFile, scope)
+        }
     }
     function exportTo(file, scope) {
         const name = String(file).toLowerCase()

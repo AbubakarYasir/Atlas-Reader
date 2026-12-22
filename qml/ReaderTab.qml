@@ -317,8 +317,8 @@ Rectangle {
         copyDialog.flatten = flatten
         const folder = tab.sourcePath.replace(/[\\/][^\\/]*$/, "")
         const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-        copyDialog.currentFolder = "file:///" + folder.replace(/^\/+/, "")
-        copyDialog.selectedFile = "file:///" + (folder + "/" + name + I18n.t(flatten ? "save.flatSuffix" : "save.copySuffix") + ".pdf").replace(/^\/+/, "")
+        copyDialog.currentFolder = readerController.fileUrl(folder)
+        copyDialog.selectedFile = readerController.fileUrl(folder + "/" + name + I18n.t(flatten ? "save.flatSuffix" : "save.copySuffix") + ".pdf")
         copyDialog.open()
     }
     Connections {
@@ -353,7 +353,7 @@ Rectangle {
         const data = row >= 0 ? bookmarkModel.get(row) : null
         return data && data.title !== undefined ? data.title : ""
     }
-    function bookmarkFolder() { return "file:///" + tab.sourcePath.replace(/[\\/][^\\/]*$/, "").replace(/^\/+/, "") }
+    function bookmarkFolder() { return tab.sourcePath.replace(/[\\/][^\\/]*$/, "") }
     ExportBookmarksDialog {
         id: exportDialog
         hasLocal: bookmarkModel.unsavedCount > 0
@@ -363,8 +363,8 @@ Rectangle {
             exportFile.row = bookmarksPanel.currentRow
             const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
             const suffix = format === "markdown" ? ".md" : format === "csv" ? ".csv" : ".atlas-bookmarks.json"
-            exportFile.currentFolder = tab.bookmarkFolder()
-            exportFile.selectedFile = tab.bookmarkFolder() + "/" + name + suffix
+            exportFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
+            exportFile.selectedFile = readerController.fileUrl(tab.bookmarkFolder() + "/" + name + suffix)
             exportFile.open()
         }
     }

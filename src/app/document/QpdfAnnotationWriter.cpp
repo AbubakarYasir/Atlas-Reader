@@ -367,8 +367,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
     return out;
 }
 
-StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotation>& list, const std::vector<PageFrame>& frames,
-                                                       int& next) {
+StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotation>& list, const PdfAnnotations& pdf, int& next) {
     StandaloneAnnotations out;
     const auto nameOf = [](const Annotation& a) { return pdfText(a.pdfName.empty() ? a.id : a.pdfName); };
     std::unordered_map<std::string, QJsonValue> names;
@@ -376,7 +375,7 @@ StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotat
         if (a.kind != Kind::other) names.emplace(a.id, nameOf(a));
     }
     for (const Annotation& a : list) {
-        if (a.kind == Kind::other || a.page >= frames.size()) continue;
+        if (a.kind == Kind::other || a.page >= pdf.frames.size()) continue;
         QJsonObject dict = newAnnotation(a);
         dict.insert(QStringLiteral("/Page"), static_cast<int>(a.page));
         dict.insert(QStringLiteral("/NM"), nameOf(a));
@@ -386,7 +385,13 @@ StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotat
         }
         setWords(dict, a);
         const QString ref = refOf(next++);
-        draw(dict, out.objects, a, frames[a.page], next);
+        draw(dict, out.objects, a, pdf.frames[a.page], next);
+        if (const auto look = pdf.unknownLooks.find(a.pdfRef); !a.editable && !a.pdfRef.empty() && look != pdf.unknownLooks.end()) {
+            // Atlas's own drawing would show it plain. Without one, the other program draws it from these.
+            for (const char* key : unknownLookKeys) dict.remove(QLatin1String(key));
+            for (auto key = look->second.begin(); key != look->second.end(); ++key) dict.insert(key.key(), key.value());
+            dict.remove(QStringLiteral("/AP"));
+        }
         putObject(out.objects, ref, dict);
         out.list.emplace_back(ref, &a);
     }

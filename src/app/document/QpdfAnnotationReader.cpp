@@ -173,7 +173,35 @@ public:
         return a;
     }
 
+    // The keys of a look Atlas does not draw, with nothing left to look up; empty for any other.
+    [[nodiscard]] QJsonObject unknownLook(const QJsonValue& entry) const {
+        const QJsonObject dict = objects_.resolve(entry).toObject();
+        QJsonObject look;
+        if (!hasUnknownLook(dict)) return look;
+        for (const char* key : unknownLookKeys) {
+            if (const QJsonValue found = whole(value(dict, key)); !found.isNull() && !found.isUndefined()) look.insert(QLatin1String(key), found);
+        }
+        return look;
+    }
+
 private:
+    [[nodiscard]] QJsonValue whole(const QJsonValue& given, int depth = 0) const {
+        const QJsonValue found = objects_.resolve(given);
+        if (depth > 3) return QJsonValue::Null;
+        if (found.isArray()) {
+            QJsonArray out;
+            for (const auto& item : found.toArray()) out.append(whole(item, depth + 1));
+            return out;
+        }
+        if (found.isObject()) {
+            QJsonObject out;
+            const QJsonObject from = found.toObject();
+            for (auto item = from.begin(); item != from.end(); ++item) out.insert(item.key(), whole(item.value(), depth + 1));
+            return out;
+        }
+        return found;
+    }
+
     [[nodiscard]] QJsonValue value(const QJsonObject& dict, const char* key) const {
         return objects_.resolve(dict.value(QLatin1String(key)));
     }
@@ -398,6 +426,9 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         const PageReader reader{objects, page, frame};
         for (qsizetype i = 0; i < entries.size(); ++i) {
             if (auto annotation = reader.read(entries.at(i), static_cast<std::uint32_t>(i))) {
+                if (const QJsonObject look = reader.unknownLook(entries.at(i)); !look.isEmpty() && !annotation->pdfRef.empty()) {
+                    out.unknownLooks.emplace(annotation->pdfRef, look);
+                }
                 out.annotations.push_back(std::move(*annotation));
             }
         }

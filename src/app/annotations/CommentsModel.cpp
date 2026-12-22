@@ -175,8 +175,8 @@ void CommentsModel::runExport() {
         if (standard) {
             const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), source, password); // for its page sizes
             if (pdf.frames.size() != pdf.pageCount || pdf.frames.empty()) return std::pair{QStringLiteral("pdfUnread"), 0};
-            bytes = format == QStringLiteral("fdf") ? commentsToFdf(ordered, pdf.frames, info.fileName)
-                                                    : commentsToXfdf(ordered, pdf.frames, info.fileName);
+            bytes = format == QStringLiteral("fdf") ? commentsToFdf(ordered, pdf, info.fileName)
+                                                    : commentsToXfdf(ordered, pdf, info.fileName);
         } else if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
         else if (format == QStringLiteral("text")) bytes = markedTextToText(ordered, words, info);
         else bytes = commentsToJson(ordered, words, info, QCoreApplication::applicationVersion(),

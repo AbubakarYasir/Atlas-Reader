@@ -78,10 +78,39 @@ QString list(const QJsonArray& numbers) {
     return out.join(u',');
 }
 
-QString hexColor(const QJsonArray& rgb) {
+// "#RRGGBB" from gray, RGB or CMYK parts; empty when there are none.
+QString hexColor(const QJsonArray& parts) {
+    QJsonArray rgb = parts;
+    if (parts.size() == 1) rgb = {parts.at(0), parts.at(0), parts.at(0)};
+    if (parts.size() == 4) {
+        const double light = 1 - parts.at(3).toDouble();
+        rgb = {(1 - parts.at(0).toDouble()) * light, (1 - parts.at(1).toDouble()) * light, (1 - parts.at(2).toDouble()) * light};
+    }
+    if (rgb.size() != 3) return {};
     QString out = QStringLiteral("#");
     for (const auto& part : rgb) out += QStringLiteral("%1").arg(qRound(part.toDouble() * 255), 2, 16, QLatin1Char('0'));
     return out.toUpper();
+}
+
+void writeBorder(const QJsonObject& dict, const auto& attribute) {
+    const QJsonObject border = dict.value(QStringLiteral("/BS")).toObject();
+    const QJsonArray old = dict.value(QStringLiteral("/Border")).toArray(); // [horizontal vertical width [dashes]]
+    if (border.isEmpty() && old.size() < 3) return;
+    attribute("width", QString::fromLatin1(number(border.isEmpty() ? old.at(2).toDouble(1) : border.value(QStringLiteral("/W")).toDouble(1))));
+    const QJsonObject effect = dict.value(QStringLiteral("/BE")).toObject();
+    if (effect.value(QStringLiteral("/S")).toString() == QStringLiteral("/C")) {
+        attribute("style", QStringLiteral("cloudy"));
+        attribute("intensity", QString::fromLatin1(number(effect.value(QStringLiteral("/I")).toDouble(1))));
+        return;
+    }
+    const QString style = border.value(QStringLiteral("/S")).toString();
+    const QJsonArray dashes = border.isEmpty() ? old.at(3).toArray() : border.value(QStringLiteral("/D")).toArray({3});
+    if (style == QStringLiteral("/D") || (border.isEmpty() && !dashes.isEmpty())) {
+        attribute("style", QStringLiteral("dash"));
+        attribute("dashes", list(dashes.size() == 1 ? QJsonArray{dashes.at(0), dashes.at(0)} : dashes));
+    } else if (style == QStringLiteral("/B")) attribute("style", QStringLiteral("bevelled"));
+    else if (style == QStringLiteral("/I")) attribute("style", QStringLiteral("inset"));
+    else if (style == QStringLiteral("/U")) attribute("style", QStringLiteral("underline"));
 }
 
 QString elementOf(Kind kind) {
@@ -104,9 +133,9 @@ QString elementOf(Kind kind) {
 
 } // namespace
 
-QByteArray commentsToFdf(const std::vector<Annotation>& comments, const std::vector<PageFrame>& frames, const QString& fileName) {
+QByteArray commentsToFdf(const std::vector<Annotation>& comments, const PdfAnnotations& pdf, const QString& fileName) {
     int next = 2; // 1 is the catalog
-    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, frames, next);
+    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, pdf, next);
     QJsonArray refs;
     for (const auto& [ref, annotation] : made.list) refs.append(ref);
     const QJsonObject file{{QStringLiteral("/Type"), QStringLiteral("/Filespec")}, {QStringLiteral("/F"), QStringLiteral("u:") + fileName},
@@ -132,9 +161,9 @@ QByteArray commentsToFdf(const std::vector<Annotation>& comments, const std::vec
     return out + "trailer\n<</Root 1 0 R>>\n%%EOF\n";
 }
 
-QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const std::vector<PageFrame>& frames, const QString& fileName) {
+QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnnotations& pdf, const QString& fileName) {
     int next = 1;
-    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, frames, next);
+    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, pdf, next);
     QByteArray out;
     QXmlStreamWriter xml{&out};
     xml.setAutoFormatting(false); // the notes keep their own spaces
@@ -152,7 +181,9 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const std::ve
         xml.writeStartElement(elementOf(a->kind));
         attribute("page", QString::number(a->page));
         attribute("rect", list(dict.value(QStringLiteral("/Rect")).toArray()));
-        attribute("color", hexColor(dict.value(QStringLiteral("/C")).toArray(QJsonArray{0, 0, 0})));
+        // For typed words this is the box behind them, so it is left out when there is none.
+        attribute("color", hexColor(dict.value(QStringLiteral("/C")).toArray()));
+        attribute("interior-color", hexColor(dict.value(QStringLiteral("/IC")).toArray()));
         attribute("opacity", QString::fromLatin1(number(dict.value(QStringLiteral("/CA")).toDouble(1))));
         attribute("flags", QStringLiteral("print"));
         attribute("name", text("/NM"));
@@ -163,19 +194,22 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const std::ve
             attribute("inreplyto", text("/IRT"));
             attribute("replyType", QStringLiteral("reply"));
         }
-        const QJsonObject border = dict.value(QStringLiteral("/BS")).toObject();
-        if (!border.isEmpty()) attribute("width", QString::fromLatin1(number(border.value(QStringLiteral("/W")).toDouble())));
+        writeBorder(dict, attribute);
         if (a->kind == Kind::note) attribute("icon", QStringLiteral("Comment"));
         if (isTextMarkup(a->kind)) attribute("coords", list(dict.value(QStringLiteral("/QuadPoints")).toArray()));
         if (a->kind == Kind::line || a->kind == Kind::arrow) {
             const QJsonArray ends = dict.value(QStringLiteral("/L")).toArray();
             attribute("start", list({ends.at(0), ends.at(1)}));
             attribute("end", list({ends.at(2), ends.at(3)}));
+            if (a->kind == Kind::arrow) attribute("intent", QStringLiteral("LineArrow"));
             attribute("head", QStringLiteral("None"));
             attribute("tail", a->kind == Kind::arrow ? QStringLiteral("OpenArrow") : QStringLiteral("None"));
         }
         if (a->kind == Kind::freeText) {
-            if (!isTextBox(*a)) attribute("intent", QStringLiteral("FreeTextTypewriter"));
+            const QJsonArray callout = dict.value(QStringLiteral("/CL")).toArray();
+            attribute("callout", list(callout));
+            if (!callout.isEmpty()) attribute("intent", QStringLiteral("FreeTextCallout"));
+            else if (!isTextBox(*a)) attribute("intent", QStringLiteral("FreeTextTypewriter"));
             attribute("justification", dict.value(QStringLiteral("/Q")).toInt() == 2 ? QStringLiteral("right") : QStringLiteral("left"));
         }
         if (const QString words = text("/Contents"); !words.isEmpty()) xml.writeTextElement(QStringLiteral("contents"), words);

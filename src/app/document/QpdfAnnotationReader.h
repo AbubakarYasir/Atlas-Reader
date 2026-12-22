@@ -18,9 +18,13 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace atlas::app {
+
+// The keys that make a border, fill, callout or mixed text (see PdfAnnotations::unknownLooks).
+inline constexpr const char* unknownLookKeys[]{"/BS", "/Border", "/BE", "/IC", "/C", "/CL", "/LE", "/IT", "/RC", "/DS", "/DA", "/RD"};
 
 struct PdfAnnotations final {
     bool ok{false};
@@ -30,6 +34,8 @@ struct PdfAnnotations final {
     std::vector<annotations::PageFrame> frames; // one for each page
     // Embedded, in page then drawing order; `id` is empty until Atlas knows them.
     std::vector<annotations::Annotation> annotations;
+    // The PDF's own keys for a border, fill or callout Atlas does not draw, by pdfRef.
+    std::unordered_map<std::string, QJsonObject> unknownLooks;
 };
 
 class QpdfAnnotationReader final {

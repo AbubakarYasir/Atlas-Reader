@@ -155,11 +155,15 @@ void check(const QString& folder) {
         require(error.isEmpty() && fdf.startsWith("%FDF-1.2") && fdf.endsWith("%%EOF\n") && fdf.contains("/F (book.pdf)"), "FDF is written.");
         require(fdf.count("/Type /Annot ") == own && fdf.count("/IRT ") == 1 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
         const QByteArray xfdf = exported(model, folder + QStringLiteral("/all.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error);
+        // A border Atlas does not draw goes out as the PDF has it; nothing black behind typed words.
+        require(fdf.contains("/D [4 2]") || fdf.contains("/S /D"), "The dashed box stays dashed in FDF.");
+        require(xfdf.contains("style=\"dash\""), "And in XFDF.");
         QXmlStreamReader xml{xfdf};
         int written = 0, answers = 0;
         while (!xml.atEnd()) {
             if (xml.readNext() != QXmlStreamReader::StartElement || !xml.attributes().hasAttribute(QStringLiteral("rect"))) continue;
             ++written;
+            require(xml.name() != QStringLiteral("freetext") || !xml.attributes().hasAttribute(QStringLiteral("color")), "No box behind typed words.");
             answers += xml.attributes().hasAttribute(QStringLiteral("inreplyto")) ? 1 : 0;
         }
         require(error.isEmpty() && !xml.hasError() && written == own && answers == 1, "XFDF is whole: " + std::to_string(written));

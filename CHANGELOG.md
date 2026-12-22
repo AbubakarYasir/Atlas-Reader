@@ -36,6 +36,14 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Word Count shows characters with and without spaces, and lines, for the selection, the page and the book.
 - When a window is too narrow for the ribbon, arrows at its edges bring the other commands into view. A collapsed ribbon closes again when a command has run, and Tab passes it in one step.
 - A search result has a menu: go to it, copy its words, or open the folder of its book.
+- A note can have the icon of a note, a comment, help, a key, an insertion or a paragraph, as in Foxit. Typed text can be justified, given a line spacing and a direction, and made see-through.
+- Find and Search also look in bookmarks and comments, for other books of the Library too. Page text can be left out. The Find bar can be dragged, and it moves out of the way of a result.
+- Search results can be ticked before they are highlighted, copied with their page, sorted by book, date or number, and stopped. Books that were not searched are listed with the reason.
+- Ctrl+Shift+F in the Library searches inside its books.
+- Bookmarks can be exported as the XML that Foxit reads, all or only the chosen ones. New bookmarks can be given a zoom and a look, and a bookmark can set a percent, Fit Height or Fit Visible.
+- Two buttons in the Bookmarks panel move a bookmark a level up or down, a double click renames it, the words found are marked, and the tree opens as the file says.
+- Auto Create Bookmarks can put a level on another one, give each level a look and match the case of words.
+- The notice that a book has no text stays closed for that book once it is closed.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

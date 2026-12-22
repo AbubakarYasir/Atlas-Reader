@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -34,7 +35,7 @@ void prepareModule(const QDir& dir) {
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\nsingleton AppState 1.0 AppState.qml\n";
     for (const QString name : {QStringLiteral("Theme.qml"), QStringLiteral("AppState.qml")})
         require(QFile::copy(source.filePath(name), dir.filePath(name)), "a singleton is copied");
-    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("ReadingRuler"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface")}) {
+    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("ReadingRuler"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface"), QStringLiteral("SharedTip")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
@@ -64,6 +65,8 @@ ApplicationWindow {
     property alias grid: grid
     property alias edge: edge
     property alias ruler: ruler
+    property alias tips: tips
+    SharedTip { id: tips }
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
@@ -153,6 +156,29 @@ int main(int argc, char** argv) {
                 require(object->property("clicks").toInt() == ++clicks, name + ": the keyboard presses it once.");
             }
         }
+        // The tip of an icon button says its name: words on the paper, not an empty box.
+        auto* icon = object->property("buttons").toList().constFirst().value<QQuickItem*>();
+        auto* tip = object->property("tips").value<QQuickItem*>()->property("tip").value<QObject*>();
+        page->forceActiveFocus();
+        icon->forceActiveFocus(Qt::TabFocusReason);
+        require(QTest::qWaitFor([&] { return tip->property("opened").toBool(); }, 3000), "The tip opens.");
+        QTest::qWait(300);
+        const auto dark = [&] {
+            auto* words = tip->property("contentItem").value<QQuickItem*>();
+            const QImage picture = window->grabWindow();
+            const double scale = picture.width() / static_cast<double>(window->width());
+            auto* box = tip->property("background").value<QQuickItem*>();
+            const QRect place = words->mapRectToScene({0, 0, words->width(), words->height()}).toRect();
+            require(box->mapRectToScene({0, 0, box->width(), box->height()}).toRect().contains(place), "The words are inside their box.");
+            int count = 0;
+            for (int y = place.top(); y < place.bottom(); ++y)
+                for (int x = place.left(); x < place.right(); ++x) count += qGray(picture.pixel(QPoint(x, y) * scale)) < 110;
+            return count;
+        };
+        const int drawn = dark();
+        require(drawn > 15, "The words of the tip are drawn: " + std::to_string(drawn));
+        page->forceActiveFocus();
+
         // The strip of the reading ruler follows the pointer and stays on the page.
         auto* ruler = object->property("ruler").value<QQuickItem*>();
         const auto stripAt = [&](int y) {

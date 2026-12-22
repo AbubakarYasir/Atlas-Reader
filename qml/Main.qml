@@ -92,29 +92,7 @@ ApplicationWindow {
     Binding { target: Theme; property: "ownPaper"; value: preferences.ownPaper }
     Binding { target: Theme; property: "ownInk"; value: preferences.ownInk }
 
-    // Qt shares one tip among all buttons. It takes the look of the help card.
-    Item {
-        id: tips
-        readonly property ToolTip tip: ToolTip.toolTip
-        Component { id: tipPaper; TipSurface {} }
-        Component {
-            id: tipWords
-            Text {
-                text: tips.tip.text
-                font.family: I18n.uiFamily
-                font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
-                color: Theme.ink
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignLeft
-            }
-        }
-        Component.onCompleted: {
-            tip.background = tipPaper.createObject(tips)
-            tip.contentItem = tipWords.createObject(tips)
-            tip.padding = Theme.sm
-            tip.width = Qt.binding(() => Math.min(360, tip.implicitWidth))
-        }
-    }
+    SharedTip {}
 
     // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
     function nextPart(step) {

@@ -17,7 +17,7 @@ One short review at the end of N4 (about 45 minutes). Agents run the detailed te
 
 1. **Opening and tabs** (N4.1). Open a book from the Library and one with **Ctrl+O**. Opening the same file twice should not create a second tab. Switch tabs with **Ctrl+Tab** and close with **Ctrl+W**. Close a large book while it is still opening; nothing should reappear later.
 2. **Password** (N4.1). Open the protected sample, enter a wrong password, then the right one. The message should be clear and the text hidden. After restarting Atlas it must ask again; Atlas never remembers passwords.
-3. **Restore tabs** (N4.1). Turn on *Restore reader tabs when Atlas starts*, close and reopen Atlas, then turn it off and check again.
+3. **Restore tabs** (N4.1). *Restore reader tabs when Atlas starts* is on from the start. Close and reopen Atlas, then turn it off and check again.
 4. **File safety** (N4.1). While a book is open, rename it in File Explorer; Atlas must not block it. At the end, your files' modified dates are unchanged.
 5. **Reading feel** (N4.2–N4.4). Scroll the long book quickly, jump to page 900, zoom in and out, and switch fit width/fit page. Pages appear quickly, scrolling is smooth, and nothing freezes.
 6. **Pages, labels and layout** (N4.4). Go to a page by its printed label (for example "xii" or "45"); try facing pages and cover page; check rotated and mixed-size pages; set an Arabic book to right-to-left page order.

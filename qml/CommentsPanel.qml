@@ -76,7 +76,7 @@ Rectangle {
         }
     }
 
-    component Tool: AtlasIconButton { implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2 }
+    component Tool: AtlasToolButton {}
 
     ColumnLayout {
         anchors.fill: parent
@@ -111,7 +111,7 @@ Rectangle {
                 id: filterButton
                 iconName: "filter"
                 text: I18n.t("comments.filter")
-                checked: panel.filtered
+                on: panel.filtered
                 enabled: panel.comments.total > 0
                 onClicked: filterPopup.open()
             }
@@ -223,11 +223,10 @@ Rectangle {
                 : panel.comments.total === 0 ? (notice.text.length > 0 ? "" : I18n.t("comments.empty"))
                 : panel.comments.shown === 0 ? I18n.t("comments.noMatches") : ""
         }
-        BusyIndicator {
+        AtlasSpinner {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Theme.md
-            visible: panel.annotations.status === "loading"
-            running: visible
+            busy: panel.annotations.status === "loading"
             Accessible.name: I18n.t("comments.loading")
         }
 
@@ -243,7 +242,7 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             model: panel.comments
             currentIndex: -1
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.comments")
             onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
@@ -254,7 +253,7 @@ Rectangle {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
                 else if (event.key === Qt.Key_F2 && card.rowType !== CommentsModel.HeaderRow) card.beginEdit()
                 else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) panel.annotations.remove(card.annotationId)
-                else if (event.key === Qt.Key_Menu && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
+                else if (AppState.isMenuKey(event) && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
                 else used = false
                 event.accepted = used
             }
@@ -542,8 +541,8 @@ Rectangle {
             delegate: AtlasMenuItem {
                 required property var modelData
                 text: I18n.t(modelData.key)
-                checkable: true
-                checked: panel.comments.sortBy === modelData.by
+                choice: true
+                on: panel.comments.sortBy === modelData.by
                 onTriggered: panel.comments.sortBy = modelData.by
             }
         }
@@ -559,12 +558,10 @@ Rectangle {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         height: Math.min(implicitHeight, panel.height - y - Theme.sm)
-        background: Rectangle { color: Theme.raised; radius: Theme.radiusSmall; border.color: Theme.controlBorder }
+        background: TipSurface {}
         function toggled(chosen, value, on) { const next = chosen.filter(v => v !== value); return on ? next.concat([value]) : next }
-        contentItem: ScrollView {
+        contentItem: AtlasScrollView {
             id: filterScroll
-            contentWidth: availableWidth
-            clip: true
             ColumnLayout {
                 width: filterScroll.availableWidth
                 spacing: 2

@@ -24,6 +24,7 @@ Rectangle {
     }
 
     color: Theme.panel
+    Keys.onEscapePressed: closeRequested() // the field clears its text first
     Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
 
     Connections {
@@ -49,8 +50,7 @@ Rectangle {
                 color: Theme.ink
                 font.pixelSize: Theme.fontBody
             }
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 14; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "dismiss"
                 text: I18n.t("action.close")
                 onClicked: panel.closeRequested()
@@ -68,7 +68,6 @@ Rectangle {
             Accessible.name: I18n.t("panel.search")
             onAccepted: panel.run()
             onCleared: panel.view.clearSearch()
-            Keys.onEscapePressed: (event) => { if (text.length > 0) clear(); else panel.closeRequested() }
         }
         ColumnLayout {
             Layout.leftMargin: Theme.sm
@@ -115,6 +114,7 @@ Rectangle {
             Layout.rightMargin: Theme.md
             Layout.bottomMargin: Theme.xs
             visible: panel.view.searchQuery.length > 0
+            onTextChanged: (text) => { if (visible && !panel.view.searching) Accessible.announce(text, Accessible.Polite) }
             text: panel.view.searching
                 ? I18n.t("find.progress", panel.view.searchHits.length, Math.round(panel.view.searchProgress * 100))
                 : panel.view.searchHits.length === 0 ? I18n.t("find.noResults")
@@ -152,10 +152,11 @@ Rectangle {
             model: panel.view.searchHits
             currentIndex: panel.view.searchIndex
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("find.results")
             Keys.onReturnPressed: panel.view.showSearchHit(currentIndex)
+            Keys.onEnterPressed: panel.view.showSearchHit(currentIndex)
 
             delegate: AbstractButton {
                 id: hitRow
@@ -170,15 +171,19 @@ Rectangle {
                 Accessible.selected: index === panel.view.searchIndex
                 onClicked: panel.view.showSearchHit(index)
                 background: Rectangle {
-                    color: hitRow.index === panel.view.searchIndex ? Theme.selectedRow : hitRow.hovered ? Theme.hover : "transparent"
+                    color: hitRow.index === panel.view.searchIndex ? Theme.selectedRow : hitRow.down ? Theme.pressed : hitRow.hovered ? Theme.hover : "transparent"
+                    // Where the arrow keys are; Enter goes there.
+                    readonly property bool ringed: list.activeFocus && hitRow.ListView.isCurrentItem && atlasAccessibility.keyboardInUse
+                    border.width: Theme.markWidth(ringed, hitRow.index === panel.view.searchIndex, hitRow.hovered)
+                    border.color: Theme.markColor(ringed)
                 }
                 Text {
                     id: pageNumber
                     anchors.right: parent.right
-                    anchors.rightMargin: Theme.sm
+                    anchors.rightMargin: Theme.scrollBar + 2
                     anchors.top: parent.top
                     anchors.topMargin: 5
-                    text: I18n.t("find.pageShort", hitRow.modelData.page + 1)
+                    text: I18n.t("find.pageShort", I18n.isolate(AppState.pageLabel(panel.view, hitRow.modelData.page + 1)))
                     color: Theme.muted
                     font.pixelSize: Theme.fontCaption
                 }
@@ -189,8 +194,8 @@ Rectangle {
                     readonly property string joinBefore: hitRow.modelData.joinsBefore ? "\u200D" : ""
                     readonly property string joinAfter: hitRow.modelData.joinsAfter ? "\u200D" : ""
                     // the page number sits on the trailing side in either direction
-                    leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.sm * 2 : Theme.md
-                    rightPadding: hitRow.mirrored ? Theme.md : pageNumber.implicitWidth + Theme.sm * 2
+                    leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.scrollBar + Theme.sm : Theme.md
+                    rightPadding: hitRow.mirrored ? Theme.md : pageNumber.implicitWidth + Theme.scrollBar + Theme.sm
                     topPadding: 5
                     bottomPadding: 5
                     textFormat: Text.StyledText

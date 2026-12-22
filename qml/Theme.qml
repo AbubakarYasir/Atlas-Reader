@@ -69,9 +69,8 @@ QtObject {
     readonly property color titleBarText: titleBarTinted ? "#ffffff" : ink
     // 1 px outline of the frameless window. On a tinted title bar it takes the
     // title bar's colour: the light frame line read as a white edge around the window.
-    readonly property color windowFrame: titleBarTinted ? Qt.darker(titleBar, 1.2) : dark ? "#131313" : highContrast ? chromeLine : "#8d93a3"
+    readonly property color windowFrame: titleBarTinted ? Qt.darker(titleBar, 1.2) : highContrast ? chromeLine : dark ? "#131313" : "#8d93a3"
     readonly property color titleBarHover: titleBarTinted ? Qt.rgba(1, 1, 1, 0.16) : hover
-    readonly property color highlight: "#00a0f8"   // logo cyan, decorative only
     readonly property color closeHover: highContrast ? contrastPalette.highlight : "#c42b1c"   // Windows caption close colour
     readonly property color closeHoverText: highContrast ? contrastPalette.highlightedText : "#ffffff"
     readonly property color brand: highContrast ? contrastPalette.windowText : dark ? accent : themeColors[themeColor]
@@ -80,7 +79,9 @@ QtObject {
     readonly property color focusRing: highContrast ? contrastPalette.highlight : ink
     // A field shows its caret, so its own line only darkens.
     readonly property int fieldFocusLine: highContrast ? 2 : 1
-    readonly property color pageShadow: dark ? "#66000000" : "#26000000"
+    readonly property color pageShadow: highContrast ? "transparent" : dark ? "#66000000" : "#26000000"
+
+    readonly property color themeColorTick: "#ffffff" // on every theme colour, all of them dark
 
     // Reading colours (rendering only, never written to the PDF).
     readonly property var readingPaper: ["#ffffff", "#f4ecd8", "#1b1b1d", "#000000"]
@@ -115,9 +116,15 @@ QtObject {
     readonly property int menuMaximumWidth: 480
 
     // ---- sizes
+    readonly property int scrollBar: touch ? 16 : 12
+    readonly property int scrollThumbMinimum: touch ? 48 : 28 // a long book still has a thumb to take hold of
     readonly property int controlHeight: (touch ? 40 : 32) + scriptExtra
     readonly property int iconButton: touch ? 40 : 32
     readonly property int iconSize: touch ? 20 : 18
+    readonly property int toolButton: touch ? 40 : 26 // in panels, the find bar and the status bar
+    readonly property int splitter: touch ? 16 : 6
+    readonly property int tipDelay: 600
+    readonly property int spinnerDelay: 400
     readonly property int titleBarHeight: (touch ? 56 : 48)
     readonly property int qatButton: touch ? 40 : 32
     readonly property int captionButton: 46
@@ -130,10 +137,16 @@ QtObject {
     readonly property int commandBarHeight: (touch ? 48 : 40) + scriptExtra
     readonly property int statusBarHeight: (touch ? 40 : 32) + scriptExtra
 
+    // ---- marks on a button or a row. Fills say nothing in a contrast theme, so a
+    // line shows what is under the mouse (1) and what is chosen (2).
+    function markWidth(focused, chosen, hovered) {
+        return focused ? 2 : !highContrast ? 0 : chosen ? 2 : hovered ? 1 : 0
+    }
+    function markColor(focused) { return focused ? focusRing : ink }
+
     // ---- motion
     readonly property int fast: reducedMotion ? 0 : 120
     readonly property int normal: reducedMotion ? 0 : 180
-    readonly property int slow: reducedMotion ? 0 : 240
 
     // ---- icons (assets/icons, Fluent UI System Icons, MIT)
     function icon(name) {

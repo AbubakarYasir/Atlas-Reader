@@ -76,6 +76,7 @@ class ReaderViewport : public QQuickItem {
     // N4.5: text, outline, search, selection, links and tools.
     Q_PROPERTY(QVariantList outline READ outline NOTIFY textInfoChanged)
     Q_PROPERTY(qulonglong documentRevision READ documentRevision NOTIFY documentRevisionChanged)
+    Q_PROPERTY(bool currentPageFailed READ currentPageFailed NOTIFY currentPageFailedChanged)
     Q_PROPERTY(QStringList pageLabels READ pageLabels NOTIFY textInfoChanged)
     Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
@@ -153,6 +154,9 @@ public:
     void setPageShadowColor(const QColor& color);
 
     Q_INVOKABLE void goToPage(int oneBasedPage);
+    // Where a book opens: nothing to go back to. `down` and `across` say which part, 0..1.
+    Q_INVOKABLE void showPage(int oneBasedPage, qreal down = 0.0, qreal across = 0.0);
+    Q_INVOKABLE QVariantMap placeInPage() const; // down, across: the same for the current page
     Q_INVOKABLE void zoomBy(qreal factor);
     Q_INVOKABLE void resetZoom();
     Q_INVOKABLE void scrollByPages(qreal screens);
@@ -199,6 +203,7 @@ public:
 
     [[nodiscard]] QVariantList outline() const { return outline_; }
     [[nodiscard]] qulonglong documentRevision() const { return documentRevision_; }
+    [[nodiscard]] bool currentPageFailed() const { return currentPage_ > 0 && failedPages_.contains(currentPage_ - 1); }
     [[nodiscard]] QStringList pageLabels() const { return pageLabels_; }
     [[nodiscard]] bool hasText() const { return hasText_; }
     [[nodiscard]] bool textReady() const { return textReady_; }
@@ -253,6 +258,8 @@ public:
     Q_INVOKABLE void copySelection();
     Q_INVOKABLE void selectAllOnPage();
     Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE bool escape();
+    Q_INVOKABLE int pageNumberAt(qreal x, qreal y) const; // from 1; the current page beside the pages
     Q_INVOKABLE void requestWordCount();
     // N5.3 Auto Create Bookmarks: suggests headings from the whole book in the
     // background (headingsProgress, then headingsReady). A new scan or
@@ -298,6 +305,7 @@ signals:
     void pageColorChanged();
     void readingColorsChanged();
     void rotationChanged();
+    void currentPageFailedChanged();
     void historyChanged();
     void pageDisplayChanged();
     void textInfoChanged();
@@ -390,7 +398,10 @@ private:
     [[nodiscard]] int activeTool() const { return penErasing_ ? static_cast<int>(EraserTool) : tool_; }
     void updateToolCursor();
     void toolDone();
-    void selectText(std::size_t page, QPointF start, QPointF end);
+    void selectTo(QPointF itemPos);
+    void askSelection(std::function<void(quint64)> ask);
+    void selectWord(std::size_t page, QPointF at);
+    void openMenuByKey();
     void markWhenSelected();
     void nudge(QPointF pixels);
     [[nodiscard]] bool needsRender(const atlas::reader::TextureKey& key) const;
@@ -409,6 +420,10 @@ private:
     void fitPageFor(std::size_t page);               // Fit Page follows the page it shows
     void applyContentY(qreal value);
     void showRow(std::size_t row, qreal value);      // single-page modes: that row, scrolled inside its range
+    void placeContentY(qreal value); // as setContentY, and the page asked for stays the current one
+    void dragPage(qreal target, QPointF at);
+    [[nodiscard]] bool atRowEnd(int direction) const;
+    [[nodiscard]] double currentPageLine() const;
     void scrollToPage(std::size_t page, qreal value); // that page's row in single-page modes
     void revealPoint(std::size_t page, QPointF points);
     [[nodiscard]] qreal maxContentY() const;
@@ -425,7 +440,7 @@ private:
     void stopTextWorker();
     void onTextInfo(quint64 revision, const QVariantList& outline, const QStringList& labels, bool hasText);
     void onSearchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
-    void onSelected(quint64 requestId, int page, const QString& text, const QVariantList& rects);
+    void onSelected(quint64 requestId, const QString& text, const QVariantList& pages);
     void onPageLinks(quint64 revision, int page, const QVariantList& links);
     void requestVisibleLinks();
     void requestPageText();
@@ -475,8 +490,23 @@ private:
     bool searchWantsFirstHit_{};
     int searchFromPage_{}; // zero-based page the search started on
     quint64 selectionRequest_{};
-    int selectionPage_{-1};
-    QVariantList selectionRects_;
+    struct SelectedLines final {
+        int page{};
+        QVariantList rects; // page points
+    };
+    std::vector<SelectedLines> selection_; // of the text, in the order of the book
+    bool selectionBusy_{};                 // one request at a time; a fast drag keeps only its last
+    std::function<void(quint64)> nextSelection_;
+    QPointF pressPoints_;                  // where the drag began, on pressPage_
+    QPointF dragPos_;
+    QTimer edgeTimer_;                     // the page goes on while words are drawn past the edge
+    // The page asked for by number, link or click. It stays the current page while
+    // it is in view, also where the book has no more room to bring it to the top.
+    std::optional<std::size_t> askedPage_;
+    std::unordered_set<int> failedPages_; // zero-based: the PDF engine could not draw them
+    qreal turnPull_{};            // how far a small wheel, touchpad or AutoScroll pushed past the page's end
+    bool turnedNow_{};            // this drag or touchpad stroke has turned its page
+    QElapsedTimer lastFineWheel_;
     QString selectedText_;
     bool copyAllowed_{true};
     std::unordered_map<int, QVariantList> links_;
@@ -553,6 +583,7 @@ private:
     QElapsedTimer sincePen_;  // for resting hands
     int markupPending_{-1};   // a markup tool waits for the text under the drag
     bool selectionArrived_{};
+    bool clickLetsGo_{}; // the press fell beside a selection
     bool strokeJoins_{}; // begun soon enough after the last one
     QPointer<QQuickWindow> filtered_;
     std::unordered_map<atlas::reader::TextureKey, std::unordered_map<int, QImage>, atlas::reader::TextureKeyHash> tileUploads_;

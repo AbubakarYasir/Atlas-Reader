@@ -29,19 +29,21 @@ Row {
                 hoverEnabled: true
                 focusPolicy: swatches.swatchFocus
                 text: I18n.t(modelData.key)
-                checked: Qt.colorEqual(modelData.value, swatches.current)
+                readonly property bool on: Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text
-                Accessible.checked: checked
+                Accessible.checked: on
                 ToolTip.visible: hovered || visualFocus
-                ToolTip.delay: 500
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: text
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
                 onClicked: swatches.picked(modelData.value)
                 background: Rectangle {
                     radius: Theme.radiusSmall
-                    color: swatch.checked ? Theme.controlBorder : swatch.hovered ? Theme.hover : "transparent"
-                    border.width: swatch.visualFocus ? 2 : 0
-                    border.color: Theme.focusRing
+                    color: swatch.on ? Theme.controlBorder : swatch.hovered ? Theme.hover : "transparent"
+                    border.width: Theme.markWidth(swatch.visualFocus, swatch.on, swatch.hovered)
+                    border.color: Theme.markColor(swatch.visualFocus)
                 }
                 contentItem: Item {
                     Rectangle {

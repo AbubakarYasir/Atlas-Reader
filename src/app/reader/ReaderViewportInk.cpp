@@ -279,10 +279,11 @@ QRectF ReaderViewport::frameOf(const QString& id) const {
 }
 
 QRectF ReaderViewport::textSelectionFrame() const {
-    if (selectionRects_.isEmpty() || pageFrame(selectionPage_).isEmpty()) return {};
+    // Over several pages: the part on the last of them, where the drag ended.
+    if (selection_.empty() || pageFrame(selection_.back().page).isEmpty()) return {};
     QRectF points;
-    for (const QVariant& rect : selectionRects_) points = points.united(rect.toRectF());
-    const auto on = static_cast<std::size_t>(selectionPage_);
+    for (const QVariant& rect : selection_.back().rects) points = points.united(rect.toRectF());
+    const auto on = static_cast<std::size_t>(selection_.back().page);
     return pointsToContent(on, points).translated(horizontalInset() - contentX_, -contentY_);
 }
 
@@ -495,7 +496,8 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
             }
             gesturePage_ = *page;
             gestureStart_ = toFraction(*page, at);
-            setGesture(Gesture::move);
+            // A mark on words stays on its words; dragging it moves the page.
+            setGesture(annotations_->selectionMoves() ? Gesture::move : Gesture::pan);
             return true;
         }
         annotations_->clearSelection();
@@ -507,13 +509,11 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         return true;
     }
     if (!isPlaced(tool) || isTextMarkupTool(tool)) return false; // text tools select text first
-    // Clicking beside a selection only lets go of it.
-    if (!annotations_->selected().empty() && tool != PencilTool && tool != MarkerTool && tool != EraserTool) {
-        const bool outside = !selectionFrame().contains(at);
-        annotations_->clearSelection();
-        if (outside) return true;
-    }
+    // A click beside a selection only lets go of it. A drag draws at once, or with
+    // Keep Tool Selected every second shape would be lost.
+    clickLetsGo_ = !annotations_->selected().empty() && !selectionFrame().contains(at);
     annotations_->clearSelection();
+    if (clickLetsGo_ && (tool == TypewriterTool || tool == NoteTool)) return true;
     if (!page) return true;
     if (!annotations_->editable()) {
         emit annotations_->refused(annotations_->isSaving() ? QStringLiteral("saving") : annotations_->status());
@@ -725,6 +725,7 @@ void ReaderViewport::finishStroke() {
 
 void ReaderViewport::finishShape() {
     if (activeTool() == TextboxTool) { // a click alone makes a box of an ordinary size
+        if (!dragged_ && clickLetsGo_) return;
         const PageSize size = pageSize(gesturePage_);
         Rect box = dragged_ && live_ ? live_->rect : Rect{gestureStart_.x, gestureStart_.y, 0, 0};
         if (!dragged_ || box.empty()) {
@@ -811,7 +812,7 @@ void ReaderViewport::mouseUngrabEvent() {
 
 void ReaderViewport::nudge(QPointF pixels) {
     int page = 0;
-    if (!selectionBounds(&page)) return;
+    if (!selectionBounds(&page) || !annotations_->selectionMoves()) return;
     const auto on = static_cast<std::size_t>(page);
     const Point a = toFraction(on, {0, 0});
     const Point b = toFraction(on, pixels);
@@ -827,13 +828,40 @@ bool ReaderViewport::needsRender(const TextureKey& key) const {
 
 // ------------------------------------------------------------- text and typing
 
-void ReaderViewport::selectText(std::size_t page, QPointF start, QPointF end) {
+void ReaderViewport::askSelection(std::function<void(quint64)> ask) {
     if (!textWorker_) return;
-    const quint64 id = ++selectionRequest_;
     selectionArrived_ = false;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, p = static_cast<int>(page), start, end] {
-        worker->select(id, p, start, end);
-    }, Qt::QueuedConnection);
+    if (selectionBusy_) {
+        nextSelection_ = std::move(ask);
+        return;
+    }
+    selectionBusy_ = true;
+    QMetaObject::invokeMethod(textWorker_, [ask = std::move(ask), id = ++selectionRequest_] { ask(id); }, Qt::QueuedConnection);
+}
+
+// The words from where the drag began to the pointer, over as many pages as lie between.
+void ReaderViewport::selectTo(QPointF itemPos) {
+    if (!pressPage_ || layout_.pageCount() == 0) return;
+    const QPointF content = toContent(itemPos);
+    std::size_t page = *pressPage_;
+    if (const auto on = pageAtContent(content)) page = *on;
+    else if (const auto row = layout_.pageAt(content.y()); row) {
+        // Between two pages or beside them: the page at that height, unless it is the first one's own row.
+        if (layout_.rowOf(*row) != layout_.rowOf(*pressPage_)) page = *row;
+    }
+    QPointF from = pressPoints_;
+    QPointF to = contentToPoints(page, content);
+    int first = static_cast<int>(*pressPage_);
+    int last = static_cast<int>(page);
+    if (last < first) {
+        std::swap(first, last);
+        std::swap(from, to);
+    }
+    askSelection([worker = textWorker_, first, from, last, to](quint64 id) { worker->select(id, first, from, last, to); });
+}
+
+void ReaderViewport::selectWord(std::size_t page, QPointF at) {
+    askSelection([worker = textWorker_, p = static_cast<int>(page), at](quint64 id) { worker->selectWord(id, p, at); });
 }
 
 // A markup tool marks what was dragged over, once the text is known.
@@ -846,24 +874,32 @@ void ReaderViewport::markWhenSelected() {
     markupPending_ = -1;
     if (!annotations_) return;
     if (!annotations_->editable()) emit annotations_->refused(annotations_->isSaving() ? QStringLiteral("saving") : annotations_->status());
-    else if (selectionRects_.isEmpty()) emit annotations_->refused(QStringLiteral("noText"));
+    else if (selection_.empty()) emit annotations_->refused(QStringLiteral("noText"));
     else if (markSelection(tool)) toolDone();
 }
 
 bool ReaderViewport::markSelection(int tool) {
-    if (!annotations_ || !isTextMarkupTool(tool) || selectionPage_ < 0 || selectionRects_.isEmpty()) return false;
-    const auto page = static_cast<std::size_t>(selectionPage_);
-    const PageSize size = pageSize(page);
-    Annotation mark = styled(markupKind(tool), page);
-    for (const QVariant& value : selectionRects_) {
-        const QRectF r = value.toRectF();
-        if (r.isEmpty()) continue;
-        const Point a = onPage({r.left() / size.width, r.top() / size.height});
-        const Point b = onPage({r.right() / size.width, r.bottom() / size.height});
-        mark.quads.push_back(quadFromRect(rectBetween(a, b)));
+    if (!annotations_ || !isTextMarkupTool(tool)) return false;
+    // A mark belongs to one page, so words on three pages get three. One Undo takes them all.
+    std::vector<Annotation> marks;
+    for (const SelectedLines& part : selection_) {
+        Annotation mark = styled(markupKind(tool), static_cast<std::size_t>(part.page));
+        const PageSize size = pageSize(mark.page);
+        for (const QVariant& value : part.rects) {
+            const QRectF r = value.toRectF();
+            if (r.isEmpty()) continue;
+            mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
+                                                          onPage({r.right() / size.width, r.bottom() / size.height}))));
+        }
+        if (!mark.quads.empty()) marks.push_back(std::move(mark));
     }
-    if (mark.quads.empty()) return false;
-    const std::string id = annotations_->add(std::move(mark));
+    if (marks.empty()) return false;
+    if (marks.size() > 1) {
+        if (!annotations_->addAll(std::move(marks))) return false;
+        clearSelection();
+        return true;
+    }
+    const std::string id = annotations_->add(std::move(marks.front()));
     if (id.empty()) return false;
     clearSelection();
     annotations_->select({id});
@@ -937,7 +973,9 @@ QString ReaderViewport::addTextbox(int page, const QRectF& box, const QString& t
     typed.rect = boxFor(typed.page, rectBetween(onPage({box.left(), box.top()}), onPage({box.right(), box.bottom()})), text, typed.fontSize,
                         textInset(typed));
     const std::string id = annotations_->add(std::move(typed));
-    if (!id.empty()) annotations_->select({id});
+    if (id.empty()) return {};
+    annotations_->select({id});
+    toolDone();
     return QString::fromStdString(id);
 }
 
@@ -953,7 +991,9 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
     typed.contents = text.toStdString();
     typed.rect = textBox(static_cast<std::size_t>(page), {fx, fy}, text, typed.fontSize);
     const std::string id = annotations_->add(std::move(typed));
-    if (!id.empty()) annotations_->select({id});
+    if (id.empty()) return {};
+    annotations_->select({id});
+    toolDone();
     return QString::fromStdString(id);
 }
 

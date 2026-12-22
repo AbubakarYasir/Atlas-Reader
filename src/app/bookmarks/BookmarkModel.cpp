@@ -801,7 +801,7 @@ void BookmarkModel::rebuildSearch() {
         searchStale_ = false;
     }
     hits_ = filter_.isEmpty() ? std::vector<bookmarks::BookmarkHit>{}
-                              : search_->find(toUtf8(filter_), 500, showHidden_);
+                              : search_->find(toUtf8(filter_), editor_->size(), showHidden_);
 }
 
 void BookmarkModel::rebuildRows(bool contentChanged) {
@@ -1297,9 +1297,11 @@ int BookmarkModel::remove(int row) {
         return -1;
     }
     const auto id = node->id;
-    // Focus the bookmark that takes its place.
+    // Focus the bookmark that takes its place; those inside it go with it.
     std::string focus;
-    if (row + 1 < static_cast<int>(rows_.size())) focus = rows_[static_cast<std::size_t>(row + 1)].id;
+    auto next = static_cast<std::size_t>(row) + 1;
+    while (filter_.isEmpty() && next < rows_.size() && rows_[next].depth > rows_[static_cast<std::size_t>(row)].depth) ++next;
+    if (next < rows_.size()) focus = rows_[next].id;
     else if (row > 0) focus = rows_[static_cast<std::size_t>(row - 1)].id;
     const bool fromPdf = node->baseKey.has_value();
     const int result = run(editor_->remove(id), fromPdf && showHidden_ ? id : focus);
@@ -1329,7 +1331,7 @@ QVariantMap BookmarkModel::moveOptions(int row) const {
 int BookmarkModel::moveUp(int row) {
     const auto* node = nodeAt(row);
     if (!editable() || node == nullptr || !filter_.isEmpty()) {
-        emit refused(QStringLiteral("readOnly"));
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
         return -1;
     }
     const auto& siblings = editor_->children(node->parentId);
@@ -1347,7 +1349,7 @@ int BookmarkModel::moveUp(int row) {
 int BookmarkModel::moveDown(int row) {
     const auto* node = nodeAt(row);
     if (!editable() || node == nullptr || !filter_.isEmpty()) {
-        emit refused(QStringLiteral("readOnly"));
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
         return -1;
     }
     const auto& siblings = editor_->children(node->parentId);
@@ -1365,7 +1367,7 @@ int BookmarkModel::moveDown(int row) {
 int BookmarkModel::indent(int row) {
     const auto* node = nodeAt(row);
     if (!editable() || node == nullptr || !filter_.isEmpty()) {
-        emit refused(QStringLiteral("readOnly"));
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
         return -1;
     }
     const auto& siblings = editor_->children(node->parentId);
@@ -1384,7 +1386,7 @@ int BookmarkModel::indent(int row) {
 int BookmarkModel::outdent(int row) {
     const auto* node = nodeAt(row);
     if (!editable() || node == nullptr || !filter_.isEmpty()) {
-        emit refused(QStringLiteral("readOnly"));
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
         return -1;
     }
     if (!node->parentId) {

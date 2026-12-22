@@ -20,19 +20,20 @@ Item {
     readonly property alias comments: comments
     readonly property alias history: history
     signal toastRequested(string text)
+    signal problemReported(string text)
     signal searchRequested()
 
     AnnotationDocument {
         id: annotations
         service: annotationService
         author: preferences.identityName.trim()
-        onRefused: (reason) => hub.say(CommentTools.refusal(reason))
+        onRefused: (reason) => hub.warn(CommentTools.refusal(reason))
         onAboutToSave: hub.overlay.finishWriting()
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
         onPdfFollowed: (added, updated, removed, conflicts, left) => {
-            if (left > 0) hub.say(I18n.t("comments.left", left))
-            else if (conflicts > 0) hub.say(I18n.t("comments.conflicts", conflicts))
+            if (left > 0) hub.warn(I18n.t("comments.left", left))
+            else if (conflicts > 0) hub.warn(I18n.t("comments.conflicts", conflicts))
             else if (added + updated + removed > 0) hub.say(I18n.t("comments.followed"))
         }
     }
@@ -42,12 +43,14 @@ Item {
         onMarkedTextNeeded: (ids) => hub.view.requestMarkedText(ids)
         onExportFinished: (error, target) => {
             const file = decodeURIComponent(String(target).split(/[\\/]/).pop())
-            hub.say(error.length === 0 ? I18n.t("comments.exported", file) : I18n.t("comments.exportError." + error))
+            if (error.length === 0) hub.say(I18n.t("comments.exported", file))
+            else hub.warn(I18n.t("comments.exportError." + error))
         }
     }
     DocumentHistory { id: history; bookmarks: hub.bookmarks; annotations: annotations }
 
     function say(text) { if (text.length > 0) toastRequested(text) }
+    function warn(text) { if (text.length > 0) problemReported(text) }
     // Not until the reader has said which book and which file this is: comments read from
     // a file that is then put back would pass for saved ones.
     readonly property string held: ["differentBook", "recoveryRequired", "recoveredReopen"].indexOf(bookmarks.statusReason) >= 0 ? bookmarks.statusReason : ""
@@ -84,11 +87,14 @@ Item {
 
     // Marks the selected text at once; without one, the tool is chosen.
     function useTool(tool) {
-        if (!annotations.canEdit && CommentTools.styleOf(tool).length > 0) { say(CommentTools.refusal(annotations.status)); return }
+        overlay.finishWriting() // a click on the ribbon leaves the keyboard where it was
+        if (!annotations.canEdit && CommentTools.styleOf(tool).length > 0) { warn(CommentTools.refusal(annotations.status)); return }
         if (CommentTools.marksText(tool) && view.selectedText.length > 0) { mark(tool); return }
         view.tool = view.tool === tool ? ReaderViewport.HandTool : tool
         view.forceActiveFocus()
     }
+    function undo() { overlay.finishWriting(); history.undo() }
+    function redo() { overlay.finishWriting(); history.redo() }
     function mark(tool) {
         useStyle(CommentTools.styleOf(tool))
         view.markSelection(tool)
@@ -111,7 +117,7 @@ Item {
     // ---- the words under a mark
     property string copying: ""
     function copyMarkedText(id) {
-        if (!copyAllowed) { say(I18n.t("toast.copyNotAllowed")); return }
+        if (!copyAllowed) { warn(I18n.t("toast.copyNotAllowed")); return }
         copying = id
         if (comments.markedText(id).length > 0) finishCopy()
         else view.requestMarkedText([id])
@@ -120,15 +126,15 @@ Item {
         if (copying.length === 0) return
         const text = comments.markedText(copying)
         copying = ""
-        if (text.length === 0) { say(I18n.t("comment.refused.noText")); return }
+        if (text.length === 0) { warn(I18n.t("comment.refused.noText")); return }
         readerController.copyText(text)
         say(I18n.t("toast.textCopied"))
     }
 
     // ---- export (Ctrl+L, Ctrl+I)
     function exportComments(scope, highlightsOnly) {
-        if (comments.total === 0) { say(I18n.t("comments.exportError.nothing")); return }
-        if (highlightsOnly && !copyAllowed) { say(I18n.t("toast.copyNotAllowed")); return }
+        if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
+        if (highlightsOnly && !copyAllowed) { warn(I18n.t("toast.copyNotAllowed")); return }
         exportFile.scope = scope
         exportFile.highlights = highlightsOnly
         const folder = "file:///" + sourcePath.replace(/[\\/][^\\/]*$/, "").replace(/^\/+/, "")

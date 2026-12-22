@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Reader dialogs (N4.5): Zoom To (Ctrl+M), Word Count and the confirmation
@@ -33,14 +34,21 @@ Item {
         if (unstoredDialog.tabs.indexOf(tab) < 0) unstoredDialog.tabs = unstoredDialog.tabs.concat([tab])
         unstoredDialog.open()
     }
-    function showToast(text) {
+    function showToast(text) { show(text, false) }
+    // Why something did not happen, and what to do. It stays until it is closed.
+    function showProblem(text) { show(text, true) }
+    function show(text, problem) {
         toast.text = text
+        toast.problem = problem
         toast.open()
         // Announced from the label: Accessible is not available on a Popup, so
         // screen readers never heard "Saved" or a save error.
-        toastLabel.Accessible.announce(text, Accessible.Polite)
-        toastTimer.restart()
+        toastLabel.Accessible.announce(text, problem ? Accessible.Assertive : Accessible.Polite)
+        if (problem) toastTimer.stop()
+        else toastTimer.restart()
     }
+    readonly property bool problemShown: toast.opened && toast.problem
+    function closeProblem() { toast.close() }
 
     Connections {
         target: dialogs.view
@@ -60,7 +68,7 @@ Item {
         width: Math.min(420, dialogs.width - 40)
         padding: Theme.xl
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
+        background: TipSurface { radius: Theme.radiusSurface }
     }
     component Title: Label {
         Layout.fillWidth: true
@@ -77,7 +85,8 @@ Item {
         width: Math.min(340, dialogs.width - 40)
         function apply() {
             const value = parseFloat(zoomField.text)
-            if (dialogs.view && value > 0) dialogs.view.zoom = Math.max(0.05, Math.min(64, value / 100))
+            if (!(value > 0)) { zoomField.wrong = true; zoomField.forceActiveFocus(); return }
+            if (dialogs.view) dialogs.view.zoom = Math.max(0.05, Math.min(64, value / 100))
             close()
             if (dialogs.view) dialogs.view.forceActiveFocus()
         }
@@ -92,7 +101,8 @@ Item {
                     id: zoomField
                     Layout.preferredWidth: 90
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    validator: DoubleValidator { bottom: 5; top: 6400; decimals: 1 }
+                    validator: DoubleValidator { bottom: 0; decimals: 1 } // past 5 to 6400 the nearest is taken
+                    onTextEdited: wrong = false
                     horizontalAlignment: Text.AlignRight
                     Accessible.name: I18n.t("zoom.magnification")
                     onAccepted: zoomDialog.apply()
@@ -118,10 +128,9 @@ Item {
             Accessible.name: I18n.t("wordCount.title")
             spacing: Theme.md
             Title { text: I18n.t("wordCount.title") }
-            BusyIndicator {
+            AtlasSpinner {
                 Layout.alignment: Qt.AlignHCenter
-                visible: wordDialog.words < 0
-                running: visible
+                busy: wordDialog.words < 0
             }
             Label {
                 visible: wordDialog.words < 0
@@ -207,7 +216,7 @@ Item {
                     text: I18n.t(linkDialog.email ? "link.emailOpen" : "link.open")
                     onClicked: {
                         if (!readerController.openExternalLink(linkDialog.url))
-                            dialogs.showToast(I18n.t("link.blocked"))
+                            dialogs.showProblem(I18n.t("link.blocked"))
                         linkDialog.close()
                     }
                 }
@@ -267,16 +276,50 @@ Item {
         }
     }
 
-    // ---- short confirmation toast (snapshot copied, text copied)
+    // ---- one message at a time: a short confirmation, or a problem
     Popup {
         id: toast
         property string text: ""
+        property bool problem: false
         x: Math.round((dialogs.width - width) / 2)
         y: dialogs.height - height - 56
+        width: Math.min(implicitWidth, 520, dialogs.width - Theme.xxl * 2)
         padding: Theme.md
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: Theme.inkStrong; radius: Theme.radiusControl; opacity: 0.92 }
-        contentItem: Label { id: toastLabel; text: toast.text; color: Theme.raised }
-        Timer { id: toastTimer; interval: 1800; onTriggered: toast.close() }
+        background: Rectangle { color: Theme.inkStrong; radius: Theme.radiusControl }
+        contentItem: RowLayout {
+            spacing: Theme.sm
+            IconImage {
+                Layout.alignment: Qt.AlignTop
+                visible: toast.problem
+                source: Theme.icon("warning")
+                sourceSize.width: 18
+                sourceSize.height: 18
+                color: Theme.raised
+            }
+            Label {
+                id: toastLabel
+                Layout.fillWidth: true
+                text: toast.text
+                color: Theme.raised
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignLeft
+            }
+            AtlasIconButton {
+                Layout.alignment: Qt.AlignTop
+                visible: toast.problem
+                implicitWidth: Theme.touch ? 40 : 24
+                implicitHeight: Theme.touch ? 40 : 24
+                iconSize: 14
+                cornerRadius: Theme.radiusSmall
+                iconName: "dismiss"
+                iconColor: Theme.raised
+                hoverColor: Qt.alpha(Theme.raised, 0.2)
+                text: I18n.t("action.close")
+                onClicked: toast.close()
+            }
+        }
+        // Long enough to read: about fifteen letters a second.
+        Timer { id: toastTimer; interval: Math.max(2500, 1000 + toast.text.length * 65); onTriggered: toast.close() }
     }
 }

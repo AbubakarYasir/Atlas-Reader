@@ -66,7 +66,7 @@ ApplicationWindow {
         contentHeight: overflows ? win.body.implicitHeight + win.padding * 2 : height
         interactive: overflows
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: holder.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+        ScrollBar.vertical: AtlasScrollBar { policy: holder.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
     }
     // Keyboard focus never lands on a control that is scrolled out of view.
     onActiveFocusItemChanged: {

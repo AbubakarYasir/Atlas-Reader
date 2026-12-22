@@ -26,7 +26,8 @@ Rectangle {
     signal bookmarkRequested(var found)
     // Command Center (Alt+Q), parked right of the file name like Foxit's search.
     readonly property alias commandCenter: center
-    HelpCard { bar: bar }
+    readonly property alias card: helpCard
+    HelpCard { id: helpCard; bar: bar }
     function openSearch() { center.open() }
     property bool customFrame: true
     readonly property var win: Window.window
@@ -198,7 +199,7 @@ Rectangle {
                     Accessible.role: Accessible.Button
                     Accessible.name: I18n.t(modelData.key)
                     ToolTip.visible: hovered
-                    ToolTip.delay: 700
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: I18n.t(modelData.key)
                     onClicked: {
                         if (!bar.win) return

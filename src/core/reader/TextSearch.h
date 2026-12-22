@@ -36,6 +36,8 @@ struct NormalizedText final {
                                                  const SearchOptions& options);
 [[nodiscard]] bool isWordCharacter(char16_t c) noexcept;
 // Words in extracted text (for Word Count): runs of word characters.
+// The word that holds the character at `index`, or that character alone when it is a sign.
+[[nodiscard]] TextMatch wordAt(std::u16string_view text, std::size_t index) noexcept;
 [[nodiscard]] std::size_t countWords(std::u16string_view text) noexcept;
 
 } // namespace atlas::reader

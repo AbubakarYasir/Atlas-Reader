@@ -215,6 +215,88 @@ int main(int argc, char** argv) {
                 "The first page has nothing before it.");
         viewport->setPageDisplay(1);
 
+        // Previous View brings back the zoom, the part of the page and the layout.
+        viewport->goToPage(30);
+        viewport->setZoom(3.0);
+        viewport->setContentX(200);
+        viewport->setContentY(viewport->contentY() + 300);
+        const qreal down = viewport->contentY();
+        viewport->goToPage(60);
+        viewport->setPageDisplay(0);
+        viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Page);
+        viewport->goBack();
+        require(viewport->currentPage() == 30 && std::abs(viewport->zoom() - 3.0) < 0.001 && viewport->pageDisplay() == 1,
+                "Previous View returns to the page at its zoom and layout.");
+        require(std::abs(viewport->contentY() - down) < 40 && std::abs(viewport->contentX() - 200) < 2, "And to the same part of it.");
+        viewport->goForward();
+        require(viewport->currentPage() == 60 && viewport->pageDisplay() == 0, "Next View undoes it.");
+        // Where a book opens is not a jump.
+        viewport->setPageDisplay(1);
+        viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Width);
+        viewport->showPage(12, 0.5);
+        const QVariantMap place = viewport->placeInPage();
+        require(viewport->currentPage() == 12 && std::abs(place.value(QStringLiteral("down")).toDouble() - 0.5) < 0.01,
+                "A place inside a page is shown and read back.");
+        // Another layout keeps the part of the page being read.
+        viewport->setPageDisplay(0);
+        require(viewport->currentPage() == 12 && std::abs(viewport->placeInPage().value(QStringLiteral("down")).toDouble() - 0.5) < 0.05,
+                "Changing the layout keeps the place in the page.");
+        viewport->setPageDisplay(1);
+        // Several pages in view: the last ones can still be the current page.
+        viewport->setZoom(0.25);
+        viewport->goToPage(kPages);
+        require(viewport->currentPage() == kPages && !viewport->hasNextPage(), "The last page is current though it is not at the top.");
+        viewport->previousPage();
+        require(viewport->currentPage() == kPages - 1, "One page back from there.");
+        viewport->setContentY(0);
+        require(viewport->currentPage() == 1, "At the start, the first page.");
+        viewport->setContentY(viewport->contentHeight());
+        require(viewport->currentPage() == kPages, "Scrolled to the end, the last page.");
+        // The second page of a spread can be the current one.
+        viewport->setPageDisplay(2);
+        viewport->goToPage(8);
+        require(viewport->currentPage() == 8, "Page 8 beside page 7.");
+        // A whole page in view: small touchpad steps and AutoScroll do not race through the book.
+        viewport->setPageDisplay(0);
+        viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Page);
+        viewport->goToPage(20);
+        const auto wheel = [&](int angle) {
+            const QPointF at{400, 300};
+            QWheelEvent event{at, window.mapToGlobal(at), {}, {0, angle}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false};
+            QGuiApplication::sendEvent(&window, &event);
+        };
+        for (int i = 0; i < 40; ++i) wheel(-15);
+        require(viewport->currentPage() == 21, "One stroke on a touchpad turns one page.");
+        settle(260);
+        wheel(-120);
+        wheel(-120);
+        require(viewport->currentPage() == 23, "Each notch of a wheel turns its own page.");
+        viewport->toggleAutoScroll();
+        settle(600);
+        require(viewport->autoScrolling() && viewport->currentPage() == 23, "AutoScroll leaves time to read the page.");
+        viewport->setActive(false);
+        require(!viewport->autoScrolling(), "It stops when the book is left.");
+        viewport->setActive(true);
+        // The Hand turns a page by a clear pull, once for each drag.
+        const auto drag = [&](qreal dy) {
+            const auto send = [&](QEvent::Type type, qreal y, Qt::MouseButtons buttons) {
+                const QPointF at{400, y};
+                QMouseEvent event{type, at, at, window.mapToGlobal(at), Qt::LeftButton, buttons, Qt::NoModifier};
+                QGuiApplication::sendEvent(&window, &event);
+            };
+            send(QEvent::MouseButtonPress, 340, Qt::LeftButton);
+            for (int i = 1; i <= 10; ++i) send(QEvent::MouseMove, 340 + dy * i / 10, Qt::LeftButton);
+            send(QEvent::MouseButtonRelease, 340 + dy, Qt::NoButton);
+        };
+        drag(30);
+        require(viewport->currentPage() == 23, "A small pull does not turn the page.");
+        drag(-150);
+        require(viewport->currentPage() == 24, "Up: the next page.");
+        drag(180);
+        require(viewport->currentPage() == 23, "Down: the page before, once.");
+        viewport->setPageDisplay(1);
+        viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Width);
+
         // N4.5 text: info, search (incl. whole words), selection, word count.
         require(waitFor([&] { return viewport->textReady(); }), "Document text information must arrive.");
         require(viewport->hasText(), "Document text must be detected.");
@@ -300,6 +382,9 @@ int main(int argc, char** argv) {
                 "Going to a page by label or number must work.");
         require(waitFor([&] { return viewport->pageText().contains(QStringLiteral("Page 33")); }),
                 "Screen readers must get the current page's text.");
+        require(viewport->goToLabel(QStringLiteral("\u06F1\u06F2")) && viewport->currentPage() == 12, "Urdu digits.");
+        require(viewport->goToLabel(QStringLiteral("\u0661\u0663")) && viewport->currentPage() == 13, "Arabic digits.");
+        require(!viewport->goToLabel(QStringLiteral("99999")) && viewport->currentPage() == 13, "There is no such page.");
         // Garbage destinations (NaN, off-page) fall back to the top of the target page.
         viewport->goToDestination(4, QPointF{std::nan(""), 1e30});
         require(viewport->currentPage() == 5, "An unusable destination must still reach its page.");

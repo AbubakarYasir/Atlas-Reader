@@ -21,8 +21,9 @@ Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     // Enter presses the focused button, as Space does (Windows convention).
-    Keys.onReturnPressed: clicked()
-    Keys.onEnterPressed: clicked()
+    function press(event) { if (!event.isAutoRepeat) clicked() }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
     font.family: I18n.uiFamily
     font.pixelSize: Theme.fontBody
     Accessible.name: text

@@ -85,6 +85,7 @@ public:
     Q_INVOKABLE bool undo();
     Q_INVOKABLE bool redo();
     Q_INVOKABLE void clearSelection() { select({}); }
+    [[nodiscard]] bool selectionMoves() const; // false: only marks that belong to words
     Q_INVOKABLE bool removeSelected();
     Q_INVOKABLE bool duplicateSelected();
     Q_INVOKABLE bool copySelected(); // to Atlas's own clipboard, shared by all open books
@@ -168,6 +169,7 @@ private:
     void continueSave();
     bool allowed(); // says so when a save is why not
     void resolveAll(std::vector<std::string> ids, bool keepAtlas);
+    [[nodiscard]] bool moves(const std::string& id) const;
     void drag(const std::function<annotations::EditResult()>& edit);
 
     QPointer<AnnotationService> service_;

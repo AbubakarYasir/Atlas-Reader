@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace atlas::app {
@@ -53,6 +54,7 @@ public:
     Q_INVOKABLE void openLocalPath(const QString& path);
     // A bookmark or link into another PDF; its tab asks for the zero-based page.
     Q_INVOKABLE void openLocalPathAt(const QString& path, int page);
+    Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
     Q_INVOKABLE int takeStartPage(quint64 sessionId); // -1 for none
     Q_INVOKABLE void closeAt(int index);
     Q_INVOKABLE void retryAt(int index);
@@ -142,6 +144,7 @@ private:
     std::unordered_map<std::uint64_t, std::unique_ptr<PendingOpen>> pending_;
     std::vector<std::unique_ptr<PendingOpen>> retired_;
     std::unordered_map<std::uint64_t, int> startPages_;
+    std::unordered_set<std::uint64_t> restored_;
     std::unordered_map<std::uint64_t, bool> held_; // being saved: was closing asked for meanwhile?
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};

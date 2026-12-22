@@ -6,10 +6,10 @@ AtlasMenu {
     title: I18n.t("panel.navigation")
     AtlasMenuItem { text: I18n.t("panel.show") + "\tF4"; applies: preferences.navPanel === ""; onTriggered: preferences.navPanel = "bookmarks" }
     AtlasMenuSeparator {}
-    AtlasMenuItem { text: I18n.t("panel.bookmarks"); checkable: true; checked: preferences.navPanel === "bookmarks"; onTriggered: preferences.navPanel = checked ? "bookmarks" : "" }
-    AtlasMenuItem { text: I18n.t("panel.pages"); checkable: true; checked: preferences.navPanel === "pages"; onTriggered: preferences.navPanel = checked ? "pages" : "" }
-    AtlasMenuItem { text: I18n.t("panel.comments"); checkable: true; checked: preferences.navPanel === "comments"; onTriggered: preferences.navPanel = checked ? "comments" : "" }
-    AtlasMenuItem { text: I18n.t("panel.signatures"); checkable: true; checked: preferences.navPanel === "signatures"; onTriggered: preferences.navPanel = checked ? "signatures" : "" }
+    AtlasMenuItem { text: I18n.t("panel.bookmarks"); choice: true; on: preferences.navPanel === "bookmarks"; onTriggered: preferences.navPanel = on ? "" : "bookmarks" }
+    AtlasMenuItem { text: I18n.t("panel.pages"); choice: true; on: preferences.navPanel === "pages"; onTriggered: preferences.navPanel = on ? "" : "pages" }
+    AtlasMenuItem { text: I18n.t("panel.comments"); choice: true; on: preferences.navPanel === "comments"; onTriggered: preferences.navPanel = on ? "" : "comments" }
+    AtlasMenuItem { text: I18n.t("panel.signatures"); choice: true; on: preferences.navPanel === "signatures"; onTriggered: preferences.navPanel = on ? "" : "signatures" }
     AtlasMenuSeparator {}
     AtlasMenuItem {
         text: I18n.t("panel.reset")

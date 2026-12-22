@@ -10,6 +10,10 @@ Button {
     property string iconName: ""
     property bool mirrorIcon: false
     property string shortcutHint: ""
+    // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
+    // mark by itself. Qt's checked would, and the mark of an active tool then went out.
+    property bool choice: false
+    property bool on: false
     property string help: "" // for the help card of the title bar and the ribbon
     readonly property string helpText: help
     readonly property string helpKeys: shortcutHint
@@ -22,13 +26,18 @@ Button {
     implicitHeight: Theme.iconButton
     padding: 0
     hoverEnabled: true
-    focusPolicy: Qt.StrongFocus
+    focusPolicy: Qt.TabFocus // a click leaves the keyboard on the page
+    function press(event) { if (!event.isAutoRepeat) clicked() }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
     display: AbstractButton.IconOnly
     Accessible.name: text
+    Accessible.checkable: choice
+    Accessible.checked: on
     Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
     ToolTip.visible: (hovered || visualFocus) && text.length > 0 && help.length === 0
-    ToolTip.delay: 500
+    ToolTip.delay: Theme.tipDelay
     ToolTip.text: shortcutHint.length > 0 ? text + "  (" + shortcutHint + ")" : text
 
     contentItem: IconImage {
@@ -37,17 +46,17 @@ Button {
         sourceSize.height: control.iconSize
         fillMode: Image.Pad
         color: !control.enabled ? Qt.alpha(control.iconColor, 0.38)
-            : control.checked ? Theme.accent : control.iconColor
+            : control.on ? Theme.accent : control.iconColor
         mirror: control.mirrorIcon && control.mirrored
     }
 
     background: Rectangle {
         radius: control.cornerRadius
         color: control.down ? Qt.darker(control.hoverColor, 1.08)
-            : control.checked ? Theme.selectedRow
+            : control.on ? Theme.selectedRow
             : control.hovered ? control.hoverColor : "transparent"
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.highContrast ? Theme.focusRing : control.iconColor
+        border.width: Theme.markWidth(control.visualFocus, control.on, control.hovered)
+        border.color: Theme.highContrast ? Theme.markColor(control.visualFocus) : control.iconColor
         Behavior on color { ColorAnimation { duration: Theme.fast } }
     }
 }

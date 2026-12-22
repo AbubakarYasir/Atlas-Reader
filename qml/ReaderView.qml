@@ -10,14 +10,16 @@ Item {
     signal linkConfirmRequested(string url)
     signal unstoredCloseRequested(var tab)
     signal toastRequested(string text)
-    signal preferencesRequested()
+    signal commandRequested(string command)
+    signal problemReported(string text)
     signal preferencesPageRequested(string page)
 
+    // Ctrl+Tab goes round every tab, the Library (index -1) among them.
     function cycleTab(step) {
-        const count = tabRepeater.count
-        if (count === 0) return
-        const current = readerController.activeIndex
-        readerController.activeIndex = current < 0 ? 0 : (current + step + count) % count
+        const places = tabRepeater.count + 1
+        const next = (readerController.activeIndex + 1 + step + places) % places - 1
+        if (next < 0) readerController.showLibrary()
+        else readerController.activeIndex = next
     }
 
     Item {
@@ -34,13 +36,16 @@ Item {
                 onVisibleChanged: if (visible) tabStack.currentTab = this
                 Component.onCompleted: {
                     if (visible) tabStack.currentTab = this
-                    if (ready) preferences.addRecentFile(sourcePath)
+                    if (ready) noteOpened()
                 }
-                onReadyChanged: if (ready) preferences.addRecentFile(sourcePath)
+                onReadyChanged: if (ready) noteOpened()
+                // A book that came back by itself at the start was not opened again.
+                function noteOpened() { if (!readerController.wasRestored(sessionId)) preferences.addRecentFile(sourcePath) }
+                onCommandRequested: (command) => reader.commandRequested(command)
                 onLinkConfirmRequested: (url) => reader.linkConfirmRequested(url)
                 onUnstoredCloseRequested: (tab) => reader.unstoredCloseRequested(tab)
                 onToastRequested: (text) => reader.toastRequested(text)
-                onPreferencesRequested: reader.preferencesRequested()
+                onProblemReported: (text) => reader.problemReported(text)
                 onPreferencesPageRequested: (page) => reader.preferencesPageRequested(page)
             }
         }

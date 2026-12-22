@@ -124,11 +124,7 @@ DialogWindow {
             keyNavigationEnabled: true
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
-            // Always shown when the list overflows: the headings can start below
-            // the options (Urdu, small windows), and a hidden bar gave no hint.
-            ScrollBar.vertical: ScrollBar {
-                policy: preview.contentHeight > preview.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            }
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("autoBookmarks.preview")
             Keys.onSpacePressed: if (currentIndex >= 0) dialog.toggle(dialog.rows[currentIndex])
@@ -264,8 +260,8 @@ DialogWindow {
                     + (dialog.existing[modelData] === true ? ", " + I18n.t("autoBookmarks.already") : "")
                 background: Rectangle {
                     color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
-                    border.width: row.visualFocus ? 2 : 0
-                    border.color: Theme.focusRing
+                    border.width: Theme.markWidth(row.visualFocus, row.highlighted, row.hovered)
+                    border.color: Theme.markColor(row.visualFocus)
                 }
                 contentItem: RowLayout {
                     id: content

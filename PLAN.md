@@ -80,7 +80,7 @@ Priority labels: **P0** cannot ship without it · **P1** required for 2.0, after
 - Continuous and single-page modes, facing and cover-page spreads, reading direction independent of UI language.
 - Free zoom, actual size, fit page/width; exact page jump; page labels separate from page numbers; optional academic page offset.
 - Correct rotation, crop/media boxes and mixed page sizes.
-- Tabs with bounded resources; opt-in session restore (off by default; never stores passwords).
+- Tabs with bounded resources; session restore (on by default since 2026-12-10; never stores passwords).
 - Navigation panel: Outline · Pages (thumbnails) · Bookmarks · Annotations (from N6).
 - Text selection and copy, cancellable document search, internal and external links, Back/Forward history.
 - Focus/full-screen reading with a discoverable exit; per-book position and zoom remembered.

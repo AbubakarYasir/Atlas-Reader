@@ -9,7 +9,7 @@ Menu {
     property bool applies: true // false leaves the row of a submenu out
     property string iconName: ""
     // Room for icons and check marks, only when a row has one.
-    readonly property bool hasGutter: rows().some(row => row.checkable === true || (row.iconName || "").length > 0)
+    readonly property bool hasGutter: rows().some(row => row.choice === true || (row.iconName || "").length > 0)
 
     function rows() {
         const found = []
@@ -79,15 +79,6 @@ Menu {
             event.accepted = true
         }
         interactive: contentHeight > height
-        ScrollBar.vertical: ScrollBar {
-            policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            active: list.contentHeight > list.height
-            contentItem: Rectangle {
-                implicitWidth: Theme.xs
-                implicitHeight: Theme.xs
-                radius: Theme.radiusSmall
-                color: Theme.muted
-            }
-        }
+        ScrollBar.vertical: AtlasScrollBar {}
     }
 }

@@ -79,7 +79,7 @@ Owner `N4 PASS` on 2026-11-02 ([acceptance](docs/baselines/N4_ACCEPTANCE.md)); o
 
 ### N4.1: Opening, tabs and passwords ✅ Implemented and verified
 
-Background open from the Library or a direct path; one tab per file; tab switching and closing; clear missing, malformed, password and unsupported states; password retry; opt-in, path-only restore; no file handle left locking the PDF. CI `36690884159` at `5ac63df`: 43/43 Debug and Release. The rendered owner check moves into the end-of-N4 review.
+Background open from the Library or a direct path; one tab per file; tab switching and closing; clear missing, malformed, password and unsupported states; password retry; path-only restore (on by default since 2026-12-10); no file handle left locking the PDF. CI `36690884159` at `5ac63df`: 43/43 Debug and Release. The rendered owner check moves into the end-of-N4 review.
 
 ### N4.2: Virtual viewport ✅ Implemented and verified (CI `41242163280`, 45/45)
 
@@ -131,7 +131,7 @@ Moved forward on 2026-11-01 so every later reader feature lands in the final wor
 
 ### Automated QA
 
-- Open, error, session and opt-in restore contracts (done in N4.1).
+- Open, error, session and restore contracts (done in N4.1).
 - Viewport, cache, eviction, priority and cancellation; page labels, boxes and all four rotations.
 - Link de-duplication and exact rotated destinations; text/search correctness and cancellation; search p50/p95/p99.
 - 2,000-page, multi-tab and repeated open/close memory series.

@@ -99,7 +99,7 @@ signals:
     void rootsChanged();
     void selectedRootChanged();
     void pendingProposalsChanged();
-    void operationError(const QString& message);
+    void operationError(const QString& key); // of a sentence in Strings.js
     void openDocumentRequested(const QUrl& source);
     void booksFound(int requestId, const QVariantList& books);
 
@@ -108,7 +108,7 @@ private:
     void checkOpenedFiles();
     void logProblem(const QString& message) const;
     void runOnWorker(std::function<void()> task);
-    void reportWorkerError(const QString& message);
+    void reportWorkerError(const QString& key, const QString& detail);
     void startScan();
     void beginScan(std::vector<atlas::index::LibraryScanRoot> roots);
     void setScanPreparationFailed(const QString& message);

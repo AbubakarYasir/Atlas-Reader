@@ -546,7 +546,18 @@ void AnnotationDocument::drag(const std::function<EditResult()>& edit) {
 }
 
 void AnnotationDocument::dragBy(double dx, double dy) {
-    drag([&] { return editor_.translate(selection_, dx, dy); });
+    std::vector<std::string> moving;
+    std::ranges::copy_if(selection_, std::back_inserter(moving), [this](const std::string& id) { return moves(id); });
+    if (!moving.empty()) drag([&] { return editor_.translate(moving, dx, dy); });
+}
+
+bool AnnotationDocument::moves(const std::string& id) const {
+    const Annotation* a = editor_.find(id);
+    return a != nullptr && !isTextMarkup(a->kind);
+}
+
+bool AnnotationDocument::selectionMoves() const {
+    return std::ranges::any_of(selection_, [this](const std::string& id) { return moves(id); });
 }
 
 void AnnotationDocument::dragTo(const Rect& from, const Rect& to) {

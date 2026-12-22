@@ -8,7 +8,7 @@ import Atlas.Reader
 // outline plus the reader's bookmarks, in one tree. Click or Enter goes there;
 // everything else is on the keyboard too (DESIGN.md §6):
 //   F2 rename · Delete delete (PDF bookmarks are hidden instead) ·
-//   Alt+Up/Down move · Alt+Right/Left nest/un-nest (mirrored in RTL) ·
+//   Alt+Shift+Up/Down move · Alt+Shift+Right/Left nest/un-nest (mirrored in RTL) ·
 //   Right/Left expand/collapse (mirrored in RTL) · Ctrl+Z / Ctrl+Y undo/redo ·
 //   Shift+F10 or the Menu key for the bookmark menu.
 // Bookmarks that differ from the PDF carry a small icon with the reason in
@@ -19,6 +19,7 @@ Rectangle {
     required property var view          // ReaderViewport
     required property var bookmarks     // BookmarkModel
     signal toastRequested(string text)
+    signal problemReported(string text)
     signal linkRequested(string url)
     signal autoCreateRequested()
     signal exportRequested()
@@ -60,7 +61,7 @@ Rectangle {
     }
     // Ctrl+B and the Bookmark buttons: a bookmark for what the reader shows now.
     function addHere(asChild) {
-        if (!canEdit) { toastRequested(I18n.t("bookmarks.readOnly." + (bookmarks.statusReason || "storageError"))); return }
+        if (!canEdit) { problemReported(I18n.t("bookmarks.readOnly." + (bookmarks.statusReason || "storageError"))); return }
         // Row numbers change when the filter goes: follow the bookmark itself.
         const anchor = rowData(list.currentIndex).nodeId
         bookmarks.filter = ""
@@ -82,8 +83,8 @@ Rectangle {
     function act(action) {
         if (action.kind === "uri") linkRequested(action.target)
         else if (action.kind === "pdf") readerController.openLocalPathAt(action.target, action.page)
-        else if (action.kind === "missing") toastRequested(I18n.t("bookmarks.action.missing", action.target))
-        else if (action.kind === "blocked") toastRequested(I18n.t("bookmarks.action.blocked"))
+        else if (action.kind === "missing") problemReported(I18n.t("bookmarks.action.missing", action.target))
+        else if (action.kind === "blocked") problemReported(I18n.t("bookmarks.action.blocked"))
         else if (action.target === "NextPage") view.nextPage()
         else if (action.target === "PrevPage") view.previousPage()
         else if (action.target === "FirstPage") view.firstPage()
@@ -93,7 +94,7 @@ Rectangle {
         if (!canEdit || row < 0) return
         const data = rowData(row)
         if (data.storage === "locally_hidden" || data.storage === "conflict") {
-            toastRequested(I18n.t(data.storage === "conflict" ? "bookmarks.refused.resolveFirst" : "bookmarks.refused.unhideFirst"))
+            problemReported(I18n.t(data.storage === "conflict" ? "bookmarks.refused.resolveFirst" : "bookmarks.refused.unhideFirst"))
             return
         }
         list.currentIndex = row
@@ -156,8 +157,8 @@ Rectangle {
             if (reason === "busy" || reason === "unchanged" || reason === "nothingToUndo" || reason === "nothingToRedo") return
             const known = ["readOnly", "atTop", "atBottom", "atTopLevel", "nothingToIndentInto", "unhideFirst",
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
-                           "historyStale", "nothingNew"]
-            panel.toastRequested(I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other")))
+                           "historyStale", "nothingNew", "findActive"]
+            panel.problemReported(I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other")))
         }
         function onReloaded() { panel.toastRequested(I18n.t("bookmarks.reloaded")) }
         // The field always shows the filter, however it was set.
@@ -188,46 +189,40 @@ Rectangle {
             Layout.rightMargin: Theme.xs
             Layout.bottomMargin: 2
             spacing: 0
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "bookmark_add"
                 text: I18n.t("bookmarks.add")
                 shortcutHint: "Ctrl+B"
                 enabled: panel.canEdit
                 onClicked: panel.addHere(false)
             }
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "delete"
                 text: I18n.t("bookmarks.delete")
                 shortcutHint: "Delete"
                 enabled: panel.canEdit && list.currentIndex >= 0
                 onClicked: panel.removeCurrent()
             }
-            AtlasIconButton {   // one button: collapse when anything is open, else expand
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+            AtlasToolButton {   // one button: collapse when anything is open, else expand
                 iconName: panel.bookmarks.anyExpanded ? "text_bullet_list" : "text_bullet_list_tree"
                 text: panel.bookmarks.anyExpanded ? I18n.t("bookmarks.collapseAll") : I18n.t("bookmarks.expandAll")
                 enabled: panel.bookmarks.totalCount > 0 && panel.bookmarks.filter.length === 0
                 onClicked: panel.bookmarks.anyExpanded ? panel.bookmarks.collapseAll() : panel.bookmarks.expandAll()
             }
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "font_increase"
                 text: I18n.t("bookmarks.textLarger")
                 enabled: panel.textSize < 32
                 onClicked: panel.zoomText(1)
             }
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "font_decrease"
                 text: I18n.t("bookmarks.textSmaller")
                 enabled: panel.textSize > 10
                 onClicked: panel.zoomText(-1)
             }
-            AtlasIconButton {
+            AtlasToolButton {
                 id: optionsButton
-                implicitWidth: 26; implicitHeight: 26; iconSize: 16; cornerRadius: 2
                 iconName: "more_horizontal"
                 text: I18n.t("bookmarks.options")
                 enabled: panel.bookmarks.status !== "none"
@@ -339,10 +334,9 @@ Rectangle {
                             return text
                         }
                     }
-                    AtlasIconButton {
+                    AtlasToolButton {
                         Layout.alignment: Qt.AlignTop
                         visible: !reconcileNotice.info.held
-                        implicitWidth: 24; implicitHeight: 24
                         iconSize: 12
                         iconName: "dismiss"
                         text: I18n.t("action.close")
@@ -391,11 +385,10 @@ Rectangle {
                        : panel.bookmarks.statusReason === "outlineUnsupported" ? "" : I18n.t("bookmarks.none"))
                   : panel.bookmarks.filter.length > 0 && list.count === 0 ? I18n.t("bookmarks.noMatches") : ""
         }
-        BusyIndicator {
+        AtlasSpinner {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Theme.md
-            visible: panel.bookmarks.status === "loading" || (panel.view && !panel.view.textReady)
-            running: visible
+            busy: panel.bookmarks.status === "loading" || (panel.view && !panel.view.textReady)
             Accessible.name: I18n.t("panel.loadingBookmarks")
         }
 
@@ -410,7 +403,7 @@ Rectangle {
             highlightMoveDuration: 0
             model: panel.bookmarks
             currentIndex: -1
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.Tree
             Accessible.name: I18n.t("panel.bookmarks")
             TapHandler {   // the empty space under the bookmarks
@@ -437,7 +430,7 @@ Rectangle {
 
             Keys.onPressed: (event) => {
                 const row = currentIndex
-                const alt = event.modifiers & Qt.AltModifier
+                const alt = event.modifiers & Qt.AltModifier   // with Shift, as in Word's outline; alone it is Previous View
                 const ctrl = event.modifiers & Qt.ControlModifier
                 const shift = event.modifiers & Qt.ShiftModifier
                 const forward = panel.mirrored ? Qt.Key_Left : Qt.Key_Right   // deeper
@@ -447,10 +440,10 @@ Rectangle {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) panel.go(row)
                 else if (event.key === Qt.Key_F2) panel.startRename(row)
                 else if (event.key === Qt.Key_Delete) panel.removeCurrent()
-                else if (alt && event.key === Qt.Key_Up) panel.select(panel.bookmarks.moveUp(row))
-                else if (alt && event.key === Qt.Key_Down) panel.select(panel.bookmarks.moveDown(row))
-                else if (alt && event.key === forward) panel.select(panel.bookmarks.indent(row))
-                else if (alt && event.key === back) panel.select(panel.bookmarks.outdent(row))
+                else if (alt && shift && event.key === Qt.Key_Up) panel.select(panel.bookmarks.moveUp(row))
+                else if (alt && shift && event.key === Qt.Key_Down) panel.select(panel.bookmarks.moveDown(row))
+                else if (alt && shift && event.key === forward) panel.select(panel.bookmarks.indent(row))
+                else if (alt && shift && event.key === back) panel.select(panel.bookmarks.outdent(row))
                 else if (!alt && event.key === forward) {
                     if (data.hasChildren && !data.expanded) panel.bookmarks.setExpanded(row, true)
                     else if (data.hasChildren) currentIndex = row + 1
@@ -469,7 +462,7 @@ Rectangle {
                 else if (!ctrl && !alt && event.key === Qt.Key_Slash) panel.collapseBranch(row)
                 else if (event.key === Qt.Key_Home) currentIndex = 0
                 else if (event.key === Qt.Key_End) currentIndex = count - 1
-                else if (event.key === Qt.Key_Menu || (shift && event.key === Qt.Key_F10)) {
+                else if (AppState.isMenuKey(event)) {
                     const item = itemAtIndex(row)
                     panel.openMenu(row, item ? item.width / 2 : 0, item ? item.height : 0, item)
                 }
@@ -515,7 +508,7 @@ Rectangle {
                 onExpandedChanged: atlasAccessibility.expandedChanged(row)
                 readonly property string a11yDescription: [
                     I18n.t("bookmarks.levelA11y", depth + 1),
-                    page >= 0 ? I18n.t("panel.pageA11y", page + 1) : "",
+                    page >= 0 ? I18n.t("panel.pageA11y", AppState.pageLabel(panel.view, page + 1)) : "",
                     marked ? I18n.t("bookmarks.state." + storage) : ""
                 ].filter(s => s.length > 0).join(", ")
                 Accessible.role: Accessible.TreeItem
@@ -554,7 +547,7 @@ Rectangle {
                         id: arrow
                         x: panel.mirrored ? parent.width - width - row.indent : row.indent
                         y: row.lineCenter - height / 2
-                        implicitWidth: 18; implicitHeight: Theme.touch ? 40 : 18; iconSize: Theme.touch ? 16 : 12; cornerRadius: 2
+                        implicitWidth: 20; implicitHeight: Theme.touch ? 40 : 24; iconSize: Theme.touch ? 16 : 12; cornerRadius: 2
                         visible: row.hasChildren
                         focusPolicy: Qt.NoFocus
                         // Explicit per direction: the tree's arrows follow the interface,
@@ -581,7 +574,7 @@ Rectangle {
                         color: row.storage === "conflict" ? Theme.warning : Theme.muted
                         HoverHandler { id: stateHover }
                         ToolTip.visible: stateHover.hovered
-                        ToolTip.delay: 300
+                        ToolTip.delay: Theme.tipDelay
                         ToolTip.text: row.marked ? I18n.t("bookmarks.state." + row.storage) : ""
                     }
                     Column {
@@ -617,7 +610,7 @@ Rectangle {
                                                  ? Text.AlignRight : Text.AlignLeft
                             HoverHandler { id: titleHover; enabled: titleText.truncated }
                             ToolTip.visible: titleHover.hovered && titleText.truncated
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: row.title
                         }
                         Text {
@@ -668,7 +661,7 @@ Rectangle {
                     }
                 }
                 ToolTip.visible: hovered && titleText.truncated && !stateHover.hovered
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: title
             }
         }
@@ -683,7 +676,13 @@ Rectangle {
             Accessible.name: I18n.t("bookmarks.showHidden")
             Accessible.checked: panel.bookmarks.showHidden
             onClicked: panel.bookmarks.showHidden = !panel.bookmarks.showHidden
-            background: Rectangle { color: parent.hovered ? Theme.hover : "transparent" }
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            background: Rectangle {
+                color: parent.down ? Theme.pressed : parent.hovered ? Theme.hover : "transparent"
+                border.width: Theme.markWidth(parent.visualFocus, panel.bookmarks.showHidden, parent.hovered)
+                border.color: Theme.markColor(parent.visualFocus)
+            }
             contentItem: RowLayout {
                 spacing: Theme.xs
                 IconImage {
@@ -742,11 +741,11 @@ Rectangle {
         AtlasMenu {
             title: I18n.t("bookmarks.move")
             applies: panel.canEdit && (rowMenu.moves.up === true || rowMenu.moves.down === true || rowMenu.moves.indent === true || rowMenu.moves.outdent === true)
-            AtlasMenuItem { iconName: "arrow_up"; text: I18n.t("bookmarks.moveUp") + "\tAlt+Up"; enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
-            AtlasMenuItem { iconName: "arrow_down"; text: I18n.t("bookmarks.moveDown") + "\tAlt+Down"; enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
+            AtlasMenuItem { iconName: "arrow_up"; text: I18n.t("bookmarks.moveUp") + "\tAlt+Shift+Up"; enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
+            AtlasMenuItem { iconName: "arrow_down"; text: I18n.t("bookmarks.moveDown") + "\tAlt+Shift+Down"; enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
             AtlasMenuSeparator {}
-            AtlasMenuItem { text: I18n.t("bookmarks.indent") + "\t" + (panel.mirrored ? "Alt+Left" : "Alt+Right"); enabled: rowMenu.moves.indent === true; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
-            AtlasMenuItem { text: I18n.t("bookmarks.outdent") + "\t" + (panel.mirrored ? "Alt+Right" : "Alt+Left"); enabled: rowMenu.moves.outdent === true; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
+            AtlasMenuItem { text: I18n.t("bookmarks.indent") + "\t" + (panel.mirrored ? "Alt+Shift+Left" : "Alt+Shift+Right"); enabled: rowMenu.moves.indent === true; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
+            AtlasMenuItem { text: I18n.t("bookmarks.outdent") + "\t" + (panel.mirrored ? "Alt+Shift+Right" : "Alt+Shift+Left"); enabled: rowMenu.moves.outdent === true; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {
@@ -779,16 +778,16 @@ Rectangle {
         AtlasMenuItem { applies: panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.bookmarks.collapseAll() }
         AtlasMenuItem {
             text: I18n.t("bookmarks.wrapLong")
-            checkable: true
-            checked: preferences.wrapBookmarks
-            onTriggered: preferences.wrapBookmarks = checked
+            choice: true
+            on: preferences.wrapBookmarks
+            onTriggered: preferences.wrapBookmarks = !on
         }
         AtlasMenuItem {
             applies: panel.bookmarks.hiddenCount > 0 || panel.bookmarks.showHidden
             text: I18n.t("bookmarks.showHidden")
-            checkable: true
-            checked: panel.bookmarks.showHidden
-            onTriggered: panel.bookmarks.showHidden = checked
+            choice: true
+            on: panel.bookmarks.showHidden
+            onTriggered: panel.bookmarks.showHidden = !on
         }
     }
 }

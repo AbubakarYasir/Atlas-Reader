@@ -15,7 +15,23 @@ ApplicationWindow {
     minimumHeight: 560
     visible: true
     color: Theme.canvas
-    visibility: AppState.fullScreen ? Window.FullScreen : Window.AutomaticVisibility
+    // Full screen goes back to what the window was before, maximised or not.
+    property int beforeFullScreen: Window.Windowed
+    Connections {
+        target: AppState
+        function onFullScreenChanged() {
+            if (AppState.fullScreen) {
+                root.beforeFullScreen = root.visibility === Window.Maximized ? Window.Maximized : Window.Windowed
+                root.visibility = Window.FullScreen
+            } else if (root.visibility === Window.FullScreen) {
+                root.visibility = root.beforeFullScreen
+            }
+        }
+    }
+    // Windows itself can end it (Win+Down).
+    onVisibilityChanged: visibility => {
+        if (AppState.fullScreen && [Window.Windowed, Window.Maximized].indexOf(visibility) >= 0) AppState.fullScreen = false
+    }
     // Foxit-style custom title bar; --native-frame keeps the system caption.
     flags: nativeFrame ? Qt.Window : (Qt.Window | Qt.FramelessWindowHint)
     readonly property bool customFrame: !nativeFrame && !AppState.fullScreen
@@ -53,9 +69,50 @@ ApplicationWindow {
     Binding { target: Theme; property: "dark"; value: preferences.dark }
     Binding { target: Theme; property: "touch"; value: preferences.touchMode }
     Binding { target: Theme; property: "scriptExtra"; value: 0 }
-    Binding { target: Theme; property: "reducedMotion"; value: atlasReduceMotion }
+    Binding { target: Theme; property: "reducedMotion"; value: !atlasSystem.animations }
     Binding { target: Theme; property: "colorful"; value: preferences.skin === "colorful" }
     Binding { target: Theme; property: "themeColor"; value: preferences.themeColor }
+
+    // Qt shares one tip among all buttons. It takes the look of the help card.
+    Item {
+        id: tips
+        readonly property ToolTip tip: ToolTip.toolTip
+        Component { id: tipPaper; TipSurface {} }
+        Component {
+            id: tipWords
+            Text {
+                text: tips.tip.text
+                font.family: I18n.uiFamily
+                font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
+                color: Theme.ink
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+        Component.onCompleted: {
+            tip.background = tipPaper.createObject(tips)
+            tip.contentItem = tipWords.createObject(tips)
+            tip.padding = Theme.sm
+            tip.width = Qt.binding(() => Math.min(360, tip.implicitWidth))
+        }
+    }
+
+    // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
+    function nextPart(step) {
+        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts())
+            .filter(part => part.visible && part.enabled)
+        const inside = (item, part) => { for (let up = item; up; up = up.parent) if (up === part) return true; return false }
+        const from = parts.findIndex(part => inside(root.activeFocusItem, part))
+        for (let i = 1; i <= parts.length; ++i) {
+            const part = parts[(Math.max(from, step > 0 ? -1 : 0) + step * i + parts.length * 2) % parts.length]
+            const first = part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
+            if (!first || !inside(first, part)) continue
+            first.forceActiveFocus(Qt.TabFocusReason)
+            return
+        }
+    }
+    Shortcut { sequence: "F6"; onActivated: root.nextPart(1) }
+    Shortcut { sequence: "Shift+F6"; onActivated: root.nextPart(-1) }
 
     // Atlas closes once a running save is done; a failed save keeps it open to say why.
     property bool closeAfterSave: false
@@ -119,12 +176,27 @@ ApplicationWindow {
         case "saveFlat": tab.saveCopy(true); return
         case "exportBookmarks": tab.exportBookmarks(); return
         case "importBookmarks": tab.importBookmarks(); return
-        case "undo": root.currentHistory.undo(); break
-        case "redo": root.currentHistory.redo(); break
+        case "undo": root.currentHub.undo(); break
+        case "redo": root.currentHub.redo(); break
         case "goToPage": tab.focusPageBox(); return
         case "firstPage": view.firstPage(); break
         case "lastPage": view.lastPage(); break
+        case "nextPage": view.nextPage(); break
+        case "previousPage": view.previousPage(); break
         case "previousView": view.goBack(); break
+        case "nextView": view.goForward(); break
+        case "singlePage": view.pageDisplay = 0; break
+        case "continuous": view.pageDisplay = 1; break
+        case "facing": view.pageDisplay = 2; break
+        case "continuousFacing": view.pageDisplay = 3; break
+        case "coverPage": view.coverPage = !view.coverPage; break
+        case "reverseView": view.rightToLeft = !view.rightToLeft; break
+        case "wordCount": readerDialogs.openWordCount(view); return
+        case "copy": if (!root.currentHub.annotations.copySelected()) view.copySelection(); break
+        case "selectAll": view.selectAllOnPage(); break
+        case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
+        case "colors0": case "colors1": case "colors2": case "colors3":
+            preferences.readingColors = parseInt(command.slice(6)); break
         case "zoomIn": view.zoomBy(1.25); break
         case "zoomOut": view.zoomBy(0.8); break
         case "zoomTo": readerDialogs.openZoomTo(view); return
@@ -143,7 +215,6 @@ ApplicationWindow {
         }
         view.forceActiveFocus()
     }
-    property string errorText: ""
 
     // ---- shortcuts (Foxit defaults, FOXIT_PARITY §4)
     Shortcut { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
@@ -172,8 +243,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
     Shortcut { sequence: "Alt+Q"; enabled: !(AppState.chromeHidden && root.inReader); onActivated: titleBar.openSearch() }
-    Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: root.activeViewport.findNext() }
-    Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: root.activeViewport.findPrevious() }
+    Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(true) }
+    Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
@@ -182,6 +253,19 @@ ApplicationWindow {
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
     Shortcut { sequences: ["Ctrl+=", "Ctrl+Num++"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(1.25) }
     Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomBy(0.8) }
+    // The page's own keys, for when a panel or a button has the keyboard.
+    readonly property bool besidePage: activeViewport !== null && !activeViewport.activeFocus
+    Shortcut { sequences: ["Ctrl+Shift+=", "Ctrl+Shift++"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(1) }
+    Shortcut { sequences: ["Ctrl+Shift+-", "Ctrl+Shift+_"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(-1) }
+    Shortcut { sequence: "Ctrl+0"; enabled: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Page }
+    Shortcut { sequence: "Ctrl+1"; enabled: root.besidePage; onActivated: root.activeViewport.actualSize() }
+    Shortcut { sequence: "Ctrl+2"; enabled: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Width }
+    Shortcut { sequence: "Ctrl+3"; enabled: root.besidePage; onActivated: root.activeViewport.fitVisible() }
+    Shortcut { sequence: "Alt+Left"; enabled: root.besidePage; onActivated: root.activeViewport.goBack() }
+    Shortcut { sequence: "Alt+Right"; enabled: root.besidePage; onActivated: root.activeViewport.goForward() }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.besidePage; onActivated: root.activeViewport.selectAllOnPage() }
+    Shortcut { sequence: "Ctrl+C"; enabled: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
+    Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.annotations.paste(root.activeViewport.currentPage - 1) }
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }
@@ -196,10 +280,15 @@ ApplicationWindow {
     Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: preferences.navPanel = preferences.navPanel === "" ? "bookmarks" : "" }
     Shortcut {
         sequence: "Esc"
-        enabled: AppState.chromeHidden || backstage.visible || ribbon.peek
+        enabled: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.problemShown || ribbon.card.shown || titleBar.card.shown
+            || root.activeViewport !== null && root.activeViewport.autoScrolling
         onActivated: {
+            if (ribbon.card.shown || titleBar.card.shown) { ribbon.card.dismiss(); titleBar.card.dismiss(); return }
+            if (readerDialogs.problemShown) { readerDialogs.closeProblem(); return }
             if (backstage.visible) { backstage.visible = false; return }
             if (ribbon.peek) { ribbon.peek = false; return }
+            // What is going on at the page ends first; the next Esc leaves the mode.
+            if (root.activeViewport && (reader.currentTab.closeFind() || root.activeViewport.escape())) return
             AppState.readMode = false; AppState.fullScreen = false
         }
     }
@@ -219,25 +308,8 @@ ApplicationWindow {
 
     Connections {
         target: libraryController
-        function onOperationError(message) {
-            console.warn("Atlas operation failed:", message)
-            root.errorText = I18n.t("error.libraryUnchanged")
-            errorPopup.open()
-        }
-    }
-
-    Popup {
-        id: errorPopup
-        x: root.LayoutMirroring.enabled ? Theme.xl : root.width - width - Theme.xl
-        y: Theme.titleBarHeight + Theme.lg
-        width: Math.min(440, root.width - 40)
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle { color: Theme.dangerSoft; radius: Theme.radiusControl; border.color: Theme.dangerBorder }
-        contentItem: Label {
-            text: root.errorText
-            color: Theme.danger
-            wrapMode: Text.WordWrap
-            padding: Theme.md
+        function onOperationError(key) {
+            readerDialogs.showProblem(I18n.t(key))
         }
     }
 
@@ -397,8 +469,8 @@ ApplicationWindow {
             onSaveRequested: if (reader.currentTab) reader.currentTab.save()
             canUndo: root.currentHistory !== null && root.currentHistory.canUndo
             canRedo: root.currentHistory !== null && root.currentHistory.canRedo
-            onUndoRequested: root.currentHistory.undo()
-            onRedoRequested: root.currentHistory.redo()
+            onUndoRequested: root.currentHub.undo()
+            onRedoRequested: root.currentHub.redo()
             hasDocument: root.activeViewport !== null
             bookmarks: root.currentBookmarks
             onCommandRequested: (command) => root.runCommand(command)
@@ -414,25 +486,30 @@ ApplicationWindow {
             }
         }
 
-        RibbonBar {
-            id: ribbon
+        Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: implicitHeight
+            Layout.preferredHeight: ribbon.dockedHeight
             visible: !(AppState.chromeHidden && root.inReader)
-            viewport: root.activeViewport
-            hub: root.currentHub
-            backstageOpen: backstage.visible
-            onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
-            onAboutRequested: aboutDialog.open()
-            onCheckUpdatesRequested: updateDialog.checkNow()
-            onPreferencesRequested: (page) => preferencesDialog.openPage(page)
-            onFindRequested: if (reader.currentTab) reader.currentTab.openFind()
-            onBookmarkRequested: if (reader.currentTab) reader.currentTab.addBookmarkHere()
-            onAutoBookmarksRequested: if (reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
-            onSearchRequested: if (reader.currentTab) reader.currentTab.openSearch()
-            onZoomToRequested: if (root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
-            onWordCountRequested: if (root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
-            onCurrentTabChanged: backstage.visible = false
+            z: 1 // shown for a moment, the commands lie over the page
+            RibbonBar {
+                id: ribbon
+                width: parent.width
+                height: implicitHeight
+                viewport: root.activeViewport
+                hub: root.currentHub
+                backstageOpen: backstage.visible
+                onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
+                onAboutRequested: aboutDialog.open()
+                onCheckUpdatesRequested: updateDialog.checkNow()
+                onPreferencesRequested: (page) => preferencesDialog.openPage(page)
+                onFindRequested: if (reader.currentTab) reader.currentTab.openFind()
+                onBookmarkRequested: if (reader.currentTab) reader.currentTab.addBookmarkHere()
+                onAutoBookmarksRequested: if (reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
+                onSearchRequested: if (reader.currentTab) reader.currentTab.openSearch()
+                onZoomToRequested: if (root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
+                onWordCountRequested: if (root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
+                onCurrentTabChanged: backstage.visible = false
+            }
         }
 
         Item {
@@ -440,18 +517,20 @@ ApplicationWindow {
             Layout.fillHeight: true
 
             ColumnLayout {
+                enabled: !backstage.covering
                 anchors.fill: parent
                 spacing: 0
 
                 Rectangle { // 7 px gap between ribbon and document tabs (Foxit)
                     Layout.fillWidth: true
                     Layout.preferredHeight: 7
-                    visible: !AppState.chromeHidden
+                    visible: !(AppState.chromeHidden && root.inReader)   // the Library keeps its way back
                     color: Theme.sunken
                 }
                 DocumentTabBar {
+                    id: documentTabs
                     Layout.fillWidth: true
-                    visible: !AppState.chromeHidden
+                    visible: !(AppState.chromeHidden && root.inReader)
                 }
 
                 Item {
@@ -471,7 +550,8 @@ ApplicationWindow {
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
                         onUnstoredCloseRequested: (tab) => readerDialogs.askUnstored(tab)
                         onToastRequested: (text) => readerDialogs.showToast(text)
-                        onPreferencesRequested: preferencesDialog.openPage("general")
+                        onCommandRequested: (command) => root.runCommand(command)
+                        onProblemReported: (text) => readerDialogs.showProblem(text)
                         onPreferencesPageRequested: (page) => preferencesDialog.openPage(page)
                     }
                 }
@@ -485,6 +565,7 @@ ApplicationWindow {
                 onCloseRequested: visible = false
                 onOpenFileRequested: { visible = false; pdfDialog.open() }
                 onPreferencesRequested: { visible = false; preferencesDialog.openPage("general") }
+                onCommandRequested: (command) => { visible = false; root.runCommand(command) }
                 onExitRequested: root.close()
             }
 

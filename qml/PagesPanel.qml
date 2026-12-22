@@ -42,22 +42,33 @@ Rectangle {
             cellHeight: thumbWidth * 1.42 + 34
             currentIndex: panel.view ? panel.view.currentPage - 1 : -1
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.pages")
             Keys.onReturnPressed: if (panel.view) panel.view.goToPage(currentIndex + 1)
+            Keys.onEnterPressed: if (panel.view) panel.view.goToPage(currentIndex + 1)
 
             delegate: Item {
                 id: cell
                 required property int index
                 readonly property bool current: panel.view && panel.view.currentPage === index + 1
-                readonly property size points: panel.view ? panel.view.pageSizePoints(index + 1) : Qt.size(612, 792)
+                readonly property int turn: panel.view ? panel.view.rotation : 0   // the pictures turn with the pages
+                readonly property size points: turn >= 0 && panel.view ? panel.view.pageSizePoints(index + 1) : Qt.size(612, 792)
                 width: GridView.view.cellWidth
                 height: GridView.view.cellHeight
                 Accessible.role: Accessible.ListItem
-                Accessible.name: I18n.t("panel.pageA11y", index + 1)
+                Accessible.name: I18n.t("panel.pageA11y", AppState.pageLabel(panel.view, index + 1))
                 Accessible.selected: current
 
+                Rectangle { // where the arrow keys are; Enter goes there
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    visible: grid.activeFocus && cell.GridView.isCurrentItem && atlasAccessibility.keyboardInUse
+                    radius: Theme.radiusSmall
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Theme.focusRing
+                }
                 Rectangle {
                     id: frame
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -73,8 +84,11 @@ Rectangle {
                         color: Theme.readingPaper[preferences.readingColors]
                         border.color: Theme.line
                         Image {
-                            anchors.fill: parent
-                            anchors.margins: 1
+                            readonly property bool sideways: cell.turn % 180 !== 0
+                            anchors.centerIn: parent
+                            width: (sideways ? parent.height : parent.width) - 2
+                            height: (sideways ? parent.width : parent.height) - 2
+                            rotation: cell.turn
                             asynchronous: true
                             cache: true
                             retainWhileLoading: true   // the old picture stays while a saved file is read
@@ -90,7 +104,7 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: frame.bottom
                     anchors.topMargin: 3
-                    text: cell.index + 1
+                    text: AppState.pageLabel(panel.view, cell.index + 1)
                     color: cell.current ? Theme.accent : Theme.muted
                     font.pixelSize: Theme.fontCaption
                 }

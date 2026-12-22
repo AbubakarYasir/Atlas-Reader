@@ -141,10 +141,9 @@ Item {
             }
             HoverHandler { cursorShape: Qt.SizeAllCursor }
         }
-        ScrollView {
+        AtlasScrollView {
             id: scroll
             anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 2 }
-            clip: true
             TextArea {
                 id: area
                 ContextMenu.menu: AtlasTextMenu { id: areaMenu; editor: area }

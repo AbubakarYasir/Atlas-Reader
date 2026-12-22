@@ -54,8 +54,24 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     setAcceptHoverEvents(true);
     setCursor(Qt::OpenHandCursor);
     setClip(true);
+    edgeTimer_.setInterval(16);
+    connect(&edgeTimer_, &QTimer::timeout, this, [this] {
+        const qreal past = dragPos_.y() < 0 ? dragPos_.y() : std::max(0.0, dragPos_.y() - height());
+        if (!selectingText_ || past == 0) {
+            edgeTimer_.stop();
+            return;
+        }
+        scrollBy(std::clamp(past / 4, -40.0, 40.0)); // further out, faster
+        selectTo(dragPos_);
+    });
     connect(&autoScrollTimer_, &QTimer::timeout, this, [this] {
         const qreal before = contentY_;
+        if (singlePageMode() && atRowEnd(1)) {
+            // A page that is all in view stays for as long as scrolling over it would take.
+            turnPull_ += autoScrollSpeed_;
+            if (turnPull_ < height()) return;
+        }
+        turnPull_ = 0.0;
         scrollBy(autoScrollSpeed_);
         if (qFuzzyCompare(1.0 + before, 1.0 + contentY_)) stopAutoScroll(); // reached the end
     });
@@ -123,6 +139,7 @@ void ReaderViewport::setActive(bool active) {
         openDocument();
         scheduleRender();
     } else {
+        stopAutoScroll();
         // Hidden tabs keep their layout and position but give back texture memory.
         dropAllTextures();
     }
@@ -151,6 +168,11 @@ void ReaderViewport::setContentX(qreal value) {
 }
 
 void ReaderViewport::setContentY(qreal value) {
+    askedPage_.reset();
+    placeContentY(value);
+}
+
+void ReaderViewport::placeContentY(qreal value) {
     value = std::clamp<qreal>(std::isfinite(value) ? value : 0.0, 0.0, maxContentY());
     if (singlePageMode() && !layout_.rows().empty()) {
         // One page (or spread) at a time: a jump selects the row, scrolling stays inside it.
@@ -172,7 +194,7 @@ void ReaderViewport::showRow(std::size_t row, qreal value) {
 
 void ReaderViewport::scrollToPage(std::size_t page, qreal value) {
     if (singlePageMode()) showRow(layout_.rowOf(page), value);
-    else setContentY(value);
+    else placeContentY(value);
 }
 
 void ReaderViewport::applyContentY(qreal value) {
@@ -228,7 +250,7 @@ void ReaderViewport::setFitMode(FitMode mode) {
     fitMode_ = mode;
     emit fitModeChanged();
     applyFit();
-    if (mode == FitMode::Page && page > 0) goToPage(page); // show the whole current page
+    if (mode == FitMode::Page && page > 0) showPage(page); // show the whole current page
 }
 
 void ReaderViewport::setPageColor(const QColor& color) {
@@ -255,9 +277,27 @@ void ReaderViewport::goToPage(int oneBasedPage) {
     jumpToIndex(index);
 }
 
+void ReaderViewport::showPage(int oneBasedPage, qreal down, qreal across) {
+    if (layout_.pageCount() == 0) return;
+    const auto index = static_cast<std::size_t>(std::clamp(oneBasedPage, 1, static_cast<int>(layout_.pageCount())) - 1);
+    jumpToIndex(index);
+    const auto rect = layout_.pageRect(index);
+    if (down > 0.0 && down <= 1.0) scrollToPage(index, rect.y + down * rect.height);
+    if (across > 0.0 && across <= 1.0) setContentX(across * contentWidth());
+}
+
+QVariantMap ReaderViewport::placeInPage() const {
+    if (currentPage_ < 1) return {{QStringLiteral("down"), 0.0}, {QStringLiteral("across"), 0.0}};
+    const auto rect = layout_.pageRect(static_cast<std::size_t>(currentPage_ - 1));
+    return {{QStringLiteral("down"), std::clamp((contentY_ - rect.y) / std::max(1.0, rect.height), 0.0, 1.0)},
+            {QStringLiteral("across"), std::clamp(contentX_ / std::max<qreal>(1.0, contentWidth()), 0.0, 1.0)}};
+}
+
 void ReaderViewport::jumpToIndex(std::size_t index) {
+    askedPage_ = index;
     fitPageFor(index);
     scrollToPage(index, layout_.scrollOffsetForPage(index));
+    updateCurrentPage(); // the page can be in view already
 }
 
 void ReaderViewport::fitPageFor(std::size_t page) {
@@ -273,18 +313,29 @@ QSizeF ReaderViewport::uprightPageSize(std::size_t page) const {
 atlas::reader::ViewPosition ReaderViewport::currentPosition() const {
     if (layout_.pageCount() == 0) return {};
     const auto index = singlePageMode() ? layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first
-                                        : layout_.pageAt(contentY_).value_or(0);
+                                        : layout_.pageAt(contentY_ + layout_.settings().pageGap).value_or(0);
     const auto rect = layout_.pageRect(index);
     const double fraction = rect.height > 0.0 ? std::clamp((contentY_ - rect.y) / rect.height, 0.0, 1.0) : 0.0;
-    return {index, fraction};
+    return {index, fraction, contentX_ / std::max<qreal>(1.0, contentWidth()), zoom(), static_cast<int>(fitMode_), pageDisplay(),
+            static_cast<std::size_t>(std::max(currentPage_, 1) - 1)};
 }
 
 void ReaderViewport::showPosition(const atlas::reader::ViewPosition& position) {
     if (layout_.pageCount() == 0) return;
     const auto index = std::min(position.page, layout_.pageCount() - 1);
+    if (position.zoom > 0.0) {
+        setPageDisplay(position.display);
+        const auto fit = static_cast<FitMode>(position.fit);
+        if (fit == FitMode::None) setZoom(position.zoom);
+        else setFitMode(fit);
+    }
+    askedPage_ = index;
     fitPageFor(index);
     const auto rect = layout_.pageRect(index);
     scrollToPage(index, std::max(layout_.scrollOffsetForPage(index), rect.y + position.fraction * rect.height));
+    setContentX(position.across * contentWidth());
+    askedPage_ = std::min(position.shown, layout_.pageCount() - 1);
+    updateCurrentPage();
 }
 
 void ReaderViewport::recordJump() {
@@ -334,7 +385,14 @@ std::pair<qreal, qreal> ReaderViewport::rowScrollRange(std::size_t row) const {
     return {low, std::max(low, bottom - height())};
 }
 
+bool ReaderViewport::atRowEnd(int direction) const {
+    if (layout_.rows().empty()) return false;
+    const auto [low, high] = rowScrollRange(singleRow_);
+    return direction > 0 ? contentY_ >= high - 0.5 : contentY_ <= low + 0.5;
+}
+
 void ReaderViewport::scrollBy(qreal delta) {
+    askedPage_.reset();
     if (!singlePageMode() || layout_.rows().empty()) {
         setContentY(contentY_ + delta);
         return;
@@ -356,11 +414,22 @@ void ReaderViewport::changeLayout(const std::function<void(atlas::reader::Layout
     auto settings = layout_.settings();
     edit(settings);
     const int page = currentPage_;
+    // The part of the page that was at the top stays there.
+    double fraction = 0.0;
+    if (page > 0) {
+        const auto rect = layout_.pageRect(static_cast<std::size_t>(page - 1));
+        if (rect.height > 0.0) fraction = std::clamp((contentY_ - rect.y) / rect.height, 0.0, 1.0);
+    }
     layout_.setSettings(settings);
     emit pageDisplayChanged();
     if (fitMode_ != FitMode::None) applyFit();
     relayout();
-    if (page > 0) jumpToIndex(static_cast<std::size_t>(page - 1));
+    if (page > 0) {
+        const auto index = static_cast<std::size_t>(page - 1);
+        jumpToIndex(index);
+        const auto rect = layout_.pageRect(index);
+        if (fraction > 0.0) scrollToPage(index, rect.y + fraction * rect.height);
+    }
     update();
 }
 
@@ -407,11 +476,20 @@ void ReaderViewport::rotateView(int quarterTurns) {
     const int turns = ((static_cast<int>(settings.viewRotation) + quarterTurns) % 4 + 4) % 4;
     settings.viewRotation = static_cast<atlas::reader::PageRotation>(turns);
     const int page = currentPage_;
+    // The page turns around the middle of the view.
+    const QPointF middle = toContent({width() / 2.0, height() / 2.0});
+    const auto held = pageAtContent(middle);
+    const QPointF points = held ? contentToPoints(*held, middle) : QPointF{};
     layout_.setSettings(settings);
     emit rotationChanged();
     if (fitMode_ != FitMode::None) applyFit();
     relayout();
     if (page > 0) jumpToIndex(static_cast<std::size_t>(page - 1));
+    if (held && fitMode_ != FitMode::Page) {
+        const QPointF now = pointsToContent(*held, QRectF{points, QSizeF{0, 0}}).topLeft();
+        scrollToPage(*held, now.y() - height() / 2.0);
+        setContentX(now.x() - width() / 2.0);
+    }
 }
 
 void ReaderViewport::setReadingColors(int colors) {
@@ -562,6 +640,8 @@ void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& 
     contentY_ = 0.0;
     contentX_ = 0.0;
     singleRow_ = 0;
+    askedPage_.reset();
+    failedPages_.clear();
     emit loadingChanged();
     emit layoutChanged();
     applyFit();
@@ -586,6 +666,7 @@ void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, cons
     }
     const TextureKey key = keyIt->second;
     ticketKeys_.erase(keyIt);
+    if (failedPages_.erase(page) > 0) emit currentPageFailedChanged();
     const auto bytes = static_cast<std::size_t>(image.sizeInBytes());
     queueTextureRelease(cache_.insert(key, bytes));
     uploads_[key] = image;
@@ -609,8 +690,7 @@ void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, cons
 }
 
 void ReaderViewport::onRenderFailed(quint64 ticket, quint64 revision, int page) {
-    Q_UNUSED(revision);
-    Q_UNUSED(page);
+    if (revision == documentRevision_ && scheduler_.isCurrent(ticket) && failedPages_.insert(page).second) emit currentPageFailedChanged();
     ticketKeys_.erase(ticket);
     ticketPaints_.erase(ticket);
     dispatch(scheduler_.finished(ticket));
@@ -722,14 +802,21 @@ void ReaderViewport::clampScroll() {
 void ReaderViewport::updateCurrentPage() {
     int page = 0;
     if (layout_.pageCount() > 0) {
-        const auto index = singlePageMode()
-                               ? std::optional{layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first}
-                               : layout_.pageAt(contentY_ + height() / 3.0);
-        page = index ? static_cast<int>(*index) + 1 : 1;
+        std::size_t index = singlePageMode() ? layout_.rows()[std::min(singleRow_, layout_.rows().size() - 1)].first
+                                             : layout_.pageAt(contentY_ + currentPageLine()).value_or(0);
+        if (askedPage_ && *askedPage_ < layout_.pageCount()) {
+            const auto row = layout_.rowOf(*askedPage_);
+            const auto rect = layout_.pageRect(*askedPage_);
+            const bool seen = singlePageMode() ? row == singleRow_
+                                               : rect.y < contentY_ + height() && rect.y + rect.height > contentY_;
+            if (seen) index = *askedPage_;
+        }
+        page = static_cast<int>(index) + 1;
     }
     if (page != currentPage_) {
         currentPage_ = page;
         emit currentPageChanged();
+        emit currentPageFailedChanged();
     }
     std::pair<bool, bool> place{};
     if (page > 0) {
@@ -740,6 +827,18 @@ void ReaderViewport::updateCurrentPage() {
         rowPlace_ = place;
         emit rowChanged();
     }
+}
+
+// Where in the view the current page is read: a third down, and at the start and
+// the end of the book moving to the edge, so that its first and last pages count too.
+double ReaderViewport::currentPageLine() const {
+    const double line = height() / 3.0;
+    const double room = maxContentY();
+    if (room <= 0.0) return 0.0;
+    if (room < height()) return height() * contentY_ / room;
+    const double below = room - contentY_;
+    if (contentY_ < line) return contentY_;
+    return below < height() - line ? height() - below : line;
 }
 
 double ReaderViewport::devicePixelRatio() const {
@@ -788,9 +887,83 @@ void ReaderViewport::wheelEvent(QWheelEvent* event) {
     }
     const qreal dy = !pixels.isNull() ? pixels.y() : degrees.y() / 120.0 * kLineStep * 1.5;
     const qreal dx = !pixels.isNull() ? pixels.x() : degrees.x() / 120.0 * kLineStep * 1.5;
+    // One stroke on a touchpad turns one page; each notch of a wheel turns its own.
+    const bool notch = pixels.isNull() && std::abs(degrees.y()) >= 120;
+    if (!notch && dy != 0.0) {
+        if (!lastFineWheel_.isValid() || lastFineWheel_.elapsed() > 200) {
+            turnPull_ = 0.0;
+            turnedNow_ = false;
+        }
+        lastFineWheel_.start();
+        if (singlePageMode() && atRowEnd(dy < 0 ? 1 : -1)) {
+            turnPull_ += std::abs(dy);
+            if (turnedNow_ || turnPull_ < kLineStep * 1.5) {
+                event->accept();
+                return;
+            }
+            turnedNow_ = true;
+        }
+        turnPull_ = 0.0;
+    }
     scrollBy(-dy);
     setContentX(contentX_ - dx);
     event->accept();
+}
+
+// Esc ends what is going on, and otherwise puts the tool away and lets go of
+// everything chosen, in one press as in Foxit. False: there was nothing to end.
+bool ReaderViewport::escape() {
+    if (autoScrolling()) {
+        stopAutoScroll();
+        return true;
+    }
+    if (gesture_ != Gesture::none) {
+        pressed_ = false;
+        endGesture(false);
+        return true;
+    }
+    bool ended = false;
+    if (annotations_ && !annotations_->selected().empty()) {
+        annotations_->clearSelection();
+        ended = true;
+    }
+    if (!selectedText().isEmpty()) {
+        clearSelection();
+        ended = true;
+    }
+    if (tool_ != HandTool && tool_ != SelectTool) {
+        setTool(HandTool);
+        ended = true;
+    }
+    return ended;
+}
+
+int ReaderViewport::pageNumberAt(qreal x, qreal y) const {
+    const auto page = pageAtContent(toContent({x, y}));
+    return page ? static_cast<int>(*page) + 1 : currentPage_;
+}
+
+// The Menu key: the menu of the chosen comment, or the page's, next to the chosen words.
+void ReaderViewport::openMenuByKey() {
+    if (annotations_ && annotations_->selected().size() == 1) {
+        const QString id = QString::fromStdString(annotations_->selected().front());
+        const QPointF at = frameOf(id).intersected(boundingRect()).center();
+        emit annotationMenuRequested(id, at.x(), at.y());
+        return;
+    }
+    if (!hoveredLink_.isEmpty()) { // the pointer may lie over a link; this menu is not about it
+        hoveredLink_.clear();
+        emit hoveredLinkChanged();
+    }
+    QPointF at = boundingRect().center();
+    if (!selection_.empty() && !selection_.back().rects.isEmpty()) {
+        const int page = selection_.back().page;
+        const QRectF last = selection_.back().rects.last().toRectF();
+        const auto size = pageSize(static_cast<std::size_t>(page));
+        const QRectF shown = placeOf(page, {last.x() / size.width, last.y() / size.height, last.width() / size.width, last.height() / size.height});
+        if (boundingRect().contains(shown.bottomLeft())) at = shown.bottomLeft();
+    }
+    emit contextMenuRequested(at.x(), at.y());
 }
 
 void ReaderViewport::keyPressEvent(QKeyEvent* event) {
@@ -805,28 +978,37 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         switch (event->key()) {
         case Qt::Key_Down: changeAutoScrollSpeed(1); event->accept(); return;
         case Qt::Key_Up: changeAutoScrollSpeed(-1); event->accept(); return;
-        case Qt::Key_Escape: stopAutoScroll(); event->accept(); return;
         default: break;
         }
     }
-    // A selected annotation takes these keys first.
-    if (gesture_ != Gesture::none && event->key() == Qt::Key_Escape) {
-        pressed_ = false;
-        endGesture(false);
+    if (event->key() == Qt::Key_Escape) {
+        if (!escape()) return QQuickItem::keyPressEvent(event);
         event->accept();
         return;
     }
+    if (event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && shift)) {
+        openMenuByKey();
+        event->accept();
+        return;
+    }
+    // A selected annotation takes these keys first.
     if (annotations_ && !annotations_->selected().empty() && !event->modifiers().testFlag(Qt::AltModifier)) {
         const qreal step = (shift ? 10.0 : 1.0) * zoom() * atlas::reader::kPointsToLogicalPixels;
         bool used = true;
         switch (event->key()) {
-        case Qt::Key_Escape: annotations_->clearSelection(); break;
         case Qt::Key_Delete:
         case Qt::Key_Backspace: annotations_->removeSelected(); break;
-        case Qt::Key_Left: nudge({-step, 0}); break;
-        case Qt::Key_Right: nudge({step, 0}); break;
-        case Qt::Key_Up: nudge({0, -step}); break;
-        case Qt::Key_Down: nudge({0, step}); break;
+        case Qt::Key_Left:
+        case Qt::Key_Right:
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            used = annotations_->selectionMoves(); // over a mark on words the arrows move the page
+            if (!used) break;
+            nudge(event->key() == Qt::Key_Left    ? QPointF{-step, 0}
+                  : event->key() == Qt::Key_Right ? QPointF{step, 0}
+                  : event->key() == Qt::Key_Up    ? QPointF{0, -step}
+                                                  : QPointF{0, step});
+            break;
         case Qt::Key_C: used = ctrl && annotations_->copySelected(); break;
         default: used = false; break;
         }
@@ -834,11 +1016,6 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
             event->accept();
             return;
         }
-    }
-    if (event->key() == Qt::Key_Escape && selectedText().isEmpty() && tool_ > MarqueeTool) {
-        setTool(HandTool); // Escape puts the pen away
-        event->accept();
-        return;
     }
     switch (event->key()) {
     case Qt::Key_Down: scrollBy(kLineStep); break;
@@ -853,10 +1030,6 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_A:
         if (!ctrl) return QQuickItem::keyPressEvent(event);
         selectAllOnPage();
-        break;
-    case Qt::Key_Escape:
-        if (selectedText().isEmpty()) return QQuickItem::keyPressEvent(event);
-        clearSelection();
         break;
     case Qt::Key_Right:
     case Qt::Key_Left: {
@@ -1128,9 +1301,10 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             addRect(pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift), color);
         }
     }
-    if (selectionPage_ >= static_cast<int>(band->first) && selectionPage_ <= static_cast<int>(band->last)) {
-        for (const QVariant& r : selectionRects_) {
-            addRect(pointsToContent(static_cast<std::size_t>(selectionPage_), r.toRectF()).translated(shift),
+    for (const SelectedLines& part : selection_) {
+        if (part.page < static_cast<int>(band->first) || part.page > static_cast<int>(band->last)) continue;
+        for (const QVariant& r : part.rects) {
+            addRect(pointsToContent(static_cast<std::size_t>(part.page), r.toRectF()).translated(shift),
                     QColor{11, 79, 174, 80}); // Atlas Blue at 30 %
         }
     }

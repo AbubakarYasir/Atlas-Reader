@@ -77,17 +77,19 @@ ColumnLayout {
                     delegate: AbstractButton {
                         id: swatch
                         required property int index
-                        width: 32
-                        height: 32
+                        width: Theme.iconButton
+                        height: Theme.iconButton
                         enabled: panel.target.skin === "colorful"
-                        checkable: true
-                        checked: panel.target.themeColor === index
+                        readonly property bool on: panel.target.themeColor === index
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: I18n.t("skins.color." + Theme.themeColorNames[index])
-                        Accessible.checked: checked
-                        ToolTip.visible: hovered
+                        Accessible.checked: on
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.delay: Theme.tipDelay
                         ToolTip.text: I18n.t("skins.color." + Theme.themeColorNames[index])
                         onClicked: panel.target.themeColor = index
                         background: Rectangle {
@@ -98,11 +100,11 @@ ColumnLayout {
                             // border was invisible on the near-black default.
                             IconImage {
                                 anchors.centerIn: parent
-                                visible: swatch.checked
+                                visible: swatch.on
                                 source: Theme.icon("checkmark")
                                 sourceSize.width: 18
                                 sourceSize.height: 18
-                                color: "#ffffff"
+                                color: Theme.themeColorTick
                             }
                             Rectangle {
                                 anchors.fill: parent

@@ -9,6 +9,10 @@ AbstractButton {
 
     property string iconName: ""
     property string shortcutHint: ""
+    // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
+    // mark by itself. Qt's checked would, and the mark of an active tool then went out.
+    property bool choice: false
+    property bool on: false
     property string help: "" // for the help card
     readonly property string helpText: help
     readonly property string helpKeys: shortcutHint
@@ -16,19 +20,23 @@ AbstractButton {
     implicitWidth: 30 + (Theme.touch ? 8 : 0)
     implicitHeight: 30 + (Theme.touch ? 8 : 0)
     hoverEnabled: true
-    focusPolicy: Qt.StrongFocus
-    Accessible.role: checkable ? Accessible.CheckBox : Accessible.Button
+    focusPolicy: Qt.TabFocus // a click leaves the keyboard on the page
+    function press(event) { if (!event.isAutoRepeat) clicked() }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
+    Accessible.role: choice ? Accessible.CheckBox : Accessible.Button
     Accessible.name: text
-    Accessible.checked: checked
+    Accessible.checkable: choice
+    Accessible.checked: on
     Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
     background: Rectangle {
         radius: Theme.radiusSmall
         color: !control.enabled ? "transparent"
-            : control.down || control.checked ? Theme.pressed
+            : control.down || control.on ? Theme.pressed
             : control.hovered ? Theme.hover : "transparent"
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.focusRing
+        border.width: Theme.markWidth(control.visualFocus, control.on, control.hovered)
+        border.color: Theme.markColor(control.visualFocus)
     }
     contentItem: Item {
         IconImage {
@@ -36,7 +44,7 @@ AbstractButton {
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
             sourceSize.width: 20
             sourceSize.height: 20
-            color: !control.enabled ? Qt.alpha(Theme.ink, 0.38) : control.checked ? Theme.accent : Theme.ink
+            color: !control.enabled ? Qt.alpha(Theme.ink, 0.38) : control.on ? Theme.accent : Theme.ink
         }
     }
 }

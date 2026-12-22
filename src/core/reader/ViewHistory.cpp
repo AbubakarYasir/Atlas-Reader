@@ -3,10 +3,11 @@
 namespace atlas::reader {
 
 namespace {
-// Two positions on the same page within 2% of a page are the same place.
+bool near(double a, double b) { return a - b < 0.02 && b - a < 0.02; }
+
+// Two positions on the same page within 2% of a page, seen the same way, are the same place.
 bool samePlace(const ViewPosition& a, const ViewPosition& b) {
-    const double delta = a.fraction - b.fraction;
-    return a.page == b.page && delta < 0.02 && delta > -0.02;
+    return a.page == b.page && near(a.fraction, b.fraction) && near(a.zoom, b.zoom) && a.fit == b.fit && a.display == b.display;
 }
 } // namespace
 

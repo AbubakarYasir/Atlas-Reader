@@ -11,6 +11,10 @@ AbstractButton {
     property string iconName: ""
     property Menu menu: null
     property string shortcutHint: ""
+    // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
+    // mark by itself. Qt's checked would, and the mark of an active tool then went out.
+    property bool choice: false
+    property bool on: false
     property color swatch: "transparent"   // a tool's own colour, as a bar under the icon
     readonly property bool hasMenu: menu !== null
 
@@ -41,6 +45,11 @@ AbstractButton {
     property string helpKeys: shortcutHint
     readonly property string helpText: open || overWords ? "" : help
 
+    function press(event) {
+        if (event.isAutoRepeat) return
+        if (split) run()
+        else clicked()
+    }
     function openMenu() {
         if (open) { menu.close(); return }
         // Pressing the button again must close the menu, not close it and open it anew.
@@ -51,12 +60,17 @@ AbstractButton {
     implicitHeight: Theme.ribbonHeight
     implicitWidth: Math.max(42, Math.max(line1.implicitWidth, line2.visible ? line2.implicitWidth : 0) + 16)
     hoverEnabled: true
-    focusPolicy: Qt.StrongFocus
+    // A click leaves the keyboard on the page, as in Foxit: arrows and Esc keep working there.
+    focusPolicy: Qt.TabFocus
+    Accessible.checkable: choice
+    Accessible.checked: on
     Accessible.role: split ? Accessible.ButtonDropDown : hasMenu ? Accessible.ButtonMenu : Accessible.Button
     Accessible.name: text
     Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
     HoverHandler { id: mouse }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
     Keys.onDownPressed: event => { if (hasMenu) openMenu(); else event.accepted = false }
 
     onClicked: {
@@ -69,10 +83,12 @@ AbstractButton {
             anchors.fill: parent
             radius: Theme.radiusControl
             color: !control.enabled ? "transparent"
-                : control.checked || control.open || (control.down && !control.split) ? Theme.pressed
+                : control.on || control.open || (control.down && !control.split) ? Theme.pressed
                 : control.hovered && !control.split ? Theme.hover : "transparent"
-            border.width: control.visualFocus ? 2 : control.split && control.hovered && !control.open ? 1 : 0
-            border.color: control.visualFocus ? Theme.focusRing : Theme.line
+            border.width: Theme.highContrast || control.visualFocus
+                ? Theme.markWidth(control.visualFocus, control.on || control.open, control.hovered)
+                : control.split && control.hovered && !control.open ? 1 : 0
+            border.color: Theme.highContrast || control.visualFocus ? Theme.markColor(control.visualFocus) : Theme.line
         }
         Rectangle { // the half under the mouse
             visible: control.enabled && control.split && control.hovered && !control.open && !control.visualFocus
@@ -84,7 +100,7 @@ AbstractButton {
             topRightRadius: topLeftRadius
             bottomLeftRadius: control.overWords ? Theme.radiusControl - 1 : 0
             bottomRightRadius: bottomLeftRadius
-            color: control.down || control.checked ? Theme.pressed : Theme.hover
+            color: control.down || control.on ? Theme.pressed : Theme.hover
         }
     }
 

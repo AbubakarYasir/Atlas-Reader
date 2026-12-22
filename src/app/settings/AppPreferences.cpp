@@ -96,6 +96,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
     }
     rightPanel_ = knownRightPanel(settings.value(QStringLiteral("rightPanel")).toString());
+    rightPanelWidth_ = std::clamp(settings.value(QStringLiteral("rightPanelWidth"), 300).toInt(), 260, 560);
     for (const ToolDefault& tool : toolDefaults) {
         const QString name = QString::fromLatin1(tool.tool);
         const QVariantMap start{{QStringLiteral("color"), QColor{QString::fromLatin1(tool.color)}},
@@ -264,6 +265,14 @@ void AppPreferences::setNavPanelWidth(int width) {
     emit navPanelChanged();
 }
 
+void AppPreferences::setRightPanelWidth(int width) {
+    width = std::clamp(width, 260, 560);
+    if (width == rightPanelWidth_) return;
+    rightPanelWidth_ = width;
+    save();
+    emit rightPanelChanged();
+}
+
 void AppPreferences::setRightPanel(const QString& panel) {
     const QString normalized = knownRightPanel(panel);
     if (normalized == rightPanel_) return;
@@ -423,8 +432,9 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QVariantList values = settings.value(key).toList();
-    // Four values, then the reading direction (beta.3), then the cover page (beta.4).
-    if (values.size() < 4 || values.size() > 6) return {};
+    // Four values, then the reading direction (beta.3), then the cover page and the
+    // part of the page that was at the top and the left (beta.4).
+    if (values.size() < 4) return {};
     // An INI file gives strings back: convert, or QML's === never matches the
     // saved fit mode and every book reopened at a fixed zoom instead.
     bool ok[4] = {};
@@ -440,17 +450,21 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
         return text == QLatin1String("1") || text == QLatin1String("true");
     };
     if (values.size() >= 5) position.insert(QStringLiteral("rightToLeft"), flag(4));
-    if (values.size() == 6) position.insert(QStringLiteral("coverPage"), flag(5));
+    if (values.size() >= 6) position.insert(QStringLiteral("coverPage"), flag(5));
+    if (values.size() >= 8) {
+        position.insert(QStringLiteral("down"), values.at(6).toDouble());
+        position.insert(QStringLiteral("across"), values.at(7).toDouble());
+    }
     return position;
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft, bool coverPage) {
+                                  bool rightToLeft, bool coverPage, double down, double across) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
     const QString key = QStringLiteral("positions/") +
                         QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0});
+    settings.setValue(key, QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across});
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -533,6 +547,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("navPanelWidth"), navPanelWidth_);
     settings.setValue(QStringLiteral("rightPanel"), rightPanel_);
+    settings.setValue(QStringLiteral("rightPanelWidth"), rightPanelWidth_);
     for (auto tool = toolStyles_.cbegin(); tool != toolStyles_.cend(); ++tool) {
         const QVariantMap style = tool->toMap();
         for (auto part = style.cbegin(); part != style.cend(); ++part) {

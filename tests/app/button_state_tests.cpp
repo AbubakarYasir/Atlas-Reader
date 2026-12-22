@@ -1,0 +1,108 @@
+// A button that shows a state of Atlas (the tool in use, an open panel) keeps its mark
+// when it is clicked again, answers to Enter as to Space, and leaves the keyboard where it was.
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void require(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+void write(const QString& path, const QByteArray& content) {
+    QFile file(path);
+    require(file.open(QIODevice::WriteOnly) && file.write(content) == content.size(), "test file is written");
+}
+
+void prepareModule(const QDir& dir) {
+    const QDir source(QStringLiteral(ATLAS_QML_DIR));
+    QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\n";
+    require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
+    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton")}) {
+        require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
+        module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
+    }
+    write(dir.filePath(QStringLiteral("I18n.qml")),
+          "pragma Singleton\nimport QtQuick\nQtObject { property bool rtl: false; readonly property string uiFamily: Qt.application.font.family }\n");
+    write(dir.filePath(QStringLiteral("qmldir")), module);
+}
+
+constexpr auto scene = R"(
+import QtQuick
+import QtQuick.Controls.Basic
+import "."
+ApplicationWindow {
+    id: root
+    width: 600; height: 300; visible: true
+    property string tool: "hand"
+    property int clicks: 0
+    property var buttons: [icon, large, small]
+    property alias page: page
+    Row {
+        TextInput { id: page; width: 100; height: 40; focus: true }
+        AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+        RibbonButton { id: large; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+        RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+    }
+}
+)";
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QGuiApplication app(argc, argv);
+    try {
+        QTemporaryDir temporary;
+        require(temporary.isValid(), "temporary folder");
+        const QDir dir(temporary.path());
+        prepareModule(dir);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(scene, QUrl::fromLocalFile(dir.filePath(QStringLiteral("Case.qml"))));
+        const std::unique_ptr<QObject> object(component.create());
+        if (!object) throw std::runtime_error(component.errorString().toStdString());
+        auto* window = qobject_cast<QQuickWindow*>(object.get());
+        require(window != nullptr, "the scene is a window");
+        window->requestActivate();
+        require(QTest::qWaitForWindowActive(window), "the window is active");
+        auto* page = object->property("page").value<QQuickItem*>();
+
+        int clicks = 0;
+        for (const QVariant& entry : object->property("buttons").toList()) {
+            auto* button = entry.value<QQuickItem*>();
+            const std::string name = button->metaObject()->className();
+            const QPoint centre = button->mapToScene({button->width() / 2, button->height() / 2}).toPoint();
+            page->forceActiveFocus();
+            for (int i = 0; i < 2; ++i) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, centre);
+                require(object->property("clicks").toInt() == ++clicks, name + ": a click runs it.");
+                require(button->property("on").toBool(), name + ": the tool in use keeps its mark.");
+            }
+            require(page->hasActiveFocus(), name + ": a click leaves the keyboard on the page.");
+            object->setProperty("tool", QStringLiteral("select"));
+            require(!button->property("on").toBool(), name + ": another tool takes the mark away.");
+            button->forceActiveFocus(Qt::TabFocusReason);
+            for (const Qt::Key key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Space}) {
+                QTest::keyClick(window, key);
+                require(object->property("clicks").toInt() == ++clicks, name + ": the keyboard presses it once.");
+            }
+        }
+        std::cout << "Button state tests passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL: " << error.what() << '\n';
+        return 1;
+    }
+}

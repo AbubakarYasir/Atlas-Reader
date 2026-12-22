@@ -50,9 +50,8 @@ DialogWindow {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.md
-            BusyIndicator {
-                visible: dialog.phase === "checking" || dialog.phase === "verifying"
-                running: visible
+            AtlasSpinner {
+                busy: dialog.phase === "checking" || dialog.phase === "verifying"
                 Layout.preferredWidth: 28
                 Layout.preferredHeight: 28
             }

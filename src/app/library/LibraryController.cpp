@@ -213,7 +213,7 @@ void LibraryController::addRoot(const QUrl& folder) {
     if (scanning()) return;
     const auto localPath = QDir::cleanPath(folder.toLocalFile());
     if (localPath.isEmpty() || !QFileInfo{localPath}.isDir()) {
-        emit operationError(QStringLiteral("Choose an existing folder."));
+        emit operationError(QStringLiteral("error.notFolder"));
         return;
     }
     scanPreparationPending_ = true;
@@ -251,7 +251,7 @@ void LibraryController::setFavorite(const QString& documentId, bool favorite) {
         try {
             index_.setFavorite(id, favorite);
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
 }
 
@@ -270,7 +270,7 @@ void LibraryController::findBooks(const QString& text, int requestId, int limit)
                                              {QStringLiteral("path"), pathToQString(record.source)}});
                 }
             }
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.libraryRead"), QString::fromUtf8(error.what())); }
         QMetaObject::invokeMethod(this, [this, requestId, books] { emit booksFound(requestId, books); },
                                   Qt::QueuedConnection);
     });
@@ -285,7 +285,7 @@ void LibraryController::openFoundBook(const QString& documentId, const QString& 
         try {
             index_.recordOpened(id, openedAt);
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
 }
 
@@ -301,7 +301,7 @@ void LibraryController::openInReader(const QString& documentId) {
         try {
             index_.recordOpened(id, openedAt);
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
 }
 
@@ -311,7 +311,7 @@ void LibraryController::applyProposal(const QString& proposalId) {
         try {
             index_.applyReconciliation(id);
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
 }
 
@@ -321,7 +321,7 @@ void LibraryController::dismissProposal(const QString& proposalId) {
         try {
             index_.dismissReconciliation(id);
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
-        } catch (const std::exception& error) { reportWorkerError(QString::fromUtf8(error.what())); }
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
 }
 
@@ -342,6 +342,12 @@ void LibraryController::requestRefresh() {
         try {
             if (!query.isEmpty()) {
                 snapshot.records = index_.searchInRoot(toUtf8(query), toUtf8(selectedRootId));
+                // Favorites and Recent are searched too, not left.
+                if (viewMode == Favorites || viewMode == Recent) {
+                    std::set<std::string> shown;
+                    for (const auto& book : viewMode == Favorites ? index_.favorites() : index_.recentlyOpened()) shown.insert(book.id);
+                    std::erase_if(snapshot.records, [&shown](const auto& book) { return !shown.contains(book.id); });
+                }
             } else if (viewMode == Favorites) snapshot.records = index_.favorites();
             else if (viewMode == Recent) snapshot.records = index_.recentlyOpened();
             else if (!selectedRootId.isEmpty()) snapshot.records = index_.recordsForRoot(toUtf8(selectedRootId));
@@ -376,7 +382,7 @@ void LibraryController::requestRefresh() {
                 snapshot.proposals.push_back(item);
             }
         } catch (const std::exception& error) {
-            reportWorkerError(QString::fromUtf8(error.what()));
+            reportWorkerError(QStringLiteral("error.libraryRead"), QString::fromUtf8(error.what()));
             return;
         }
 
@@ -405,9 +411,9 @@ void LibraryController::runOnWorker(std::function<void()> task) {
     QMetaObject::invokeMethod(workerContext_, std::move(task), Qt::QueuedConnection);
 }
 
-void LibraryController::reportWorkerError(const QString& message) {
-    logProblem(message);
-    QMetaObject::invokeMethod(this, [this, message] { emit operationError(message); }, Qt::QueuedConnection);
+void LibraryController::reportWorkerError(const QString& key, const QString& detail) {
+    logProblem(detail);
+    QMetaObject::invokeMethod(this, [this, key] { emit operationError(key); }, Qt::QueuedConnection);
 }
 
 void LibraryController::startScan() {
@@ -460,7 +466,7 @@ void LibraryController::setScanPreparationFailed(const QString& message) {
     logProblem(QStringLiteral("Preparing a scan: %1").arg(message));
     emit statusChanged();
     emit scanningChanged();
-    emit operationError(message);
+    emit operationError(QStringLiteral("error.scan"));
 }
 
 QString LibraryController::availabilityName(atlas::document::Availability availability) {

@@ -192,6 +192,15 @@ void checkEditing() {
     waitIdle(model, service);
     require(model.outdent(0) == -1, "A top-level bookmark cannot be outdented.");
 
+    // An open bookmark goes with what is inside it; the next one beside it takes its place.
+    const int whole = model.rowCount();
+    require(model.data(model.index(1), BookmarkModel::DepthRole).toInt() == 1 && titleAt(model, model.remove(0)) == QStringLiteral("Part Two"),
+            "After an open parent, the bookmark after it is chosen.");
+    waitIdle(model, service);
+    model.undo();
+    waitIdle(model, service);
+    require(model.rowCount() == whole, "Back again.");
+
     // Delete a PDF bookmark: hidden, can be shown and restored.
     Refusals refusals{model};
     const int before = model.rowCount();
@@ -213,6 +222,9 @@ void checkEditing() {
     model.setFilter(QStringLiteral("فقه"));
     require(model.rowCount() == 1 && model.data(model.index(0), BookmarkModel::MatchRole).toString() == "tag",
             "Search finds a tag.");
+    refusals.reasons.clear();
+    require(model.moveDown(0) == -1 && refusals.reasons == QStringList{QStringLiteral("findActive")},
+            "A move during a search says why it is refused.");
     model.setFilter(QStringLiteral("الفصل"));
     require(model.rowCount() == 2 &&
                 model.data(model.index(0), BookmarkModel::BreadcrumbRole).toStringList() ==

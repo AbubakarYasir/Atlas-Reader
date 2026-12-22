@@ -59,6 +59,23 @@ Item {
         { id: "goToPage", key: "nav.goToPage", keys: "Ctrl+G", icon: "document", doc: true },
         { id: "firstPage", key: "nav.firstPage", keys: "Ctrl+Home", icon: "arrow_previous", doc: true },
         { id: "lastPage", key: "nav.lastPage", keys: "End", icon: "arrow_next", doc: true },
+        { id: "nextPage", key: "nav.nextPage", keys: "Ctrl+Page Down", icon: "chevron_right", doc: true },
+        { id: "previousPage", key: "nav.previousPage", keys: "Ctrl+Page Up", icon: "chevron_left", doc: true },
+        { id: "nextView", key: "nav.nextView", keys: "Alt+Right", icon: "arrow_right", doc: true },
+        { id: "singlePage", key: "cmd.singlePage", keys: "", icon: "document_one_page", doc: true },
+        { id: "continuous", key: "cmd.continuous", keys: "", icon: "document_page_break", doc: true },
+        { id: "facing", key: "cmd.facing", keys: "", icon: "book", doc: true },
+        { id: "continuousFacing", key: "cmd.continuousFacing", keys: "", icon: "document_landscape_split", doc: true },
+        { id: "coverPage", key: "cmd.coverPage", keys: "", icon: "book_open", doc: true },
+        { id: "reverseView", key: "cmd.reverseView", keys: "", icon: "arrow_bidirectional_left_right", doc: true },
+        { id: "colors0", key: "view.colors.0", keys: "", icon: "weather_sunny", doc: true },
+        { id: "colors1", key: "view.colors.1", keys: "", icon: "weather_sunny", doc: true },
+        { id: "colors2", key: "view.colors.2", keys: "", icon: "weather_moon", doc: true },
+        { id: "colors3", key: "view.colors.3", keys: "", icon: "accessibility", doc: true },
+        { id: "copy", key: "action.copy", keys: "Ctrl+C", icon: "copy", doc: true },
+        { id: "selectAll", key: "action.selectAll", keys: "Ctrl+A", icon: "cursor", doc: true },
+        { id: "wordCount", key: "wordCount.title", keys: "", icon: "text_word_count", doc: true },
+        { id: "marqueeZoom", key: "cmd.marqueeZoom", keys: "", icon: "zoom_in", doc: true },
         { id: "previousView", key: "nav.previousView", keys: "Alt+Left", icon: "arrow_left", doc: true },
         { id: "zoomIn", key: "zoom.in", keys: "Ctrl++", icon: "zoom_in", doc: true },
         { id: "zoomOut", key: "zoom.out", keys: "Ctrl+-", icon: "zoom_out", doc: true },
@@ -259,11 +276,7 @@ Item {
         padding: 4
         closePolicy: Popup.CloseOnPressOutsideParent
         onClosed: if (field.visible && !field.activeFocus) center.close()
-        background: Rectangle {
-            color: Theme.raised
-            radius: Theme.radiusControl
-            border.color: Theme.chromeLine
-        }
+        background: TipSurface {}
         contentItem: ColumnLayout {
             id: contentColumn
             spacing: 0
@@ -328,6 +341,8 @@ Item {
                     background: Rectangle {
                         radius: Theme.radiusSmall
                         color: row.index === center.current ? Theme.selectedRow : "transparent"
+                        border.width: Theme.markWidth(false, row.index === center.current, false)
+                        border.color: Theme.markColor(false)
                     }
                     contentItem: RowLayout {
                         id: rowLayout

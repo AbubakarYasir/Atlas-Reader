@@ -170,6 +170,8 @@ void ReaderController::openLocalPathAt(const QString& path, int page) {
     emit startPageAsked(id);
 }
 
+bool ReaderController::wasRestored(quint64 sessionId) const { return restored_.contains(sessionId); }
+
 int ReaderController::takeStartPage(quint64 sessionId) {
     const auto found = startPages_.find(sessionId);
     if (found == startPages_.end()) return -1;
@@ -196,6 +198,7 @@ void ReaderController::closeAt(int index) {
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
     startPages_.erase(id);
+    restored_.erase(id);
     beginRemoveRows({}, index, index);
     const bool closed = model_.close(id);
     Q_ASSERT(closed);
@@ -508,6 +511,7 @@ void ReaderController::restoreSessions() {
     const int active = settings.value(QStringLiteral("active"), -1).toInt(); // read before opening rewrites it
     const bool library = settings.value(QStringLiteral("library"), false).toBool();
     for (const QString& source : sources) beginOpen(source);
+    for (const auto& session : model_.sessions()) restored_.insert(session.id);
     if (active >= 0 && active < rowCount()) setActiveIndex(active); // the tab that was in front
     if (library) showLibrary();
 }

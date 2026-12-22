@@ -49,13 +49,20 @@ Earlier work was checked again, against the code and against Foxit in use. These
 **Reading**
 
 - Search starts from the page you are on, turns to the right page in Single Page view, finds text in books whose first pages are scans, and matches more Arabic letter forms. Clearing the box clears the results.
+- Select text from one page to the next, and double-click a word to select it. Marking such a selection makes one mark on each page and one Undo removes them all.
+- Previous View and Next View also bring back the zoom and the place on the page. Books reopen at that place, not at the top of the page.
+- Thumbnails turn with the pages. A page number that does not exist is refused with a message.
 - The last page can always be reached in Single Page view. Fit Page fits each page as you turn. Fit Visible works on rotated pages. Marquee Zoom goes to the area you marked. Links and bookmarks scroll sideways when they need to.
 - The status bar has the full zoom list. Links inside the book no longer offer to open in a browser.
 
 **Windows, menus and languages**
 
 - The Library comes back in front if it was in front when you closed Atlas. New files appear in the recent list even with twenty pinned ones.
-- Clear History in Preferences waits for OK or Apply, like every other setting.
+- Clear History in Preferences acts at once and says so.
+- F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
+- Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
+- A collapsed ribbon opens over the page, so the page does not jump.
+- Messages wrap, and a problem stays on screen until you close it.
 - In Arabic and Urdu: Close Left and Close Right close the side you see, arrows point the right way, and the Command Center also finds commands by their English names.
 - Menus are redesigned. A right-click shows only what you can do there, with icons and shortcuts, instead of a long list that was mostly grey. Marked words offer Copy and the text markup tools; the page offers zoom, page fit and Read Mode; a bookmark and the Bookmarks panel each have their own menu. Books in the Library and every box you type in have a right-click menu in your language.
 - Menu text and corners are smaller, measured against Foxit, and buttons, boxes and windows have tighter corners to match. The arrow keys go round a menu; Home and End reach its ends.

@@ -15,6 +15,9 @@ MenuItem {
     // A right-click menu leaves out what cannot be done here; greyed rows are for
     // commands that are only waiting for something, as in the ribbon's menus.
     property bool applies: subMenu ? subMenu.applies !== false : true
+    // A row with a mark. The state is Atlas's own, so a click never changes the mark by itself.
+    property bool choice: false
+    property bool on: false
     property string iconName: subMenu ? subMenu.iconName || "" : ""
     // All rows of a menu start at the same place when one of them has an icon or a check mark.
     readonly property int checkColumn: menu && menu.hasGutter === true ? Theme.menuGutter : 0
@@ -60,18 +63,18 @@ MenuItem {
     }
     // The icon, or the check mark on a tinted square when the row is on.
     indicator: Rectangle {
-        readonly property bool on: control.checkable && control.checked
+        readonly property bool marked: control.choice && control.on
         implicitWidth: 20
         implicitHeight: 20
         x: control.mirrored ? control.width - width - Theme.xs : Theme.xs
         y: (control.height - height) / 2
-        visible: on || control.iconName.length > 0
+        visible: marked || control.iconName.length > 0
         opacity: control.enabled ? 1 : 0.38
         radius: Theme.radiusSmall
-        color: on && !Theme.highContrast ? (Theme.dark ? Theme.menuLine : Theme.pressed) : "transparent"
+        color: marked && !Theme.highContrast ? (Theme.dark ? Theme.menuLine : Theme.pressed) : "transparent"
         IconImage {
             anchors.centerIn: parent
-            source: parent.on ? Theme.icon("checkmark") : control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
+            source: parent.marked ? Theme.icon("checkmark") : control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
             sourceSize.width: 16
             sourceSize.height: 16
             color: control.rowColor
@@ -97,8 +100,8 @@ MenuItem {
     Accessible.role: Accessible.MenuItem
     Accessible.name: label
     Accessible.description: shortcut
-    Accessible.checkable: checkable
-    Accessible.checked: checked
+    Accessible.checkable: choice
+    Accessible.checked: on
     Accessible.focusable: true
-    Accessible.onPressAction: if (enabled) { if (checkable) toggle(); triggered() }
+    Accessible.onPressAction: if (enabled) triggered()
 }

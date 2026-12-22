@@ -20,7 +20,6 @@ Rectangle {
         id: tabItem
         property bool active: false
         property bool closable: true
-        property string iconName: "document"
         property string contentText: ""
         signal closeRequested()
         width: Theme.docTabWidth
@@ -31,17 +30,21 @@ Rectangle {
         Accessible.name: contentText
         Accessible.selected: active
         Keys.onReturnPressed: clicked()
-        Keys.onSpacePressed: clicked()
-        signal contextMenuRequested()
+        Keys.onEnterPressed: clicked()
+        Keys.onPressed: event => {
+            if (!AppState.isMenuKey(event)) return
+            contextMenuRequested(true)
+            event.accepted = true
+        }
+        signal contextMenuRequested(bool byKeyboard)
         TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: if (tabItem.closable) tabItem.closeRequested() }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabItem.contextMenuRequested() }
-        Keys.onMenuPressed: contextMenuRequested()
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabItem.contextMenuRequested(false) }
         ToolTip.visible: hovered && tabLabel.truncated
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: contentText
 
         background: Rectangle {
-            color: tabItem.active ? Theme.raised : tabItem.hovered ? Theme.hover : Theme.docTab
+            color: tabItem.active ? Theme.raised : tabItem.down ? Theme.pressed : tabItem.hovered ? Theme.hover : Theme.docTab
             Rectangle { // divider
                 anchors.right: parent.right
                 width: 1
@@ -65,17 +68,16 @@ Rectangle {
                 horizontalAlignment: Text.AlignLeft
                 text: I18n.content(tabItem.contentText)
                 color: tabItem.active ? Theme.brand : Theme.ink
-                elide: Text.ElideRight
+                elide: Text.ElideMiddle // volumes of one work differ at the end
                 font.family: I18n.contentFamily(text) || I18n.uiFamily
                 font.pixelSize: Theme.fontCaption
             }
-            AtlasIconButton {
+            AtlasToolButton {
                 visible: tabItem.closable && (tabItem.active || tabItem.hovered)
-                Layout.rightMargin: 3
-                implicitWidth: Theme.touch ? 34 : 18
-                implicitHeight: Theme.touch ? 34 : 18
+                Layout.rightMargin: 1
+                implicitWidth: Theme.touch ? Theme.tabBarHeight : 24
+                implicitHeight: implicitWidth
                 iconSize: 12
-                cornerRadius: 2
                 iconName: "dismiss"
                 text: I18n.t("tab.close", tabItem.contentText)
                 shortcutHint: "Ctrl+W"
@@ -119,7 +121,11 @@ Rectangle {
                 contentText: status === "loading" ? title + "…" : title
                 onClicked: readerController.activeIndex = index
                 onCloseRequested: readerController.closeAt(index)
-                onContextMenuRequested: { tabMenu.tabIndex = index; tabMenu.popup() }
+                onContextMenuRequested: byKeyboard => {
+                    tabMenu.tabIndex = index
+                    if (byKeyboard) tabMenu.popup(this, 0, height)
+                    else tabMenu.popup()
+                }
             }
             AtlasMenu { // Foxit tab context menu
                 id: tabMenu
@@ -145,12 +151,10 @@ Rectangle {
             }
         }
 
-        AtlasIconButton {
+        AtlasToolButton {
             Layout.rightMargin: 4
-            implicitWidth: 24
-            implicitHeight: 24
+            implicitHeight: Math.min(Theme.toolButton, Theme.tabBarHeight)
             iconSize: 14
-            cornerRadius: 2
             iconName: "chevron_down"
             text: I18n.t("tabs.all")
             onClicked: allTabs.popup(this, 0, height)
@@ -158,8 +162,8 @@ Rectangle {
                 id: allTabs
                 AtlasMenuItem {
                     text: I18n.t("nav.library")
-                    checkable: true
-                    checked: readerController.activeIndex < 0
+                    choice: true
+                    on: readerController.activeIndex < 0
                     onTriggered: readerController.showLibrary()
                 }
                 Instantiator {
@@ -169,8 +173,8 @@ Rectangle {
                         required property string title
                         text: I18n.contentIn(title, I18n.uiFamily)
                         Accessible.name: title
-                        checkable: true
-                        checked: index === readerController.activeIndex
+                        choice: true
+                        on: index === readerController.activeIndex
                         onTriggered: readerController.activeIndex = index
                     }
                     onObjectAdded: (index, object) => allTabs.insertItem(index + 1, object)

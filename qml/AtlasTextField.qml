@@ -5,6 +5,8 @@ import QtQuick.Controls.Basic
 TextField {
     id: control
 
+    property bool wrong: false // what was typed is refused: the edge says so, the text beside it says why
+
     ContextMenu.menu: AtlasTextMenu { editor: control }
     implicitHeight: Theme.controlHeight
     leftPadding: Theme.md
@@ -13,7 +15,7 @@ TextField {
     bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
     hoverEnabled: true
-    color: Theme.ink
+    color: enabled ? Theme.ink : Theme.muted
     placeholderTextColor: Theme.muted
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
@@ -22,9 +24,9 @@ TextField {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: Theme.raised
-        border.width: control.activeFocus ? Theme.fieldFocusLine : 1
-        border.color: control.activeFocus ? Theme.focusRing
+        color: control.enabled ? Theme.raised : Theme.panel
+        border.width: control.wrong ? 2 : control.activeFocus ? Theme.fieldFocusLine : 1
+        border.color: control.wrong ? Theme.danger : !control.enabled ? Theme.line : control.activeFocus ? Theme.focusRing
             : control.hovered ? Theme.ink : Theme.controlBorder
     }
 }

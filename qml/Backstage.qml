@@ -5,7 +5,7 @@ import QtQuick.Layouts
 
 // Foxit-style File page (backstage, FOXIT_PARITY §1): a 210 px command list
 // on the leading side; Open shows "Recent Documents" and "Computer". Items
-// appear only when they work (Save, Print, Properties arrive with N5/N7).
+// appear only when they work (Print and Properties arrive with N7).
 Rectangle {
     id: stage
 
@@ -14,21 +14,26 @@ Rectangle {
     signal openFileRequested()
     signal preferencesRequested()
     signal exitRequested()
+    signal commandRequested(string command)   // one of the window's commands (Main.runCommand)
 
     color: Theme.raised
     Keys.onEscapePressed: closeRequested()
 
     // Keyboard and screen-reader focus moves into the page while it is shown
     // (otherwise keys went to the hidden document) and returns afterwards.
+    // Meanwhile Tab must not reach what lies under it.
     property Item returnFocus: null
+    property bool covering: false
     onVisibleChanged: {
         if (visible) {
             returnFocus = Window.activeFocusItem
+            covering = true
             Qt.callLater(() => openItem.forceActiveFocus(Qt.OtherFocusReason))
-        } else if (returnFocus && returnFocus.visible && returnFocus.enabled) {
-            returnFocus.forceActiveFocus(Qt.OtherFocusReason)
-            returnFocus = null
+            return
         }
+        covering = false
+        if (returnFocus && returnFocus.visible && returnFocus.enabled) returnFocus.forceActiveFocus(Qt.OtherFocusReason)
+        returnFocus = null
     }
 
     component StageItem: AbstractButton {
@@ -37,16 +42,18 @@ Rectangle {
         Layout.fillWidth: true
         Layout.leftMargin: 10
         Layout.rightMargin: 10
-        implicitHeight: 31 + Theme.scriptExtra
+        implicitHeight: (Theme.touch ? 40 : 31) + Theme.scriptExtra
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
         Accessible.role: Accessible.MenuItem
         Accessible.name: text
         background: Rectangle {
             radius: Theme.radiusSmall
-            color: stageItem.selected ? Theme.brand : stageItem.hovered ? Theme.hover : "transparent"
-            border.width: stageItem.visualFocus ? 2 : 0
-            border.color: Theme.focusRing
+            color: stageItem.selected ? Theme.brand : stageItem.down ? Theme.pressed : stageItem.hovered ? Theme.hover : "transparent"
+            border.width: Theme.markWidth(stageItem.visualFocus, stageItem.selected, stageItem.hovered)
+            border.color: Theme.markColor(stageItem.visualFocus)
         }
         contentItem: Text {
             leftPadding: 15
@@ -85,6 +92,9 @@ Rectangle {
                 spacing: 7   // Foxit: 31 px items on a 38 px pitch
                 StageItem { id: openItem; text: I18n.t("backstage.open"); selected: stage.page === "open"; onClicked: stage.page = "open" }
                 StageDivider {}
+                StageItem { text: I18n.t("save.qat"); enabled: readerController.activeIndex >= 0; onClicked: stage.commandRequested("save") }
+                StageItem { text: I18n.t("save.copyNext"); enabled: readerController.activeIndex >= 0; onClicked: stage.commandRequested("saveCopy") }
+                StageDivider {}
                 StageItem {
                     text: I18n.t("backstage.close")
                     enabled: readerController.activeIndex >= 0
@@ -98,6 +108,8 @@ Rectangle {
                 StageDivider {}
                 StageItem { text: I18n.t("backstage.skins"); selected: stage.page === "skins"; onClicked: stage.page = "skins" }
                 StageItem { text: I18n.t("backstage.preferences"); onClicked: stage.preferencesRequested() }
+                StageDivider {}
+                StageItem { text: I18n.t("cmd.about"); onClicked: stage.commandRequested("about") }
                 StageDivider {}
                 StageItem { text: I18n.t("backstage.exit"); onClicked: stage.exitRequested() }
                 Item { Layout.fillHeight: true }
@@ -174,13 +186,13 @@ Rectangle {
                     // Pinned files first (Foxit: pin to the Recent list).
                     model: preferences.recentFiles.filter(f => preferences.pinnedFiles.indexOf(f) >= 0)
                         .concat(preferences.recentFiles.filter(f => preferences.pinnedFiles.indexOf(f) < 0))
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: AtlasScrollBar {}
                     delegate: AbstractButton {
                         id: row
                         required property string modelData
                         readonly property string fileName: modelData.replace(/\\/g, "/").split("/").pop()
                         readonly property bool pinned: preferences.pinnedFiles.indexOf(modelData) >= 0
-                        width: ListView.view.width
+                        width: ListView.view.width - Theme.scrollBar
                         height: 54 + Theme.scriptExtra
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
@@ -191,7 +203,13 @@ Rectangle {
                             acceptedButtons: Qt.RightButton
                             onTapped: (point) => recentMenu.popup(row, point.position.x, point.position.y)
                         }
-                        Keys.onMenuPressed: recentMenu.popup(row, 0, row.height)
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        Keys.onPressed: event => {
+                            if (!AppState.isMenuKey(event)) return
+                            recentMenu.popup(row, 0, row.height)
+                            event.accepted = true
+                        }
                         AtlasMenu {
                             id: recentMenu
                             AtlasMenuItem { iconName: "open"; text: I18n.t("action.open"); onTriggered: { readerController.openLocalPath(row.modelData); stage.closeRequested() } }
@@ -207,7 +225,7 @@ Rectangle {
                             AtlasMenuItem { iconName: "dismiss"; text: I18n.t("backstage.removeRecent"); onTriggered: preferences.removeRecentFile(row.modelData) }
                         }
                         background: Rectangle {
-                            color: row.hovered ? Theme.hover : "transparent"
+                            color: row.down ? Theme.pressed : row.hovered ? Theme.hover : "transparent"
                             border.width: row.visualFocus ? 2 : 0
                             border.color: Theme.focusRing
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hover }
@@ -243,22 +261,18 @@ Rectangle {
                                     font.pixelSize: Theme.fontCaption
                                 }
                             }
-                            AtlasIconButton {
+                            AtlasToolButton {
                                 visible: row.pinned || row.hovered || activeFocus
-                                implicitWidth: 26
-                                implicitHeight: 26
                                 iconSize: 14
                                 iconName: "pin"
                                 iconColor: row.pinned ? Theme.accent : Theme.muted
-                                checkable: true
-                                checked: row.pinned
+                                choice: true
+                                on: row.pinned
                                 text: row.pinned ? I18n.t("backstage.unpin") : I18n.t("backstage.pin")
                                 onClicked: preferences.setPinned(row.modelData, !row.pinned)
                             }
-                            AtlasIconButton {
+                            AtlasToolButton {
                                 visible: row.hovered || activeFocus
-                                implicitWidth: 26
-                                implicitHeight: 26
                                 iconSize: 14
                                 iconName: "dismiss"
                                 text: I18n.t("backstage.removeRecent")
@@ -271,12 +285,11 @@ Rectangle {
         }
 
         // ---- Skins
-        ScrollView {
+        AtlasScrollView {
             id: skinsPage
             visible: stage.page === "skins"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            contentWidth: availableWidth
             contentHeight: skinsPanel.implicitHeight + 44
             Item {
                 width: skinsPage.availableWidth

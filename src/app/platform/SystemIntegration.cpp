@@ -49,10 +49,38 @@ bool atlasIsDefaultForPdf() {
 }
 #endif
 
+// False when the reader turned animations off in Windows; true elsewhere.
+bool systemAnimationsEnabled() {
+#ifdef Q_OS_WIN
+    BOOL animations = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE) return animations != FALSE;
+#endif
+    return true;
+}
+
 } // namespace
 
-// Not read here: asking Windows costs time that belongs after the first frame.
-SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent} {}
+// The registration is not read here: asking Windows costs time that belongs after the first frame.
+SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent}, animations_{systemAnimationsEnabled()} {
+    if (auto* app = QCoreApplication::instance()) app->installNativeEventFilter(this);
+}
+
+SystemIntegration::~SystemIntegration() {
+    if (auto* app = QCoreApplication::instance()) app->removeNativeEventFilter(this);
+}
+
+bool SystemIntegration::nativeEventFilter([[maybe_unused]] const QByteArray& type, [[maybe_unused]] void* message, qintptr*) {
+#ifdef Q_OS_WIN
+    if (static_cast<const MSG*>(message)->message == WM_SETTINGCHANGE) {
+        const bool now = systemAnimationsEnabled();
+        if (now != animations_) {
+            animations_ = now;
+            emit animationsChanged();
+        }
+    }
+#endif
+    return false;
+}
 
 bool SystemIntegration::supported() const {
 #ifdef Q_OS_WIN
@@ -90,14 +118,6 @@ bool SystemIntegration::openDefaultAppsSettings() {
 #else
     return false;
 #endif
-}
-
-bool systemAnimationsEnabled() {
-#ifdef Q_OS_WIN
-    BOOL animations = TRUE;
-    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE) return animations != FALSE;
-#endif
-    return true;
 }
 
 } // namespace atlas::app

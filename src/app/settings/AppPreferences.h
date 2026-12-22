@@ -28,6 +28,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
     Q_PROPERTY(int navPanelWidth READ navPanelWidth WRITE setNavPanelWidth NOTIFY navPanelChanged)
+    Q_PROPERTY(int rightPanelWidth READ rightPanelWidth WRITE setRightPanelWidth NOTIFY rightPanelChanged)
     Q_PROPERTY(QString rightPanel READ rightPanel WRITE setRightPanel NOTIFY rightPanelChanged)
     Q_PROPERTY(int defaultPageDisplay READ defaultPageDisplay WRITE setDefaultPageDisplay NOTIFY readingDefaultsChanged)
     Q_PROPERTY(int defaultZoom READ defaultZoom WRITE setDefaultZoom NOTIFY readingDefaultsChanged)
@@ -103,6 +104,8 @@ public:
     void setNavPanel(const QString& panel);
     [[nodiscard]] int navPanelWidth() const { return navPanelWidth_; }
     void setNavPanelWidth(int width);
+    [[nodiscard]] int rightPanelWidth() const { return rightPanelWidth_; }
+    void setRightPanelWidth(int width);
     // Right panel: "" hidden or "search".
     [[nodiscard]] QString rightPanel() const { return rightPanel_; }
     void setRightPanel(const QString& panel);
@@ -162,7 +165,7 @@ public:
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft = false, bool coverPage = false);
+                                  bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0);
     // Most recent first, at most kMaxRecentFiles paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
@@ -233,6 +236,7 @@ private:
     QString navPanel_;
     int navPanelWidth_{240};
     QString rightPanel_;
+    int rightPanelWidth_{300};
     int defaultPageDisplay_{1};
     int defaultZoom_{};
     int defaultReadingDirection_{};

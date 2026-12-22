@@ -34,15 +34,12 @@ DialogWindow {
         Keys.onReturnPressed: if (defaultButton.enabled) defaultButton.clicked()
         Keys.onEnterPressed: if (defaultButton.enabled) defaultButton.clicked()
 
-        ScrollView {
+        AtlasScrollView {
             id: bodyScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             Layout.preferredHeight: body.implicitHeight
-            contentWidth: availableWidth
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: body
                 width: bodyScroll.availableWidth

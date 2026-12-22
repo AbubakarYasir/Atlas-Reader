@@ -76,7 +76,6 @@ DialogWindow {
                 RowLayout {
                     spacing: Theme.sm
                     AtlasButton {
-                        kind: "primary"
                         iconName: "open"
                         text: I18n.t("about.visitDereksol")
                         onClicked: readerController.openExternalLink("https://dereksol.com")

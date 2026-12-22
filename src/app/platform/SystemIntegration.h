@@ -5,12 +5,13 @@
 // choose the default reader, so Atlas opens Settings at its own Default-apps
 // page; it never writes the user's choice itself.
 
+#include <QAbstractNativeEventFilter>
 #include <QObject>
 #include <QString>
 
 namespace atlas::app {
 
-class SystemIntegration final : public QObject {
+class SystemIntegration final : public QObject, private QAbstractNativeEventFilter {
     Q_OBJECT
     // Windows only; elsewhere every property is false and the buttons hide.
     Q_PROPERTY(bool supported READ supported CONSTANT)
@@ -19,8 +20,14 @@ class SystemIntegration final : public QObject {
     // .pdf opens with Atlas for the signed-in user.
     Q_PROPERTY(bool defaultPdfReader READ defaultPdfReader NOTIFY changed)
 
+    // Settings > Accessibility > Visual effects > Animation effects, as it is now.
+    // Off means Atlas draws every change at once.
+    Q_PROPERTY(bool animations READ animations NOTIFY animationsChanged)
+
 public:
     explicit SystemIntegration(QObject* parent = nullptr);
+    ~SystemIntegration() override;
+    [[nodiscard]] bool animations() const { return animations_; }
 
     [[nodiscard]] bool supported() const;
     [[nodiscard]] bool installed() const { return installed_; }
@@ -38,15 +45,15 @@ public:
 
 signals:
     void changed();
+    void animationsChanged();
 
 private:
+    bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
+
+    bool animations_{true};
     bool installed_{};
     bool allUsers_{};
     bool defaultPdfReader_{};
 };
-
-// Windows Settings > Accessibility > Visual effects > Animation effects.
-// False when the reader turned animations off; true elsewhere.
-[[nodiscard]] bool systemAnimationsEnabled();
 
 } // namespace atlas::app

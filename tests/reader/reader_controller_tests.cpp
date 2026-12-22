@@ -156,6 +156,8 @@ int main(int argc, char* argv[]) {
             atlas::app::ReaderController restored{toPath(profileDirectory)};
             require(restored.restoreEnabled(), "The restoration choice must survive restart.");
             require(restored.rowCount() == 2, "Restart must recreate both path-only reader sessions.");
+            require(restored.wasRestored(restored.data(restored.index(0), atlas::app::ReaderController::SessionIdRole).toULongLong())
+                        && !restored.wasRestored(99999), "Atlas knows which books came back by themselves.");
             require(restored.activeIndex() == 0, "The tab that was in front comes back in front.");
             require(waitForStatus(restored, 0, QStringLiteral("ready")),
                 "The unencrypted restored session must reopen successfully.");

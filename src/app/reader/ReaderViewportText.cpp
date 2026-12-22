@@ -28,6 +28,7 @@ bool followsText(int tool) {
 
 namespace {
 constexpr qreal kDragThreshold = 4.0;
+constexpr qreal kTurnPull = 80.0;     // how far past its end the Hand pulls a page to turn it
 }
 
 // ------------------------------------------------------------ text worker
@@ -217,21 +218,29 @@ void ReaderViewport::clearSearch() {
 
 // ------------------------------------------------------------- selection
 
-void ReaderViewport::onSelected(quint64 requestId, int page, const QString& text, const QVariantList& rects) {
+void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QVariantList& pages) {
     if ((requestId & kPageTextBit) != 0) {
         if (requestId != (kPageTextBit | pageTextRequest_)) return;
         const QString plain = text.normalized(QString::NormalizationForm_KC).simplified();
         if (plain != pageText_) { pageText_ = plain; emit pageTextChanged(); }
         return;
     }
-    if (requestId != selectionRequest_) return;
-    selectionPage_ = page;
-    selectionRects_ = rects;
-    selectedText_ = text;
-    selectionArrived_ = true;
+    selectionBusy_ = false;
+    const bool wanted = requestId == selectionRequest_;
+    if (wanted) {
+        selection_.clear();
+        for (const QVariant& value : pages) {
+            const QVariantMap part = value.toMap();
+            selection_.push_back({part.value(QStringLiteral("page")).toInt(), part.value(QStringLiteral("rects")).toList()});
+        }
+        selectedText_ = text;
+        selectionArrived_ = true;
+    }
+    if (nextSelection_) askSelection(std::exchange(nextSelection_, nullptr));
+    if (!wanted) return;
     emit selectionChanged();
     update();
-    if (markupPending_ >= 0) markWhenSelected();
+    if (selectionArrived_ && markupPending_ >= 0) markWhenSelected();
 }
 
 void ReaderViewport::copySelection() {
@@ -248,17 +257,14 @@ void ReaderViewport::copySelection() {
 
 void ReaderViewport::selectAllOnPage() {
     if (!textWorker_ || currentPage_ < 1) return;
-    const quint64 id = ++selectionRequest_;
-    const int page = currentPage_ - 1;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, page] { worker->selectPage(id, page); },
-                              Qt::QueuedConnection);
+    askSelection([worker = textWorker_, page = currentPage_ - 1](quint64 id) { worker->selectPage(id, page); });
 }
 
 void ReaderViewport::clearSelection() {
     ++selectionRequest_;
-    if (selectedText_.isEmpty() && selectionRects_.isEmpty()) return;
-    selectionPage_ = -1;
-    selectionRects_.clear();
+    nextSelection_ = nullptr;
+    if (selectedText_.isEmpty() && selection_.empty()) return;
+    selection_.clear();
     selectedText_.clear();
     emit selectionChanged();
     update();
@@ -457,6 +463,13 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     pressPos_ = event->position();
     pressScroll_ = {contentX_, contentY_};
     pressPage_ = pageAtContent(toContent(pressPos_));
+    if (pressPage_) pressPoints_ = contentToPoints(*pressPage_, toContent(pressPos_));
+    turnedNow_ = false;
+    // A click on the other page of the spread makes that one the current page.
+    if (pressPage_ && currentPage_ > 0 && layout_.rowOf(*pressPage_) == layout_.rowOf(static_cast<std::size_t>(currentPage_ - 1))) {
+        askedPage_ = pressPage_;
+        updateCurrentPage();
+    }
     if (annotationPress(event)) {
         if (gesture_ == Gesture::none) pressed_ = false; // the click did all there was to do
         event->accept();
@@ -465,6 +478,25 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     if (tool_ == HandTool) updateToolCursor();
     if (followsText(tool_)) clearSelection();
     event->accept();
+}
+
+// The Hand moves inside the page. In the layouts that show one page at a time a
+// clear pull past its end turns it, once for each drag.
+void ReaderViewport::dragPage(qreal target, QPointF at) {
+    if (!singlePageMode() || layout_.rows().empty()) {
+        setContentY(target);
+        return;
+    }
+    const auto [low, high] = rowScrollRange(singleRow_);
+    showRow(singleRow_, target);
+    const qreal over = target > high ? target - high : std::min(0.0, target - low);
+    if (turnedNow_ || std::abs(over) < kTurnPull) return;
+    const auto before = singleRow_;
+    scrollBy(over);
+    if (singleRow_ == before) return;
+    turnedNow_ = true;
+    pressPos_ = at;
+    pressScroll_ = {contentX_, contentY_};
 }
 
 void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
@@ -480,7 +512,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     switch (tool_) {
     case HandTool:
         setContentX(pressScroll_.x() - delta.x());
-        setContentY(pressScroll_.y() - delta.y());
+        dragPage(pressScroll_.y() - delta.y(), event->position());
         break;
     case SelectTool:
     case HighlightTool:
@@ -489,8 +521,9 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     case SquigglyTool:
         if (pressPage_) {
             if (!std::exchange(selectingText_, true)) emit drawingChanged();
-            selectText(*pressPage_, contentToPoints(*pressPage_, toContent(pressPos_)),
-                       contentToPoints(*pressPage_, toContent(event->position())));
+            dragPos_ = event->position();
+            if (dragPos_.y() < 0 || dragPos_.y() > height()) edgeTimer_.start();
+            selectTo(dragPos_);
         }
         break;
     default:
@@ -527,10 +560,8 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
 
 void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
     if (followsText(tool_)) {
-        // Double-click selects the word under the pointer (tiny drag box).
         if (const auto page = pageAtContent(toContent(event->position()))) {
-            const QPointF at = contentToPoints(*page, toContent(event->position()));
-            selectText(*page, at - QPointF{2, 0}, at + QPointF{2, 0});
+            selectWord(*page, contentToPoints(*page, toContent(event->position())));
             if (tool_ != SelectTool) markWhenSelected();
         }
     } else if (tool_ == HandTool || tool_ == SelectAnnotationTool) {
@@ -599,9 +630,11 @@ void ReaderViewport::finishSnapshot(const QRectF& itemRect) {
     const QImage frame = w->grabWindow();
     if (frame.isNull()) return;
     const qreal dpr = frame.devicePixelRatio() > 0 ? frame.devicePixelRatio() : 1.0;
-    const QPointF origin = mapToScene(itemRect.topLeft());
+    const QRectF area = itemRect.intersected(boundingRect()); // not the panels beside the page
+    if (area.isEmpty()) return;
+    const QPointF origin = mapToScene(area.topLeft());
     const QRect crop{static_cast<int>(origin.x() * dpr), static_cast<int>(origin.y() * dpr),
-                     static_cast<int>(itemRect.width() * dpr), static_cast<int>(itemRect.height() * dpr)};
+                     static_cast<int>(area.width() * dpr), static_cast<int>(area.height() * dpr)};
     const QImage image = frame.copy(crop);
     if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setImage(image);
     emit snapshotCopied();
@@ -653,8 +686,12 @@ void ReaderViewport::fitVisible() {
 }
 
 bool ReaderViewport::goToLabel(const QString& label) {
-    const QString wanted = label.trimmed();
+    QString wanted = label.trimmed();
     if (wanted.isEmpty()) return false;
+    // Arabic and Urdu keyboards type their own digits.
+    for (QChar& c : wanted) {
+        if (c.unicode() > 0x7f && c.isDigit()) c = QLatin1Char(static_cast<char>('0' + c.digitValue()));
+    }
     bool numeric = false;
     const int number = wanted.toInt(&numeric);
     // A printed label wins over the physical number when both exist ("12" may be page 20).

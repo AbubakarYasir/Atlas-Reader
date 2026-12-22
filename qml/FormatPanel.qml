@@ -81,8 +81,7 @@ Rectangle {
                 color: Theme.ink
                 font.pixelSize: Theme.fontBody
             }
-            AtlasIconButton {
-                implicitWidth: 26; implicitHeight: 26; iconSize: 14; cornerRadius: 2
+            AtlasToolButton {
                 iconName: "dismiss"
                 text: I18n.t("action.close")
                 onClicked: panel.closeRequested()
@@ -195,19 +194,21 @@ Rectangle {
                         implicitWidth: Theme.touch ? 40 : 28
                         implicitHeight: (Theme.touch ? 36 : 28)
                         hoverEnabled: true
-                        checked: Math.abs(now - modelData) < 0.01
+                        readonly property bool on: Math.abs(now - modelData) < 0.01
                         text: I18n.t("comment.points", modelData)
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: text
-                        Accessible.checked: checked
+                        Accessible.checked: on
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
                         ToolTip.visible: hovered || visualFocus
-                        ToolTip.delay: 500
+                        ToolTip.delay: Theme.tipDelay
                         ToolTip.text: text
                         onClicked: panel.eraser ? preferences.eraserSize = modelData : panel.apply({ width: modelData })
                         background: Rectangle {
                             radius: Theme.radiusSmall
-                            color: preset.checked ? Theme.pressed : preset.hovered ? Theme.hover : "transparent"
-                            border.width: preset.visualFocus ? 2 : preset.checked ? 1 : 0
+                            color: preset.on ? Theme.pressed : preset.hovered ? Theme.hover : "transparent"
+                            border.width: preset.visualFocus || preset.on && Theme.highContrast ? 2 : preset.on ? 1 : 0
                             border.color: preset.visualFocus ? Theme.focusRing : Theme.controlBorder
                         }
                         contentItem: Item {

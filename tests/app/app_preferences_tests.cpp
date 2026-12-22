@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
             migrated.setDefaultReadingDirection(1);
             migrated.savePosition(QStringLiteral("C:/books/urdu.pdf"), 7, 1.0, 1, 2, true);
             migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
-            migrated.savePosition(QStringLiteral("C:/books/cover.pdf"), 4, 1.0, 1, 2, false, true);
+            migrated.savePosition(QStringLiteral("C:/books/cover.pdf"), 4, 1.0, 1, 2, false, true, 0.25, 0.5);
             migrated.setWrapBookmarks(true);
             migrated.setThemeColor(3);
             atlas::app::AppPreferences reread{old};
@@ -141,6 +141,9 @@ int main(int argc, char** argv) {
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
                     "Each book keeps its own reading direction.");
+            require(reread.positionFor(QStringLiteral("C:/books/cover.pdf")).value(QStringLiteral("down")).toDouble() == 0.25
+                        && reread.positionFor(QStringLiteral("C:/books/cover.pdf")).value(QStringLiteral("across")).toDouble() == 0.5,
+                    "The part of the page comes back too.");
             require(reread.positionFor(QStringLiteral("C:/books/cover.pdf")).value(QStringLiteral("coverPage")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("coverPage")).toBool(),
                     "Each book remembers whether its cover stands alone.");

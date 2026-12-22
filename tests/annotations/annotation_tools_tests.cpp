@@ -187,6 +187,21 @@ void checkText() {
     require(r.notes->editor().all().front()->kind == Kind::highlight && r.notes->selection().size() == 1, "Marked and selected.");
     require(r.view->selectedText().isEmpty() && r.view->tool() == View::HandTool, "The text selection is gone.");
     r.view->setProperty("inkColor", QColor{Qt::black});
+    // The arrows move the page, not the words' mark. A double click takes the whole word.
+    const Quad marked = r.notes->editor().all().front()->quads.front();
+    const double at = r.view->contentY();
+    r.key(Qt::Key_Down);
+    require(r.notes->editor().all().front()->quads.front() == marked && r.view->contentY() > at, "Over a highlight the arrows scroll.");
+    r.view->setProperty("contentY", at);
+    r.key(Qt::Key_Escape);
+    require(r.notes->selection().isEmpty(), "Esc lets go of it.");
+    r.view->setTool(View::SelectTool);
+    for (const auto step : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) r.mouse(step, r.at(0.18, 0.095));
+    waitFor([&] { return !r.view->selectedText().isEmpty(); }, "a word");
+    require(r.view->selectedText() == QStringLiteral("Reading"), "A double click takes the word: " + r.view->selectedText().toStdString());
+    r.key(Qt::Key_Escape);
+    require(r.view->selectedText().isEmpty(), "Esc lets go of the words.");
+    r.view->setTool(View::HandTool);
     const QString typed = r.view->addText(0, 0.9, 0.5, QStringLiteral("ایک نوٹ"), 14);
     const Rect box = r.notes->editor().find(typed.toStdString())->rect;
     require(box.right <= 0.905 && box.left > 0.6, "Urdu is typed towards the left.");
@@ -236,6 +251,30 @@ void checkTurnedAndZoomed() {
     require(near(r.pixel(r.at(0.25, 0.5)), Qt::blue), "And in its place when turned back.");
 }
 
+// Words picked from one page to the next are one selection. Marked, they are a mark on each page and one Undo.
+void checkAcrossPages() {
+    Reader r{writeBook};
+    waitFor([&] { return r.view->property("textReady").toBool(); }, "the text");
+    r.view->setZoom(0.5);
+    settle(300);
+    r.measure();
+    const QPointF from = r.at(0.45, 0.095);
+    const QPointF to = r.at(0.2, 1.115);
+    r.view->setTool(View::SelectTool);
+    r.drag({from, to});
+    waitFor([&] { return r.view->selectedText().contains(u'\n'); }, "words on both pages");
+    const QString words = r.view->selectedText();
+    require(words.startsWith(QStringLiteral("wi")) || words.contains(QStringLiteral("a pen\nS")), "From here to there: " + words.toStdString());
+    r.drag({to, from});
+    settle(200);
+    require(r.view->selectedText() == words, "Upwards the same words: " + r.view->selectedText().toStdString());
+    r.view->setTool(View::UnderlineTool);
+    r.drag({from, to});
+    waitFor([&] { return r.notes->count() == 2; }, "a mark on each page");
+    require(r.notes->editor().onPage(0).size() == 1 && r.notes->editor().onPage(1).size() == 1, "One on each.");
+    require(r.notes->undo() && r.notes->count() == 0, "One Undo takes both.");
+}
+
 void checkPdfAnnotations() {
     if (QpdfInspector::locate().isEmpty()) {
         std::cout << "qpdf not found; the PDF part was skipped.\n";
@@ -255,9 +294,13 @@ void checkPdfAnnotations() {
     require(!near(r.pixel(from), Qt::white, 4), "The PDF engine draws it.");
     r.drag({from, from + QPointF{0, 0.45 * r.size.height()}});
     settle(600);
-    require(near(r.pixel(from), Qt::white, 4), "Moved away from its old place: " + hex(r.pixel(from)));
-    require(!near(r.pixel(from + QPointF{0, 0.45 * r.size.height()}), Qt::white, 4), "To the new one.");
-    r.notes->clearSelection();
+    require(!r.notes->canUndo(), "A mark on words stays on its words.");
+    r.view->setProperty("contentY", 0.0);
+    r.notes->select({highlight->id});
+    r.key(Qt::Key_Delete);
+    settle(600);
+    r.measure();
+    require(near(r.pixel(from), Qt::white, 4), "Deleted, it leaves the page: " + hex(r.pixel(from)));
     require(r.notes->undo(), "Undo.");
     settle(600);
     require(!near(r.pixel(from), Qt::white, 4), "Back as the PDF has it.");
@@ -274,7 +317,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting},
-        {"text", checkText}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"across", checkAcrossPages}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

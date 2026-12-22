@@ -99,7 +99,7 @@ The table below is the earlier warm palette, kept for history; the values above 
 
 The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, Offline, Locked) each get **an icon plus text**. Color only supports them.
 
-**High contrast:** when Windows contrast themes are active, use system colors (`palette`) for every token and drop shadows and soft fills. System theme beats the brand palette.
+**High contrast:** when Windows contrast themes are active, use system colors (`palette`) for every token and drop shadows and soft fills. A line then says what a fill said: 1 px under the mouse, 2 px for what is chosen (`Theme.markWidth`). System theme beats the brand palette.
 
 **Reading themes (N4.5):** Paper (default), Sepia, Dark and an optional *Invert page colors* that changes rendering only and never the PDF. UI theme and page theme are set separately.
 
@@ -140,18 +140,24 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 |---|---|
 | `AtlasButton` | Primary (accent fill), Secondary (border), Quiet (text), Danger. One primary per view. |
 | `AtlasIconButton` | Always has a tooltip and an accessible name; 32 px target. |
+| A button or menu row that shows a state | `choice: true` and `on:` bound to the state. Never Qt's `checked`: a click changes that by itself and the mark goes out. |
+| Buttons of the title bar, ribbon, panels and status bar | A click leaves the keyboard on the page (`Qt.TabFocus`). Tab still reaches them; Enter and Space press them. |
 | `RibbonButton`, `RibbonSmallButton` | Every one has a `help` sentence, shown in the `HelpCard` and read by screen readers. `split` gives the picture its own command. |
 | `HelpCard` | One for a whole bar. Name, shortcut and one sentence saying what the command does, never the name again. Opens after 600 ms, at once when the mouse goes along the bar, closes on a press. |
 | `AtlasTextField` | Label above, never placeholder-as-label; `controlBorder`; inline error with icon and text. |
 | `AtlasTabStrip` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
-| `AtlasSidePanel` | Collapsible, resizable, remembers width; drawer when narrow. |
+| `PanelSplitter` | The edge of a side panel: drag, arrow keys, double-click to hide the panel. The width is remembered. |
+| Side panels in a narrow window (under 900 px) | One at a time. Search or Format takes the place of the open panel, which comes back when they close. |
+| `AtlasToolButton` | The small icon button of panels, bars and tabs: 26 px, 40 px in touch mode. |
 | `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |
 | `AtlasBanner` | Info, warning, error; icon + one sentence + at most two actions. |
-| `AtlasEmptyState` | One explanation + one primary action (for example, *No folders yet → Add folder*). |
+| `AtlasEmptyState` | One explanation + one primary action (for example, *No books yet → Add Folder*). |
 | `AtlasDialog` / `AtlasSheet` | Only for destructive or preview decisions; buttons follow platform order. |
 | `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
-| `AtlasProgress` | Inline and calm; appears only when work is perceptible (over about 400 ms). |
-| `AtlasToast` / announcer | Non-modal results, also announced to Narrator without moving focus. |
+| `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
+| Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
+| `AtlasScrollBar`, `AtlasScrollView` | Always seen when there is more to see: 5 px thumb, 8 px under the mouse, 16 px in touch mode, never shorter than 28 px. Thumb `controlBorder`, at least 3:1. |
+| `TipSurface` | The paper of everything that floats. `edge` border and a shadow, so a dialog has an edge in the dark theme. |
 
 ### 5.1 Window types (owner directive, 2026-12-10)
 
@@ -189,11 +195,14 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 
 | Action | Keys |
 |---|---|
-| Open PDF | `Ctrl+O` (in the Library, *Add folder* is on its button and `Ctrl+Shift+O`) |
+| Open PDF | `Ctrl+O` (in the Library, *Add Folder* is on its button and `Ctrl+Shift+O`) |
 | Close tab / all tabs / exit | `Ctrl+W` or `Ctrl+F4` / `Ctrl+Shift+W` / `Ctrl+Q` |
 | Preferences | `Ctrl+K` |
 | Collapse or pin the ribbon | `Ctrl+F11` |
-| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` (the Library is one of them) |
+| Next / previous part of the window | `F6` / `Shift+F6`: title bar, ribbon, tabs, side panel, page |
+| Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it |
+| Side panel width | `←` / `→` on its edge |
 | Title-bar search / Command Center | `Alt+Q` (N5.3: ↑/↓ choose, Enter runs, Esc closes) |
 | Find in the Library | `Ctrl+F` |
 | Find in document / next / previous | `Ctrl+F` / `F3` / `Shift+F3`; Search panel `Ctrl+Shift+F` |
@@ -208,13 +217,14 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Read mode / Full screen | `Ctrl+H` / `F11` (`Esc` exits either) |
 | Back / Forward (history) | `Alt+←` / `Alt+→` (temporal, not mirrored in RTL) |
 | Add bookmark | `Ctrl+B` (N5.3: opens the Bookmarks panel and names the new bookmark at once) |
-| Move bookmark / nest under the one above / move out | `Alt+↑` `Alt+↓` / `Alt+→` / `Alt+←` (Bookmarks panel; nest/move-out mirrored in RTL) |
+| Move bookmark / nest under the one above / move out | `Alt+Shift+↑` `Alt+Shift+↓` / `Alt+Shift+→` / `Alt+Shift+←` (Bookmarks panel, the keys of Word's outline; nest/move-out mirrored in RTL). `Alt+←` alone is always Back |
 | Save bookmarks into the PDF | `Ctrl+S` (N5.4; first save of a book shows what will change) |
 | Save a copy with bookmarks | `Ctrl+Shift+S` (N5.4; for read-only, in-use, signed or certified books) |
 | Print | `Ctrl+P` (N7) |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` (N5.3: bookmark edits in the open book; text fields keep their own) |
 | Rename / delete / activate | `F2` / `Delete` / `Enter` |
-| Context menu | `Shift+F10` or the Menu key |
+| Context menu | `Shift+F10` or the Menu key, on the page, tabs, books, recent files, bookmarks and comments |
+| Stop, let go, put the tool away | `Esc` ends what is going on; otherwise it clears the selection and returns to the Hand in one press; the next press leaves Read mode or Full screen |
 
 Shortcuts appear in tooltips and menus, and their labels are localized; the keys themselves are the same in every language. Trees use standard arrow semantics (mirrored in RTL).
 

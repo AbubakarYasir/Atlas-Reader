@@ -10,6 +10,7 @@ AtlasTextField {
     id: control
 
     readonly property int iconBox: 28
+    property bool escClears: true // a bar that closes on Esc at once says no
     signal cleared()
 
     // Placed explicitly by the interface direction, so the magnifier always
@@ -28,7 +29,7 @@ AtlasTextField {
     }
 
     Keys.onEscapePressed: (event) => {
-        if (text.length > 0) { clear(); event.accepted = true }
+        if (escClears && text.length > 0) { clear(); event.accepted = true }
         else event.accepted = false
     }
 
@@ -54,7 +55,7 @@ AtlasTextField {
         Accessible.role: Accessible.Button
         Accessible.name: I18n.t("search.clear")
         ToolTip.visible: hovered
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: I18n.t("search.clear")
         onClicked: { control.clear(); control.forceActiveFocus() }
         background: Rectangle {

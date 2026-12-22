@@ -90,7 +90,7 @@ Rectangle {
             model: panel.fields
             keyNavigationEnabled: true
             activeFocusOnTab: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.signatures")
             Keys.onReturnPressed: if (currentItem) currentItem.clicked()

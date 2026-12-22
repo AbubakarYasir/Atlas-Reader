@@ -359,6 +359,26 @@ void testTextSearch() {
     require(findMatches(u"\u06a9\u062a\u0627\u0628 \u06cc\u06c1", u"\u0643\u062a\u0627\u0628", any).size() == 1, "Kaf and keheh must match.");
     require(countWords(u"\u0628\u0633\u0645 \u0627\u0644\u0644\u0647, the end.") == 4, "Word Count must count mixed-script words.");
     require(findMatches(u"abc", u"", any).empty(), "An empty query finds nothing.");
+    // A phrase goes on over the end of a printed line, and over a word divided there.
+    const std::u16string lines = u"the end\r\nof the  line and a divi\uFFFE\r\nded word";
+    const auto over = findMatches(lines, u"end of the line", any);
+    require(over.size() == 1 && over[0].start == 4 && lines.substr(over[0].start, over[0].length) == u"end\r\nof the  line",
+            "A phrase over a line end is found, and all of it is marked.");
+    require(findMatches(lines, u"divided word", any).size() == 1, "A word divided at a line end is found whole.");
+    require(findMatches(u"\u0642\u0627\u0644\r\n\u0627\u0644\u0644\u0647", u"\u0642\u0627\u0644 \u0627\u0644\u0644\u0647", any).size() == 1, "In Arabic too.");
+    // Letters of transliteration, Greek and Cyrillic have capitals as well.
+    require(findMatches(u"\u1E24ad\u012Bth, \u1E62a\u1E25\u012B\u1E25, \u0100", u"\u1E25ad\u012Bth", any).size() == 1, "Hadith with a dotted capital.");
+    require(findMatches(u"\u0100l \u015Aiva \u0391\u0392 \u0416", u"\u0101l", any).size() == 1
+                && findMatches(u"\u0391\u0392", u"\u03B1\u03B2", any).size() == 1 && findMatches(u"\u0416", u"\u0436", any).size() == 1,
+            "Macrons, Greek and Cyrillic.");
+    require(findMatches(u"\u1E24", u"\u1E25", exact).empty(), "Match Case still tells them apart.");
+    const auto word = [](std::u16string_view text, std::size_t at) {
+        const auto found = atlas::reader::wordAt(text, at);
+        return std::u16string{text.substr(found.start, found.length)};
+    };
+    require(word(u"a well-known don't.", 3) == u"well" && word(u"a well-known don't.", 15) == u"don't", "The word under the pointer.");
+    require(word(u"\u0642\u064E\u0627\u0644\u064E \u0647\u0648", 2) == u"\u0642\u064E\u0627\u0644\u064E", "With its harakat.");
+    require(word(u"one two", 3).empty() && word(u"one", 9).empty(), "Nothing between words or past the end.");
 }
 
 void testSpreads() {
@@ -412,6 +432,13 @@ void testViewHistory() {
     dedupe.recordJump({3, 0.10});
     dedupe.recordJump({3, 0.11});
     require(dedupe.back({50, 0.0}) && !dedupe.canGoBack(), "Nearby positions must collapse into one entry.");
+    ViewHistory zoomed;
+    zoomed.recordJump({3, 0.10, 0.2, 3.0});
+    zoomed.recordJump({3, 0.10, 0.0, 1.0});
+    const auto place = zoomed.back({9, 0.0, 0.0, 1.0});
+    require(place && place->zoom == 1.0, "The zoom belongs to the place.");
+    const auto older = zoomed.back(*place);
+    require(older && older->zoom == 3.0 && older->across == 0.2, "The same spot at another zoom is another place.");
     ViewHistory capped;
     for (std::size_t i = 0; i < ViewHistory::kMaxEntries + 20; ++i) capped.recordJump({i, 0.0});
     std::size_t steps = 0;

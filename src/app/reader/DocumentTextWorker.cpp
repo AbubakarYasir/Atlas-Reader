@@ -38,6 +38,8 @@
 #include <cmath>
 #include <chrono>
 #include <functional>
+#include <limits>
+#include <optional>
 
 namespace atlas::app {
 
@@ -497,10 +499,72 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, bool mat
     emit searchBatch(searchId, batch, count, count, true);
 }
 
-void DocumentTextWorker::select(quint64 requestId, int page, QPointF start, QPointF end) {
-    if (!document_ || page < 0 || page >= document_->pageCount()) return;
-    const QPdfSelection selection = document_->getSelection(page, start, end);
-    emit selected(requestId, page, selection.text(), rectsOf(selection));
+// The letter at a place. Beside the lines it can be the nearest one; -1 when there is none.
+int DocumentTextWorker::letterAt(int page, QPointF at, bool nearest) const {
+    // Two ends inside one letter select nothing in Qt, so wide letters need a wider reach.
+    for (const qreal reach : {2.0, 6.0, 12.0, 24.0}) {
+        const QPdfSelection found = document_->getSelection(page, at - QPointF{reach, 0}, at + QPointF{reach, 0});
+        if (!found.isValid() || found.text().isEmpty()) continue;
+        int letter = found.startIndex();
+        qreal least = std::numeric_limits<qreal>::max();
+        for (int i = found.startIndex(); i <= found.endIndex(); ++i) {
+            const QRectF box = document_->getSelectionAtIndex(page, i, 1).boundingRectangle();
+            if (box.isEmpty()) continue;
+            const qreal away = std::max({box.left() - at.x(), at.x() - box.right(), 0.0});
+            if (away < least) { least = away; letter = i; }
+        }
+        return std::max(0, letter);
+    }
+    if (!nearest) return -1;
+    std::optional<QPointF> place;
+    qreal least = std::numeric_limits<qreal>::max();
+    for (const QPolygonF& line : document_->getAllText(page).bounds()) {
+        const QRectF box = line.boundingRect();
+        if (box.width() < 2 || box.height() < 2) continue;
+        const QPointF inside{std::clamp(at.x(), box.left() + 1, box.right() - 1), std::clamp(at.y(), box.top() + 1, box.bottom() - 1)};
+        const qreal away = std::hypot(inside.x() - at.x(), inside.y() - at.y());
+        if (away < least) { least = away; place = inside; }
+    }
+    return place ? letterAt(page, *place, false) : -1;
+}
+
+void DocumentTextWorker::select(quint64 requestId, int page, QPointF start, int lastPage, QPointF end) {
+    if (!document_ || page < 0 || lastPage < page || lastPage >= document_->pageCount()) {
+        emit selected(requestId, {}, {});
+        return;
+    }
+    QStringList text;
+    QVariantList pages;
+    const auto take = [&](int on, const QPdfSelection& part) {
+        if (!part.isValid() || part.text().isEmpty()) return;
+        text.push_back(part.text());
+        pages.push_back(QVariantMap{{QStringLiteral("page"), on}, {QStringLiteral("rects"), rectsOf(part)}});
+    };
+    if (page == lastPage) take(page, document_->getSelection(page, start, end));
+    if (pages.isEmpty() && (page != lastPage || std::hypot(end.x() - start.x(), end.y() - start.y()) > 8)) {
+        for (int on = page; on <= lastPage; ++on) {
+            const int last = static_cast<int>(document_->getAllText(on).text().size()) - 1;
+            int from = on == page ? letterAt(on, start, true) : 0;
+            int to = on == lastPage ? letterAt(on, end, true) : last;
+            if (last < 0 || from < 0 || to < 0) continue;
+            if (from > to) std::swap(from, to);
+            take(on, document_->getSelectionAtIndex(on, from, std::min(to, last) - from + 1));
+        }
+    }
+    emit selected(requestId, text.join(u'\n'), pages);
+}
+
+// The word at a place: a double click.
+void DocumentTextWorker::selectWord(quint64 requestId, int page, QPointF at) {
+    const int letter = document_ && page >= 0 && page < document_->pageCount() ? letterAt(page, at, false) : -1;
+    const auto word = letter < 0 ? atlas::reader::TextMatch{}
+                                 : atlas::reader::wordAt(toU16(document_->getAllText(page).text()), static_cast<std::size_t>(letter));
+    if (word.length == 0) {
+        emit selected(requestId, {}, {});
+        return;
+    }
+    const QPdfSelection whole = document_->getSelectionAtIndex(page, static_cast<int>(word.start), static_cast<int>(word.length));
+    emit selected(requestId, whole.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rectsOf(whole)}}});
 }
 
 void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
@@ -527,7 +591,7 @@ void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
 void DocumentTextWorker::selectPage(quint64 requestId, int page) {
     if (!document_ || page < 0 || page >= document_->pageCount()) return;
     const QPdfSelection selection = document_->getAllText(page);
-    emit selected(requestId, page, selection.text(), rectsOf(selection));
+    emit selected(requestId, selection.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rectsOf(selection)}}});
 }
 
 void DocumentTextWorker::links(int page) {

@@ -117,8 +117,8 @@ ApplicationWindow {
         property bool penPressure
         property int pressureResponse
         property bool steadyPen
-        property bool clearHistory
         property bool hasHistory
+        property bool historyCleared
     }
     function load() {
         draft.restoreSession = readerController.restoreEnabled
@@ -146,10 +146,10 @@ ApplicationWindow {
         draft.penPressure = preferences.penPressure
         draft.pressureResponse = preferences.pressureResponse
         draft.steadyPen = preferences.steadyPen
-        draft.clearHistory = false
+        draft.historyCleared = false
         draft.hasHistory = preferences.hasHistory()
     }
-    readonly property bool dirty: draft.clearHistory || draft.restoreSession !== readerController.restoreEnabled
+    readonly property bool dirty: draft.restoreSession !== readerController.restoreEnabled
         || draft.touchMode !== preferences.touchMode
         || draft.rememberPosition !== preferences.rememberPosition
         || draft.defaultPageDisplay !== preferences.defaultPageDisplay
@@ -175,7 +175,6 @@ ApplicationWindow {
         || draft.pressureResponse !== preferences.pressureResponse
         || draft.steadyPen !== preferences.steadyPen
     function apply() {
-        if (draft.clearHistory) preferences.clearHistory()
         readerController.restoreEnabled = draft.restoreSession
         preferences.touchMode = draft.touchMode
         preferences.rememberPosition = draft.rememberPosition
@@ -287,7 +286,7 @@ ApplicationWindow {
                             required property int index
                             readonly property bool selected: win.page === modelData.id
                             width: ListView.view.width
-                            height: 30 + Theme.scriptExtra
+                            height: (Theme.touch ? 40 : 30) + Theme.scriptExtra
                             text: I18n.t(modelData.key)
                             focusPolicy: Qt.NoFocus
                             hoverEnabled: true
@@ -297,7 +296,7 @@ ApplicationWindow {
                             Accessible.selected: selected
                             background: Rectangle {
                                 radius: Theme.radiusSmall
-                                color: cat.selected ? Theme.selectedRow : cat.hovered ? Theme.pressed : "transparent"
+                                color: cat.selected ? Theme.selectedRow : cat.down ? Theme.pressed : cat.hovered ? Theme.hover : "transparent"
                                 border.width: cat.selected && categoryList.activeFocus && categoryList.keyboardUsed ? 2 : 0
                                 border.color: Theme.focusRing
                                 Rectangle {   // selection marker: shape as well as colour
@@ -344,13 +343,10 @@ ApplicationWindow {
             }
 
             // the selected page
-            ScrollView {
+            AtlasScrollView {
                 id: pageScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentWidth: availableWidth
-                clip: true
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                 ColumnLayout {
                     width: pageScroll.availableWidth
@@ -424,10 +420,15 @@ ApplicationWindow {
                                 AtlasButton {
                                     iconName: "history"
                                     text: I18n.t("prefs.clearHistory")
-                                    enabled: draft.hasHistory && !draft.clearHistory
-                                    onClicked: draft.clearHistory = true
+                                    enabled: draft.hasHistory
+                                    onClicked: {
+                                        preferences.clearHistory()
+                                        draft.hasHistory = false
+                                        draft.historyCleared = true
+                                        Accessible.announce(I18n.t("prefs.historyCleared"))
+                                    }
                                 }
-                                SettingsHint { visible: draft.clearHistory; text: I18n.t("prefs.clearHistoryPending") }
+                                SettingsHint { visible: draft.historyCleared; text: I18n.t("prefs.historyCleared") }
                             }
                         }
 

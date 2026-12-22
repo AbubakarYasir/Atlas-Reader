@@ -32,7 +32,7 @@ void prepareModule(const QDir& dir) {
     const QDir source(QStringLiteral(ATLAS_QML_DIR));
     QByteArray module = "singleton Theme 1.0 Theme.qml\nsingleton I18n 1.0 I18n.qml\n";
     require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
-    for (const QString name : {QStringLiteral("TipSurface"), QStringLiteral("AtlasMenu"), QStringLiteral("AtlasMenuItem"), QStringLiteral("AtlasMenuSeparator")}) {
+    for (const QString name : {QStringLiteral("TipSurface"), QStringLiteral("AtlasScrollBar"), QStringLiteral("AtlasMenu"), QStringLiteral("AtlasMenuItem"), QStringLiteral("AtlasMenuSeparator")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }

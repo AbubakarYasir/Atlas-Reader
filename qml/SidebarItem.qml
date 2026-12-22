@@ -20,6 +20,8 @@ ItemDelegate {
     rightPadding: Theme.sm
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    Keys.onReturnPressed: clicked()
+    Keys.onEnterPressed: clicked()
     highlighted: selected
     Accessible.role: Accessible.ListItem
     Accessible.name: detail.length > 0 ? text + ", " + detail : text

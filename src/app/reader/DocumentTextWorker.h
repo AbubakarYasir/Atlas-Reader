@@ -48,7 +48,9 @@ public slots:
     // Matches with Arabic/Urdu-aware normalization (core TextSearch). Results
     // stream in batches; a newer search id cancels this one between pages.
     void search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords, int fromPage);
-    void select(quint64 requestId, int page, QPointF start, QPointF end);
+    // From one place to another, also when they are on different pages.
+    void select(quint64 requestId, int page, QPointF start, int lastPage, QPointF end);
+    void selectWord(quint64 requestId, int page, QPointF at);
     void selectPage(quint64 requestId, int page);
     void readMarks(const QList<atlas::app::DocumentTextWorker::TextMark>& marks);
     void links(int page);
@@ -64,7 +66,8 @@ signals:
     void info(quint64 revision, const QVariantList& outline, const QStringList& pageLabels, bool hasText);
     void textFound(quint64 revision); // later than info(): the first pages were scans
     void searchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
-    void selected(quint64 requestId, int page, const QString& text, const QVariantList& rects);
+    // pages: [{page, rects}], in the order of the book.
+    void selected(quint64 requestId, const QString& text, const QVariantList& pages);
     void markedText(const QVariantMap& texts);
     void pageLinks(quint64 revision, int page, const QVariantList& links);
     void wordCountReady(quint64 requestId, int words, int characters, int pages);
@@ -75,6 +78,7 @@ signals:
 
 private:
     [[nodiscard]] bool pageHasText(int page) const;
+    [[nodiscard]] int letterAt(int page, QPointF at, bool nearest) const;
     void lookForText(quint64 revision, int fromPage);
     void scanSlice();
 

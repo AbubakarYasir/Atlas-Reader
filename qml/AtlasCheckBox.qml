@@ -6,6 +6,7 @@ import QtQuick.Controls.impl
 CheckBox {
     id: control
     font.family: I18n.uiFamily
+    hoverEnabled: true
     // Foxit and Windows option rows are about 24 px: 2 px above and below the
     // text line, never under the 24 px target (40 px in touch mode).
     topPadding: Theme.touch ? 10 : 2
@@ -30,9 +31,12 @@ CheckBox {
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
         radius: Theme.radiusSmall
-        color: control.checked ? Theme.accent : Theme.raised
+        opacity: control.enabled ? 1 : 0.4
+        color: control.checked ? (control.down ? Qt.darker(Theme.accent, 1.15) : Theme.accent)
+            : control.down ? Theme.pressed : Theme.raised
         border.width: control.visualFocus ? 2 : 1
-        border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent : Theme.controlBorder
+        border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent
+            : control.hovered ? Theme.ink : Theme.controlBorder
         IconImage {
             anchors.centerIn: parent
             visible: control.checked

@@ -14,6 +14,8 @@ Item {
     // Keyboard and screen-reader focus starts in the library: the first book
     // when there are books, otherwise the search field. Without this nothing
     // was focused, so Narrator announced nothing and arrow keys did nothing.
+    // The parts F6 goes through.
+    function parts() { return [sidebar, bookView] }
     function focusDefault() {
         if (!visible) return
         if (bookView.count > 0) {
@@ -49,6 +51,35 @@ Item {
         return I18n.t("library.status.ready")
     }
 
+    // Why a book cannot be opened, in words and with a picture: never by colour alone.
+    component Badge: Rectangle {
+        property string state: ""
+        visible: state !== "available"
+        radius: Theme.radiusSmall
+        color: Theme.warningSoft
+        border.width: Theme.highContrast ? 1 : 0
+        border.color: Theme.line
+        implicitWidth: badgeRow.implicitWidth + Theme.md
+        implicitHeight: badgeRow.implicitHeight + Theme.xs
+        Row {
+            id: badgeRow
+            anchors.centerIn: parent
+            spacing: Theme.xs
+            IconImage {
+                anchors.verticalCenter: parent.verticalCenter
+                source: Theme.icon(parent.parent.state === "locked" ? "lock_closed" : parent.parent.state === "readOnly" ? "info" : "warning")
+                sourceSize.width: 14
+                sourceSize.height: 14
+                color: Theme.warning
+            }
+            Label {
+                text: library.availabilityText(parent.parent.state)
+                color: Theme.warning
+                font.pixelSize: Theme.fontCaption
+                font.weight: Font.DemiBold
+            }
+        }
+    }
     function availabilityText(value) {
         const known = ["available", "locked", "offline", "missing", "unreadable", "unsupported", "readOnly"]
         return I18n.t("availability." + (known.indexOf(value) >= 0 ? value : "unavailable"))
@@ -60,6 +91,7 @@ Item {
 
         // ---- sidebar
         Rectangle {
+            id: sidebar
             Layout.preferredWidth: library.width < 900 ? 200 : 240
             Layout.fillHeight: true
             color: Theme.panel
@@ -116,10 +148,22 @@ Item {
                         onClicked: library.addFolderRequested()
                     }
                 }
-                Repeater {
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: Theme.xs
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                    ScrollBar.vertical: AtlasScrollBar {}
+                    Accessible.role: Accessible.List
+                    Accessible.name: I18n.t("library.section.folders")
                     model: libraryController.roots
                     delegate: SidebarItem {
                         required property var modelData
+                        width: ListView.view.width
+                        onActiveFocusChanged: if (activeFocus) ListView.view.positionViewAtIndex(index, ListView.Contain)
+                        required property int index
                         iconName: modelData.availability === "available" ? "folder_open" : "warning"
                         text: modelData.name
                         detail: modelData.availability === "available" ? "" : I18n.t("library.folderOffline")
@@ -128,7 +172,6 @@ Item {
                         onClicked: libraryController.selectedRootId = modelData.id
                     }
                 }
-                Item { Layout.fillHeight: true }
                 AtlasButton {
                     Layout.fillWidth: true
                     visible: libraryController.pendingCount > 0
@@ -181,7 +224,7 @@ Item {
                     onClicked: libraryController.rescan()
                 }
                 AtlasButton {
-                    kind: "primary"
+                    kind: libraryController.rootCount > 0 ? "primary" : "secondary" // the empty Library has its own
                     iconName: "folder_add"
                     text: I18n.t("library.addFolder")
                     Accessible.description: "Ctrl+Shift+O"
@@ -205,15 +248,15 @@ Item {
                 AtlasIconButton {
                     iconName: "list"
                     text: I18n.t("library.listView")
-                    checkable: true
-                    checked: !library.gridMode
+                    choice: true
+                    on: !library.gridMode
                     onClicked: library.gridMode = false
                 }
                 AtlasIconButton {
                     iconName: "grid"
                     text: I18n.t("library.gridView")
-                    checkable: true
-                    checked: library.gridMode
+                    choice: true
+                    on: library.gridMode
                     onClicked: library.gridMode = true
                 }
             }
@@ -229,7 +272,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.md
                     anchors.rightMargin: Theme.md
-                    BusyIndicator { running: libraryController.scanning; visible: running; implicitWidth: 20; implicitHeight: 20 }
+                    AtlasSpinner { busy: libraryController.scanning; implicitWidth: 20; implicitHeight: 20 }
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignLeft
@@ -250,23 +293,32 @@ Item {
                 id: bookView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.rightMargin: -Theme.scrollBar // the scroll bar has the page's margin to itself
+                readonly property real rowWidth: width - Theme.scrollBar
                 clip: true
                 model: libraryController
-                cellWidth: library.gridMode ? Math.max(220, width / Math.max(1, Math.floor(width / 260))) : width
+                cellWidth: library.gridMode ? Math.max(220, rowWidth / Math.max(1, Math.floor(rowWidth / 260))) : rowWidth
                 cellHeight: library.gridMode ? library.gridCardHeight : 84 + 2 * Theme.scriptExtra
                 keyNavigationEnabled: true
                 // Focus ring only once the keyboard is in use (Windows convention);
                 // focus itself starts here so Narrator and arrow keys work at once.
                 readonly property bool showFocus: activeFocus && atlasAccessibility.keyboardInUse
                 activeFocusOnTab: true
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: AtlasScrollBar {}
                 function openMenu(cell, from, x, y) {
                     currentIndex = cell.index
                     bookMenu.book = cell
                     bookMenu.popup(from, x, y)
                 }
                 Keys.onEnterPressed: if (currentItem && currentItem.canOpen) libraryController.openInReader(currentItem.documentId)
-                Keys.onMenuPressed: if (currentItem) openMenu(currentItem, currentItem, currentItem.width / 2, currentItem.height / 2)
+                // The book that was clicked or reached by the arrow keys. Nothing looks chosen before that.
+                property bool picked: false
+                Keys.onPressed: event => {
+                    if (AppState.isMenuKey(event) && currentItem) {
+                        openMenu(currentItem, currentItem, currentItem.width / 2, currentItem.height / 2)
+                        event.accepted = true
+                    } else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) >= 0) picked = true
+                }
                 AtlasMenu {
                     id: bookMenu
                     property var book: null
@@ -305,7 +357,6 @@ Item {
                     readonly property string displayTitle: fileStem || fileName
                     readonly property string detailLine: [hasDistinctTitle ? bookTitle : "", bookAuthor]
                         .filter(function(part) { return part.length > 0 }).join("  ·  ")
-                    readonly property bool showBadge: availability !== "available"
                     width: GridView.view.cellWidth
                     height: GridView.view.cellHeight
                     Accessible.role: Accessible.ListItem
@@ -316,13 +367,19 @@ Item {
                         anchors.fill: parent
                         anchors.margins: Theme.xs
                         radius: Theme.radiusSurface
-                        color: hoverArea.hovered ? Theme.hover : Theme.raised
-                        border.color: bookView.showFocus && bookCell.GridView.isCurrentItem ? Theme.focusRing : Theme.line
-                        border.width: bookView.showFocus && bookCell.GridView.isCurrentItem ? 2 : 1
+                        readonly property bool chosen: bookView.picked && bookCell.GridView.isCurrentItem
+                        color: chosen ? Theme.selectedRow : hoverArea.hovered ? Theme.hover : Theme.raised
+                        border.color: bookView.showFocus && bookCell.GridView.isCurrentItem ? Theme.focusRing
+                            : chosen ? Theme.controlBorder : Theme.line
+                        border.width: bookView.showFocus && bookCell.GridView.isCurrentItem || chosen && Theme.highContrast ? 2 : 1
                         Behavior on color { ColorAnimation { duration: Theme.fast } }
                         HoverHandler { id: hoverArea }
                         TapHandler {
-                            onTapped: bookView.currentIndex = bookCell.index
+                            onTapped: {
+                                bookView.currentIndex = bookCell.index
+                                bookView.picked = true
+                                bookView.forceActiveFocus(Qt.MouseFocusReason)
+                            }
                             onDoubleTapped: if (bookCell.canOpen) libraryController.openInReader(bookCell.documentId)
                         }
                         TapHandler {
@@ -389,25 +446,11 @@ Item {
                                 }
                             }
 
-                            Rectangle {
-                                visible: bookCell.showBadge
-                                radius: Theme.radiusSmall
-                                color: Theme.warningSoft
-                                implicitWidth: listBadge.implicitWidth + Theme.md
-                                implicitHeight: listBadge.implicitHeight + Theme.xs
-                                Label {
-                                    id: listBadge
-                                    anchors.centerIn: parent
-                                    text: library.availabilityText(bookCell.availability)
-                                    color: Theme.warning
-                                    font.pixelSize: Theme.fontCaption
-                                    font.weight: Font.DemiBold
-                                }
-                            }
+                            Badge { state: bookCell.availability }
                             AtlasIconButton {
                                 iconName: bookCell.favorite ? "star_filled" : "star"
-                                checkable: true
-                                checked: bookCell.favorite
+                                choice: true
+                                on: bookCell.favorite
                                 text: bookCell.favorite ? I18n.t("library.unfavorite") : I18n.t("library.favorite")
                                 onClicked: libraryController.setFavorite(bookCell.documentId, !bookCell.favorite)
                             }
@@ -476,26 +519,12 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Theme.xs
-                                Rectangle {
-                                    visible: bookCell.showBadge
-                                    radius: Theme.radiusSmall
-                                    color: Theme.warningSoft
-                                    implicitWidth: gridBadge.implicitWidth + Theme.md
-                                    implicitHeight: gridBadge.implicitHeight + Theme.xs
-                                    Label {
-                                        id: gridBadge
-                                        anchors.centerIn: parent
-                                        text: library.availabilityText(bookCell.availability)
-                                        color: Theme.warning
-                                        font.pixelSize: Theme.fontCaption
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
+                                Badge { state: bookCell.availability }
                                 Item { Layout.fillWidth: true }
                                 AtlasIconButton {
                                     iconName: bookCell.favorite ? "star_filled" : "star"
-                                    checkable: true
-                                    checked: bookCell.favorite
+                                    choice: true
+                                    on: bookCell.favorite
                                     text: bookCell.favorite ? I18n.t("library.unfavorite") : I18n.t("library.favorite")
                                     onClicked: libraryController.setFavorite(bookCell.documentId, !bookCell.favorite)
                                 }
@@ -547,6 +576,12 @@ Item {
                         text: I18n.t("library.addFolder")
                         onClicked: library.addFolderRequested()
                     }
+                    AtlasButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: searchField.text.length > 0
+                        text: I18n.t("search.clear")
+                        onClicked: { searchField.clear(); libraryController.query = ""; searchField.forceActiveFocus() }
+                    }
                 }
             }
         }
@@ -561,7 +596,7 @@ Item {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle { color: Theme.panel; radius: Theme.radiusSurface; border.color: Theme.line }
+        background: TipSurface { radius: Theme.radiusSurface }
 
         ColumnLayout {
             anchors.fill: parent

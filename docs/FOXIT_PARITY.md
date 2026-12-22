@@ -219,18 +219,18 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 
 | Action | Foxit | Atlas |
 |---|---|---|
-| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The tool stays chosen. | Same |
+| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The tool stays chosen. | Same, without the round handles |
 | Selected mark | A small floating bar opens beside it: copy text (text marks only), open note, colour, Format pane. | Same |
 | Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
 | Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order. Status and checkmark wait for the review features. |
 | Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
-| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
+| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same, but Keep Tool Selected is not grey |
 | Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same without rotation, which the ink model does not have |
 | Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
-| Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | Same |
-| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Same |
+| Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | One click and back to Hand. The typing box opens beside the note on the page |
+| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Selected after drawing. The card does not open by itself |
 | Typewriter | Click and type. Escape finishes the text and returns to Hand. Default text is blue, 9 pt. | Same |
-| Escape | Leaves the tool and clears the selection. | Same |
+| Escape | Leaves the tool and clears the selection. | Same in one press. In Read mode and Full screen the next press leaves that mode |
 | Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same |
 | Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Page, Type, Author, Date, Color |
 | Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Same groups that Atlas supports. Escape closes it. |
@@ -357,7 +357,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 |---|---|
 | Page background (paste, add bookmark, read mode, full screen, zoom, fit, rotate, reverse view, print, rulers, navigation panels) | Implemented, rebuilt in N6 against live Foxit · print N7 · rulers Track A |
 | Document tab (close, others, left, right, copy path, open folder, print, tab groups) | Done (N4.4) · print N7 · tab groups Track A |
-| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: copy, find, select all, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
+| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: across pages, a word by double-click, copy, find, select all, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
 | Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · open PDF links in a tab N7 |
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
@@ -398,7 +398,7 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Ctrl+F | none | Find in the current view: Library search box, or document Find bar (done) |
 | Alt+Q | none | Title-bar search (Command Center, Done N5.3) |
 | Ctrl+Shift+F | none | Search panel (done) |
-| Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add folder moves to **Ctrl+Shift+O** |
+| Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add Folder moves to **Ctrl+Shift+O** |
 | Ctrl+Q | none | Exit |
 | Ctrl+F11 | none | Collapse / pin the ribbon |
 | F4 | none | Show / hide navigation panels |
@@ -409,6 +409,8 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Ctrl+C / Ctrl+A | none | Copy selection / select all on the page (done) |
 | Ctrl+Shift+H | none | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
 | Alt+Left / Alt+Right | none | Previous / Next View (done) |
+| F6 / Shift+F6 | none | Next / previous part of the window (done) |
+| Alt+Shift+arrows | Alt+arrows | Move and nest a bookmark. Alt+Left alone is always Back (done) |
 
 Single-key accelerators (H hand, V select, Z zoom, …) are off by default and enabled in Preferences → General, as in Foxit (N7).
 

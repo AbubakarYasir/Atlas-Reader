@@ -11,6 +11,7 @@ Item {
 
     required property Item bar
     readonly property bool shown: card.visible
+    function dismiss() { dismissed = true }
     property Item target: null
     property bool dismissed: false // pressed: no card until the mouse goes elsewhere
 
@@ -35,6 +36,13 @@ Item {
 
     readonly property Item wanted: mouse.hovered ? buttonAt(mouse.point.position.x, mouse.point.position.y) : focused()
     onWantedChanged: {
+        if (!wanted) { // the mouse may be on its way to the card, to read it with a magnifier
+            wait.stop()
+            leave.restart()
+            return
+        }
+        leave.stop()
+        if (wanted === target) return
         dismissed = false
         // Going along the bar with a card open shows the next one sooner.
         wait.interval = card.visible ? 150 : 600
@@ -44,6 +52,7 @@ Item {
 
     HoverHandler { id: mouse; parent: help.bar }
     Timer { id: wait; onTriggered: help.target = help.wanted }
+    Timer { id: leave; interval: 200; onTriggered: if (!onCard.hovered) help.target = null }
     Connections {
         target: help.wanted
         ignoreUnknownSignals: true
@@ -69,6 +78,7 @@ Item {
         background: TipSurface {}
         contentItem: Column {
             spacing: 6
+            HoverHandler { id: onCard; onHoveredChanged: if (!hovered && !help.wanted) help.target = null }
             Row {
                 spacing: 14
                 Text {

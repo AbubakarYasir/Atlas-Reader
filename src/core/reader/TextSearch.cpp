@@ -15,7 +15,8 @@ bool ignorable(char16_t c) noexcept {
            || (c >= 0x06D6 && c <= 0x06ED) // Quranic annotation marks
            || c == 0x0640                // tatweel
            || c == 0x200C || c == 0x200D // zero-width (non-)joiner
-           || c == 0x00AD;               // soft hyphen
+           || c == 0x00AD                // soft hyphen
+           || c == 0x0002 || c == 0xFFFE; // PDFium: a word divided at the end of a line
 }
 
 // Many PDFs store Arabic as shaped glyphs (presentation forms): one glyph can
@@ -25,6 +26,23 @@ const ArabicForm* presentationForm(char16_t c) noexcept {
     const auto* found = std::lower_bound(std::begin(kArabicForms), std::end(kArabicForms), c,
                                          [](const ArabicForm& form, char16_t value) { return form.form < value; });
     return found != std::end(kArabicForms) && found->form == c ? found : nullptr;
+}
+
+// Latin with its marks (also the dotted letters of Arabic transliteration), Greek and Cyrillic.
+char16_t lowerCase(char16_t c) noexcept {
+    const auto shifted = [c](int by) { return static_cast<char16_t>(c + by); };
+    const auto evenIsCapital = [&] { return c % 2 == 0 ? shifted(1) : c; };
+    const auto oddIsCapital = [&] { return c % 2 == 1 ? shifted(1) : c; };
+    if (c <= 0x7F) return c >= u'A' && c <= u'Z' ? shifted(32) : c;
+    if (c <= 0xFF) return c >= 0x00C0 && c <= 0x00DE && c != 0x00D7 ? shifted(32) : c;
+    if (c == 0x0130) return u'i';
+    if (c == 0x0178) return 0x00FF;
+    if ((c >= 0x0100 && c <= 0x0137) || (c >= 0x014A && c <= 0x0177) || (c >= 0x1E00 && c <= 0x1E95) || (c >= 0x1EA0 && c <= 0x1EFF)) return evenIsCapital();
+    if ((c >= 0x0139 && c <= 0x0148) || (c >= 0x0179 && c <= 0x017E)) return oddIsCapital();
+    if (c >= 0x0391 && c <= 0x03A9 && c != 0x03A2) return shifted(32);
+    if (c >= 0x0410 && c <= 0x042F) return shifted(32);
+    if (c >= 0x0400 && c <= 0x040F) return shifted(80);
+    return c;
 }
 
 char16_t foldLetter(char16_t c, bool matchCase) noexcept {
@@ -38,11 +56,13 @@ char16_t foldLetter(char16_t c, bool matchCase) noexcept {
     case 0x0624: return 0x0648;                                        // waw with hamza → waw
     default: break;
     }
-    if (!matchCase) {
-        if (c >= u'A' && c <= u'Z') return static_cast<char16_t>(c + 32);
-        if ((c >= 0x00C0 && c <= 0x00DE) && c != 0x00D7) return static_cast<char16_t>(c + 32);
-    }
-    return c;
+    return matchCase ? c : lowerCase(c);
+}
+
+// PDF text breaks a phrase at the end of a line, sometimes with several characters.
+bool isSpace(char16_t c) noexcept {
+    return c == u' ' || (c >= 0x0009 && c <= 0x000D) || c == 0x00A0 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F
+           || c == 0x3000;
 }
 
 } // namespace
@@ -65,9 +85,20 @@ NormalizedText normalizeForSearch(std::u16string_view text, const SearchOptions&
     NormalizedText out;
     out.text.reserve(text.size());
     out.source.reserve(text.size());
+    bool divided = false;
     for (std::size_t i = 0; i < text.size(); ++i) {
         const char16_t c = text[i];
-        if (ignorable(c)) continue;
+        if (ignorable(c)) {
+            divided = c == 0x0002 || c == 0xFFFE;
+            continue;
+        }
+        if (isSpace(c)) {
+            if (divided || (!out.text.empty() && out.text.back() == u' ')) continue; // one space for any gap
+            out.text.push_back(u' ');
+            out.source.push_back(i);
+            continue;
+        }
+        divided = false;
         const auto* form = presentationForm(c);
         for (const char16_t letter : form != nullptr ? form->letters : std::u16string_view{&c, 1}) {
             out.text.push_back(foldLetter(letter, options.matchCase));
@@ -104,6 +135,22 @@ std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_
         from = at + 1;
     }
     return matches;
+}
+
+TextMatch wordAt(std::u16string_view text, std::size_t index) noexcept {
+    if (index >= text.size()) return {};
+    const auto inWord = [&](std::size_t i) {
+        const char16_t c = text[i];
+        if (ignorable(c) || (isWordCharacter(c) && !isSpace(c))) return true;
+        // An apostrophe between letters: don't, Shu'ab.
+        return (c == u'\'' || c == 0x2019 || c == 0x2018) && i > 0 && i + 1 < text.size() && isWordCharacter(text[i - 1]) && isWordCharacter(text[i + 1]);
+    };
+    if (!inWord(index)) return isSpace(text[index]) ? TextMatch{} : TextMatch{index, 1};
+    std::size_t start = index;
+    std::size_t stop = index + 1;
+    while (start > 0 && inWord(start - 1)) --start;
+    while (stop < text.size() && inWord(stop)) ++stop;
+    return {start, stop - start};
 }
 
 std::size_t countWords(std::u16string_view text) noexcept {

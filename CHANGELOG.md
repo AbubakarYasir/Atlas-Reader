@@ -89,6 +89,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A damaged PDF whose bookmarks point in a circle can no longer keep Atlas busy for ever, and the Bookmarks panel stops waiting when a book's pages cannot be shown.
 - When Atlas is ended in the middle of a save, the unfinished hidden file beside the book is removed the next time the book is opened.
 - When a part of the library file is damaged, the next start says so and offers the last good daily copy. Before, only a file that could not be opened at all was noticed.
+- The Comments panel could freeze the whole window while it opened, when a card's words were cut off and the Show More button took their room. A card now keeps its width, and a test drags the panel through every width.
+- Windows that open beside the page (Summarize Comments, Auto Create Bookmarks, the comment filter, the list of what a PDF forbids) tell a screen reader their name and where the focus is.
+- When one of Atlas's own files is missing, the Bookmarks panel says so and no longer calls the PDF damaged.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

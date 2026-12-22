@@ -97,6 +97,13 @@ Rectangle {
         enabled: qaAction.length > 0
         function onStatusChanged() { if (hub.annotations.canEdit) { const action = qaAction; qaAction = ""; commentsQa(action) } }
     }
+    Timer { // the panel dragged through every width: no card may keep its layout busy
+        id: widthsQa
+        interval: 15
+        repeat: true
+        property int width: 0
+        onTriggered: { commentsPanel.Layout.preferredWidth = width; width += 4; if (width > 440) stop() }
+    }
     function commentsQa(action) {
         if (!hub.annotations.canEdit) { qaAction = action; return }
         preferences.navPanel = "comments"
@@ -169,6 +176,7 @@ Rectangle {
         }
         else if (action === "reply") commentsPanel.reply(first)
         else if (action === "summary") hub.summarize()
+        else if (action === "widths") { commentsQa("talk"); widthsQa.start() }
         else if (action === "talk" || action === "history") {
             const id = hub.annotations.idsWithText()[0]
             const one = hub.annotations.reply(id, "متن میں اختلاف ہے")
@@ -242,7 +250,11 @@ Rectangle {
     // in the library lists ("Recently opened", "All books") straight away.
     Connections {
         target: bookmarkModel
-        function onStatusChanged() { if (bookmarkModel.status !== "loading") libraryController.refresh(); tab.showWantedHit() }
+        function onStatusChanged() {
+            if (bookmarkModel.status !== "loading") libraryController.refresh()
+            tab.showWantedHit()
+            if (tab.qaBookmarks.length > 0) { const action = tab.qaBookmarks; tab.qaBookmarks = ""; tab.bookmarksQa(action) }
+        }
     }
     Connections { target: hub.annotations; function onStatusChanged() { tab.showWantedHit() } }
     // ---- N5.4 Save into the PDF (Ctrl+S, Quick Access Save, ADR-0009)
@@ -572,6 +584,7 @@ Rectangle {
         closePolicy: Popup.NoAutoClose
         background: TipSurface { radius: Theme.radiusSurface }
         contentItem: ColumnLayout {
+            focus: true
             spacing: Theme.md
             Accessible.role: Accessible.Dialog
             Accessible.name: I18n.t("exchange.working")
@@ -659,8 +672,11 @@ Rectangle {
         else pageMenu.popup(tab, tab.width / 2, 20)
     }
     // Visual QA (--show bookmarks-find:<text>, bookmarks-menu, bookmarks-options, bookmarks-add, bookmarks-expand)
+    property string qaBookmarks: "" // asked for before the bookmarks were read
+    readonly property bool qaWaits: qaAction.length > 0 || qaBookmarks.length > 0
     function bookmarksQa(action) {
         preferences.navPanel = "bookmarks"
+        if (!["editable", "readOnly"].includes(bookmarkModel.status)) { qaBookmarks = action; return }
         if (action.indexOf("find:") === 0) bookmarkModel.filter = action.slice(5)
         else if (action === "expand") bookmarkModel.expandAll()
         else if (action.indexOf("select:") === 0) { bookmarkModel.expandAll(); bookmarksPanel.select(parseInt(action.slice(7))); bookmarksPanel.focusTree() }
@@ -1577,6 +1593,7 @@ Rectangle {
                         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
                         background: TipSurface { radius: Theme.radiusSurface }
                         contentItem: ColumnLayout {
+                            focus: true
                             spacing: Theme.sm
                             Accessible.role: Accessible.Dialog
                             Accessible.name: I18n.t("capability.title")

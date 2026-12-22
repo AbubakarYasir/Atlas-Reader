@@ -535,9 +535,10 @@ add_test(NAME atlas_core_smoke COMMAND atlas_core_smoke)
 
 # The real app opens each of these screens and closes again. Any interface error fails the test.
 foreach(screen IN ITEMS library reader menu:page bookmarks-menu comments-menu comments-textbox
-        search:a preferences bookmarks-export bookmarks-properties)
+        comments-widths comments-review comments-filter comments-summary comments-format search:a find:page preferences
+        backstage pages signatures bookmarks-export bookmarks-properties bookmarks-select:2 autobookmarks)
     string(MAKE_C_IDENTIFIER ${screen} screen_name)
-    set(screen_arguments --language en --quit-after-ms 3000
+    set(screen_arguments --language en --quit-after-ms 5000
         --profile-directory ${CMAKE_CURRENT_BINARY_DIR}/app-start/${screen_name})
     if(NOT screen STREQUAL "reader")
         list(APPEND screen_arguments --show ${screen})

@@ -577,7 +577,8 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
     });
 
     if (effectiveQuitAfterMs > 0) {
-        QTimer::singleShot(effectiveQuitAfterMs, &app, &QCoreApplication::quit);
+        // Not quit(): that would ask about unsaved work, and nobody is there to answer.
+        QTimer::singleShot(effectiveQuitAfterMs, &app, [] { QCoreApplication::exit(0); });
     }
 
     const int result = app.exec();

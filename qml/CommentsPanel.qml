@@ -521,7 +521,11 @@ Rectangle {
                         }
                         Label {
                             id: wordsLabel
+                            // Longer than its lines allow. A layout still finding its size cuts words too, and
+                            // a button that comes and goes with that would keep it from ever ending.
+                            readonly property bool isLong: truncated && height >= implicitHeight
                             Layout.fillWidth: true
+                            Layout.minimumHeight: implicitHeight
                             Layout.rightMargin: Theme.sm
                             // A comment with neither a name nor words has its kind as the title already.
                             visible: !(card.editing && card.contents.length > 0) && (card.words.length > 0 || card.author.length > 0)
@@ -537,11 +541,13 @@ Rectangle {
                             font.pixelSize: Theme.fontBody
                         }
                         AtlasButton {
-                            visible: wordsLabel.visible && (wordsLabel.truncated || panel.whole[card.annotationId] === true)
+                            Layout.fillWidth: true // never wider than the card, so the words keep their width
+                            Layout.maximumWidth: implicitWidth
+                            visible: wordsLabel.visible && (wordsLabel.isLong || panel.whole[card.annotationId] === true)
                             kind: "quiet"
                             leftPadding: 0
-                            text: I18n.t(wordsLabel.truncated ? "comments.showMore" : "comments.showLess")
-                            onClicked: panel.showWhole(card.annotationId, wordsLabel.truncated)
+                            text: I18n.t(wordsLabel.isLong ? "comments.showMore" : "comments.showLess")
+                            onClicked: panel.showWhole(card.annotationId, wordsLabel.isLong)
                         }
                         Loader {
                             Layout.fillWidth: true
@@ -699,6 +705,10 @@ Rectangle {
         id: filterPopup
         x: panel.mirrored ? panel.width - width - Theme.sm : Theme.sm
         onAboutToShow: y = filterButton.mapToItem(panel, 0, filterButton.height).y + 2 // where the button is by now
+        onOpened: { // on the first choice, which says where one is
+            const first = filterScroll.nextItemInFocusChain()
+            if (first) first.forceActiveFocus(Qt.PopupFocusReason)
+        }
         width: Math.max(220, panel.width - Theme.sm * 2)
         padding: Theme.md
         focus: true

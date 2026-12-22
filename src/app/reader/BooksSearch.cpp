@@ -138,6 +138,8 @@ void BooksSearch::searchOpenBooks(const QString& query, int flags) {
     for (int row = 0; row < controller_->rowCount(); ++row) {
         const auto id = controller_->data(controller_->index(row), ReaderController::SessionIdRole).toULongLong();
         if (const auto source = controller_->renderSource(id)) books.push_back({source->path, source->password});
+        else if (controller_->data(controller_->index(row), ReaderController::StatusRole) == QStringLiteral("asleep"))
+            books.push_back({controller_->data(controller_->index(row), ReaderController::SourceRole).toString(), {}});
     }
     start(std::move(books), {}, query, flags);
 }

@@ -385,10 +385,13 @@ int main(int argc, char** argv) {
         require(waitFor([&] { return viewport->selectedText().contains(QStringLiteral("Page 7")); }),
                 "Selecting a page must return its text.");
         int words = -1;
+        QVariantMap parts;
         QObject::connect(viewport, &atlas::app::ReaderViewport::wordCountReady, viewport,
-                         [&words](int w, int, int) { words = w; });
+                         [&](int w, int, int, const QVariantMap& p) { words = w; parts = p; });
         viewport->requestWordCount();
         require(waitFor([&] { return words >= 0; }) && words == kPages * 2, "Word Count must count every word.");
+        require(parts.value(QStringLiteral("pageWords")).toInt() == 2 && parts.value(QStringLiteral("selectionWords")).toInt() == 2
+                    && parts.value(QStringLiteral("pageCharacters")).toInt() == 5, "It counts the page and the marked words too.");
         require(viewport->goToLabel(QStringLiteral("33")) && viewport->currentPage() == 33,
                 "Going to a page by label or number must work.");
         require(waitFor([&] { return viewport->pageText().contains(QStringLiteral("Page 33")); }),

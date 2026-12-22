@@ -162,6 +162,8 @@ int main(int argc, char* argv[]) {
             require(restored.activeIndex() == 0, "The tab that was in front comes back in front.");
             require(waitForStatus(restored, 0, QStringLiteral("ready")),
                 "The unencrypted restored session must reopen successfully.");
+            require(statusAt(restored, 1) == QStringLiteral("asleep"), "A tab that is not shown is not read yet.");
+            restored.setActiveIndex(1);
             require(waitForStatus(restored, 1, QStringLiteral("passwordRequired")),
                 "A protected restored session must ask for its password again after restart.");
             require(detailAt(restored, 1) == QStringLiteral("password-required"),
@@ -172,6 +174,11 @@ int main(int argc, char* argv[]) {
                 atlas::app::ReaderController library{toPath(profileDirectory)};
                 require(library.rowCount() == 2 && library.activeIndex() == -1,
                     "When the Library was in front, it comes back in front.");
+                require(statusAt(library, 0) == QStringLiteral("asleep") && statusAt(library, 1) == QStringLiteral("asleep"),
+                    "Then no book is read at the start.");
+                library.openLocalFile(QUrl::fromLocalFile(simplePdf));
+                require(library.rowCount() == 2 && waitForStatus(library, 0, QStringLiteral("ready")),
+                    "Opening a book again wakes its tab.");
             }
             restored.setRestoreEnabled(false);
             require(!readSettings(profileDirectory).contains("simple.pdf"),
@@ -215,7 +222,7 @@ int main(int argc, char* argv[]) {
             quint64 asked = 0;
             QObject::connect(&tabs, &atlas::app::ReaderController::startPageAsked, [&](quint64 which) { asked = which; });
             tabs.openLocalPathAt(passwordPdf, 4);
-            require(tabs.rowCount() == 2 && asked == id && tabs.takeStartPage(id) == 4 && tabs.takeStartPage(id) == -1,
+            require(tabs.rowCount() == 2 && asked == id && tabs.takeStart(id).value(QStringLiteral("page")) == 4 && tabs.takeStart(id).isEmpty(),
                 "A bookmark into another book names its page once.");
             tabs.closeAt(0);
             require(tabs.rowCount() == 1 && removed == QList<int>{0} && resets == 0, "Only the closed tab goes.");
@@ -266,6 +273,37 @@ int main(int argc, char* argv[]) {
             require(folders == QStringList{QDir::cleanPath(temp.path())} && notes == QStringList{comments} && marks == QStringList{bookmarks},
                 "Folders, comments and bookmarks are told apart.");
             require(others == 3 && controller.rowCount() == 0, "A picture, a web address and a file that is gone are not opened.");
+        }
+
+        {
+            using atlas::app::ReaderController;
+            ReaderController controller{toPath(temp.filePath(QStringLiteral("places")))};
+            const auto asked = [&](const QString& request) {
+                controller.openRequest(request);
+                return controller.takeStart(controller.data(controller.index(0), ReaderController::SessionIdRole).toULongLong());
+            };
+            require(ReaderController::requestFor(simplePdf) == QFileInfo{simplePdf}.absoluteFilePath(), "A file alone stays a path.");
+            require(asked(simplePdf).isEmpty() && controller.rowCount() == 1, "and names no place.");
+            require(asked(ReaderController::requestFor(simplePdf, QStringLiteral("iv")))
+                    == QVariantMap{{QStringLiteral("label"), QStringLiteral("iv")}}, "A page by its label.");
+            require(asked(ReaderController::requestFor(simplePdf + QStringLiteral("#page=12&search=%22two+words%22")))
+                    == (QVariantMap{{QStringLiteral("label"), QStringLiteral("12")}, {QStringLiteral("words"), QStringLiteral("two words")}}),
+                "The place as links write it.");
+            require(asked(ReaderController::requestFor(simplePdf, {}, QStringLiteral("كتاب & قلم")))
+                    == QVariantMap{{QStringLiteral("words"), QStringLiteral("كتاب & قلم")}}, "Words in any script.");
+            require(asked(QString::fromLatin1(QUrl::fromLocalFile(simplePdf).toEncoded()) + QStringLiteral("#page=3")).size() == 1
+                        && controller.rowCount() == 1, "A file address too.");
+            const QString odd = copyFixture(simplePdf, temp, QStringLiteral("a.pdf#page=2 100%.pdf"));
+            controller.openRequest(ReaderController::requestFor(odd, QStringLiteral("1")));
+            require(controller.data(controller.index(1), ReaderController::SourceRole).toString() == QDir::cleanPath(odd),
+                "A # or % in the name of a file is part of the name.");
+            QStringList gone;
+            bool told = false;
+            QObject::connect(&controller, &ReaderController::filesMissing, [&](const QStringList& paths) { gone = paths; told = true; });
+            controller.lookForFiles({simplePdf, temp.filePath(QStringLiteral("gone.pdf"))});
+            QElapsedTimer timer;
+            for (timer.start(); !told && timer.elapsed() < 5000;) QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+            require(gone == QStringList{temp.filePath(QStringLiteral("gone.pdf"))}, "Files that are gone are named.");
         }
 
         for (int iteration = 0; iteration < 12; ++iteration) {

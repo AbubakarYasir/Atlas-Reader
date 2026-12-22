@@ -12,6 +12,21 @@ Rectangle {
     property string page: "open"     // open | skins
     signal closeRequested()
     signal openFileRequested()
+    signal openFolderRequested(string folder)   // the Open window, at this folder
+    property var missing: ({})                  // recent files that are gone
+    function lookAgain() { if (visible && page === "open") readerController.lookForFiles(preferences.recentFiles) }
+    onPageChanged: lookAgain()
+    Connections {
+        target: readerController
+        function onFilesMissing(paths) {
+            const gone = {}
+            for (const path of paths) gone[path] = true
+            stage.missing = gone
+        }
+    }
+    // The folders of the recent files, the latest first.
+    readonly property var folders: preferences.recentFiles.map(path => path.replace(/[\\/][^\\/]*$/, ""))
+        .filter((folder, at, all) => folder.length > 0 && all.indexOf(folder) === at).slice(0, 6)
     signal preferencesRequested()
     signal exitRequested()
     signal commandRequested(string command)   // one of the window's commands (Main.runCommand)
@@ -28,6 +43,7 @@ Rectangle {
         if (visible) {
             returnFocus = Window.activeFocusItem
             covering = true
+            lookAgain()
             Qt.callLater(() => openItem.forceActiveFocus(Qt.OtherFocusReason))
             return
         }
@@ -65,6 +81,7 @@ Rectangle {
             font.weight: stageItem.selected ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
         }
     }
     component StageDivider: Rectangle {
@@ -152,6 +169,27 @@ Rectangle {
                     text: I18n.t("backstage.computer")
                     onClicked: stage.openFileRequested()
                 }
+                Label {
+                    Layout.leftMargin: 24
+                    Layout.topMargin: 14
+                    visible: stage.folders.length > 0
+                    text: I18n.t("backstage.folders")
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontCaption
+                }
+                Repeater {
+                    model: stage.folders
+                    delegate: StageItem {
+                        required property string modelData
+                        Layout.leftMargin: 14
+                        Layout.rightMargin: 14
+                        text: I18n.content(modelData.split(/[\\/]/).pop() || modelData)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: Theme.tipDelay
+                        ToolTip.text: I18n.ltr(modelData)
+                        onClicked: stage.openFolderRequested(modelData)
+                    }
+                }
                 Item { Layout.fillHeight: true }
             }
             Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: Theme.chromeLine }
@@ -191,6 +229,7 @@ Rectangle {
                         id: row
                         required property string modelData
                         readonly property string fileName: modelData.replace(/\\/g, "/").split("/").pop()
+                        readonly property bool gone: stage.missing[modelData] === true
                         readonly property bool pinned: preferences.pinnedFiles.indexOf(modelData) >= 0
                         width: ListView.view.width - Theme.scrollBar
                         height: 54 + Theme.scriptExtra
@@ -198,6 +237,7 @@ Rectangle {
                         focusPolicy: Qt.StrongFocus
                         Accessible.role: Accessible.ListItem
                         Accessible.name: fileName
+                        Accessible.description: whenOpened.text
                         onClicked: { readerController.openLocalPath(modelData); stage.closeRequested() }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
@@ -246,7 +286,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignLeft
                                     text: I18n.content(row.fileName)
-                                    color: Theme.ink
+                                    color: row.gone ? Theme.muted : Theme.ink
                                     elide: Text.ElideRight
                                     font.family: I18n.contentFamily(text)
                                     font.pixelSize: Theme.fontBody
@@ -260,6 +300,13 @@ Rectangle {
                                     font.family: I18n.systemFamily
                                     font.pixelSize: Theme.fontCaption
                                 }
+                            }
+                            Label {
+                                id: whenOpened
+                                text: row.gone ? I18n.t("backstage.missing")
+                                               : CommentTools.dateText((preferences.recentFiles, preferences.recentDate(row.modelData)))
+                                color: row.gone ? Theme.warning : Theme.muted
+                                font.pixelSize: Theme.fontCaption
                             }
                             AtlasToolButton {
                                 visible: row.pinned || row.hovered || activeFocus

@@ -58,8 +58,15 @@ public:
     // What following a link of the book at bookPath needs (PdfLinks.h).
     [[nodiscard]] Q_INVOKABLE QVariantMap checkedLink(const QVariantMap& action, const QString& bookPath) const;
     Q_INVOKABLE void openLocalPathAt(const QString& path, int page);
+    // A file from the command line or Explorer: a path, or a file address that names a
+    // place as links to PDFs do (#page=12, #search=words). The first makes one from the
+    // argument and the options; the page may be a label of the book.
+    [[nodiscard]] static QString requestFor(const QString& argument, const QString& page = {}, const QString& words = {});
+    void openRequest(const QString& request);
     Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
-    Q_INVOKABLE int takeStartPage(quint64 sessionId); // -1 for none
+    Q_INVOKABLE QVariantMap takeStart(quint64 sessionId); // page (zero-based), label, words: those that were asked for
+    // Which of these files are gone; asked apart from the window, then filesMissing.
+    Q_INVOKABLE void lookForFiles(const QStringList& paths);
     Q_INVOKABLE void closeAt(int index);
     Q_INVOKABLE void setUnsaved(quint64 sessionId, bool unsaved);
     // The tabs closed last, the latest first; kept until Atlas is closed.
@@ -117,6 +124,7 @@ public:
 signals:
     void released(bool saved);
     void startPageAsked(quint64 sessionId);
+    void filesMissing(const QStringList& paths);
     void closeCancelled();
     void closeWaiting(quint64 sessionId); // closing it was asked for while it is held
     void activeIndexChanged();
@@ -134,6 +142,8 @@ private:
     };
 
     void beginOpen(const QString& sourcePath);
+    void askFor(QVariantMap start); // for the tab in front
+    void wake();                    // reads the book in front when it only had its tab
     void launchOpen(
         std::uint64_t sessionId,
         std::uint64_t revision,
@@ -161,7 +171,9 @@ private:
     std::filesystem::path profileDirectory_;
     std::unordered_map<std::uint64_t, std::unique_ptr<PendingOpen>> pending_;
     std::vector<std::unique_ptr<PendingOpen>> retired_;
-    std::unordered_map<std::uint64_t, int> startPages_;
+    std::unordered_map<std::uint64_t, QVariantMap> starts_;
+    std::unordered_set<std::uint64_t> asleep_; // tabs of the last run, not read until they are shown
+    bool restoring_{};
     std::unordered_set<std::uint64_t> restored_;
     std::unordered_set<std::uint64_t> unsaved_;
     QStringList closed_;

@@ -4,6 +4,7 @@
 // reading colours). Stored locally in the profile as preferences.ini.
 
 #include <QDateTime>
+#include <QHash>
 #include <QObject>
 #include <QRect>
 #include <QString>
@@ -82,6 +83,7 @@ class AppPreferences final : public QObject {
     // The button on the side of the pen: 0 right-click, 1 eraser, 2 lasso.
     Q_PROPERTY(int penButton READ penButton WRITE setPenButton NOTIFY commentingChanged)
     Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
+    Q_PROPERTY(int recentLimit READ recentLimit WRITE setRecentLimit NOTIFY recentFilesChanged)
     // ADR-0011: the welcome dialog was shown once; updates are checked only
     // when asked unless the user turned on automatic checks (off by default).
     Q_PROPERTY(bool welcomeShown READ welcomeShown WRITE setWelcomeShown NOTIFY welcomeChanged)
@@ -230,17 +232,19 @@ public:
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
                                   bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0);
-    // Most recent first, at most kMaxRecentFiles paths besides the pinned ones.
+    // Most recent first, at most recentLimit paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
     Q_INVOKABLE void removeRecentFile(const QString& path);
+    Q_INVOKABLE QString recentDate(const QString& path) const { return recentDates_.value(path); } // when it was opened last
+    [[nodiscard]] int recentLimit() const { return recentLimit_; }
+    void setRecentLimit(int limit);
     // Preferences → History: forget unpinned recent files and saved reading positions.
     Q_INVOKABLE void clearHistory();
     // Something to clear: an unpinned recent file or a saved reading position.
     Q_INVOKABLE bool hasHistory() const;
 
     static constexpr int kThemeColorCount = 7; // 0 = DerekSol (default), then the Atlas colours
-    static constexpr int kMaxRecentFiles = 20;
 
     // From the command line, for this run. Every other setting is still saved, and
     // so is a language or theme the user then picks.
@@ -300,6 +304,8 @@ private:
     int bookmarkTextSize_{kBookmarkTextDefault};
     bool wrapBookmarks_{false};
     QStringList recentFiles_;
+    QHash<QString, QString> recentDates_;
+    int recentLimit_{20};
     QString navPanel_;
     QRect windowPlace_;
     bool windowMaximized_{};

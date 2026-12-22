@@ -235,6 +235,10 @@ int main(int argc, char* argv[]) {
         QStringLiteral("show"),
         QStringLiteral("Open one surface at startup for visual QA: backstage, skins, preferences[:page], about, ribbon-<tab>, display:<0-3>[:rtl]."),
         QStringLiteral("surface"));
+    const QCommandLineOption pageOption(
+        QStringLiteral("page"), QStringLiteral("Open the file at this page number or page label."), QStringLiteral("page"));
+    const QCommandLineOption searchOption(
+        QStringLiteral("search"), QStringLiteral("Find these words in the file."), QStringLiteral("words"));
     const QCommandLineOption nativeFrameOption(
         QStringLiteral("native-frame"),
         QStringLiteral("Use the system window frame instead of Atlas's title bar."));
@@ -248,7 +252,9 @@ int main(int argc, char* argv[]) {
         QStringLiteral("pixels"));
 
     parser.addPositionalArgument(
-        QStringLiteral("files"), QStringLiteral("PDF files to open in the reader."), QStringLiteral("[files...]"));
+        QStringLiteral("files"), QStringLiteral("PDF files to open in the reader. A name may end in #page=12 or #search=words."), QStringLiteral("[files...]"));
+    parser.addOption(pageOption);
+    parser.addOption(searchOption);
     parser.addOption(languageOption);
     parser.addOption(nativeFrameOption);
     parser.addOption(showOption);
@@ -305,7 +311,9 @@ int main(int argc, char* argv[]) {
     const bool qaRun = effectiveQuitAfterMs > 0 || parser.isSet(screenshotFileOption) || parser.isSet(showOption)
         || parser.isSet(benchmarkShellOption) || parser.isSet(metricsFileOption);
     QStringList startupFiles;
-    for (const auto& file : parser.positionalArguments()) startupFiles.append(QFileInfo{file}.absoluteFilePath());
+    for (const auto& file : parser.positionalArguments()) {
+        startupFiles.append(atlas::app::ReaderController::requestFor(file, parser.value(pageOption), parser.value(searchOption)));
+    }
     // One window per user and profile: a second start (double-clicking another
     // PDF) hands its files to the running Atlas and quits (ADR-0011).
     atlas::app::SingleInstance singleInstance(profileDirectory);
@@ -454,7 +462,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Files passed on the command line (Open with…, drag onto the icon).
-    for (const QString& file : startupFiles) readerController.openLocalFile(QUrl::fromLocalFile(file));
+    for (const QString& file : startupFiles) readerController.openRequest(file);
 
     if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
         bool widthValid = false;
@@ -469,7 +477,7 @@ int main(int argc, char* argv[]) {
         // Files from a later start open here as tabs, and the window comes forward.
         QObject::connect(&singleInstance, &atlas::app::SingleInstance::filesReceived, window,
                          [window, &readerController](const QStringList& files) {
-            for (const QString& file : files) readerController.openLocalFile(QUrl::fromLocalFile(file));
+            for (const QString& file : files) readerController.openRequest(file);
             window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized); // maximised stays maximised
             window->show();
             window->raise();

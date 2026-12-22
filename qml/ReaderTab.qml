@@ -543,6 +543,7 @@ Rectangle {
     function attachBookmarks() {
         if (view.textReady && tab.sourcePath.length > 0) bookmarkModel.attach(tab.sourcePath, view.outline, view.pageCount)
         tab.showWantedHit()
+        tab.showWantedPlace()
     }
     Connections {
         target: view
@@ -768,11 +769,23 @@ Rectangle {
         view.findAt(wantedHit.query, wantedHit.flags, wantedHit.page, wantedHit.nth)
         wantedHit = null
     }
-    // The page a bookmark in another book named.
+    property var wantedPlace: null
+    function showWantedPlace() {
+        if (!wantedPlace || !view.textReady) return
+        const place = wantedPlace
+        wantedPlace = null
+        if (place.label !== undefined && !view.goToLabel(place.label)) noSuchPage(place.label)
+        if (place.words !== undefined) findBarRun(place.words)
+    }
+    // The place a bookmark in another book, a link or the command line named.
     function goToStartPage() {
-        const page = readerController.takeStartPage(tab.sessionId)
-        if (page < 0) return
-        pendingPage = Math.min(view.pageCount, page + 1)
+        const start = readerController.takeStart(tab.sessionId)
+        if (start.label !== undefined || start.words !== undefined) {
+            wantedPlace = start // the names of the pages come with the text
+            showWantedPlace()
+        }
+        if (start.page === undefined) return
+        pendingPage = Math.min(view.pageCount, start.page + 1)
         pendingPlace = { down: 0, across: 0 }
         view.showPage(pendingPage)
         Qt.callLater(tab.finishRestore)

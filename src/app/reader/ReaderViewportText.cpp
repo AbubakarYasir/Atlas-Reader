@@ -68,8 +68,8 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::markedText, this, &ReaderViewport::markedTextReady);
     connect(textWorker_, &DocumentTextWorker::pageLinks, this, &ReaderViewport::onPageLinks);
     connect(textWorker_, &DocumentTextWorker::wordCountReady, this,
-            [this](quint64 id, int words, int characters, int pages) {
-                if (id == wordCountRequest_) emit wordCountReady(words, characters, pages);
+            [this](quint64 id, int words, int characters, int pages, const QVariantMap& parts) {
+                if (id == wordCountRequest_) emit wordCountReady(words, characters, pages, parts);
             });
     connect(textWorker_, &DocumentTextWorker::headingsProgress, this, [this](quint64 id, int done, int count) {
         if (id == headingScan_) emit headingsProgress(done, count);
@@ -1024,7 +1024,7 @@ void ReaderViewport::showArea(std::size_t page, const QRectF& points) {
 void ReaderViewport::requestWordCount() {
     if (!textWorker_) return;
     const quint64 id = ++wordCountRequest_;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id] { worker->wordCount(id); },
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, page = currentPage() - 1, text = selectedText_] { worker->wordCount(id, page, text); },
                               Qt::QueuedConnection);
 }
 

@@ -53,6 +53,10 @@ int main(int argc, char** argv) {
             prefs.addRecentFile(QStringLiteral("C:/Books/newer.pdf"));
             require(prefs.recentFiles().size() == unpinned + 1, "Without the pins the list is back at its limit.");
             require(prefs.hasHistory(), "There is a history to clear.");
+            require(QDateTime::fromString(prefs.recentDate(QStringLiteral("C:/Books/newer.pdf")), Qt::ISODate).isValid(),
+                    "The list knows when a file was opened.");
+            prefs.setRecentLimit(10);
+            require(prefs.recentFiles().size() == 11, "A shorter list drops the oldest at once, not the pinned.");
         }
         {
             atlas::app::AppPreferences prefs{file};
@@ -67,6 +71,8 @@ int main(int argc, char** argv) {
                         && reread.value(QStringLiteral("zoom")).typeId() == QMetaType::Double,
                     "A reopened position has numbers, not text.");
             require(prefs.pinnedFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")}, "Pins must persist.");
+            require(prefs.recentLimit() == 10 && !prefs.recentDate(QStringLiteral("C:/Books/newer.pdf")).isEmpty(),
+                    "The length of the list and its dates are kept.");
             prefs.clearHistory();
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},
                     "Clear History keeps pinned files only.");

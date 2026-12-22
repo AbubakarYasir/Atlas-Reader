@@ -84,7 +84,7 @@ public slots:
     void collectText(quint64 collectId);
     void readMarks(const QList<atlas::app::DocumentTextWorker::TextMark>& marks);
     void links(int page);
-    void wordCount(quint64 requestId);
+    void wordCount(quint64 requestId, int page, const QString& selection); // of the book, one page and the marked words
     // Bounding box of the page's visible content as fractions (Fit Visible).
     void contentBox(quint64 requestId, int page);
     // N5.3 Auto Create Bookmarks: reads every page's text lines in short
@@ -103,7 +103,7 @@ signals:
     void markedText(const QVariantMap& texts);
     // links: what PdfPlaces::actionOf gives, with `rects`, one for each line of the link.
     void pageLinks(quint64 revision, int page, const QVariantList& links);
-    void wordCountReady(quint64 requestId, int words, int characters, int pages);
+    void wordCountReady(quint64 requestId, int words, int characters, int pages, const QVariantMap& parts);
     void contentBoxReady(quint64 requestId, int page, const QRectF& fraction);
     void headingsProgress(quint64 scanId, int pagesDone, int pageCount);
     // [{title, page, fx, fy, level, size}] in reading order.

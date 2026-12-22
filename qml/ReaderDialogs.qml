@@ -53,7 +53,8 @@ Item {
     Connections {
         target: dialogs.view
         ignoreUnknownSignals: true
-        function onWordCountReady(words, characters, pages) {
+        function onWordCountReady(words, characters, pages, parts) {
+            wordDialog.parts = parts
             wordDialog.words = words
             wordDialog.characters = characters
             wordDialog.pages = pages
@@ -123,6 +124,14 @@ Item {
         property int words: -1
         property int characters: 0
         property int pages: 0
+        property var parts: ({})
+        readonly property bool some: parts.selectionWords !== undefined
+        component Count: Label {
+            property int number
+            text: I18n.isolate(number.toLocaleString(Qt.locale(I18n.language), "f", 0))
+            color: Theme.ink
+        }
+        component Heading: Label { color: Theme.muted }
         contentItem: ColumnLayout {
             Accessible.role: Accessible.Dialog
             Accessible.name: I18n.t("wordCount.title")
@@ -139,15 +148,25 @@ Item {
             }
             GridLayout {
                 visible: wordDialog.words >= 0
-                columns: 2
+                columns: wordDialog.some ? 4 : 3
                 columnSpacing: Theme.xl
                 rowSpacing: Theme.sm
-                Label { text: I18n.t("wordCount.pages"); color: Theme.muted }
-                Label { text: I18n.isolate(wordDialog.pages.toLocaleString(Qt.locale(I18n.language), "f", 0)); color: Theme.ink }
-                Label { text: I18n.t("wordCount.words"); color: Theme.muted }
-                Label { text: I18n.isolate(wordDialog.words.toLocaleString(Qt.locale(I18n.language), "f", 0)); color: Theme.ink }
-                Label { text: I18n.t("wordCount.characters"); color: Theme.muted }
-                Label { text: I18n.isolate(wordDialog.characters.toLocaleString(Qt.locale(I18n.language), "f", 0)); color: Theme.ink }
+                Item { implicitWidth: 1; implicitHeight: 1 }
+                Heading { text: I18n.t("wordCount.selection"); visible: wordDialog.some }
+                Heading { text: I18n.t("wordCount.page") }
+                Heading { text: I18n.t("wordCount.book") }
+                Heading { text: I18n.t("wordCount.words") }
+                Count { number: wordDialog.parts.selectionWords || 0; visible: wordDialog.some }
+                Count { number: wordDialog.parts.pageWords || 0 }
+                Count { number: wordDialog.words }
+                Heading { text: I18n.t("wordCount.characters") }
+                Count { number: wordDialog.parts.selectionCharacters || 0; visible: wordDialog.some }
+                Count { number: wordDialog.parts.pageCharacters || 0 }
+                Count { number: wordDialog.characters }
+                Heading { text: I18n.t("wordCount.pages") }
+                Item { implicitWidth: 1; implicitHeight: 1; visible: wordDialog.some }
+                Item { implicitWidth: 1; implicitHeight: 1 }
+                Count { number: wordDialog.pages }
             }
             Label {
                 Layout.fillWidth: true

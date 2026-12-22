@@ -93,6 +93,10 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Ctrl+Shift+T opens the tab you closed last, then the one before it, up to ten.
 - A tab shows * while bookmarks or comments are not in the PDF yet, and its tip shows the whole path, so two editions with one name can be told apart.
 - The letter shortcuts, Alt+Q and the zoom keys work on Arabic, Urdu and other keyboards too, by the place of the key.
+- Books of the last run are read when you go to their tab, so Atlas starts as fast with twenty tabs as with one.
+- The recent list shows when you opened each file, says which are gone, offers their folders, and can hold 10 to 100 files (Preferences → History).
+- Open a file at a page or at some words from a shortcut, a note or another program: `"book.pdf#page=12"`, `"book.pdf#search=words"`, or `--page` and `--search`.
+- Word Count counts the selected text and the page you are on as well. The tip of the page box shows the size of the page.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

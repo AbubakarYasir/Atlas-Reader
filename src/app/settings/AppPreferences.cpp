@@ -112,6 +112,9 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
                                    kBookmarkTextMin, kBookmarkTextMax);
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
+    recentLimit_ = numberIn(settings, QStringLiteral("recentLimit"), 20, 10, 100);
+    const QStringList dates = settings.value(QStringLiteral("recentDates")).toStringList();
+    for (qsizetype i = 0; i < std::min(dates.size(), recentFiles_.size()); ++i) recentDates_.insert(recentFiles_[i], dates[i]);
     {
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
     }
@@ -605,8 +608,8 @@ void AppPreferences::addRecentFile(const QString& path) {
     next.removeAll(path);
     next.prepend(path);
     trimRecentFiles(next);
-    if (next == recentFiles_) return;
     recentFiles_ = next;
+    recentDates_.insert(path, QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     save();
     emit recentFilesChanged();
 }
@@ -615,7 +618,16 @@ void AppPreferences::addRecentFile(const QString& path) {
 // many pins never keep a newly opened book out of the list.
 void AppPreferences::trimRecentFiles(QStringList& files) const {
     int unpinned = 0;
-    files.removeIf([&](const QString& path) { return !pinnedFiles_.contains(path) && ++unpinned > kMaxRecentFiles; });
+    files.removeIf([&](const QString& path) { return !pinnedFiles_.contains(path) && ++unpinned > recentLimit_; });
+}
+
+void AppPreferences::setRecentLimit(int limit) {
+    limit = std::clamp(limit, 10, 100);
+    if (limit == recentLimit_) return;
+    recentLimit_ = limit;
+    trimRecentFiles(recentFiles_);
+    save();
+    emit recentFilesChanged();
 }
 
 void AppPreferences::removeRecentFile(const QString& path) {
@@ -702,6 +714,10 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
     settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
+    settings.setValue(QStringLiteral("recentLimit"), recentLimit_);
+    QStringList dates; // in the order of the files
+    for (const QString& path : recentFiles_) dates.append(recentDates_.value(path));
+    settings.setValue(QStringLiteral("recentDates"), dates);
     settings.setValue(QStringLiteral("navPanel"), navPanel_);
     settings.setValue(QStringLiteral("windowPlace"), windowPlace_);
     settings.setValue(QStringLiteral("windowMaximized"), windowMaximized_);

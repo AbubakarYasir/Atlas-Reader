@@ -919,20 +919,33 @@ void DocumentTextWorker::links(int page) {
     emit pageLinks(revision_, page, out);
 }
 
-void DocumentTextWorker::wordCount(quint64 requestId) {
+void DocumentTextWorker::wordCount(quint64 requestId, int wanted, const QString& selection) {
     if (!document_) return;
     int words = 0;
     int characters = 0;
+    QVariantMap parts;
+    const auto wordsIn = [](const QString& text) { return static_cast<int>(atlas::reader::countWords(toU16(text))); };
+    const auto charactersIn = [](const QString& text) {
+        return static_cast<int>(std::ranges::count_if(text, [](QChar c) { return !c.isSpace(); }));
+    };
+    if (!selection.isEmpty()) {
+        parts.insert(QStringLiteral("selectionWords"), wordsIn(selection));
+        parts.insert(QStringLiteral("selectionCharacters"), charactersIn(selection));
+    }
     const int count = document_->pageCount();
     for (int page = 0; page < count; ++page) {
         if (closing()) return;
         const QString text = document_->getAllText(page).text();
-        words += static_cast<int>(atlas::reader::countWords(toU16(text)));
-        for (const QChar c : text) {
-            if (!c.isSpace()) ++characters;
+        const int pageWords = wordsIn(text);
+        const int pageCharacters = charactersIn(text);
+        words += pageWords;
+        characters += pageCharacters;
+        if (page == wanted) {
+            parts.insert(QStringLiteral("pageWords"), pageWords);
+            parts.insert(QStringLiteral("pageCharacters"), pageCharacters);
         }
     }
-    emit wordCountReady(requestId, words, characters, count);
+    emit wordCountReady(requestId, words, characters, count, parts);
 }
 
 void DocumentTextWorker::contentBox(quint64 requestId, int page) {

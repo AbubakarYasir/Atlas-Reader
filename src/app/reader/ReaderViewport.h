@@ -400,7 +400,7 @@ signals:
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
     void linkRequested(const QVariantMap& action); // a link that leads elsewhere than to a page
-    void wordCountReady(int words, int characters, int pages);
+    void wordCountReady(int words, int characters, int pages, const QVariantMap& parts);
     void headingsProgress(int pagesDone, int pageCount);
     void headingsReady(const QVariantList& headings, double bodySize, bool truncated);
     void snapshotCopied();

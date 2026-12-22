@@ -668,6 +668,7 @@ ApplicationWindow {
                 z: 10
                 onCloseRequested: visible = false
                 onOpenFileRequested: { visible = false; pdfDialog.open() }
+                onOpenFolderRequested: (folder) => { visible = false; pdfDialog.currentFolder = readerController.fileUrl(folder); pdfDialog.open() }
                 onPreferencesRequested: { visible = false; preferencesDialog.openPage("general") }
                 onCommandRequested: (command) => { visible = false; root.runCommand(command) }
                 onExitRequested: root.close()

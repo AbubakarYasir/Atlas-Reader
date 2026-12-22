@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 
 // "12 / 340" in one field, as in Foxit: type a page label or number and press Enter.
 Rectangle {
@@ -14,6 +15,16 @@ Rectangle {
     color: Theme.raised
     border.width: field.activeFocus ? Theme.fieldFocusLine : 1
     border.color: field.activeFocus ? Theme.focusRing : Theme.controlBorder
+    HoverHandler { id: hover }
+    ToolTip.visible: hover.hovered && !field.activeFocus && box.view.pageCount > 0
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: {
+        const points = box.view.pageSizePoints(box.view.currentPage)
+        const locale = Qt.locale(I18n.language)
+        const metric = Qt.locale().measurementSystem === Locale.MetricSystem
+        const size = (value) => (value * (metric ? 25.4 : 1) / 72).toLocaleString(locale, "f", metric ? 0 : 1)
+        return I18n.t(metric ? "nav.pageSize" : "nav.pageSizeInches", I18n.ltr(size(points.width) + " × " + size(points.height)))
+    }
     Row {
         id: row
         anchors.centerIn: parent

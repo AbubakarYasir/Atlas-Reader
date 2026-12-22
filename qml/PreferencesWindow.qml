@@ -51,7 +51,7 @@ ApplicationWindow {
         { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen",
           settings: ["prefs.openSetting", "prefs.rememberPosition"] },
         { id: "history", key: "prefs.history", words: "recent history clear",
-          settings: ["prefs.recentFiles", "prefs.clearHistory"] },
+          settings: ["prefs.recentFiles", "prefs.recentLimit", "prefs.clearHistory"] },
         { id: "languages", key: "prefs.languages", words: "language english arabic urdu العربية اردو",
           settings: ["prefs.languageGroup"] },
         { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
@@ -103,6 +103,7 @@ ApplicationWindow {
         property bool searchDiacritics
         property bool keepZoom
         property int snapshotDpi
+        property int recentLimit
         property string language
         property string themeMode
         property string skin
@@ -141,6 +142,7 @@ ApplicationWindow {
         draft.searchDiacritics = preferences.searchDiacritics
         draft.keepZoom = preferences.keepZoom
         draft.snapshotDpi = preferences.snapshotDpi
+        draft.recentLimit = preferences.recentLimit
         draft.language = preferences.language
         draft.themeMode = preferences.themeMode
         draft.skin = preferences.skin
@@ -181,6 +183,7 @@ ApplicationWindow {
         || draft.searchDiacritics !== preferences.searchDiacritics
         || draft.keepZoom !== preferences.keepZoom
         || draft.snapshotDpi !== preferences.snapshotDpi
+        || draft.recentLimit !== preferences.recentLimit
         || draft.language !== preferences.language
         || draft.themeMode !== preferences.themeMode
         || draft.skin !== preferences.skin
@@ -216,6 +219,7 @@ ApplicationWindow {
         preferences.searchDiacritics = draft.searchDiacritics
         preferences.keepZoom = draft.keepZoom
         preferences.snapshotDpi = draft.snapshotDpi
+        preferences.recentLimit = draft.recentLimit
         preferences.themeMode = draft.themeMode
         preferences.skin = draft.skin
         preferences.themeColor = draft.themeColor
@@ -473,6 +477,17 @@ ApplicationWindow {
                         SettingsPage {
                             SettingsGroup {
                                 title: I18n.t("prefs.recentFiles")
+                                RowLayout {
+                                    spacing: Theme.sm
+                                    Label { text: I18n.t("prefs.recentLimit"); color: Theme.ink }
+                                    AtlasComboBox {
+                                        Layout.preferredWidth: 80
+                                        name: I18n.t("prefs.recentLimit")
+                                        model: [10, 20, 50, 100].map(count => ({ value: count, label: count.toLocaleString(Qt.locale(I18n.language), "f", 0) }))
+                                        value: draft.recentLimit
+                                        onChosen: (count) => draft.recentLimit = count
+                                    }
+                                }
                                 SettingsHint { text: I18n.t("prefs.historyHint", preferences.recentFiles.length) }
                                 AtlasButton {
                                     iconName: "history"

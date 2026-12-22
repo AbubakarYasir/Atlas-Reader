@@ -178,7 +178,11 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     try {
         if (app.arguments().contains(QStringLiteral("--full"))) check(5000, 10000, 100000, 1000000);
+#ifdef NDEBUG
         else check(400, 800, 20000, 4000);
+#else
+        else check(20, 100, 5000, 20000); // many times slower without optimisation
+#endif
     } catch (const std::exception& error) {
         std::cerr << "Big book test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

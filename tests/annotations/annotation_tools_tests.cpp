@@ -24,25 +24,25 @@ void checkPen() {
     r.mouse(QEvent::MouseButtonPress, r.at(0.2, 0.5));
     for (int i = 1; i <= 20; ++i) r.mouse(QEvent::MouseMove, r.at(0.2 + 0.02 * i, 0.5));
     require(r.notes->count() == 0 && r.view->drawing(), "Nothing is added before the pen lifts.");
-    require(near(r.pixel(r.at(0.4, 0.5)), Qt::blue), "The line follows the pen: " + hex(r.pixel(r.at(0.4, 0.5))));
+    require(r.shows(r.at(0.4, 0.5), Qt::blue), "The line follows the pen: " + hex(r.pixel(r.at(0.4, 0.5))));
     r.mouse(QEvent::MouseButtonRelease, r.at(0.6, 0.5));
     require(r.notes->count() == 1 && !r.view->drawing(), "Lifting the pen keeps the drawing.");
-    require(near(r.pixel(r.at(0.4, 0.5)), Qt::blue), "It stays on the page.");
+    require(r.shows(r.at(0.4, 0.5), Qt::blue), "It stays on the page.");
     require(r.view->tool() == View::PencilTool, "The pencil stays in hand.");
 
     // Drawn soon after, the next stroke belongs to the same drawing.
     r.drag({r.at(0.4, 0.4), r.at(0.4, 0.6)});
     require(r.notes->count() == 1 && r.notes->editor().all().front()->strokes.size() == 2, "Quick strokes join.");
-    require(near(r.pixel(r.at(0.4, 0.42)), Qt::blue), "The second stroke shows.");
+    require(r.shows(r.at(0.4, 0.42), Qt::blue), "The second stroke shows.");
     require(r.notes->undo() && r.notes->editor().all().front()->strokes.size() == 1, "Undo takes one stroke.");
-    require(near(r.pixel(r.at(0.4, 0.42)), Qt::white), "And clears it from the page.");
+    require(r.shows(r.at(0.4, 0.42), Qt::white), "And clears it from the page.");
 
     // Escape gives up the stroke in progress, then puts the pencil away.
     r.mouse(QEvent::MouseButtonPress, r.at(0.2, 0.8));
     r.mouse(QEvent::MouseMove, r.at(0.6, 0.8));
     r.key(Qt::Key_Escape);
     r.mouse(QEvent::MouseButtonRelease, r.at(0.6, 0.8));
-    require(r.notes->count() == 1 && near(r.pixel(r.at(0.4, 0.8)), Qt::white), "Escape drops the stroke.");
+    require(r.notes->count() == 1 && r.shows(r.at(0.4, 0.8), Qt::white), "Escape drops the stroke.");
     r.key(Qt::Key_Escape);
     require(r.view->tool() == View::HandTool, "Escape again leaves the tool.");
 
@@ -50,9 +50,9 @@ void checkPen() {
     r.view->setTool(View::EraserTool);
     r.view->setEraserSize(20);
     r.drag({r.at(0.4, 0.45), r.at(0.4, 0.55)});
-    require(near(r.pixel(r.at(0.4, 0.5)), Qt::white), "Erased where the eraser passed.");
-    require(near(r.pixel(r.at(0.25, 0.5)), Qt::blue) && near(r.pixel(r.at(0.55, 0.5)), Qt::blue), "Both ends are left.");
-    require(r.notes->undo() && near(r.pixel(r.at(0.4, 0.5)), Qt::blue), "One undo brings it back.");
+    require(r.shows(r.at(0.4, 0.5), Qt::white), "Erased where the eraser passed.");
+    require(r.shows(r.at(0.25, 0.5), Qt::blue) && r.shows(r.at(0.55, 0.5), Qt::blue), "Both ends are left.");
+    require(r.notes->undo() && r.shows(r.at(0.4, 0.5), Qt::blue), "One undo brings it back.");
 }
 
 void checkStylus() {
@@ -137,7 +137,7 @@ void checkMarkerAndColors() {
     Reader r{writeBook};
     r.pen(View::MarkerTool, QColor{255, 224, 0}, 20, 0.5);
     r.drag({r.at(0.2, 0.5), r.at(0.8, 0.5)});
-    require(near(r.pixel(r.at(0.5, 0.5)), QColor{255, 240, 128}), "Marker: " + hex(r.pixel(r.at(0.5, 0.5))));
+    require(r.shows(r.at(0.5, 0.5), QColor{255, 240, 128}), "Marker: " + hex(r.pixel(r.at(0.5, 0.5))));
     r.view->setReadingColors(3); // night
     settle(500);
     const QColor night = r.pixel(r.at(0.5, 0.5));
@@ -199,7 +199,7 @@ void checkTurning() {
     r.drag({from, round(20), round(38)}, Qt::ShiftModifier);
     require(std::abs(shape().turn - 45) < 0.01, "With Shift in steps of 15 degrees: " + std::to_string(shape().turn));
     require(std::abs(r.view->selectionFrame().center().x() + r.view->position().x() - centre.x()) < 1, "Round its own middle.");
-    require(near(r.pixel(r.at(0.3, 0.45)), Qt::white), "Nothing is left where it stood.");
+    require(r.shows(r.at(0.3, 0.45), Qt::white), "Nothing is left where it stood.");
     // The handle has gone round with it; near straight it is straight.
     r.drag({round(45), round(80), round(89)});
     require(shape().turn == 0.0f && shape().rect.height() * 842 > shape().rect.width() * 595 * 2, "On its side.");
@@ -237,7 +237,7 @@ void checkSelecting() {
     // Move it by its edge, away from the handles.
     r.drag({r.at(0.25, 0.3), r.at(0.45, 0.5)});
     require(std::abs(rect().left - 0.4) < 0.01 && std::abs(rect().top - 0.5) < 0.01, "Moved with the mouse.");
-    require(near(r.pixel(r.at(0.4, 0.55)), Qt::red, 60) && near(r.pixel(r.at(0.2, 0.35)), Qt::white), "On the page too.");
+    require(r.shows(r.at(0.4, 0.55), Qt::red, 60) && r.shows(r.at(0.2, 0.35), Qt::white), "On the page too.");
     require(r.notes->undo() && std::abs(rect().left - 0.2) < 0.01 && r.notes->redo(), "A drag is one step.");
 
     // Resize by the corner handle, then change one's mind.
@@ -373,14 +373,14 @@ void checkCorners() {
     r.drag({r.at(0.2, 0.3)});
     r.drag({r.at(0.5, 0.3)});
     require(r.notes->count() == 0 && r.view->drawing(), "Nothing is added between the clicks.");
-    require(near(r.pixel(r.at(0.35, 0.3)), Qt::red, 60), "The first side shows at once.");
+    require(r.shows(r.at(0.35, 0.3), Qt::red, 60), "The first side shows at once.");
     r.drag({r.at(0.5, 0.5)});
     r.drag({r.at(0.9, 0.9)});
     require(r.view->undoCorner(), "A corner clicked by mistake is taken back.");
     r.drag({r.at(0.202, 0.302)}); // on the first corner
     require(r.notes->count() == 1 && last()->kind == Kind::polygon && last()->strokes[0].points.size() == 3 && !r.view->drawing(),
             "A click on the first corner closes the shape.");
-    require(near(r.pixel(r.at(0.35, 0.4)), Qt::red, 60), "The last side is drawn too.");
+    require(r.shows(r.at(0.35, 0.4), Qt::red, 60), "The last side is drawn too.");
     require(r.view->tool() == View::PolygonTool && !r.view->undoCorner(), "The tool stays, with nothing begun.");
 
     // Enter finishes, Escape drops, and a cloud has bumps from the start.
@@ -652,12 +652,12 @@ void checkTurnedAndZoomed() {
     require(std::abs(line->strokes[0].points.front().x - 0.25) < 0.02 && line->strokes[0].points.front().y > 0.75
                 && line->strokes[0].points.back().y < 0.25,
             "Stored on the page as it is, not as it was turned.");
-    require(near(r.pixel(r.at(0.5, 0.25)), Qt::blue), "Seen where it was drawn.");
+    require(r.shows(r.at(0.5, 0.25), Qt::blue), "Seen where it was drawn.");
     r.view->rotateView(-1);
     settle(600);
     r.notes->clearSelection();
     r.measure();
-    require(near(r.pixel(r.at(0.25, 0.5)), Qt::blue), "And in its place when turned back.");
+    require(r.shows(r.at(0.25, 0.5), Qt::blue), "And in its place when turned back.");
 }
 
 // Words picked from one page to the next are one selection. Marked, they are a mark on each page and one Undo.
@@ -676,6 +676,7 @@ void checkAcrossPages() {
     require(words.startsWith(QStringLiteral("wi")) || words.contains(QStringLiteral("a pen\nS")), "From here to there: " + words.toStdString());
     r.drag({to, from});
     settle(200);
+    for (QDeadlineTimer limit{5000}; r.view->selectedText() != words && !limit.hasExpired();) settle(50);
     require(r.view->selectedText() == words, "Upwards the same words: " + r.view->selectedText().toStdString());
     r.view->setTool(View::UnderlineTool);
     r.drag({from, to});
@@ -811,7 +812,8 @@ void checkPdfAnnotations() {
     r.key(Qt::Key_Delete);
     settle(600);
     r.measure();
-    require(near(r.pixel(from), Qt::white, 4), "Deleted, it leaves the page: " + hex(r.pixel(from)));
+    for (QDeadlineTimer limit{5000}; !near(r.pixel(from), Qt::white, 4) && !limit.hasExpired();) settle(50);
+    require(r.shows(from, Qt::white, 4), "Deleted, it leaves the page: " + hex(r.pixel(from)));
     require(r.notes->undo(), "Undo.");
     settle(600);
     require(!near(r.pixel(from), Qt::white, 4), "Back as the PDF has it.");

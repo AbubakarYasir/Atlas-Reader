@@ -491,6 +491,8 @@ void checkLocalFiles() {
             }
             requireAllSaved(book, before + mine.size(), name);
             requireContentsKept(info.absoluteFilePath(), book.pdf, {}, name);
+            if (const QString folder = qEnvironmentVariable("ATLAS_KEEP_SAVED"); !folder.isEmpty()) // for other readers to look at
+                QFile::copy(book.pdf, QDir{folder}.filePath(info.fileName()));
             ++kept;
         } catch (const std::exception& error) {
             ++failed;

@@ -39,6 +39,12 @@ void writeLines(const QString& path) {
     painter.drawText(60, 100, QStringLiteral("Last page"));
 }
 
+#ifdef NDEBUG
+constexpr int kAnswer = 120; // the worker has found the place under a click
+#else
+constexpr int kAnswer = 600;
+#endif
+
 struct Text final : Reader {
     Text() : Reader{writeLines} {
         waitFor([&] { return view->property("textReady").toBool(); }, "the text");
@@ -49,7 +55,7 @@ struct Text final : Reader {
     void click(QPointF p, Qt::KeyboardModifiers keys = {}) {
         mouse(QEvent::MouseButtonPress, p, keys);
         mouse(QEvent::MouseButtonRelease, p, keys);
-        settle(120);
+        settle(kAnswer);
     }
     // As Windows sends them: every second press is a double click.
     void clicks(QPointF p, int count) {
@@ -58,11 +64,12 @@ struct Text final : Reader {
             if (i % 2 == 0) mouse(QEvent::MouseButtonDblClick, p);
             mouse(QEvent::MouseButtonRelease, p);
         }
-        settle(150);
+        settle(30 + kAnswer);
+        for (QDeadlineTimer limit{5000}; count > 1 && words().empty() && !limit.hasExpired();) settle(20);
     }
     void press(int k, Qt::KeyboardModifiers keys = {}, int times = 1) {
         for (int i = 0; i < times; ++i) key(k, keys);
-        settle(200);
+        settle(80 + kAnswer);
     }
     void hover(QPointF scene) {
         const QPointF p = view->mapFromScene(scene);
@@ -70,6 +77,10 @@ struct Text final : Reader {
         QCoreApplication::sendEvent(view, &over);
     }
     [[nodiscard]] Qt::CursorShape pointer() const { return view->cursor().shape(); }
+    [[nodiscard]] bool pointerIs(Qt::CursorShape shape) const {
+        for (QDeadlineTimer limit{5000}; pointer() != shape && !limit.hasExpired();) settle(20);
+        return pointer() == shape;
+    }
     [[nodiscard]] std::string words() const { return view->selectedText().simplified().toStdString(); }
     void expectStart(const char* wanted, const std::string& what) const {
         for (QDeadlineTimer limit{5000}; !words().starts_with(wanted) && !limit.hasExpired();) settle(20);
@@ -119,6 +130,7 @@ void checkTextCursor() {
     settle(200);
     const double before = t.view->contentY();
     t.press(Qt::Key_Down);
+    for (QDeadlineTimer limit{5000}; heard.isEmpty() && !limit.hasExpired();) settle(20);
     require(heard == QStringLiteral("Two brown dogs"), "The line reached is spoken: " + heard.toStdString());
     require(t.view->contentY() == before && !t.view->hasSelection(), "The cursor moves, not the page.");
     t.press(Qt::Key_Right, Qt::ControlModifier);
@@ -151,6 +163,7 @@ void checkClicks() {
     t.click(t.pt(175, 134), Qt::ShiftModifier);
     t.expectStart("One little fox Two brown", "Shift+click selects up to there.");
     t.click(t.pt(125, 94), Qt::ShiftModifier);
+    for (QDeadlineTimer limit{5000}; t.words().contains("Two") && !limit.hasExpired();) settle(20);
     require(t.words().starts_with("One l") && !t.words().contains("Two"), "A second one moves only that end: " + t.words());
     settle(600);
 
@@ -263,21 +276,20 @@ void checkHand() {
     t.measure();
     const double still = t.view->contentX() + t.view->contentY();
     t.hover(t.pt(62, 95));
-    require(t.pointer() == Qt::OpenHandCursor, "The Hand stays a hand while it passes over words.");
+    require(t.pointerIs(Qt::OpenHandCursor), "The Hand stays a hand while it passes over words.");
     t.drag({t.pt(190, 95), t.pt(62, 60)});
     require(t.view->contentX() + t.view->contentY() != still && t.words().empty(), "A quick pull moves the page, also from words.");
     t.view->showPage(1);
     t.view->setContentX(0);
     settle(300);
     t.hover(t.pt(62, 95));
-    settle(400);
-    require(t.pointer() == Qt::IBeamCursor, "Resting on words it becomes a text pointer.");
+    require(t.pointerIs(Qt::IBeamCursor), "Resting on words it becomes a text pointer.");
     t.hover(t.pt(100, 95));
-    require(t.pointer() == Qt::IBeamCursor, "And stays one along them.");
+    require(t.pointerIs(Qt::IBeamCursor), "And stays one along them.");
     t.hover(t.pt(300, 220));
-    require(t.pointer() == Qt::OpenHandCursor, "Beside them it is a hand again.");
+    require(t.pointerIs(Qt::OpenHandCursor), "Beside them it is a hand again.");
     t.hover(t.pt(62, 95));
-    settle(400);
+    require(t.pointerIs(Qt::IBeamCursor), "Again over words.");
     t.drag({t.pt(62, 95), t.pt(190, 95)});
     t.expect("One little fox", "Begun on words it chooses them.");
     require(t.view->contentX() + t.view->contentY() == still, "And the page stays.");
@@ -299,11 +311,11 @@ void checkSelectText() {
     Text t;
     settle(300);
     t.hover(t.pt(100, 95));
-    require(t.pointer() == Qt::IBeamCursor, "Over words.");
+    require(t.pointerIs(Qt::IBeamCursor), "Over words.");
     t.hover(t.pt(100, 120));
-    require(t.pointer() == Qt::IBeamCursor, "Between two lines.");
+    require(t.pointerIs(Qt::IBeamCursor), "Between two lines.");
     t.hover(t.pt(300, 220));
-    require(t.pointer() == Qt::ArrowCursor, "On empty paper.");
+    require(t.pointerIs(Qt::ArrowCursor), "On empty paper.");
     t.click(t.pt(100, 95));
     t.press(Qt::Key_Right, Qt::ShiftModifier);
     require(t.words().size() == 1, "A click on words puts the text cursor there.");
@@ -315,7 +327,7 @@ void checkSelectText() {
     t.drag({t.pt(270, 260), t.pt(400, 360)});
     t.expect("Seven Eight", "A drag from empty paper draws a box.");
     t.view->setTool(View::HighlightTool);
-    require(t.pointer() == Qt::BitmapCursor, "A tool that marks words has a pointer of its own.");
+    require(t.pointerIs(Qt::BitmapCursor), "A tool that marks words has a pointer of its own.");
 }
 
 // Replace Text and Insert Text, as an editor marks a proof.
@@ -332,7 +344,7 @@ void checkNewWords() {
         return *t.notes->editor().find(std::exchange(asked, {}).toStdString());
     };
     t.pen(View::ReplaceTextTool, Qt::red, 1);
-    require(t.pointer() == Qt::BitmapCursor, "Its own pointer.");
+    require(t.pointerIs(Qt::BitmapCursor), "Its own pointer.");
     t.drag({t.pt(58, 95), t.pt(95, 95)});
     const Annotation replace = made(1, "Dragging over a word marks it, and its note opens.");
     require(replace.kind == Kind::caret && replace.quads.size() == 1 && replace.color == 0xFF0000FF, "One comment, in red, with one line under it whatever pieces the letters come in.");

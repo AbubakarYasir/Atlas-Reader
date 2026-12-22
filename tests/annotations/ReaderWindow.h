@@ -168,6 +168,13 @@ struct Reader {
         const QImage image = window.grabWindow();
         return image.pixelColor((p * image.width() / window.width()).toPoint()); // the picture may not know its own scale
     }
+    // The page is drawn by a worker, so a busy computer gets time.
+    [[nodiscard]] bool shows(QPointF p, QColor wanted, int by = 12) {
+        for (QDeadlineTimer limit{5000}; !limit.hasExpired(); settle(50)) {
+            if (near(pixel(p), wanted, by)) return true;
+        }
+        return near(pixel(p), wanted, by);
+    }
     void pen(int tool, QColor color, double width, double opacity = 1.0) {
         view->setTool(tool);
         view->setInkColor(color);

@@ -114,11 +114,11 @@ void checkSaveWhileDrawing() {
     r.view->setTool(View::EraserTool);
     r.drag({r.at(0.35, 0.4), r.at(0.45, 0.4)});
     settle(800);
-    require(near(r.pixel(first), Qt::white, 6), "A saved line can be erased: " + hex(r.pixel(first)));
-    require(near(r.pixel(second), Qt::blue, 40), "The other stays.");
+    require(r.shows(first, Qt::white, 6), "A saved line can be erased: " + hex(r.pixel(first)));
+    require(r.shows(second, Qt::blue, 40), "The other stays.");
     require(r.notes->undo(), "Undo.");
     settle(800);
-    require(near(r.pixel(first), Qt::blue, 40), "And comes back.");
+    require(r.shows(first, Qt::blue, 40), "And comes back.");
     r.view->setTool(View::PencilTool);
     r.drag({r.at(0.2, 0.75), r.at(0.6, 0.75)});
     s.save();

@@ -68,6 +68,7 @@ struct Book final {
 void runSql(const Book& book, const char* sql) {
     sqlite3* db = nullptr;
     require(sqlite3_open(atlas::storage::pathToUtf8(book.profile).c_str(), &db) == SQLITE_OK, "The library file.");
+    sqlite3_busy_timeout(db, 5000); // the worker may still be writing
     atlas::storage::execute(db, sql);
     sqlite3_close(db);
 }

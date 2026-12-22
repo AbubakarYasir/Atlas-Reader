@@ -29,13 +29,14 @@ Rect paintedArea(const Annotation& a, PageSize size) {
     return r;
 }
 
-PagePaint planPagePaint(const AnnotationEditor& editor, std::uint32_t page, PageSize size) {
+PagePaint planPagePaint(const AnnotationEditor& editor, std::uint32_t page, PageSize size, bool showAll) {
     PagePaint plan;
     if (!isUsable(size)) return plan;
     std::vector<const Annotation*> untouched; // still drawn by the PDF engine
     std::vector<const Annotation*> own;
     for (const Annotation* a : editor.onPageWithDeleted(page)) {
-        const bool shown = !a->hidden && a->state != StorageState::locallyHidden;
+        if (!a->replyTo.empty() && a->state != StorageState::locallyHidden) continue; // only listed
+        const bool shown = showAll && !a->hidden && a->state != StorageState::locallyHidden;
         const Annotation* pdf = editor.pdfVersion(a->id);
         if (pdf == nullptr) pdf = a;
         const bool engineDraws = isFromPdf(*a) && !pdf->hiddenInPdf;

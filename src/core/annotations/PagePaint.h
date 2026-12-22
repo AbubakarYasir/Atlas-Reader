@@ -21,7 +21,8 @@ struct PagePaint final {
 };
 
 // `size` is the displayed page in points.
-[[nodiscard]] PagePaint planPagePaint(const AnnotationEditor& editor, std::uint32_t page, PageSize size);
+[[nodiscard]] PagePaint planPagePaint(const AnnotationEditor& editor, std::uint32_t page, PageSize size,
+                                      bool showAll = true); // false: comments are hidden for now
 
 // The area an annotation's drawing can reach: line width, arrow head, the
 // rounded ends some programs give a highlight, and a little for smooth edges.

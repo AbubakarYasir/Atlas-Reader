@@ -1,5 +1,7 @@
 #include "core/bookmarks/BookmarkEditor.h"
 
+#include "core/EditStamp.h"
+
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <algorithm>
@@ -214,6 +216,7 @@ EditResult BookmarkEditor::finish(EditKind kind, std::unordered_map<std::string,
                                   std::string nodeId) {
     Entry entry;
     entry.kind = kind;
+    entry.stamp = nextEditStamp();
     EditResult result;
     result.ok = true;
     result.nodeId = std::move(nodeId);

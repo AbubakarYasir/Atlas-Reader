@@ -98,6 +98,10 @@ struct Annotation final {
     std::string created;      // ISO 8601 UTC
     std::string modified;     // ISO 8601 UTC
     bool hidden{false};       // shown or hidden in Atlas (C16); never a deletion
+    // A reply: the ID of the annotation it answers. Always a note, listed with that
+    // annotation and never drawn. A fresh reading of a PDF has the object reference
+    // here ("12 0 R") until reconcile() knows the ID.
+    std::string replyTo;
     // Where the PDF keeps it; both empty for Atlas's own. An annotation written
     // inside the page's /Annots array has no object reference, only its index.
     std::string pdfRef;       // "12 0 R"

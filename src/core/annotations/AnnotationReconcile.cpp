@@ -12,6 +12,9 @@ namespace {
 
 constexpr double positionTolerance = 1e-4; // of a page: under a tenth of a point
 
+// "12 0 R"; Atlas's IDs have no spaces.
+bool isObjectRef(const std::string& text) { return text.find(' ') != std::string::npos; }
+
 bool near(double a, double b, double tolerance = positionTolerance) { return std::abs(a - b) <= tolerance; }
 bool near(Point a, Point b) { return near(a.x, b.x) && near(a.y, b.y); }
 bool near(const Rect& a, const Rect& b) {
@@ -252,6 +255,24 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
         result.annotations.push_back(std::move(a));
         ++result.added;
     }
+
+    // A reading names what a reply answers by its object reference.
+    std::unordered_map<std::string, std::string> idOf;
+    for (const Annotation& a : result.annotations) {
+        if (!a.pdfRef.empty()) idOf.emplace(a.pdfRef, a.id);
+    }
+    const auto nameParent = [&idOf](Annotation& a) {
+        if (!isObjectRef(a.replyTo)) return;
+        const auto parent = idOf.find(a.replyTo);
+        if (parent != idOf.end() && parent->second != a.id) {
+            a.replyTo = parent->second;
+        } else {
+            a.replyTo.clear(); // it answers something Atlas does not list
+            a.editable = false;
+        }
+    };
+    for (Annotation& a : result.annotations) nameParent(a);
+    for (Annotation& a : result.pdfVersions) nameParent(a);
     return result;
 }
 

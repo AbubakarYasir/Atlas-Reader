@@ -5,6 +5,7 @@
 #include "core/annotations/AnnotationEditor.h"
 #include "core/annotations/InkGeometry.h"
 #include "core/annotations/PageGeometry.h"
+#include "core/annotations/PagePaint.h"
 
 #include <algorithm>
 #include <cmath>
@@ -752,6 +753,48 @@ void checkSaveSnapshot() {
     require(editor.load(document).ok && editor.saveSnapshot().refusal == "resolveFirst", "Conflicts are settled before a save.");
 }
 
+void checkReplies() {
+    AnnotationEditor editor("doc-1");
+    require(editor.add(box("a", Kind::rectangle, {0.1, 0.1, 0.4, 0.4})).ok, "A comment.");
+    Annotation reply = box("r1", Kind::note, {0.1, 0.1, 0.13, 0.13});
+    reply.replyTo = "a";
+    require(editor.add(reply).ok, "A reply.");
+    reply.id = "r2";
+    reply.replyTo = "r1";
+    require(editor.add(reply).ok && editor.repliesTo("a").size() == 2, "A reply to a reply belongs to the same comment.");
+    const Annotation* hit = editor.at(0, {0.11, 0.11}, {600, 800}, 2);
+    require(hit == nullptr || hit->id == "a", "Replies are not on the page.");
+    require(planPagePaint(editor, 0, {600, 800}).draw.size() == 1, "Replies are not drawn.");
+    require(editor.remove(Ids{"a"}).ok && editor.all().empty(), "They go with their comment.");
+    require(editor.undo().ok && editor.all().size() == 3 && editor.repliesTo("a").size() == 2, "One undo brings all back.");
+    reply.id = "r3";
+    reply.kind = Kind::ink;
+    require(!editor.add(reply).ok, "Only a note can be a reply.");
+}
+
+void checkTakeBackAndCopies() {
+    Annotation mark = fromPdf(box("pdf", Kind::rectangle, {0.1, 0.1, 0.2, 0.2}), "1 0 R");
+    mark.pdfName = "name-in-pdf";
+    mark.hiddenInPdf = true;
+    AnnotationEditor editor("doc-1");
+    require(editor.load(stored({mark})).ok, "Loads.");
+    require(editor.translate(Ids{"pdf"}, 0.1, 0).ok && editor.takeBack().ok, "A drag that is given up.");
+    require(near(editor.find("pdf")->rect.left, 0.1) && !editor.canUndo() && !editor.canRedo(), "It leaves no step behind.");
+    require(editor.duplicate(Ids{"pdf"}, Ids{"copy"}, 0.05, 0.05).ok, "A copy.");
+    const Annotation* copy = editor.find("copy");
+    require(copy->pdfName.empty() && !copy->hiddenInPdf && !isFromPdf(*copy), "The name and hidden mark stay with the original.");
+}
+
+void checkTypedText() {
+    Annotation typed = box("t", Kind::freeText, {0.1, 0.1, 0.3, 0.15});
+    typed.contents = "one";
+    AnnotationEditor editor("doc-1");
+    require(editor.add(typed).ok && editor.setText("t", "one two", {0.1, 0.1, 0.5, 0.15}, 18).ok, "New words.");
+    require(near(editor.find("t")->rect.right, 0.5) && editor.find("t")->fontSize == 18, "The box and size follow.");
+    require(editor.undo().ok && editor.find("t")->contents == "one" && near(editor.find("t")->rect.right, 0.3), "One step.");
+    require(editor.undoStamp() != 0 && editor.redoStamp() > editor.undoStamp(), "Steps are numbered in the order they were made.");
+}
+
 } // namespace
 
 int main() {
@@ -775,6 +818,9 @@ int main() {
         checkEraserGesture();
         checkPaste();
         checkSaveSnapshot();
+        checkReplies();
+        checkTakeBackAndCopies();
+        checkTypedText();
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;

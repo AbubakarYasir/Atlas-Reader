@@ -136,13 +136,15 @@ public:
     EditResult add(Annotation annotation);
     // One more stroke for an ink annotation (strokes drawn close together in time).
     EditResult addStroke(std::string_view id, Stroke stroke);
-    EditResult remove(std::span<const std::string> ids);
+    EditResult remove(std::span<const std::string> ids); // with every reply to them
     // Brings back annotations of the PDF that wait to be removed from it.
     EditResult restore(std::span<const std::string> ids);
     EditResult translate(std::span<const std::string> ids, double dx, double dy);
     EditResult scale(std::span<const std::string> ids, const Rect& from, const Rect& to);
     EditResult setStyle(std::span<const std::string> ids, const Style& style);
     EditResult setContents(std::string_view id, std::string contents);
+    // Typed text on the page: its words, box and size as one step.
+    EditResult setText(std::string_view id, std::string contents, const Rect& box, float fontSize);
     EditResult setHidden(std::span<const std::string> ids, bool hidden);
     // Adds a clipboard's annotations as Atlas's own, in the given drawing order,
     // moved together by (dx, dy). The caller sets their new IDs and page. All or none.
@@ -168,6 +170,11 @@ public:
     [[nodiscard]] bool canRedo() const noexcept { return !redo_.empty() && !gesture_; }
     [[nodiscard]] std::optional<EditKind> undoKind() const;
     [[nodiscard]] std::optional<EditKind> redoKind() const;
+    // When the next step to undo or redo was made (core/EditStamp.h); 0 without one.
+    [[nodiscard]] std::uint64_t undoStamp() const noexcept { return canUndo() ? undo_.back().stamp : 0; }
+    [[nodiscard]] std::uint64_t redoStamp() const noexcept { return canRedo() ? redo_.back().stamp : 0; }
+    // Every reply to it, and to those, deleted ones left out.
+    [[nodiscard]] std::vector<const Annotation*> repliesTo(std::string_view id) const;
     EditResult undo();
     // Undoes the last command and forgets it, so there is nothing to redo: a drag
     // that goes on from where it began, or was given up.
@@ -196,6 +203,7 @@ private:
     struct Entry final {
         EditKind kind{EditKind::add};
         std::vector<std::pair<std::string, Snapshot>> items;
+        std::uint64_t stamp{};
     };
 
     struct Gesture final {

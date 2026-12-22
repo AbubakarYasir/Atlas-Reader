@@ -1,5 +1,6 @@
 #include "core/annotations/AnnotationEditor.h"
 
+#include "core/EditStamp.h"
 #include "core/bookmarks/Utf8.h"
 
 #include <algorithm>
@@ -27,6 +28,7 @@ std::string validate(const Annotation& annotation) {
     if (annotation.id.empty()) return "missingId";
     if (!bookmarks::isValidUtf8(annotation.contents) || !bookmarks::isValidUtf8(annotation.author)) return "invalidText";
     if (annotation.contents.size() > AnnotationEditor::maxContentsBytes) return "tooLong";
+    if (!annotation.replyTo.empty() && (annotation.kind != Kind::note || annotation.replyTo == annotation.id)) return "invalidReply";
     if (!validColor(annotation.opacity) || !std::isfinite(annotation.width) || annotation.width < 0.0f
         || annotation.width > 144.0f || !std::isfinite(annotation.fontSize) || annotation.fontSize < 1.0f
         || annotation.fontSize > 1000.0f) {
@@ -179,9 +181,24 @@ std::vector<const Annotation*> AnnotationEditor::onPageWithDeleted(std::uint32_t
 const Annotation* AnnotationEditor::at(std::uint32_t page, Point point, PageSize size, double slop) const {
     const std::vector<const Annotation*> shown = onPage(page);
     const auto hit = std::find_if(shown.rbegin(), shown.rend(), [&](const Annotation* a) { // topmost first
-        return !a->hidden && hits(*a, point, size, slop);
+        return !a->hidden && a->replyTo.empty() && hits(*a, point, size, slop);
     });
     return hit == shown.rend() ? nullptr : *hit;
+}
+
+std::vector<const Annotation*> AnnotationEditor::repliesTo(std::string_view id) const {
+    std::vector<const Annotation*> out;
+    std::unordered_set<std::string_view> thread{id};
+    for (bool more = true; more;) { // a reply can stand before what it answers
+        more = false;
+        for (const auto& [key, a] : items_) {
+            if (a.replyTo.empty() || a.state == StorageState::locallyHidden || !thread.contains(a.replyTo)) continue;
+            if (!thread.insert(a.id).second) continue;
+            out.push_back(&a);
+            more = true;
+        }
+    }
+    return out;
 }
 
 std::string AnnotationEditor::refusalFor(const Annotation& annotation, bool editing) const {
@@ -263,6 +280,7 @@ EditResult AnnotationEditor::commit(Entry entry) {
         result.ids.push_back(id);
     }
     result.change = record(result.ids);
+    entry.stamp = nextEditStamp();
     undo_.push_back(std::move(entry));
     if (undo_.size() > maxHistory) undo_.erase(undo_.begin());
     redo_.clear();
@@ -412,6 +430,7 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         a.pdfRef.clear();
         a.pdfIndex.reset();
         a.pdfName.clear(); // a name belongs to one annotation in the PDF
+        a.replyTo.clear();
         a.hiddenInPdf = false;
         a.editable = true;
         a.hidden = false;
@@ -453,6 +472,11 @@ EditResult AnnotationEditor::duplicate(std::span<const std::string> ids, std::sp
 EditResult AnnotationEditor::remove(std::span<const std::string> ids) {
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
+    for (std::size_t i = 0; i < selected.size(); ++i) { // grows by the replies
+        for (const Annotation* reply : repliesTo(selected[i]->id)) {
+            if (std::find(selected.begin(), selected.end(), reply) == selected.end()) selected.push_back(reply);
+        }
+    }
     for (const Annotation* a : selected) {
         if (a->state == StorageState::conflict) return refuse("resolveFirst");
     }
@@ -558,6 +582,21 @@ EditResult AnnotationEditor::setContents(std::string_view id, std::string conten
     Entry entry{EditKind::contents, {}};
     Annotation changed = *selected.front();
     changed.contents = std::move(contents);
+    edit(entry, *selected.front(), std::move(changed));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::setText(std::string_view id, std::string contents, const Rect& box, float fontSize) {
+    const std::string ids[] = {std::string{id}};
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (selected.front()->kind != Kind::freeText) return refuse("notText");
+    Annotation changed = *selected.front();
+    changed.contents = std::move(contents);
+    changed.rect = box;
+    changed.fontSize = fontSize;
+    if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+    Entry entry{EditKind::contents, {}};
     edit(entry, *selected.front(), std::move(changed));
     return commit(std::move(entry));
 }

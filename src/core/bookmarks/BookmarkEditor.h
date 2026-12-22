@@ -118,6 +118,9 @@ public:
     [[nodiscard]] bool canRedo() const noexcept { return !redo_.empty() && !pending_; }
     [[nodiscard]] std::optional<EditKind> undoKind() const;
     [[nodiscard]] std::optional<EditKind> redoKind() const;
+    // When the next step to undo or redo was made (core/EditStamp.h); 0 without one.
+    [[nodiscard]] std::uint64_t undoStamp() const noexcept { return undo_.empty() ? 0 : undo_.back().stamp; }
+    [[nodiscard]] std::uint64_t redoStamp() const noexcept { return redo_.empty() ? 0 : redo_.back().stamp; }
     EditResult undo();
     EditResult redo();
 
@@ -136,6 +139,7 @@ private:
     struct Entry final {
         EditKind kind{EditKind::rename};
         std::vector<std::pair<std::string, Snapshot>> nodes;
+        std::uint64_t stamp{};
     };
     enum class PendingSource : std::uint8_t { command, undo, redo };
 

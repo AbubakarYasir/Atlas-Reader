@@ -119,6 +119,8 @@ public:
             || subtype == QStringLiteral("/Popup")) {
             return std::nullopt;
         }
+        // Another program's review mark ("Accepted by ..."): kept in the PDF, not a comment.
+        if (dict.contains(QStringLiteral("/IRT")) && dict.contains(QStringLiteral("/StateModel"))) return std::nullopt;
         Annotation a;
         a.page = page_;
         a.order = index;
@@ -141,7 +143,12 @@ public:
         bool complete = shape(dict, subtype, a);
         // Without a colour there is nothing for Atlas to draw; notes and text have defaults.
         if (!color && a.kind != Kind::note && a.kind != Kind::freeText) complete = false;
-        a.editable = complete && !dict.contains(QStringLiteral("/IRT")) && !hasUnknownLook(dict)
+        // A reply, unless /RT says the two are one group.
+        const QJsonValue answers = dict.value(QStringLiteral("/IRT"));
+        const bool reply = a.kind == Kind::note && isRef(answers)
+                           && value(dict, "/RT").toString(QStringLiteral("/R")) == QStringLiteral("/R");
+        if (reply) a.replyTo = utf8(answers.toString());
+        a.editable = complete && (reply || !dict.contains(QStringLiteral("/IRT"))) && !hasUnknownLook(dict)
                      && (flags & (flagReadOnly | flagLocked)) == 0;
 
         a.id = "check"; // validate() wants one; the caller gives the real ID
@@ -151,6 +158,7 @@ public:
             // Not a shape Atlas can hold: a read-only place on the page.
             a.kind = Kind::other;
             a.editable = false;
+            a.replyTo.clear();
             a.strokes.clear();
             a.quads.clear();
             a.from = a.to = {};

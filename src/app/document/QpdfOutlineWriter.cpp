@@ -196,6 +196,7 @@ void collectItems(const QJsonArray& list, const QString& parentKey, const Object
         item.key = parentKey.isEmpty() ? QString::number(i) : parentKey + u'/' + QString::number(i);
         item.parentKey = parentKey;
         item.title = entry.value(QStringLiteral("title")).toString();
+        for (QChar& c : item.title) if (c < QChar::Space) c = QChar::Space; // as Qt PDF, and so Atlas, shows it
         item.objectRef = entry.value(QStringLiteral("object")).toString();
         item.dict = objects.dict(item.objectRef);
         item.destPage = entry.value(QStringLiteral("destpageposfrom1")).toInt(0) - 1;

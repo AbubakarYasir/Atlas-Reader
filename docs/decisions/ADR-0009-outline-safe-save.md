@@ -148,7 +148,10 @@ an uncooperative writer changing bytes at the exact replacement instant.
 
 Before constructing Qt's eager bookmark model, inspect raw outline links through
 the already bundled qpdf process boundary, with a 15-second process timeout,
-128 MiB JSON ceiling, 100,000-node and 32-level tree bounds. Repeated references
+128 MiB JSON ceiling, 100,000-node and 32-level tree bounds. (Changed
+2026-12-22: 60 seconds, and the ceiling counts only the page and bookmark objects
+kept while the list is read. The list of a tagged 6 MB book is 157 MB, and that
+book lost its bookmarks to the old ceiling.) Repeated references
 and malformed links fail closed: pages remain readable and bookmarks stay
 unsupported/read-only. No partial tree is adopted as a new authoritative base.
 The worker uses a temporary copy of the exact encrypted/source bytes, removes it

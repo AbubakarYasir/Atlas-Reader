@@ -8,6 +8,7 @@
 #include <QImage>
 #include "app/document/DocumentCapabilityCheck.h"
 #include <QPdfBookmarkModel>
+#include <QHash>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QProcess>
@@ -32,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <functional>
 
 namespace atlas::app {
 
@@ -47,10 +49,76 @@ QVariantList rectsOf(const QPdfSelection& selection) {
     return rects;
 }
 
+// qpdf's list of a book's objects can be many times the size of the PDF (157 MB
+// for a tagged book of 6 MB). This keeps only the objects pages and bookmarks are
+// made of, as the text arrives. qpdf writes each object from a line of its own.
+class OutlineObjects final {
+public:
+    void add(const QByteArray& piece) {
+        pending_ += piece;
+        qsizetype start = 0;
+        for (qsizetype end; (end = pending_.indexOf('\n', start)) >= 0; start = end + 1)
+            line(QByteArrayView{pending_}.sliced(start, end + 1 - start));
+        pending_.remove(0, start);
+    }
+    [[nodiscard]] qsizetype size() const { return rest_.size() + kept_.size() + entry_.size() + pending_.size(); }
+    // The document without its objects, and the objects kept.
+    [[nodiscard]] QJsonObject rest() const { return QJsonDocument::fromJson(rest_ + pending_).object(); }
+    [[nodiscard]] QJsonObject objects() const { return QJsonDocument::fromJson("{" + kept_ + "}").object(); }
+
+private:
+    void line(QByteArrayView text) {
+        if (entry_.isEmpty()) {
+            if (text.startsWith("      \"obj:") || text.startsWith("      \"trailer\"")) entry_ = text.toByteArray();
+            else rest_ += text;
+            return;
+        }
+        entry_ += text;
+        if (!text.startsWith("      }")) return;
+        static constexpr const char* wanted[] = {"/Parent\"", "/Kids\"", "/First\"", "/Next\"", "/Title\"", "/Pages\"",
+                                                 "/S\": \"/", "/F\"", "/UF\"", "\"trailer\""};
+        if (std::ranges::any_of(wanted, [this](const char* key) { return entry_.contains(key); }) &&
+            !entry_.contains("\"/StructElem\"")) {
+            entry_.truncate(entry_.lastIndexOf('}') + 1);
+            if (!kept_.isEmpty()) kept_ += ',';
+            kept_ += entry_;
+        }
+        entry_.clear();
+    }
+    QByteArray pending_, entry_, rest_, kept_;
+};
+
+// What a bookmark without a page does: {kind: "uri" | "named" | "file" | "other", target}.
+QVariantMap bookmarkAction(const QJsonObject& action, const std::function<QJsonObject(const QJsonValue&)>& resolve) {
+    const auto text = [](const QJsonValue& value) {
+        const QString raw = value.toString();
+        if (raw.startsWith(QStringLiteral("u:"))) return raw.mid(2);
+        return raw.startsWith(QStringLiteral("b:")) ? QString::fromLatin1(QByteArray::fromHex(raw.mid(2).toLatin1())) : QString{};
+    };
+    const auto made = [](const char* kind, const QString& target) {
+        return QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(kind)}, {QStringLiteral("target"), target}};
+    };
+    const QString type = action.value(QStringLiteral("/S")).toString();
+    if (type == QStringLiteral("/GoTo")) return {};
+    if (type == QStringLiteral("/URI")) return made("uri", text(action.value(QStringLiteral("/URI"))));
+    if (type == QStringLiteral("/Named")) return made("named", action.value(QStringLiteral("/N")).toString().mid(1));
+    if (type == QStringLiteral("/GoToR") || type == QStringLiteral("/Launch")) {
+        QString name = text(action.value(QStringLiteral("/F")));
+        if (name.isEmpty()) {
+            const QJsonObject file = resolve(action.value(QStringLiteral("/F")));
+            name = text(file.value(QStringLiteral("/UF")));
+            if (name.isEmpty()) name = text(file.value(QStringLiteral("/F")));
+        }
+        if (name.isEmpty()) name = text(resolve(action.value(QStringLiteral("/Win"))).value(QStringLiteral("/F")));
+        return made("file", name);
+    }
+    return made("other", {});
+}
+
 // Validate raw tree links before Qt constructs its eager bookmark model. Qt's
 // model can loop indefinitely on a /Next cycle, before our traversal runs.
 // qpdf only emits raw objects here: it is not asked to traverse outlines.
-bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QList<int>& rotations) {
+bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
     QTemporaryDir directory;
@@ -67,25 +135,23 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QLis
     if (!process.waitForStarted(5000)) return false;
     if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
     process.closeWriteChannel();
-    QByteArray output;
+    OutlineObjects output;
     QElapsedTimer timer;
     timer.start();
     do {
         process.waitForFinished(25);
-        output += process.readAllStandardOutput();
+        output.add(process.readAllStandardOutput());
         (void)process.readAllStandardError();
-        if (output.size() > 128 * 1024 * 1024 || timer.elapsed() > 15000) {
+        if (output.size() > 128 * 1024 * 1024 || timer.elapsed() > 60000) {
             process.kill();
             process.waitForFinished(2000);
             return false;
         }
     } while (process.state() != QProcess::NotRunning);
     if (process.exitStatus() != QProcess::NormalExit || (process.exitCode() != 0 && process.exitCode() != 3)) return false;
-    QJsonParseError error;
-    const auto result = QJsonDocument::fromJson(output, &error).object();
-    const auto json = result.value("qpdf").toArray();
-    if (error.error != QJsonParseError::NoError || json.size() < 2) return false;
-    const auto objects = json.at(1).toObject();
+    const auto result = output.rest();
+    const auto objects = output.objects();
+    if (result.isEmpty() || objects.isEmpty()) return false;
     const auto resolve = [&objects](const QJsonValue& ref) {
         return ref.isObject() ? ref.toObject() : objects.value("obj:" + ref.toString()).toObject().value("value").toObject();
     };
@@ -107,9 +173,9 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QLis
     const auto outlineRef = root.value("/Outlines");
     if (outlineRef.isNull() || outlineRef.isUndefined()) return true;
     const auto outline = resolve(outlineRef);
-    if (outline.isEmpty()) return false;
-    struct Link { QJsonValue ref; int depth; };
-    QList<Link> pending{{outline.value("/First"), 0}};
+    if (outline.isEmpty()) return true; // nothing in it: no bookmarks
+    struct Link { QJsonValue ref; int depth; QString parent; int row; };
+    QList<Link> pending{{outline.value("/First"), 0, {}, 0}};
     QSet<QString> visited;
     while (!pending.isEmpty()) {
         const auto link = pending.takeLast();
@@ -118,8 +184,12 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QLis
         visited.insert(link.ref.toString());
         const auto node = resolve(link.ref);
         if (node.isEmpty()) return false;
-        pending.append({node.value("/Next"), link.depth});
-        pending.append({node.value("/First"), link.depth + 1});
+        const QString key = link.parent.isEmpty() ? QString::number(link.row) : link.parent + u'/' + QString::number(link.row);
+        if (!node.contains("/Dest") && node.contains("/A")) {
+            if (const auto action = bookmarkAction(resolve(node.value("/A")), resolve); !action.isEmpty()) actions.insert(key, action);
+        }
+        pending.append({node.value("/Next"), link.depth, link.parent, link.row + 1});
+        pending.append({node.value("/First"), link.depth + 1, key, 0});
     }
     return true;
 }
@@ -141,12 +211,15 @@ QPointF rotatedDestination(const QPdfDocument& document, int page, QPointF point
 // outline tree, "0/3/1"), `position` among its siblings, and the destination
 // as fractions of the unrotated page (`fx`, `fy`, `hasPoint`) plus `zoom`.
 void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model, const QModelIndex& parent,
-                    int depth, const QString& parentKey, QVariantList& out, const QList<int>& rotations) {
+                    int depth, const QString& parentKey, QVariantList& out, const QList<int>& rotations,
+                    const QHash<QString, QVariantMap>& actions) {
     const int rows = model.rowCount(parent);
     for (int row = 0; row < rows; ++row) {
         const QModelIndex index = model.index(row, 0, parent);
         const QString key = parentKey.isEmpty() ? QString::number(row) : parentKey + u'/' + QString::number(row);
-        const int page = model.data(index, static_cast<int>(QPdfBookmarkModel::Role::Page)).toInt();
+        // Qt gives a page for a bookmark into another PDF too, as if it were in this one.
+        const auto action = actions.find(key);
+        const int page = action != actions.end() ? -1 : model.data(index, static_cast<int>(QPdfBookmarkModel::Role::Page)).toInt();
         const QPointF location = rotatedDestination(document, page,
             model.data(index, static_cast<int>(QPdfBookmarkModel::Role::Location)).toPointF(), rotations);
         QVariantMap entry;
@@ -167,8 +240,9 @@ void collectOutline(const QPdfDocument& document, const QPdfBookmarkModel& model
         entry.insert(QStringLiteral("hasPoint"), hasPoint);
         entry.insert(QStringLiteral("fx"), hasPoint ? location.x() / size.width() : 0.0);
         entry.insert(QStringLiteral("fy"), hasPoint ? location.y() / size.height() : 0.0);
+        if (action != actions.end()) entry.insert(QStringLiteral("action"), action.value());
         out.push_back(entry);
-        if (depth < 32) collectOutline(document, model, index, depth + 1, key, out, rotations); // flat, depth-first
+        if (depth < 32) collectOutline(document, model, index, depth + 1, key, out, rotations, actions); // flat, depth-first
     }
 }
 
@@ -292,14 +366,15 @@ void DocumentTextWorker::scanSlice() {
 
 QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password, QList<int>* pageRotations) {
     QList<int> rotations;
-    const bool safe = safeOutlineStructure(sourceBytes, password, rotations);
+    QHash<QString, QVariantMap> actions;
+    const bool safe = safeOutlineStructure(sourceBytes, password, rotations, actions);
     if (pageRotations) *pageRotations = rotations;
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
     QVariantList outline;
     QPdfBookmarkModel model;
     model.setDocument(const_cast<QPdfDocument*>(&document));
-    collectOutline(document, model, {}, 0, {}, outline, rotations);
+    collectOutline(document, model, {}, 0, {}, outline, rotations, actions);
     return outline;
 }
 

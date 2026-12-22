@@ -634,6 +634,60 @@ void checkPacked() {
     }
 }
 
+// Every kind of bookmark, one with a line break in its title, in a PDF written by hand.
+void checkBookmarkKinds() {
+    QTemporaryDir dir;
+    const QString raw = dir.filePath(QStringLiteral("raw.pdf"));
+    const QString pdf = dir.filePath(QStringLiteral("kinds.pdf"));
+    QByteArray text = "%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>endobj\n"
+                      "2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]>>endobj\n"
+                      "4 0 obj<</Type/Outlines/First 5 0 R/Last 11 0 R/Count 7>>endobj\n";
+    const char* items[] = {"/Title(Page)/Dest[3 0 R/Fit]", "/Title(Web\\rsite)/A<</S/URI/URI(https://example.org/a)>>",
+                           "/Title(Next)/A<</S/Named/N/NextPage>>", "/Title(Other)/A<</S/GoToR/F(other.pdf)/D[2/Fit]>>",
+                           "/Title(Run)/A 12 0 R", "/Title(Script)/A<</S/JavaScript/JS(app.beep\\(\\))>>", "/Title(Heading)"};
+    for (int i = 0; i < 7; ++i) {
+        text += QByteArray::number(5 + i) + " 0 obj<</Parent 4 0 R" + items[i];
+        if (i > 0) text += "/Prev " + QByteArray::number(4 + i) + " 0 R";
+        if (i < 6) text += "/Next " + QByteArray::number(6 + i) + " 0 R";
+        text += ">>endobj\n";
+    }
+    text += "12 0 obj<</S/Launch/F 13 0 R/NewWindow false>>endobj\n13 0 obj<</Type/Filespec/F(run.exe)/UF(run.exe)>>endobj\n"
+            "trailer<</Root 1 0 R/Size 14>>\n%%EOF\n";
+    QFile file{raw};
+    require(file.open(QIODevice::WriteOnly) && file.write(text) == text.size(), "written");
+    file.close();
+    static_cast<void>(QProcess::execute(atlas::app::QpdfInspector::locate(), {QStringLiteral("--object-streams=generate"), raw, pdf}));
+    const auto kinds = [](const QString& path) {
+        QPdfDocument document;
+        document.load(path);
+        QFile bytes{path};
+        require(bytes.open(QIODevice::ReadOnly), "read");
+        QStringList out;
+        for (const auto& item : atlas::app::readOutline(document, bytes.readAll())) {
+            const auto action = item.toMap().value(QStringLiteral("action")).toMap();
+            out << item.toMap().value(QStringLiteral("title")).toString() + u'|' + action.value(QStringLiteral("kind")).toString() + u'|' +
+                       action.value(QStringLiteral("target")).toString();
+        }
+        return out;
+    };
+    const QStringList expected{QStringLiteral("Page||"), QStringLiteral("Web site|uri|https://example.org/a"),
+                               QStringLiteral("Next|named|NextPage"), QStringLiteral("Other|file|other.pdf"), QStringLiteral("Run|file|run.exe"),
+                               QStringLiteral("Script|other|"), QStringLiteral("Heading||")};
+    require(kinds(pdf) == expected, "Read: " + kinds(pdf).join(u';').toStdString());
+    // An outline with nothing in it is a book without bookmarks, not a broken one.
+    const QString bare = dir.filePath(QStringLiteral("bare.pdf"));
+    QFile empty{bare};
+    text.replace("/First 5 0 R/Last 11 0 R/Count 7", "/Count -7");
+    require(empty.open(QIODevice::WriteOnly) && empty.write(text) == text.size(), "written");
+    empty.close();
+    require(kinds(bare).isEmpty(), "No bookmarks: " + kinds(bare).join(u';').toStdString());
+    Book book{pdf};
+    for (auto a : everyKind(0)) book.add(std::move(a));
+    const auto saved = book.save();
+    require(saved.ok, "Comments are saved beside them: " + saved.reason.toStdString());
+    require(kinds(book.pdf) == expected, "Every bookmark is as it was.");
+}
+
 void checkNumbers() {
     atlas::app::PdfSourceOutline source;
     const QByteArray update = atlas::app::QpdfOutlineWriter::updateDocument(
@@ -660,6 +714,7 @@ int main(int argc, char** argv) {
         }
         checkPacked();
         checkNumbers();
+        checkBookmarkKinds();
         checkChanges();
         checkFailures();
         checkCopies();

@@ -23,8 +23,10 @@
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QPointingDevice>
+#include <QQmlFile>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QSvgRenderer>
 #include <QTabletEvent>
 #include <QTextBlockFormat>
 #include <QTextCursor>
@@ -59,6 +61,39 @@ constexpr double steadyShare = 0.45;      // of the way to the pointer, when ste
 constexpr double noteSide = 20.0;         // points
 constexpr double textPadding = 2.0;       // points
 constexpr PageSize clickedBox{150, 36};   // points: a text box that was clicked, not drawn
+
+// A text pointer with the tool's picture beside it, dark with a light edge: seen on any page.
+// Drawn in whole pixels of the screen, or its thin lines would blur.
+QCursor textPointer(const QUrl& tool, double dpr) {
+    const int unit = std::max(1, static_cast<int>(std::lround(dpr)));
+    const int iconSide = static_cast<int>(std::lround(20 * dpr));
+    const QPoint spot{iconSide + 5 * unit, 11 * unit};
+    QPixmap picture{spot.x() + 5 * unit, std::max(spot.y() + 11 * unit, spot.y() + iconSide)};
+    picture.fill(Qt::transparent);
+    const auto tinted = [&](const QColor& color) {
+        QPixmap icon{iconSide, iconSide};
+        icon.fill(Qt::transparent);
+        QPainter painter{&icon};
+        QSvgRenderer{QQmlFile::urlToLocalFileOrQrc(tool)}.render(&painter, QRectF{0, 0, double(iconSide), double(iconSide)});
+        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        painter.fillRect(icon.rect(), color);
+        return icon;
+    };
+    const QRect bars[] = {{spot.x(), spot.y() - 8 * unit, unit, 17 * unit},
+                          {spot.x() - 3 * unit, spot.y() - 9 * unit, 7 * unit, unit},
+                          {spot.x() - 3 * unit, spot.y() + 9 * unit, 7 * unit, unit}};
+    QPainter painter{&picture};
+    for (const QRect& bar : bars) painter.fillRect(bar.adjusted(-unit, -unit, unit, unit), Qt::white);
+    for (const QRect& bar : bars) painter.fillRect(bar, Qt::black);
+    const QPoint at{unit, spot.y() - unit};
+    const QPixmap edge = tinted(Qt::white);
+    for (int x = -unit; x <= unit; x += unit)
+        for (int y = -unit; y <= unit; y += unit) painter.drawPixmap(at + QPoint{x, y}, edge);
+    painter.drawPixmap(at, tinted(Qt::black));
+    painter.end();
+    picture.setDevicePixelRatio(dpr);
+    return QCursor{picture, static_cast<int>(std::lround(spot.x() / dpr)), static_cast<int>(std::lround(spot.y() / dpr))};
+}
 
 bool isPlaced(int tool) { return tool >= ReaderViewport::SelectAnnotationTool; }
 bool isTextMarkupTool(int tool) { return tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool; }
@@ -689,13 +724,13 @@ void ReaderViewport::updateToolCursor() {
         case HandTool:
             if (gesture_ == Gesture::none && (pressed_ ? byHand_ : hoverKind_ == 13)) return Qt::IBeamCursor;
             return (gesture_ == Gesture::none || spaceHeld_) && pressed_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
-        case SelectTool:
+        case SelectTool: return hoverKind_ == 13 ? Qt::IBeamCursor : Qt::ArrowCursor;
+        case TypewriterTool: return Qt::IBeamCursor;
+        case SelectAnnotationTool: return Qt::ArrowCursor;
         case HighlightTool:
         case UnderlineTool:
         case StrikeoutTool:
         case SquigglyTool:
-        case TypewriterTool: return Qt::IBeamCursor;
-        case SelectAnnotationTool: return Qt::ArrowCursor;
         case PencilTool:
         case MarkerTool:
         case EraserTool: return std::nullopt;
@@ -704,6 +739,10 @@ void ReaderViewport::updateToolCursor() {
     }();
     if (shape) {
         setCursor(*shape);
+        return;
+    }
+    if (isTextMarkupTool(tool)) {
+        setCursor(textPointer(toolPicture_, devicePixelRatio()));
         return;
     }
     const double scale = zoom() * atlas::reader::kPointsToLogicalPixels;

@@ -43,6 +43,26 @@ namespace {
 bool followsText(int tool) {
     return tool == ReaderViewport::SelectTool || (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool);
 }
+// The engine gives a box for every letter or word. Those that stand beside each other make a line;
+// a gap much wider than the line is high divides two columns.
+std::vector<QRectF> linesFrom(const QVariantList& boxes) {
+    std::vector<QRectF> lines;
+    for (const QVariant& value : boxes) {
+        const QRectF box = value.toRectF();
+        if (box.isEmpty()) continue;
+        if (!lines.empty()) {
+            QRectF& line = lines.back();
+            const qreal shared = std::min(line.bottom(), box.bottom()) - std::max(line.top(), box.top());
+            const qreal gap = std::max(line.left(), box.left()) - std::min(line.right(), box.right());
+            if (shared >= std::min(line.height(), box.height()) / 2 && gap < 1.5 * std::max(line.height(), box.height())) {
+                line |= box;
+                continue;
+            }
+        }
+        lines.push_back(box);
+    }
+    return lines;
+}
 } // namespace
 
 using atlas::reader::CaretMove;
@@ -75,6 +95,7 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
         if (revision != documentRevision_) return;
         lines_[page] = rects;
+        textAreas_[page] = linesFrom(rects);
         if (selectedAll_) update();
     });
     connect(textWorker_, &DocumentTextWorker::textCollected, this, [this](quint64 id, const QString& text) {
@@ -425,13 +446,11 @@ void ReaderViewport::selectAll() {
 void ReaderViewport::setHandSelectsText(bool on) {
     if (on == handSelectsText_) return;
     handSelectsText_ = on;
-    requestLines();
     emit handSelectsTextChanged();
 }
 
 void ReaderViewport::requestLines() {
-    const bool wanted = (selectedAll_ || handSelectsText_) && textWorker_ && textReady_;
-    const auto band = wanted ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
+    const auto band = textWorker_ && textReady_ ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
     if (!band) return;
     for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
         if (!linesAsked_.insert(page).second) continue;
@@ -805,14 +824,31 @@ QPointF ReaderViewport::contentToPoints(std::size_t page, QPointF content) const
 bool ReaderViewport::wordsAt(QPointF itemPos) const {
     const QPointF content = toContent(itemPos);
     const auto page = pageAtContent(content);
-    const auto lines = page ? lines_.find(static_cast<int>(*page)) : lines_.end();
-    if (lines == lines_.end()) return false;
+    const auto areas = page ? textAreas_.find(static_cast<int>(*page)) : textAreas_.end();
+    if (areas == textAreas_.end()) return false;
     const QPointF points = contentToPoints(*page, content);
-    return std::ranges::any_of(lines->second, [&points](const QVariant& line) {
-        const QRectF box = line.toRectF();
-        const qreal by = std::min(box.width(), box.height()) / 4;
-        return box.adjusted(-by, -by, by, by).contains(points);
-    });
+    QRectF above, below;
+    for (const QRectF& line : areas->second) {
+        const qreal by = std::min(line.width(), line.height()) / 4;
+        if (line.adjusted(-by, -by, by, by).contains(points)) return true;
+        if (points.x() < line.left() - by || points.x() > line.right() + by) continue;
+        if (line.bottom() < points.y() && (above.isNull() || line.bottom() > above.bottom())) above = line;
+        if (line.top() > points.y() && (below.isNull() || line.top() < below.top())) below = line;
+    }
+    // Between two lines of one paragraph, also where they stand far apart as in Urdu books.
+    return !above.isNull() && !below.isNull() && below.top() - above.bottom() < 1.5 * std::max(above.height(), below.height());
+}
+
+bool ReaderViewport::mayBeWords(QPointF itemPos) const {
+    const auto page = pageAtContent(toContent(itemPos));
+    return page && (!textAreas_.contains(static_cast<int>(*page)) || wordsAt(itemPos));
+}
+
+void ReaderViewport::setToolPicture(const QUrl& picture) {
+    if (picture == toolPicture_) return;
+    toolPicture_ = picture;
+    updateToolCursor();
+    emit toolPictureChanged();
 }
 
 // ----------------------------------------------------------------- tools
@@ -823,6 +859,7 @@ void ReaderViewport::setTool(int tool) {
     endGesture(true);
     tool_ = tool;
     forgetCorners();
+    hoverKind_ = -1;
     markupPending_ = -1;
     taken_.reset();
     lastDrawing_.clear(); // the next drawing is a new one
@@ -902,10 +939,11 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    byHand_ = tool_ == HandTool && handSelectsText_ && !byFinger_ && wordsAt(pressPos_);
+    byHand_ = tool_ == HandTool && handSelectsText_ && !byFinger_ && (hoverKind_ == 13 || clicks_ > 1) && wordsAt(pressPos_);
+    const bool onWords = byHand_ || mayBeWords(pressPos_);
     const bool selects = tool_ == SelectTool || byHand_;
     if (tool_ == HandTool) updateToolCursor();
-    if (selects && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
+    if (selects && onWords && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
         lastClick_.restart();
         dragUnit_ = clicks_ == 3 ? TextUnit::line : TextUnit::page;
         selectUnit(*pressPage_, pressPoints_, dragUnit_);
@@ -913,7 +951,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         dragFromCaret_ = true;
         selectTo(pressPos_);
     } else {
-        boxSelecting_ = selects && pressPage_ && event->modifiers().testFlag(Qt::AltModifier);
+        boxSelecting_ = selects && pressPage_ && (!onWords || event->modifiers().testFlag(Qt::AltModifier));
         if (followsText(tool_) || byHand_) clearSelection();
     }
     event->accept();
@@ -1008,6 +1046,7 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
     if (std::exchange(selectingText_, false)) emit drawingChanged();
     if (!pressed_) return;
     pressed_ = false;
+    if (hovering_) restTimer_.start(); // what is under the pointer now
     if (gesture_ != Gesture::none) {
         annotationRelease(event);
         event->accept();
@@ -1034,7 +1073,7 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
             zoomAround(atlas::reader::nextZoom(zoom(), event->modifiers().testFlag(Qt::ControlModifier) ? -1 : 1), event->position());
         } else if (const auto link = linkAt(event->position())) {
             followLink(link->link);
-        } else if (pressPage_ && (tool_ == SelectTool || caretMode_)) {
+        } else if (pressPage_ && (caretMode_ || (tool_ == SelectTool && mayBeWords(event->position())))) {
             askSelection([worker = textWorker_, page = static_cast<int>(*pressPage_), at = pressPoints_](quint64 id) { worker->placeCaret(id, page, at); });
         }
     } else if (boxSelecting_) {
@@ -1062,7 +1101,9 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
         pressed_ = false;
         endGesture(false);
         emit noteRequested(QString::fromStdString(own), true);
-    } else if (followsText(tool_) || byHand_) {
+    } else if (const bool hand = tool_ == HandTool && handSelectsText_ && !byFinger_; (hand && wordsAt(event->position())) || (followsText(tool_) && mayBeWords(event->position()))) {
+        byHand_ = hand;
+        if (hand) updateToolCursor();
         if (clicks_ >= 3) { // Windows calls the fourth click a double one too
             event->accept();
             return;
@@ -1085,6 +1126,9 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
+    hovering_ = false;
+    restTimer_.stop();
+    hoverKind_ = -1;
     if (!hoveredAnnotation_.isEmpty()) {
         hoveredAnnotation_.clear();
         emit hoveredAnnotationChanged();
@@ -1095,38 +1139,52 @@ void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
 
 void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     pointer_ = event->position();
+    hovering_ = true;
     if (steerFrom_) return;
     if (gesture_ == Gesture::corners) {
         updateCorners(event->position(), event->modifiers());
         return;
     }
-    if (auto link = linkAt(event->position()); link != hoveredLink_) {
+    restTimer_.start();
+    updateHover(pointer_, false);
+}
+
+void ReaderViewport::updateHover(QPointF at, bool rested) {
+    if (steerFrom_ || gesture_ == Gesture::corners) return;
+    if (auto link = linkAt(at); link != hoveredLink_) {
         setHoveredLink(std::move(link));
         if (hoveredLink_) setCursor(Qt::PointingHandCursor);
         else updateToolCursor();
     }
-    const QString sign = drawing() ? QString{} : signAt(event->position());
-    const QString over = drawing() ? QString{} : sign.isEmpty() ? annotationAt(event->position().x(), event->position().y()) : sign;
+    const QString sign = drawing() ? QString{} : signAt(at);
+    const QString over = drawing() ? QString{} : sign.isEmpty() ? annotationAt(at.x(), at.y()) : sign;
     if (over != hoveredAnnotation_) {
         hoveredAnnotation_ = over;
         emit hoveredAnnotationChanged();
     }
     int kind = -1;
     if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
-        kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
-        if (kind < 0 && !over.isEmpty()) kind = !sign.isEmpty() && tool_ != LassoTool ? 12 : 9;
+        kind = gripAt(at) >= 0 ? 10 : handleAt(at);
+        if (kind < 0 && !over.isEmpty()) {
+            const auto& chosen = annotations_->selected();
+            const bool moves = annotations_->selectionMoves() && std::ranges::find(chosen, over.toStdString()) != chosen.end();
+            kind = !sign.isEmpty() && tool_ != LassoTool ? 12 : moves ? 14 : 9;
+        }
     } else if (annotations_) {
-        if (holdsWithTool()) kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
-        if (kind < 0 && !ownKindAt(event->position()).empty()) kind = 11;
+        if (holdsWithTool()) kind = gripAt(at) >= 0 ? 10 : handleAt(at);
+        if (kind < 0 && !ownKindAt(at).empty()) kind = 11;
     }
-    if (kind < 0 && tool_ == HandTool && handSelectsText_ && !hoveredLink_ && wordsAt(event->position())) kind = 13;
+    if (kind < 0 && !hoveredLink_) {
+        const bool hand = tool_ == HandTool && handSelectsText_ && (rested || hoverKind_ == 13) && wordsAt(at);
+        if (hand || (tool_ == SelectTool && mayBeWords(at))) kind = 13;
+    }
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
     if (kind == 13) updateToolCursor();
     else if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
-    else if (kind == 11) setCursor(Qt::ArrowCursor);
+    else if (kind == 9 || kind == 11) setCursor(Qt::ArrowCursor);
     else if (kind == 8 || kind == 12) setCursor(Qt::PointingHandCursor);
-    else if (kind >= 9) setCursor(Qt::SizeAllCursor);
+    else if (kind >= 10) setCursor(Qt::SizeAllCursor);
     else if (kind >= 0) { // from the top left, going round; a turned selection turns them along
         constexpr Qt::CursorShape shapes[] = {Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
         setCursor(shapes[(kind + static_cast<int>(std::lround(selectionTurn() / 45))) % 4]);

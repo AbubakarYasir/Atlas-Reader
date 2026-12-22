@@ -63,6 +63,12 @@ struct Text final : Reader {
         for (int i = 0; i < times; ++i) key(k, keys);
         settle(200);
     }
+    void hover(QPointF scene) {
+        const QPointF p = view->mapFromScene(scene);
+        QHoverEvent over{QEvent::HoverMove, p, p, p};
+        QCoreApplication::sendEvent(view, &over);
+    }
+    [[nodiscard]] Qt::CursorShape pointer() const { return view->cursor().shape(); }
     [[nodiscard]] std::string words() const { return view->selectedText().simplified().toStdString(); }
     void expectStart(const char* wanted, const std::string& what) const {
         for (QDeadlineTimer limit{5000}; !words().starts_with(wanted) && !limit.hasExpired();) settle(20);
@@ -181,7 +187,7 @@ void checkWholeBook() {
     t.press(Qt::Key_A, Qt::ControlModifier);
     require(t.view->hasSelection() && t.view->selectedText().isEmpty(), "Ctrl+A selects the book.");
     settle(200);
-    require(!near(t.pixel(t.pt(64, 94) + QPointF{0, 6}), Qt::white), "It shows on the page.");
+    require(!near(t.pixel(t.pt(68, 93)), Qt::white), "It shows on the page.");
     t.press(Qt::Key_C, Qt::ControlModifier);
     waitFor([&] { return copied > 0; }, "the copy");
     const QString text = QGuiApplication::clipboard()->text();
@@ -227,7 +233,7 @@ void checkSnapshot() {
     QImage picture = QGuiApplication::clipboard()->image();
     require(std::abs(picture.width() - 600) <= 4 && std::abs(picture.height() - 300) <= 4, "300 dpi: " + std::to_string(picture.width()) + " x " + std::to_string(picture.height()));
     require(near(picture.pixelColor(5, 5), Qt::white), "On white, in night colours too.");
-    const QPointF inside = t.pt(120, 130);
+    const QPointF inside = t.pt(120, 112); // between two lines
     const QColor marked = t.pixel(inside);
     t.click(t.pt(400, 200));
     require(copied == 1 && t.pixel(inside) != marked, "What was taken stays marked until a click, which takes nothing else.");
@@ -254,6 +260,22 @@ void checkHand() {
     settle(300);
     t.measure();
     const double still = t.view->contentX() + t.view->contentY();
+    t.hover(t.pt(62, 95));
+    require(t.pointer() == Qt::OpenHandCursor, "The Hand stays a hand while it passes over words.");
+    t.drag({t.pt(190, 95), t.pt(62, 60)});
+    require(t.view->contentX() + t.view->contentY() != still && t.words().empty(), "A quick pull moves the page, also from words.");
+    t.view->showPage(1);
+    t.view->setContentX(0);
+    settle(300);
+    t.hover(t.pt(62, 95));
+    settle(400);
+    require(t.pointer() == Qt::IBeamCursor, "Resting on words it becomes a text pointer.");
+    t.hover(t.pt(100, 95));
+    require(t.pointer() == Qt::IBeamCursor, "And stays one along them.");
+    t.hover(t.pt(300, 220));
+    require(t.pointer() == Qt::OpenHandCursor, "Beside them it is a hand again.");
+    t.hover(t.pt(62, 95));
+    settle(400);
     t.drag({t.pt(62, 95), t.pt(190, 95)});
     t.expect("One little fox", "Begun on words it chooses them.");
     require(t.view->contentX() + t.view->contentY() == still, "And the page stays.");
@@ -268,6 +290,30 @@ void checkHand() {
     t.finger(QEvent::MouseMove, t.pt(150, 40));
     t.finger(QEvent::MouseButtonRelease, t.pt(150, 40));
     t.expect("", "A finger always moves the page.");
+}
+
+// Select Text is an arrow, and a text pointer only over words.
+void checkSelectText() {
+    Text t;
+    settle(300);
+    t.hover(t.pt(100, 95));
+    require(t.pointer() == Qt::IBeamCursor, "Over words.");
+    t.hover(t.pt(100, 120));
+    require(t.pointer() == Qt::IBeamCursor, "Between two lines.");
+    t.hover(t.pt(300, 220));
+    require(t.pointer() == Qt::ArrowCursor, "On empty paper.");
+    t.click(t.pt(100, 95));
+    t.press(Qt::Key_Right, Qt::ShiftModifier);
+    require(t.words().size() == 1, "A click on words puts the text cursor there.");
+    t.click(t.pt(450, 220));
+    t.press(Qt::Key_Right, Qt::ShiftModifier);
+    t.expect("O", "A click beside them puts it nowhere: the next key starts at the top of the page, not at the nearest words.");
+    t.clicks(t.pt(450, 220), 2);
+    t.expect("", "A double click beside them takes no word.");
+    t.drag({t.pt(270, 260), t.pt(400, 360)});
+    t.expect("Seven Eight", "A drag from empty paper draws a box.");
+    t.view->setTool(View::HighlightTool);
+    require(t.pointer() == Qt::BitmapCursor, "A tool that marks words has a pointer of its own.");
 }
 
 void checkArabic() {
@@ -294,7 +340,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox}, {"hand", checkHand}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

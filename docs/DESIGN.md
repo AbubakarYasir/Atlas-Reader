@@ -231,6 +231,10 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` (N5.3: bookmark edits in the open book; text fields keep their own) |
 | Rename / delete / activate | `F2` / `Delete` / `Enter` |
 | Context menu | `Shift+F10` or the Menu key, on the page, tabs, books, recent files, bookmarks and comments |
+| Pointer of the Hand | An open hand. Over words it becomes an I after a rest of 250 ms, and only then does a drag choose them; a quick pull always moves the page |
+| Pointer of Select Text | An arrow; an I only over words. A click beside the words or on a comment lets go of the selection, and a drag from there draws a box |
+| Pointer over a comment | An arrow. The four-way arrow only over a chosen comment that can move |
+| Pointer of a tool that marks words | An I with the tool's icon beside it. Pencil, highlighter pen and eraser show their size; shapes and notes a cross |
 | Stop, let go, put the tool away | `Esc` ends what is going on; otherwise it clears the selection and returns to the Hand in one press; the next press leaves Read mode or Full screen |
 
 Shortcuts appear in tooltips and menus, and their labels are localized; the keys themselves are the same in every language. Trees use standard arrow semantics (mirrored in RTL).

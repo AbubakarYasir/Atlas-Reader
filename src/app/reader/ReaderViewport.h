@@ -25,6 +25,7 @@
 #include <QSizeF>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
@@ -103,6 +104,8 @@ class ReaderViewport : public QQuickItem {
     // The PDF allows copying text and pictures out of it (its own permission).
     Q_PROPERTY(bool glides MEMBER glides_) // the page moves on after a quick pull of the Hand
     // The Hand over words chooses them, as the Select tool does; beside them it pulls the page.
+    // The picture of a tool that marks words. It stands beside the pointer, or all of them would look alike.
+    Q_PROPERTY(QUrl toolPicture READ toolPicture WRITE setToolPicture NOTIFY toolPictureChanged)
     Q_PROPERTY(bool handSelectsText MEMBER handSelectsText_ WRITE setHandSelectsText NOTIFY handSelectsTextChanged)
     // Scroll lock: the wheel, the Hand, a finger and the keys leave the page where it is in that direction.
     Q_PROPERTY(bool lockSideways MEMBER lockSideways_ NOTIFY scrollLockChanged)
@@ -359,6 +362,8 @@ public:
     [[nodiscard]] bool autoScrollSteered() const { return steerFrom_.has_value(); }
     [[nodiscard]] QPointF autoScrollOrigin() const { return steerFrom_.value_or(QPointF{}); }
     void setHandSelectsText(bool on);
+    [[nodiscard]] const QUrl& toolPicture() const { return toolPicture_; }
+    void setToolPicture(const QUrl& picture);
     [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
     [[nodiscard]] QVariantMap hoveredLink() const { return hoveredLink_ ? hoveredLink_->link : QVariantMap{}; }
     [[nodiscard]] QRectF hoveredLinkPlace() const { return hoveredLink_ ? linkPlace(*hoveredLink_) : QRectF{}; }
@@ -455,6 +460,7 @@ signals:
     void toolChanged();
     void autoScrollChanged();
     void handSelectsTextChanged();
+    void toolPictureChanged();
     void webAddressesChanged();
     void scrollLockChanged();
     void hoveredLinkChanged();
@@ -648,6 +654,9 @@ private:
     void restartCaretBlink();
     void requestLines();
     [[nodiscard]] bool wordsAt(QPointF itemPos) const;
+    // For the text tools, which take a page for words until its lines are known.
+    [[nodiscard]] bool mayBeWords(QPointF itemPos) const;
+    void updateHover(QPointF at, bool rested);
     void onPageLinks(quint64 revision, int page, const QVariantList& links);
     void requestVisibleLinks();
     void requestPageText();
@@ -748,11 +757,12 @@ private:
     bool caretByKey_{};
     atlas::reader::TextUnit dragUnit_{atlas::reader::TextUnit::letter}; // after a double click whole words
     bool dragFromCaret_{};              // Shift was held: the old start stays
-    bool boxSelecting_{};               // Alt was held
+    bool boxSelecting_{};               // begun off the words, or with Alt
     int clicks_{};
     QElapsedTimer lastClick_;
     bool selectedAll_{};
     std::unordered_map<int, QVariantList> lines_; // of the text on the pages seen, in page points
+    std::unordered_map<int, std::vector<QRectF>> textAreas_; // the same as whole lines
     std::unordered_set<int> linesAsked_;
     quint64 collecting_{}; // the copy of the whole book being made, or 0
     quint64 copyRequest_{};
@@ -760,6 +770,9 @@ private:
     bool copyAllowed_{true};
     bool handSelectsText_{};
     bool byHand_{};              // this press of the Hand chooses words
+    QUrl toolPicture_;
+    bool hovering_{};
+    QTimer restTimer_; // the pointer has not moved for a moment, or the page under it has
     bool lockSideways_{};
     bool lockUpDown_{};
     bool glides_{true};
@@ -780,7 +793,7 @@ private:
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
-    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, 11 one the tool chooses, 12 a sign, 13 words for the Hand, -1 none of them
+    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, 11 one the tool chooses, 12 a sign, 13 words to choose, 14 a chosen annotation that moves, -1 none of them
     bool spaceHeld_{};  // the Hand for as long as Space is down
     bool spaceUsed_{};  // and it has moved the page
     QPointF pressPos_;

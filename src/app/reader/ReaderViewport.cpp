@@ -83,6 +83,13 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     holdTimer_.setSingleShot(true);
     holdTimer_.setInterval(600);
     connect(&holdTimer_, &QTimer::timeout, this, &ReaderViewport::tidyStroke);
+    // The Hand becomes a text pointer only when it rests on words, so a quick pull always moves the page.
+    restTimer_.setSingleShot(true);
+    restTimer_.setInterval(250);
+    connect(&restTimer_, &QTimer::timeout, this, [this] { if (hovering_ && !pressed_) updateHover(pointer_, true); });
+    const auto underPointerMoved = [this] { if (hovering_) restTimer_.start(); };
+    connect(this, &ReaderViewport::scrollChanged, this, underPointerMoved);
+    connect(this, &ReaderViewport::toolChanged, this, underPointerMoved);
     pageTextTimer_.setSingleShot(true);
     pageTextTimer_.setInterval(300);
     connect(&pageTextTimer_, &QTimer::timeout, this, &ReaderViewport::requestPageText);

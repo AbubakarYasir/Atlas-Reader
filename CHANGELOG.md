@@ -71,6 +71,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A tip goes away when its button is pressed, and no longer lies over an open menu.
 - A saved style on typed words, and OK in Bookmark Properties and Comment Properties, are one step to undo.
 - A comment that two pages share keeps its status on the page where it stays, and the save no longer refuses it.
+- The Hand and Select Text behave as readers know them from Foxit. Select Text is an arrow and becomes a text pointer only over words; a click beside the words no longer jumps to far away ones, and a drag from empty paper draws a box. The Hand becomes a text pointer only when it rests on words, so a quick pull always moves the page. Over a comment the pointer is an arrow, and the tools that mark words show their picture beside the pointer.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

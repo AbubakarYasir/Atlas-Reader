@@ -1155,6 +1155,7 @@ Rectangle {
                     PagePinch { view: view }
                     glides: !Theme.reducedMotion
                     handSelectsText: preferences.handSelectsText
+                    toolPicture: CommentTools.marksText(view.tool) ? Theme.icon(CommentTools.entry(view.tool).icon) : ""
                     webAddresses: preferences.webAddresses
                     printedNumbers: preferences.printedNumbers
                     lockSideways: preferences.scrollLock && AppState.lockSideways

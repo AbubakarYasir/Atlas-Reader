@@ -340,6 +340,7 @@ target_include_directories(atlas_reader_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_link_libraries(atlas_reader_ui PUBLIC atlas_document_policy atlas_app_support
     atlas_reader_session atlas_reader_viewport atlas_library_document_inspector atlas_bookmark_overlay
     atlas_bookmark_store atlas_annotation_store atlas_library_index atlas_file_identity Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Quick Qt6::Pdf
+    PRIVATE Qt6::Svg
 )
 atlas_enable_warnings(atlas_reader_ui)
 

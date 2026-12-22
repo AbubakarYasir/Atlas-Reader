@@ -95,6 +95,8 @@ Annotation dashedBox(std::string id) {
     a.rect = {0.1, 0.1, 0.4, 0.4};
     a.fill = 0xFFED00FFu;
     a.dash = {4.0f, 2.5f, 1.0f / 3.0f, 2.0f};
+    a.turn = 33.0f;
+    a.aspect = 0.7f;
     return a;
 }
 

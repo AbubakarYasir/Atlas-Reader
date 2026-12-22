@@ -386,6 +386,12 @@ bool darkensPaper(const Annotation& a) {
     return a.kind == Kind::highlight || (a.kind == Kind::ink && a.opacity < 1.0f);
 }
 
+QTransform turnOf(const Annotation& a, PageSize page) {
+    if (a.turn == 0.0f) return {};
+    const QPointF middle = pt(middleOf(a.rect), page);
+    return QTransform::fromTranslate(-middle.x(), -middle.y()) * QTransform{}.rotate(a.turn) * QTransform::fromTranslate(middle.x(), middle.y());
+}
+
 std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
     std::vector<PaintedShape> shapes;
     const QColor color = colorOf(a);
@@ -464,6 +470,10 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
     }
     case Kind::other: break; // only the PDF engine knows its look
     }
+    if (a.turn != 0.0f) {
+        const QTransform turn = turnOf(a, page);
+        for (PaintedShape& shape : shapes) shape.path = turn.map(shape.path);
+    }
     return shapes;
 }
 
@@ -472,7 +482,12 @@ void paintAnnotation(QPainter& painter, const Annotation& a, PageSize page) {
     painter.setRenderHint(QPainter::Antialiasing);
     if (darkensPaper(a)) painter.setCompositionMode(QPainter::CompositionMode_Multiply);
     for (const PaintedShape& shape : shapesOf(a, page)) {
-        if (shape.words) painter.setClipRect(rectOf(a.rect, page), Qt::IntersectClip);
+        if (shape.words && a.turn == 0.0f) painter.setClipRect(rectOf(a.rect, page), Qt::IntersectClip);
+        else if (shape.words) {
+            QPainterPath box;
+            box.addRect(rectOf(a.rect, page));
+            painter.setClipPath(turnOf(a, page).map(box), Qt::IntersectClip);
+        }
         if (shape.width > 0) {
             QPen pen{shape.color, shape.width, Qt::SolidLine, shape.cap, shape.join};
             if (!shape.dash.empty()) {

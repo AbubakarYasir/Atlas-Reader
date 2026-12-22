@@ -57,7 +57,9 @@ void OutlineObjects::line(QByteArrayView text) {
                                              "/D\"", "/XYZ\"", "/Fit"};
     // A list of links stands by itself; the numbers of a font's list do not name other objects.
     const bool list = entry_.contains("\"value\": [") && entry_.contains(" R\"");
-    if ((list || std::ranges::any_of(wanted, [this](const char* key) { return entry_.contains(key); })) &&
+    // Three numbers can be the color of a bookmark.
+    const bool color = entry_.size() < 200 && entry_.contains("\"value\": [") && entry_.count(',') == 2;
+    if ((list || color || std::ranges::any_of(wanted, [this](const char* key) { return entry_.contains(key); })) &&
         !entry_.contains("\"/StructElem\"")) {
         entry_.truncate(entry_.lastIndexOf('}') + 1);
         if (list && entry_.size() > longList) {

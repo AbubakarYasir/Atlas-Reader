@@ -18,6 +18,7 @@ Item {
     signal commandRequested(string command)
     signal bookRequested(string documentId, string path)
     signal bookmarkRequested(var found)
+    property bool commentChosen: false
 
     readonly property bool active: field.visible
     implicitWidth: active ? Math.min(360, Math.max(220, parent ? parent.width * 0.32 : 300)) : button.implicitWidth
@@ -62,7 +63,7 @@ Item {
         { id: "redo", key: "action.redo", keys: "Ctrl+Y", icon: "arrow_redo", doc: true },
         { id: "goToPage", key: "nav.goToPage", keys: "Ctrl+G", icon: "document", doc: true },
         { id: "firstPage", key: "nav.firstPage", keys: "Ctrl+Home", icon: "arrow_previous", doc: true },
-        { id: "lastPage", key: "nav.lastPage", keys: "End", icon: "arrow_next", doc: true },
+        { id: "lastPage", key: "nav.lastPage", keys: "Ctrl+End", icon: "arrow_next", doc: true },
         { id: "nextPage", key: "nav.nextPage", keys: "Ctrl+Page Down", icon: "chevron_right", doc: true },
         { id: "previousPage", key: "nav.previousPage", keys: "Ctrl+Page Up", icon: "chevron_left", doc: true },
         { id: "nextView", key: "nav.nextView", keys: "Alt+Right", icon: "arrow_right", doc: true },
@@ -77,6 +78,9 @@ Item {
         { id: "colors2", key: "view.colors.2", keys: "", icon: "weather_moon", doc: true },
         { id: "colors3", key: "view.colors.3", keys: "", icon: "accessibility", doc: true },
         { id: "copy", key: "action.copy", keys: "Ctrl+C", icon: "copy", doc: true },
+        { id: "cut", key: "action.cut", keys: "Ctrl+X", icon: "cut", doc: true },
+        { id: "paste", key: "action.paste", keys: "Ctrl+V", icon: "clipboard", doc: true },
+        { id: "commentProperties", key: "comment.properties", keys: "", icon: "options", doc: true },
         { id: "selectAll", key: "action.selectAll", keys: "Ctrl+A", icon: "cursor", doc: true },
         { id: "selectAllPage", key: "action.selectAllPage", keys: "", icon: "cursor", doc: true },
         { id: "textCursor", key: "cmd.textCursor", keys: "F7", icon: "text_t", doc: true },
@@ -104,15 +108,8 @@ Item {
     ]
 
     // ---- matching (case and Arabic/Urdu marks ignored; word starts rank first)
-    function fold(text) {
-        return String(text).toLowerCase()
-            .replace(/[ً-ٰٟۖ-ۭـ‌‍]/g, "")   // harakat, tatweel, joiners
-            .replace(/[آأإٱ]/g, "ا")                         // alef forms
-            .replace(/[ىیي]/g, "ي")                               // yeh forms
-            .replace(/ک/g, "ك").replace(/ة/g, "ه")
-    }
     function score(label, query) {
-        const text = fold(label)
+        const text = I18n.fold(label)
         if (text.startsWith(query)) return 3
         if (text.indexOf(" " + query) >= 0) return 2
         if (text.indexOf(query) >= 0) return 1
@@ -122,6 +119,7 @@ Item {
         if (command.doc && !center.hasDocument) return false
         if (command.id === "undo") return center.canUndo
         if (command.id === "redo") return center.canRedo
+        if (command.id === "cut" || command.id === "commentProperties") return center.commentChosen
         return true
     }
 
@@ -130,7 +128,7 @@ Item {
     property int requestId: 0
 
     function refresh() {
-        const query = fold(field.text.trim())
+        const query = I18n.fold(field.text.trim())
         const rows = []
         ++requestId            // late book results for an older query are dropped
         bookRows = []
@@ -211,6 +209,15 @@ Item {
         }
         current = next
         list.positionViewAtIndex(current, ListView.Contain)
+        const row = results[current]
+        field.Accessible.announce([row.title, row.detail].filter(s => s).join(", "))
+    }
+    Timer {   // once the books have answered too
+        id: tellResults
+        interval: 700
+        onTriggered: if (field.activeFocus && field.text.trim().length > 0)
+            field.Accessible.announce(results.length === 0 ? I18n.t("commandCenter.none")
+                                                           : I18n.t("find.total", results.length) + ", " + results[current].title)
     }
 
     AtlasIconButton {
@@ -263,7 +270,7 @@ Item {
             sourceSize.width: 14; sourceSize.height: 14
             color: Theme.muted
         }
-        onTextChanged: center.refresh()
+        onTextChanged: { center.refresh(); tellResults.restart() }
         Keys.onDownPressed: center.move(1)
         Keys.onUpPressed: center.move(-1)
         Keys.onReturnPressed: center.run(center.current)

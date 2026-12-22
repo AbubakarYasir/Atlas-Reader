@@ -88,6 +88,7 @@ class ReaderViewport : public QQuickItem {
     // Found outside the page text (bookmarks, comments), and all of it for one list, these first.
     Q_PROPERTY(QVariantList searchExtras MEMBER searchExtras_ NOTIFY searchChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchChanged)
+    Q_PROPERTY(bool searchFull READ searchFull NOTIFY searchChanged) // it ended at the most it takes
     Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged) // in searchHits
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
@@ -115,11 +116,16 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(int pressureResponse MEMBER pressureResponse_ NOTIFY inkStyleChanged) // 0 soft, 1 medium, 2 hard
     Q_PROPERTY(bool steadyPen MEMBER steadyPen_ NOTIFY inkStyleChanged) // evens out a shaking hand
     Q_PROPERTY(int joinStrokesMs MEMBER joinStrokesMs_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(bool tidyShapes MEMBER tidyShapes_ NOTIFY inkStyleChanged) // the pencil held still makes a rough shape tidy
     Q_PROPERTY(bool keepTool MEMBER keepTool_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool wordsInNote MEMBER wordsInNote_ NOTIFY inkStyleChanged) // a new mark's note has the marked words
     // The selected annotations' frame in item coordinates; empty when none is in view.
     Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
+    Q_PROPERTY(bool selectionTurnable READ selectionTurnable NOTIFY selectionFrameChanged)
+    Q_PROPERTY(qreal selectionTurn READ selectionTurn NOTIFY selectionFrameChanged) // degrees, of the only one selected
+    Q_PROPERTY(bool turning READ turning NOTIFY selectionFrameChanged) // the round handle is being dragged
+    Q_PROPERTY(int turnedTo READ turnedTo NOTIFY selectionFrameChanged) // and how far, in degrees
     Q_PROPERTY(QVariantList selectionOutlines READ selectionOutlines NOTIFY selectionFrameChanged) // rectangles in the view
     Q_PROPERTY(QVariantList selectionGrips READ selectionGrips NOTIFY selectionFrameChanged) // points in the view
     Q_PROPERTY(QRectF textSelectionFrame READ textSelectionFrame NOTIFY selectionFrameChanged) // the selected text
@@ -244,6 +250,7 @@ public:
     [[nodiscard]] int searchFlags() const { return searchFlags_; }
     void setHighlightAllHits(bool all);
     [[nodiscard]] QVariantList searchHits() const { return searchHits_; }
+    [[nodiscard]] bool searchFull() const { return searchHits_.size() >= DocumentTextWorker::kMostHits; }
     [[nodiscard]] QVariantList searchResults() const { return searchExtras_ + searchHits_; }
     [[nodiscard]] int searchIndex() const { return searchIndex_; }
     [[nodiscard]] bool searching() const { return searching_; }
@@ -262,6 +269,11 @@ public:
     void setEraserSize(qreal size);
     [[nodiscard]] QRectF selectionFrame() const;
     [[nodiscard]] bool selectionResizable() const;
+    [[nodiscard]] bool selectionTurnable() const;
+    [[nodiscard]] qreal selectionTurn() const;
+    [[nodiscard]] bool turning() const { return gesture_ == Gesture::turn && dragged_; }
+    [[nodiscard]] int turnedTo() const { return turnedTo_; }
+    Q_INVOKABLE bool turnSelection(qreal degrees); // clockwise
     // What is drawn round the selected ones: each line of a mark on words, each one of several.
     [[nodiscard]] QVariantList selectionOutlines() const;
     // The points of the one selected that can be moved by themselves: a line's ends, a
@@ -354,6 +366,8 @@ public:
     // 0 Paper, 1 Sepia, 2 Night, 3 High contrast. Rendering only; never written to the PDF.
     [[nodiscard]] int readingColors() const { return readingColors_; }
     void setReadingColors(int colors);
+    // As the page shows it in these reading colours.
+    Q_INVOKABLE QColor shownColor(const QColor& color, int colors) const;
     [[nodiscard]] int rotation() const { return static_cast<int>(layout_.settings().viewRotation) * 90; }
 
 signals:
@@ -432,7 +446,7 @@ protected:
     void itemChange(ItemChange change, const ItemChangeData& value) override;
 
 private:
-    enum class Gesture : std::uint8_t { none, stroke, erase, lasso, frame, shape, corners, move, resize, grip, remark, pan };
+    enum class Gesture : std::uint8_t { none, stroke, erase, lasso, frame, shape, corners, move, resize, turn, grip, remark, pan };
     struct InkRaster final {
         QSize pixels;
         QImage base;                                               // the page under Atlas's drawing
@@ -459,6 +473,7 @@ private:
     void annotationRelease(QMouseEvent* event);
     void endGesture(bool keep);
     void setGesture(Gesture gesture);
+    void tidyStroke();
     void addPoint(QPointF itemPos, qreal pressure, bool lifting = false);
     [[nodiscard]] atlas::annotations::Rect boxFor(std::size_t page, atlas::annotations::Rect box, const QString& text, double fontSize,
                                                   double inset, const atlas::annotations::TextLook& look) const;
@@ -481,7 +496,8 @@ private:
                                                       const atlas::annotations::TextLook& look) const;
     [[nodiscard]] atlas::annotations::Annotation styled(atlas::annotations::Kind kind, std::size_t page) const;
     [[nodiscard]] std::optional<atlas::annotations::Rect> selectionBounds(int* page = nullptr) const;
-    [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, or -1
+    [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, 8 turns, or -1
+    [[nodiscard]] QPointF upright(QPointF itemPos, QPointF middle) const; // seen from a turned selection
     [[nodiscard]] int activeTool() const {
         if (penErasing_ || (penHeld_ && penButton_ == 1)) return EraserTool;
         return penHeld_ ? static_cast<int>(LassoTool) : tool_;
@@ -510,6 +526,7 @@ private:
     [[nodiscard]] std::vector<QSGTexture*> takeTextures(); // render thread, or none is running
     void ensureWorker();
     void stopWorker();
+    static void letGo(std::unique_ptr<QThread> thread);
     void openDocument();
     void refreshDocument(quint64 revision);
     void onOpened(quint64 revision, int error, const QList<QSizeF>& pageSizes);
@@ -587,7 +604,7 @@ private:
     std::pair<bool, bool> rowPlace_{}; // a row before, a row after
     std::size_t singleRow_{}; // current row in single-page modes
 
-    QThread textThread_;
+    std::unique_ptr<QThread> textThread_;
     DocumentTextWorker* textWorker_{};
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
     QVariantList outline_;
@@ -600,6 +617,7 @@ private:
     std::pair<int, int> wantedHit_{-1, 0}; // page, nth
     bool highlightAllHits_{true};
     QVariantList searchHits_;
+    std::unordered_map<int, std::vector<int>> hitsOn_; // page to places in searchHits_
     QVariantList searchExtras_;
     int searchIndex_{-1};
     bool searching_{};
@@ -653,7 +671,7 @@ private:
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
-    int hoverKind_{-1}; // 0-7 a handle, 8 an annotation, 9 a grip, -1 none of them
+    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, -1 none of them
     QPointF pressPos_;
     QPointF pressScroll_;
     std::optional<std::size_t> pressPage_;
@@ -717,10 +735,18 @@ private:
     QString hoveredAnnotation_;
     bool keepTool_{false};
     bool wordsInNote_{false};
+    bool tidyShapes_{false};
+    bool tidied_{false};    // the stroke being drawn has become a shape
+    QTimer holdTimer_;      // the pencil has not moved for a while
+    QPointF heldAt_;
     std::size_t gesturePage_{};
     atlas::annotations::Point gestureStart_{};
     atlas::annotations::Rect gestureFrom_{};
     int gestureHandle_{-1};
+    QPointF turnMiddle_;    // of the selection when a drag began
+    qreal turnStart_{};     // where the pointer was round it, in degrees
+    qreal turnBefore_{};    // how far the selection was turned
+    int turnedTo_{};
     std::vector<atlas::annotations::Point> lasso_;
     std::vector<atlas::annotations::Point> corners_; // of the shape being clicked together
     std::string remarking_;  // the mark whose words are being chosen anew
@@ -742,7 +768,7 @@ private:
         tileTextures_; // render thread only
 
     QMetaObject::Connection invalidatedConnection_;
-    QThread workerThread_;
+    std::unique_ptr<QThread> workerThread_;
     PdfRenderWorker* worker_{};
     std::shared_ptr<RenderCancellation> cancellation_;
 };

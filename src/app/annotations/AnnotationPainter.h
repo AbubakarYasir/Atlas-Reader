@@ -46,6 +46,8 @@ struct PaintedShape final {
 };
 // In drawing order. Letters come as shapes, so a PDF needs no font to show them.
 [[nodiscard]] std::vector<PaintedShape> shapesOf(const annotations::Annotation& annotation, annotations::PageSize page);
+// From where it would stand upright to where it is, in page points.
+[[nodiscard]] QTransform turnOf(const annotations::Annotation& annotation, annotations::PageSize page);
 // The font of typed words, 100 pixels high.
 [[nodiscard]] QFont fontOf(const annotations::TextLook& look);
 [[nodiscard]] Qt::Alignment alignmentOf(annotations::TextAlign align, bool rightToLeft);

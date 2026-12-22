@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QPdfDocument>
 #include <QPdfDocumentRenderOptions>
+#include <QThread>
 
 #include <algorithm>
 
@@ -51,6 +52,14 @@ void applyReadingColors(QImage& image, int readingColors) {
             const QRgb px = line[x];
             const int alpha = qAlpha(px);
             int lum = (qRed(px) * 299 + qGreen(px) * 587 + qBlue(px) * 114) / 1000;
+            if (contrast && lum > 96) {
+                // Coloured paper, a highlight above all, keeps its colour, dark enough for the white letters on it.
+                const int most = std::max({qRed(px), qGreen(px), qBlue(px)});
+                if (most - std::min({qRed(px), qGreen(px), qBlue(px)}) > 60) {
+                    line[x] = qRgba(qRed(px) * 110 / most * alpha / 255, qGreen(px) * 110 / most * alpha / 255, qBlue(px) * 110 / most * alpha / 255, alpha);
+                    continue;
+                }
+            }
             if (contrast) lum = lum > 160 ? 255 : (lum < 96 ? 0 : (lum - 96) * 4);
             // Keep some of the original colour so figures stay recognisable.
             const int sat = contrast ? 0 : 35; // percent of original chroma kept
@@ -65,6 +74,15 @@ void applyReadingColors(QImage& image, int readingColors) {
                             std::clamp(b + cb * sat / 100, 0, 255) * alpha / 255, alpha);
         }
     }
+}
+
+QColor readingColor(const QColor& color, int readingColors) {
+    QImage one{1, 1, QImage::Format_ARGB32_Premultiplied};
+    one.fill(QColor{color.red(), color.green(), color.blue()});
+    applyReadingColors(one, readingColors);
+    QColor out = one.pixelColor(0, 0);
+    out.setAlpha(color.alpha());
+    return out;
 }
 
 PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int quarterTurns) {
@@ -132,7 +150,14 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
             emit opened(documentRevision, static_cast<int>(OpenError::missing), {});
             return;
         }
-        bytes_ = file.readAll();
+        // In pieces: a tab can be closed while its book still comes from a slow place.
+        bytes_.reserve(file.size());
+        while (!file.atEnd()) {
+            if (QThread::currentThread()->isInterruptionRequested()) return;
+            const QByteArray piece = file.read(4 * 1024 * 1024);
+            if (piece.isEmpty()) break;
+            bytes_.append(piece);
+        }
     }
 
     buffer_.setData(bytes_);

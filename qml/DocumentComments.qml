@@ -22,6 +22,8 @@ Item {
     signal toastRequested(string text)
     signal problemReported(string text)
     signal searchRequested()
+    signal panelRequested(string name)   // shown even from Read mode or a narrow window
+    signal formatRequested()
 
     AnnotationDocument {
         id: annotations
@@ -35,7 +37,7 @@ Item {
             const words = leftOut > 0 ? I18n.t("comments.importedSome", added, leftOut) : I18n.t("comments.imported", added)
             hub.say((simplified > 0 ? words + "\n" + I18n.t("comments.importedPlain") : words) + statuses)
         }
-        onAboutToSave: hub.overlay.finishWriting()
+        onAboutToSave: hub.overlay.finishWriting(true)
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
                                    || hub.view.pageFrame(page).y + hub.view.pageFrame(page).height <= 0) hub.view.goToPage(page + 1) }
         onPdfFollowed: (added, updated, removed, conflicts, left) => {
@@ -78,6 +80,7 @@ Item {
         view.inkStyle = style
     }
     Binding { target: hub.view; property: "keepTool"; value: preferences.keepTool }
+    Binding { target: hub.view; property: "tidyShapes"; value: preferences.tidyShapes }
     Binding { target: hub.view; property: "wordsInNote"; value: preferences.wordsInNote && hub.copyAllowed }
     Binding { target: hub.view; property: "eraserSize"; value: preferences.eraserSize }
     Binding { target: hub.view; property: "eraserPartial"; value: preferences.eraserPartial }
@@ -247,6 +250,7 @@ Item {
         // On one of several chosen comments the menu is for all of them.
         if ((about.replyTo || "").length === 0 && annotations.selection.indexOf(id) < 0) view.selectAnnotation(id, false)
         menu.about = about
+        menu.fromList = panel !== null && panel.listFocused
         menu.popup(from, x, y)
     }
     // The nth look kept for the tool in use, or for what is chosen.
@@ -272,6 +276,8 @@ Item {
     AtlasMenu {
         id: menu
         property var about: ({})
+        property bool fromList: false       // opened there with the menu key
+        function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
         readonly property var info: annotations.selectionInfo
         readonly property bool reply: (about.replyTo || "").length > 0
         readonly property bool several: !reply && info.count > 1
@@ -283,7 +289,7 @@ Item {
             text: I18n.t("comment.editText")
             onTriggered: {
                 if (!menu.reply) { hub.overlay.openNote(menu.about.id); return }
-                preferences.navPanel = "comments"
+                hub.panelRequested("comments")
                 hub.panel.edit(menu.about.id)
             }
         }
@@ -297,20 +303,20 @@ Item {
             applies: !menu.several && annotations.canEdit
             iconName: "arrow_reply"
             text: I18n.t("comment.reply")
-            onTriggered: { preferences.navPanel = "comments"; hub.panel.reply(menu.about.id) }
+            onTriggered: { hub.panelRequested("comments"); hub.panel.reply(menu.about.id) }
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {
             applies: !menu.reply && menu.changeable
             iconName: "cut"
             text: I18n.t("action.cut") + "\tCtrl+X"
-            onTriggered: { annotations.cutSelected(); hub.view.forceActiveFocus() }
+            onTriggered: { annotations.cutSelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: !menu.reply
             iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
-            onTriggered: { annotations.copySelected(); hub.view.forceActiveFocus() }
+            onTriggered: { annotations.copySelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: !menu.several && menu.isMark
@@ -320,13 +326,13 @@ Item {
         AtlasMenuItem {
             applies: menu.changeable && !menu.isMark && !menu.reply
             text: I18n.t("comment.duplicate")
-            onTriggered: { annotations.duplicateSelected(); hub.view.forceActiveFocus() }
+            onTriggered: { annotations.duplicateSelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: menu.reply ? menu.changeable : menu.info.removable === true
             iconName: "delete"
             text: I18n.t("action.delete") + "\tDel"
-            onTriggered: { if (menu.reply) annotations.remove(menu.about.id); else annotations.removeSelected(); hub.view.forceActiveFocus() }
+            onTriggered: { if (menu.reply) annotations.remove(menu.about.id); else annotations.removeSelected(); menu.giveBack() }
         }
         AtlasMenuSeparator {}
         AtlasMenu {
@@ -367,6 +373,12 @@ Item {
             AtlasMenuItem { text: I18n.t("comment.sameWidth"); onTriggered: annotations.matchSelected("width") }
             AtlasMenuItem { text: I18n.t("comment.sameHeight"); onTriggered: annotations.matchSelected("height") }
             AtlasMenuItem { text: I18n.t("comment.sameSize"); onTriggered: annotations.matchSelected("both") }
+        }
+        AtlasMenu {
+            title: I18n.t("comment.rotate")
+            applies: hub.view.selectionTurnable && !menu.reply
+            AtlasMenuItem { iconName: "arrow_rotate_clockwise"; text: I18n.t("comment.rotateRight"); onTriggered: hub.view.turnSelection(90) }
+            AtlasMenuItem { iconName: "arrow_rotate_counterclockwise"; text: I18n.t("comment.rotateLeft"); onTriggered: hub.view.turnSelection(-90) }
         }
         AtlasMenu {
             title: I18n.t("comment.centerOnPage")
@@ -427,7 +439,7 @@ Item {
             iconName: "options"
             text: I18n.t("comment.format")
             applies: !menu.reply
-            onTriggered: preferences.rightPanel = "format"
+            onTriggered: hub.formatRequested()
         }
         AtlasMenuItem {
             text: I18n.t("comment.properties")

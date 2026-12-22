@@ -44,6 +44,14 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Bookmark level | Promote · Demote | رفع المستوى · خفض المستوى | درجہ بڑھائیں · درجہ گھٹائیں |
 | Highlight, underline, strikeout together | Text Markup | ترميز النص | متن کا مارک اپ |
 | What a PDF allows | Document Restrictions | قيود المستند | دستاویز کی پابندیاں |
+| Text box with a pointer | Callout | وسيلة شرح | کال آؤٹ |
+| Wavy line under words | Squiggly | تسطير متموج | لہردار خط |
+| Shape with a cloudy border | Cloud | سحابة | بادل |
+| What became of a comment | Set Status | تعيين الحالة | حیثیت مقرر کریں |
+| Looks kept for a tool | My Styles | أنماطي | میرے انداز |
+| Copy with comments in the page | Flattened Copy | نسخة مدمجة | ضم شدہ نقل |
+| Arrow keys go through the text (F7) | Text Cursor | مؤشر النص | متن کا کرسر |
+| The file format | PDF | PDF · ملف PDF | پی ڈی ایف |
 | Pen settings | Pressure sensitivity · Stroke smoothing | حساسية الضغط · تنعيم الخطوط | دباؤ کی حساسیت · لکیروں کی ہمواری |
 | Updates | Check for Updates | التحقق من التحديثات | اپ ڈیٹس چیک کریں |
 | Default reader | Default PDF Reader | قارئ PDF الافتراضي | ڈیفالٹ پی ڈی ایف ریڈر |

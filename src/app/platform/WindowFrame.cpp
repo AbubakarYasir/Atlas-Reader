@@ -23,10 +23,11 @@ bool isWindows11() { return QOperatingSystemVersion::current() >= QOperatingSyst
 #ifdef Q_OS_WIN
 // A maximised window reaches past the screen by the width of its frame. The part we
 // draw ends where the taskbar begins, and leaves a line for one that hides itself.
-void keepOnScreen(HWND handle, RECT& client) {
+// The place asks for the screen: a window on its way to another one still belongs to the first.
+void keepOnScreen(RECT& client) {
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(monitor);
-    if (GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor) == FALSE) return;
+    if (GetMonitorInfoW(MonitorFromRect(&client, MONITOR_DEFAULTTONEAREST), &monitor) == FALSE) return;
     // While Windows restores the window it still calls it maximised: the place tells.
     const RECT& room = monitor.rcWork;
     if (client.left > room.left || client.top > room.top || client.right < room.right || client.bottom < room.bottom) return;
@@ -178,7 +179,7 @@ bool WindowFrame::nativeEventFilter([[maybe_unused]] const QByteArray& type, [[m
     switch (event->message) {
     case WM_NCCALCSIZE: // all of the window is ours to draw
         if (event->wParam == FALSE) return false;
-        if (IsZoomed(event->hwnd) != FALSE) keepOnScreen(event->hwnd, reinterpret_cast<NCCALCSIZE_PARAMS*>(event->lParam)->rgrc[0]);
+        if (IsZoomed(event->hwnd) != FALSE) keepOnScreen(reinterpret_cast<NCCALCSIZE_PARAMS*>(event->lParam)->rgrc[0]);
         return answer(0);
     case WM_NCHITTEST:
         if (!isWindows11() || !overButton({GET_X_LPARAM(event->lParam), GET_Y_LPARAM(event->lParam)})) return false;

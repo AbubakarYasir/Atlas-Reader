@@ -111,6 +111,10 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         if (hasEnds(a.kind)) item.insert(QStringLiteral("toEnd"), QString::fromLatin1(lineEndName(a.toEnd)));
         if (a.frame != 0) item.insert(QStringLiteral("frame"), QStringLiteral("#%1").arg(a.frame >> 8, 6, 16, QLatin1Char('0')));
         if (a.locked) item.insert(QStringLiteral("locked"), true);
+        if (a.turn != 0.0f) {
+            item.insert(QStringLiteral("turn"), static_cast<double>(a.turn));
+            item.insert(QStringLiteral("aspect"), static_cast<double>(a.aspect));
+        }
         text("textLook", qs(textLookText(a.text)));
         switch (a.kind) {
         case Kind::polygon:
@@ -223,7 +227,7 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
 QByteArray commentsToCsv(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked, const CommentExportInfo& info) {
     const auto cell = [](QString text) {
         // A comment from a stranger must not run as a formula.
-        if (!text.isEmpty() && QStringLiteral("=+-@\t").contains(text.front())) text.prepend(u'\'');
+        if (!text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) text.prepend(u'\'');
         return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
     };
     QStringList head;

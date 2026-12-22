@@ -19,8 +19,10 @@
 
 #include <algorithm>
 #include <map>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace atlas::app {
@@ -210,14 +212,17 @@ void CommentsModel::runExport() {
     const bool standard = job.format == QStringLiteral("fdf") || job.format == QStringLiteral("xfdf");
     const auto finish = [this, target = job.target](const std::pair<QString, int>& result) { emit exportFinished(result.first, target, result.second); };
     if (!document_) return;
-    const auto& chosen = document_->selected();
-    const auto isChosen = [&](const std::string& id) { return std::ranges::find(chosen, id) != chosen.end(); };
+    std::unordered_set<std::string_view> chosen;
+    if (job.scope == QStringLiteral("selected")) { // with all that was answered to them
+        chosen.insert(document_->selected().begin(), document_->selected().end());
+        for (const Annotation* reply : document_->editor().repliesTo(chosen)) chosen.insert(reply->id);
+    }
     std::vector<const Annotation*> wanted;
     QHash<QString, QString> words;
     const bool withText = job.info.value(QStringLiteral("withText"), true).toBool();
     for (const Annotation* a : document_->editor().all()) {
         if (a->hiddenInPdf || (a->kind == Kind::other && a->contents.empty())) continue;
-        if (job.scope == QStringLiteral("selected") && !isChosen(a->id) && !isChosen(a->replyTo)) continue;
+        if (job.scope == QStringLiteral("selected") && !chosen.contains(a->id)) continue;
         wanted.push_back(a);
         if (const QString text = markedText(qs(a->id)); withText && !text.isEmpty()) words.insert(qs(a->id), text);
     }

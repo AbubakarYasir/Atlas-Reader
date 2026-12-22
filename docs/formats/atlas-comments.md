@@ -50,6 +50,7 @@ A comment:
 | `frame` | text boxes and callouts | Colour of the border when it is not the colour of the words, `#rrggbb`. |
 | `pointer` | callouts | Two or three points, from the tip to the box. |
 | `locked` | locked comments | `true`. |
+| `turn`, `aspect` | turned rectangles, ellipses and typed text | Degrees clockwise, and the width of the page over its height. `rect` is where it would stand upright; it is drawn turned round the middle. Other kinds have their points turned already. |
 
 A point is `[x, y]`. All places are fractions of the crop box of the page as a reader shows it, with the PDF's own `/Rotate` applied and no turning in the view: `0,0` is the top left and `1,1` the bottom right.
 

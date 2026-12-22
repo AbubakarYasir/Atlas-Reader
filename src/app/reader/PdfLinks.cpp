@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QStringDecoder>
 #include <QStringList>
 #include <QUrl>
 
@@ -23,7 +24,12 @@ constexpr int maxNames = 200'000;
 QString textOf(const QJsonValue& value) {
     const QString raw = value.toString();
     if (raw.startsWith(QStringLiteral("u:"))) return raw.mid(2);
-    return raw.startsWith(QStringLiteral("b:")) ? QString::fromLatin1(QByteArray::fromHex(raw.mid(2).toLatin1())) : QString{};
+    if (!raw.startsWith(QStringLiteral("b:"))) return {};
+    // An address with Arabic or Urdu letters written straight into the file.
+    const QByteArray bytes = QByteArray::fromHex(raw.mid(2).toLatin1());
+    QStringDecoder utf8{QStringDecoder::Utf8, QStringDecoder::Flag::Stateless};
+    const QString text = utf8(bytes);
+    return utf8.hasError() ? QString::fromLatin1(bytes) : text;
 }
 
 std::optional<double> number(const QJsonValue& value) {
@@ -40,14 +46,9 @@ PdfPlaces::PdfPlaces(qpdfjson::Objects objects, const QJsonObject& catalog, cons
     for (const auto& entry : pages) {
         const QString ref = entry.toObject().value(QStringLiteral("object")).toString();
         const QJsonObject dict = objects_.dict(ref);
-        QJsonArray box = qpdfjson::inherited(objects_, dict, QStringLiteral("/CropBox")).toArray();
-        if (box.size() != 4) box = qpdfjson::inherited(objects_, dict, QStringLiteral("/MediaBox")).toArray();
+        const QJsonArray box = qpdfjson::pageBox(objects_, dict);
         PageFrame frame;
-        if (box.size() == 4) {
-            const auto side = [&](int i) { return objects_.resolve(box.at(i)).toDouble(); };
-            const PdfRect given{std::min(side(0), side(2)), std::min(side(1), side(3)), std::max(side(0), side(2)), std::max(side(1), side(3))};
-            if (given.x1 > given.x0 && given.y1 > given.y0) frame.box = given;
-        }
+        if (!box.isEmpty()) frame.box = {box.at(0).toDouble(), box.at(1).toDouble(), box.at(2).toDouble(), box.at(3).toDouble()};
         frame.rotate = annotations::normalizedRotation(qpdfjson::inherited(objects_, dict, QStringLiteral("/Rotate")).toInt(0));
         pageOf_.insert(ref, static_cast<int>(frames_.size()));
         frames_.push_back(frame);

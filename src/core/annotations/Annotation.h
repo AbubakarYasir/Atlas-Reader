@@ -141,6 +141,11 @@ struct Annotation final {
     std::vector<Stroke> strokes; // ink; the points of a polygon, a polyline or a callout's pointer
     std::vector<Quad> quads;     // text markup, one per line
     Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
+    // A turned rectangle, ellipse or typed text: `rect` is where it would stand upright, and it is
+    // drawn turned round its middle, in degrees clockwise from 0 to under 360. Other kinds turn
+    // their points. `aspect` is width over height of the page, which fractions alone do not tell.
+    float turn{0};
+    float aspect{1};
     Point from{};                // line and arrow
     Point to{};
     std::string contents;     // note or comment text, UTF-8 exactly as typed
@@ -203,7 +208,15 @@ void nameLine(Annotation& annotation) noexcept;
 [[nodiscard]] bool isCallout(const Annotation& annotation) noexcept;
 // Where a callout's pointer leaves its box for a tip at `tip`: the middle of the nearest side.
 [[nodiscard]] Point pointerStart(const Rect& box, Point tip) noexcept;
-// What the handles go round: bounds(), but a callout's box without its pointer.
+[[nodiscard]] bool canTurn(const Annotation& annotation) noexcept;
+// `p` turned round `middle`, in degrees clockwise, on a page of that aspect.
+[[nodiscard]] Point turned(Point p, Point middle, double degrees, double aspect) noexcept;
+[[nodiscard]] Point middleOf(const Rect& rect) noexcept;
+// Where `to` must stand, turned round its own middle, to look like a part of the turned `from`:
+// the side or corner that was not dragged stays where it is.
+[[nodiscard]] Rect turnedWithin(const Rect& from, const Rect& to, double degrees, double aspect) noexcept;
+// What the handles go round: bounds(), but a callout's box without its pointer, and what is
+// turned as it would stand upright.
 [[nodiscard]] Rect frameOf(const Annotation& annotation);
 // Stable machine names ("ink", "highlight", …) for storage and export.
 [[nodiscard]] const char* kindName(Kind kind) noexcept;

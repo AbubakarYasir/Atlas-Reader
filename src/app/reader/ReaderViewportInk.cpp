@@ -12,12 +12,14 @@
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
+#include "core/annotations/ShapeFit.h"
 #include "core/bookmarks/Utf8.h"
 
 #include <QCursor>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QPointingDevice>
@@ -41,7 +43,9 @@ namespace {
 constexpr double leastStep = 0.3;         // points; smaller moves are the hand shaking
 constexpr double keptDetail = 0.08;       // points; finer than any screen or printer shows
 constexpr double grabSlop = 3.0;          // points around a line that still select it
+constexpr qreal heldStill = 3.0;          // logical pixels a hand moves that holds still
 constexpr qreal handleReach = 9.0;        // logical pixels around a handle
+constexpr qreal turnHandleAbove = 22.0;   // from the frame to the round handle (AnnotationOverlay.qml)
 constexpr int restingHandMs = 1000;
 constexpr std::size_t mostJoinedStrokes = 50;
 constexpr std::size_t mostJoinedPoints = 2000;
@@ -100,6 +104,11 @@ std::array<MarkEnd, 2> markEnds(const Annotation& mark) {
                        {atLeft ? line.left + inside : line.right - inside, (line.top + line.bottom) / 2}};
     };
     return {end(first, leftToRight), end(last, !leftToRight)};
+}
+
+// Where `at` stands round `middle`, in degrees clockwise from straight above.
+qreal degreesRound(QPointF middle, QPointF at) {
+    return std::atan2(at.x() - middle.x(), middle.y() - at.y()) * 180.0 / std::numbers::pi;
 }
 
 } // namespace
@@ -349,6 +358,36 @@ bool ReaderViewport::selectionResizable() const {
     });
 }
 
+QColor ReaderViewport::shownColor(const QColor& color, int colors) const { return readingColor(color, colors); }
+
+bool ReaderViewport::selectionTurnable() const {
+    if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty() || !selectionBounds()) return false;
+    return std::ranges::all_of(annotations_->selected(), [this](const std::string& id) {
+        const Annotation* a = annotations_->editor().find(id);
+        return a != nullptr && a->editable && !a->locked && a->state != StorageState::conflict && canTurn(*a);
+    });
+}
+
+qreal ReaderViewport::selectionTurn() const {
+    const Annotation* a = onlySelected();
+    return a != nullptr ? a->turn : 0;
+}
+
+bool ReaderViewport::turnSelection(qreal degrees) {
+    int page = -1;
+    if (!selectionTurnable() || !selectionBounds(&page) || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return false;
+    annotations_->dragTurn(degrees, pageSize(static_cast<std::size_t>(page)));
+    annotations_->endDrag(true);
+    emit selectionFrameChanged();
+    return true;
+}
+
+QPointF ReaderViewport::upright(QPointF at, QPointF middle) const {
+    const qreal turn = selectionTurn();
+    if (turn == 0) return at;
+    return middle + QTransform{}.rotate(-turn).map(at - middle);
+}
+
 const Annotation* ReaderViewport::onlySelected() const {
     return annotations_ && annotations_->selected().size() == 1 ? annotations_->editor().find(annotations_->selected().front()) : nullptr;
 }
@@ -404,7 +443,13 @@ int ReaderViewport::gripAt(QPointF at) const {
 
 int ReaderViewport::handleAt(QPointF at) const {
     const QRectF f = selectionFrame();
-    if (f.isEmpty() || !selectionResizable()) return -1;
+    if (f.isEmpty()) return -1;
+    at = upright(at, f.center());
+    if (const QPointF off = at - QPointF{f.center().x(), f.top() - turnHandleAbove};
+        selectionTurnable() && std::abs(off.x()) <= handleReach && std::abs(off.y()) <= handleReach) {
+        return 8;
+    }
+    if (!selectionResizable()) return -1;
     const QPointF handles[] = {f.topLeft(), {f.center().x(), f.top()}, f.topRight(), {f.right(), f.center().y()},
                                f.bottomRight(), {f.center().x(), f.bottom()}, f.bottomLeft(), {f.left(), f.center().y()}};
     // Corners first: on something small the handles lie over each other.
@@ -613,7 +658,15 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
             gestureFrom_ = *selectionBounds(&on);
             gesturePage_ = static_cast<std::size_t>(on);
             gestureHandle_ = handle;
-            gestureStart_ = toFraction(gesturePage_, at);
+            turnMiddle_ = selectionFrame().center();
+            if (handle == 8) {
+                turnStart_ = degreesRound(turnMiddle_, at);
+                turnBefore_ = selectionTurn();
+                setGesture(Gesture::turn);
+                emit selectionFrameChanged();
+                return true;
+            }
+            gestureStart_ = toFraction(gesturePage_, upright(at, turnMiddle_));
             setGesture(Gesture::resize);
             return true;
         }
@@ -668,6 +721,9 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         setGesture(Gesture::stroke);
         live_ = std::move(ink);
         addPoint(at, pen_);
+        tidied_ = false;
+        heldAt_ = at;
+        if (tidyShapes_ && tool == PencilTool) holdTimer_.start();
         if (pen_ >= 0) setCursor(Qt::BlankCursor); // the pen itself shows where it is
         break;
     }
@@ -883,6 +939,11 @@ void ReaderViewport::annotationMove(QMouseEvent* event) {
         setContentY(pressScroll_.y() - moved.y());
         break;
     case Gesture::stroke:
+        if (tidied_) break; // done; it waits for the pen to lift
+        if (holdTimer_.isActive() && QLineF{heldAt_, at}.length() > heldStill) {
+            heldAt_ = at;
+            holdTimer_.start();
+        }
         if (event->modifiers().testFlag(Qt::ShiftModifier)) { // straight from here, in steps of 15 degrees
             Annotation ink = *live_;
             Stroke& stroke = ink.strokes.back();
@@ -923,9 +984,22 @@ void ReaderViewport::annotationMove(QMouseEvent* event) {
             annotations_->dragBy(p.x - gestureStart_.x, p.y - gestureStart_.y);
         }
         break;
+    case Gesture::turn: {
+        if (!dragged_) break;
+        qreal by = degreesRound(turnMiddle_, at) - turnStart_;
+        // With Shift in steps of 15 degrees; without it, straight is easy to find.
+        const qreal whole = turnBefore_ + by;
+        const qreal straight = std::round(whole / 90) * 90;
+        if (event->modifiers().testFlag(Qt::ShiftModifier)) by = std::round(whole / 15) * 15 - turnBefore_;
+        else by = (std::abs(whole - straight) < 2 ? straight : std::round(whole)) - turnBefore_;
+        turnedTo_ = (static_cast<int>(std::lround(turnBefore_ + by)) % 360 + 360) % 360;
+        annotations_->dragTurn(by, pageSize(gesturePage_));
+        emit selectionFrameChanged();
+        break;
+    }
     case Gesture::resize: {
         if (!dragged_) break;
-        const Point p = toFraction(gesturePage_, at);
+        const Point p = toFraction(gesturePage_, upright(at, turnMiddle_));
         // Handles are on the page as shown; the box is on the page as stored.
         const int turns = static_cast<int>(layout_.settings().viewRotation);
         const int handle = (gestureHandle_ + 8 - 2 * turns) % 8;
@@ -971,7 +1045,21 @@ void ReaderViewport::annotationMove(QMouseEvent* event) {
     }
 }
 
+void ReaderViewport::tidyStroke() {
+    if (gesture_ != Gesture::stroke || !live_ || straightFrom_) return;
+    auto shape = tidied(*live_, pageSize(gesturePage_));
+    if (!shape) return; // writing: the pen only rests
+    tidied_ = true;
+    setLive(std::move(shape));
+}
+
 void ReaderViewport::finishStroke() {
+    if (std::exchange(tidied_, false)) {
+        const std::string id = annotations_->add(*live_);
+        lastDrawing_.clear(); // the next stroke is not part of it
+        if (!id.empty()) sinceStroke_.invalidate();
+        return;
+    }
     Annotation ink = *live_;
     Stroke stroke = simplify(ink.strokes.back(), pageSize(gesturePage_), keptDetail);
     const Annotation* last = strokeJoins_ ? annotations_->editor().find(lastDrawing_) : nullptr;
@@ -1040,6 +1128,7 @@ void ReaderViewport::endGesture(bool keep) {
     if (gesture_ == Gesture::none) return;
     // Over before its result is used: that may change the tool, which ends gestures.
     const Gesture was = gesture_;
+    holdTimer_.stop();
     setGesture(Gesture::none);
     if (annotations_) {
         switch (was) {
@@ -1062,7 +1151,11 @@ void ReaderViewport::endGesture(bool keep) {
             break;
         case Gesture::move:
         case Gesture::grip:
-        case Gesture::resize: annotations_->endDrag(keep); break;
+        case Gesture::turn:
+        case Gesture::resize:
+            annotations_->endDrag(keep);
+            if (was == Gesture::turn) emit selectionFrameChanged();
+            break;
         case Gesture::frame:
         case Gesture::lasso:
             if (keep && dragged_) finishSelecting(was == Gesture::lasso);
@@ -1086,7 +1179,7 @@ void ReaderViewport::annotationRelease(QMouseEvent* event) {
         if (dragged_) addCorner(event->position(), event->modifiers());
         return;
     }
-    if (gesture_ == Gesture::stroke && !straightFrom_) addPoint(event->position(), pen_, true);
+    if (gesture_ == Gesture::stroke && !straightFrom_ && !tidied_) addPoint(event->position(), pen_, true);
     endGesture(true);
 }
 

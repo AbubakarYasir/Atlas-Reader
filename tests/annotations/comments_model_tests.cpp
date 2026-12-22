@@ -257,11 +257,28 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
     require(result.added == 1 && result.leftOut == 1 && isNew("rich words\nsecond").dash == std::vector<float>{4.0f}, "Rich words and dashes.");
     require(imported(target, written(folder + QStringLiteral("/page.xfdf"), QByteArray{xfdf}.replace("page=\"0\"", "page=\"9\""))).error == QStringLiteral("pages"),
             "For pages that are not there.");
+    // Two readers say the same of one comment; an answer stands on another page, before what it answers.
+    const QByteArray talk = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
+                            "<text page=\"1\" rect=\"100,700,120,720\" name=\"r1\" inreplyto=\"q\" title=\"Ali\"><contents>agreed</contents></text>"
+                            "<text page=\"0\" rect=\"100,100,120,120\" name=\"q\" title=\"X\"><contents>is it so?</contents></text>"
+                            "<text page=\"0\" rect=\"100,100,120,120\" name=\"r2\" inreplyto=\"q\" title=\"Omar\"><contents>agreed</contents></text>"
+                            "<text page=\"0\" rect=\"300,300,320,320\" name=\"a\" inreplyto=\"b\"><contents>ring a</contents></text>"
+                            "<text page=\"0\" rect=\"300,300,320,320\" name=\"b\" inreplyto=\"a\"><contents>ring b</contents></text></annots></xfdf>";
+    result = imported(target, written(folder + QStringLiteral("/talk.xfdf"), talk));
+    require(result.added == 5 && target.editor().repliesTo(isNew("is it so?").id).size() == 2, "Both answers come: " + std::to_string(result.added) + ", " + std::to_string(result.already) + ", left out " + std::to_string(result.leftOut));
+    for (const Annotation* reply : target.editor().repliesTo(isNew("is it so?").id)) require(reply->page == 0, "An answer is on the page of its comment.");
+    require(isNew("ring a").replyTo.empty() != isNew("ring b").replyTo.empty(), "A ring is opened.");
+    result = imported(target, written(folder + QStringLiteral("/talk.xfdf"), talk));
+    require(result.added == 0 && result.already == 5, "All are here already: " + std::to_string(result.added));
     require(imported(target, written(folder + QStringLiteral("/no.json"), "{\"format\":\"other\"}")).error == QStringLiteral("unreadable")
                 && imported(target, written(folder + QStringLiteral("/no.txt"), "words")).error == QStringLiteral("unreadable")
                 && imported(target, folder + QStringLiteral("/none.fdf")).error == QStringLiteral("unreadable")
                 && imported(target, clean).error == QStringLiteral("nothing"),
             "What is no list of comments is told.");
+    // A date from anywhere in the world is the same moment here.
+    const auto dated = atlas::app::readCommentFile(R"({"format":"atlas-comments","schemaVersion":"1.0.0","comments":[{"id":"d","page":0,"kind":"note",
+        "rect":[0.1,0.1,0.13,0.12],"contents":"later","created":"2026-12-22T01:30:00+05:00","modified":"2026-12-22"}]})", {}, {}, std::vector<atlas::annotations::PageFrame>(3));
+    require(dated.comments.size() == 1 && dated.comments.front().created == "2026-12-21T20:30:00Z", "Its date in UTC.");
     // Damaged at any place: read or refused, never a crash or a hang.
     const std::vector<atlas::annotations::PageFrame> pages(3);
     for (const QByteArray& whole : {fdf, xfdf}) {

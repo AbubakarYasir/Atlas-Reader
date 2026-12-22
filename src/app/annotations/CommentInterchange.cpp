@@ -42,13 +42,27 @@ QByteArray number(double value) {
     return out == "-0" ? QByteArrayLiteral("0") : out;
 }
 
+// "/Name" as a PDF writes it; qpdf gives a name that is not UTF-8 as "n:/..." with its escapes.
+QByteArray pdfName(const QString& name) {
+    if (name.startsWith(QStringLiteral("n:"))) return name.mid(2).toLatin1();
+    QByteArray out;
+    for (const char c : name.toUtf8()) {
+        const bool plain = c > ' ' && c < 0x7F && !QByteArrayView{"()<>[]{}%#"}.contains(c) && (c != '/' || out.isEmpty());
+        if (plain) out += c;
+        else out += '#' + QByteArray{1, c}.toHex();
+    }
+    return out;
+}
+
 QByteArray pdfValue(const QJsonValue& value) {
     switch (value.type()) {
     case QJsonValue::Bool: return value.toBool() ? "true" : "false";
     case QJsonValue::Double: return number(value.toDouble());
     case QJsonValue::String: {
         const QString text = value.toString();
-        return text.startsWith(QStringLiteral("u:")) ? pdfString(text.mid(2)) : text.toLatin1(); // a name or a reference
+        if (text.startsWith(QStringLiteral("u:"))) return pdfString(text.mid(2));
+        if (text.startsWith(QStringLiteral("b:"))) return '<' + QByteArray::fromHex(text.mid(2).toLatin1()).toHex() + '>';
+        return text.startsWith(u'/') || text.startsWith(QStringLiteral("n:")) ? pdfName(text) : text.toLatin1(); // or a reference
     }
     case QJsonValue::Array: {
         QByteArray out = "[";
@@ -58,7 +72,7 @@ QByteArray pdfValue(const QJsonValue& value) {
     case QJsonValue::Object: {
         const QJsonObject dict = value.toObject();
         QByteArray out = "<<";
-        for (auto entry = dict.begin(); entry != dict.end(); ++entry) out += entry.key().toLatin1() + ' ' + pdfValue(entry.value()) + ' ';
+        for (auto entry = dict.begin(); entry != dict.end(); ++entry) out += pdfName(entry.key()) + ' ' + pdfValue(entry.value()) + ' ';
         return out + ">>";
     }
     default: return "null";
@@ -214,6 +228,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
             attribute("tail", ends.at(1).toString().mid(1));
         }
         attribute("fringe", list(dict.value(QStringLiteral("/RD")).toArray()));
+        attribute("atlasturned", list(dict.value(QStringLiteral("/AtlasTurned")).toArray())); // others pass over it
         if (a->kind == Kind::freeText) {
             const QJsonArray callout = dict.value(QStringLiteral("/CL")).toArray();
             attribute("callout", list(callout));

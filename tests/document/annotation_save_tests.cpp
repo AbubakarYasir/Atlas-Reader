@@ -253,6 +253,27 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     filled.width = 2;
     filled.dash = {8, 3, 2, 3};
     list.push_back(filled);
+    Annotation tilted = basic(Kind::rectangle, page, 0x6D4C41FF);
+    tilted.width = 2;
+    tilted.fill = 0xD7CCC8FF;
+    tilted.rect = {0.44, 0.66, 0.54, 0.7};
+    tilted.turn = 30;
+    tilted.aspect = 0.77F;
+    list.push_back(tilted);
+    tilted.kind = Kind::ellipse;
+    tilted.cloud = 1;
+    tilted.width = 1;
+    tilted.rect = {0.44, 0.58, 0.54, 0.62};
+    tilted.turn = 285;
+    list.push_back(tilted);
+    Annotation slanted = typed; // words turned with their box
+    slanted.rect = {0.04, 0.57, 0.24, 0.6};
+    slanted.width = 1;
+    slanted.fill = 0xFFFFFFFF;
+    slanted.contents = "Turned گھمائے";
+    slanted.turn = 340;
+    slanted.aspect = 0.77F;
+    list.push_back(slanted);
     Annotation broken = arrow;
     broken.from = {0.1, 0.75};
     broken.to = {0.45, 0.75};

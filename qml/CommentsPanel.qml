@@ -48,6 +48,8 @@ Rectangle {
         list.currentIndex = row
         list.positionViewAtIndex(row, ListView.Contain)
     }
+    function focusList() { list.forceActiveFocus() }
+    readonly property bool listFocused: list.activeFocus
     function openFilter() { filterPopup.open() }
     function nameColor(color) { colorName.ask(color) }
     function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
@@ -61,6 +63,8 @@ Rectangle {
         view.selectAnnotation(next, true)
         const row = comments.rowOf(next)
         if (row >= 0) { list.currentIndex = row; list.anchor = row; list.positionViewAtIndex(row, ListView.Contain) }
+        const about = annotations.info(next)
+        view.Accessible.announce([I18n.t("comments.page", AppState.pageLabel(view, about.page + 1)), about.author, about.contents].filter(s => s).join(", "))
     }
     function groupTitle(group) {
         switch (comments.sortBy) {
@@ -125,6 +129,7 @@ Rectangle {
                 id: filterButton
                 iconName: "filter"
                 text: I18n.t("comments.filter")
+                choice: true
                 on: panel.filtered
                 enabled: panel.comments.total > 0
                 onClicked: filterPopup.open()
@@ -279,6 +284,8 @@ Rectangle {
                 positionViewAtIndex(row, ListView.Contain)
                 panel.annotations.choose(panel.comments.idsBetween(anchor, row))
             }
+            // On the page Ctrl+A takes the text; here it takes the comments.
+            Keys.onShortcutOverride: (event) => event.accepted = event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier
             Keys.onPressed: (event) => {
                 const card = currentItem
                 if (!card) return
@@ -351,6 +358,11 @@ Rectangle {
                 width: ListView.view.width
                 height: isHeader ? 28 + Theme.scriptExtra : body.implicitHeight + Theme.sm * 2 + 1
                 Accessible.role: Accessible.ListItem
+                property bool a11yTreeRow: isHeader // reported as open or folded
+                readonly property bool hasChildren: isHeader
+                readonly property bool expanded: isHeader && !collapsed
+                onExpandedChanged: atlasAccessibility.expandedChanged(card)
+                function a11yToggle() { panel.comments.toggleGroup(index) }
                 Accessible.name: isHeader ? I18n.t("comments.groupA11y", panel.groupTitle(group), members)
                     : [kindName, author, words, statusText, isChecked ? I18n.t("comments.checked.yes") : "", CommentTools.dateText(date)].filter(s => s.length > 0).join(", ")
                 Accessible.selected: isSelected

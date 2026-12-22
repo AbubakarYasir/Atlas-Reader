@@ -407,6 +407,7 @@ void DocumentTextWorker::lookForText(quint64 revision, int fromPage) {
     if (!document_ || revision != revision_) return;
     const int stop = std::min(document_->pageCount(), fromPage + 8);
     for (int page = fromPage; page < stop; ++page) {
+        if (closing()) return;
         if (!pageHasText(page)) continue;
         emit textFound(revision);
         return;
@@ -420,32 +421,57 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, const at
         emit searchBatch(searchId, {}, 0, document_ ? document_->pageCount() : 0, true);
         return;
     }
-    const std::u16string needle = toU16(query.trimmed());
+    search_ = std::make_unique<Search>(Search{searchId, toU16(query.trimmed()), options, std::max(0, fromPage), 0, kMostHits, {}, std::chrono::steady_clock::now()});
+    searchSlice(searchId);
+}
+
+void DocumentTextWorker::searchSlice(quint64 searchId) {
+    if (!search_ || search_->id != searchId) return;
+    if (!document_) {
+        search_.reset();
+        emit searchBatch(searchId, {}, 0, 0, true);
+        return;
+    }
     const int count = document_->pageCount();
-    QVariantList batch;
-    auto lastEmit = std::chrono::steady_clock::now();
-    for (int step = 0; step < count; ++step) {
-        if (latestSearch_->load() != searchId) return; // superseded
-        const int page = (std::clamp(fromPage, 0, std::max(0, count - 1)) + step) % count;
+    const auto started = std::chrono::steady_clock::now();
+    while (search_->step < count && search_->room > 0 && std::chrono::steady_clock::now() - started < std::chrono::milliseconds{40}) {
+        const int page = (std::min(search_->from, count - 1) + search_->step) % count;
         const QString text = document_->getAllText(page).text();
-        const std::u16string haystack = toU16(text);
-        for (const auto& match : atlas::reader::findMatches(haystack, needle, options)) {
+        for (const auto& match : atlas::reader::findMatches(toU16(text), search_->needle, search_->options)) {
+            if (latestSearch_->load() != searchId || closing()) { // superseded
+                search_.reset();
+                return;
+            }
             const QPdfSelection hit = document_->getSelectionAtIndex(
                 page, static_cast<int>(match.start), static_cast<int>(match.length));
             QVariantMap entry = snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length));
             entry.insert(QStringLiteral("page"), page);
             entry.insert(QStringLiteral("rects"), rectsOf(hit));
-            batch.push_back(entry);
+            search_->batch.push_back(entry);
+            if (--search_->room == 0) break;
         }
-        const auto now = std::chrono::steady_clock::now();
-        if (now - lastEmit > std::chrono::milliseconds{120} || batch.size() > 200) {
-            emit searchBatch(searchId, batch, step + 1, count, false);
-            batch.clear();
-            lastEmit = now;
-        }
+        ++search_->step;
     }
-    emit searchBatch(searchId, batch, count, count, true);
+    if (latestSearch_->load() != searchId) {
+        search_.reset();
+        return;
+    }
+    if (search_->step >= count || search_->room == 0) {
+        const QVariantList last = std::exchange(search_->batch, {});
+        search_.reset();
+        emit searchBatch(searchId, last, count, count, true);
+        return;
+    }
+    if (const auto now = std::chrono::steady_clock::now(); now - search_->told > std::chrono::milliseconds{120} || search_->batch.size() > 200) {
+        search_->told = now;
+        emit searchBatch(searchId, std::exchange(search_->batch, {}), search_->step, count, false);
+    }
+    // Links, selection and the page's text asked for meanwhile go first.
+    QMetaObject::invokeMethod(this, [this, searchId] { searchSlice(searchId); }, Qt::QueuedConnection);
 }
+
+// The tab is closing: what is under way is of no use any more.
+bool DocumentTextWorker::closing() { return QThread::currentThread()->isInterruptionRequested(); }
 
 // The letter at a point, or with `nearest` the one closest to it; -1 when there is none.
 int DocumentTextWorker::letterAt(int page, QPointF at, bool nearest) {
@@ -547,6 +573,7 @@ void DocumentTextWorker::emitSelection(quint64 requestId, TextSpot anchor, TextS
     QStringList text;
     QVariantList pages;
     for (int on = first.page; on <= last.page && on >= 0; ++on) {
+        if (closing()) return;
         const int from = on == first.page ? first.letter : 0;
         const int to = on == last.page ? last.letter : static_cast<int>(textOf(on).size());
         if (to <= from) continue;
@@ -658,6 +685,7 @@ void DocumentTextWorker::selectBox(quint64 requestId, int page, const QRectF& bo
         take(begin, to);
     };
     for (std::size_t next = 0; next < text.size();) {
+        if (closing()) return;
         const auto row = atlas::reader::lineAt(text, next);
         next = row.start + row.length + 1;
         const QRectF line = row.length > 0 ? boxOf(page, row.start, row.length) : QRectF{};
@@ -721,7 +749,7 @@ TextSpot DocumentTextWorker::movedCaret(TextSpot from, CaretMove move, double& g
     const auto endOf = [this](int page) { return TextSpot{page, static_cast<int>(textOf(page).size())}; };
     if (sideways) {
         // The arrow follows the eye: in Arabic the left arrow goes on.
-        const bool leftwards = atlas::reader::rightToLeftAt(text, at);
+        const bool leftwards = atlas::reader::rightToLeftLine(text, at);
         const bool on = (move == CaretMove::right || move == CaretMove::wordRight) != leftwards;
         const bool word = move == CaretMove::wordLeft || move == CaretMove::wordRight;
         if (on && at >= text.size()) return from.page + 1 < pages ? TextSpot{from.page + 1, 0} : from;
@@ -784,7 +812,7 @@ void DocumentTextWorker::moveCaret(quint64 requestId, TextSpot anchor, TextSpot 
     // As everywhere, an arrow without Shift goes to that end of what was selected.
     if (!extend && anchor != head && sideways) {
         const auto [first, last] = std::minmax(anchor, head);
-        const bool on = (move == CaretMove::right) != atlas::reader::rightToLeftAt(textOf(head.page), static_cast<std::size_t>(head.letter));
+        const bool on = (move == CaretMove::right) != atlas::reader::rightToLeftLine(textOf(head.page), static_cast<std::size_t>(head.letter));
         head = on ? last : first;
     } else {
         head = movedCaret(head, move, goalX);
@@ -832,6 +860,7 @@ void DocumentTextWorker::readMarks(const QList<TextMark>& marks) {
         return;
     }
     for (const TextMark& mark : marks) {
+        if (closing()) return;
         if (mark.page < 0 || mark.page >= document_->pageCount()) continue;
         QStringList lines;
         for (const QRectF& line : mark.lines) {
@@ -896,7 +925,7 @@ void DocumentTextWorker::wordCount(quint64 requestId) {
     int characters = 0;
     const int count = document_->pageCount();
     for (int page = 0; page < count; ++page) {
-        if (QThread::currentThread()->isInterruptionRequested()) return;
+        if (closing()) return;
         const QString text = document_->getAllText(page).text();
         words += static_cast<int>(atlas::reader::countWords(toU16(text)));
         for (const QChar c : text) {

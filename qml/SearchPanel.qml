@@ -82,6 +82,11 @@ Rectangle {
         else commentChosen(one.id)
     }
 
+    // In a low window the options give way to the results until the reader asks for them.
+    property var optionsAsked
+    readonly property bool optionsShown: optionsAsked !== undefined ? optionsAsked
+        : height >= 640 || (several ? booksSearch.query : view.searchQuery).length === 0
+
     color: Theme.panel
     Keys.onEscapePressed: closeRequested() // the field clears its text first
     Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
@@ -156,6 +161,7 @@ Rectangle {
             AtlasComboBox {
                 Layout.fillWidth: true
                 name: I18n.t("find.lookIn")
+                opensByKey: true
                 model: [
                     { value: "book", label: I18n.t("find.thisBook") },
                     { value: "open", label: I18n.t("find.openBooks") },
@@ -174,6 +180,7 @@ Rectangle {
             }
         }
         ColumnLayout {
+            visible: panel.optionsShown
             Layout.leftMargin: Theme.sm
             Layout.rightMargin: Theme.sm
             spacing: 0
@@ -215,15 +222,25 @@ Rectangle {
                 padding: 2
             }
         }
-        AtlasButton {
-            Layout.alignment: Qt.AlignRight
+        RowLayout {
+            Layout.fillWidth: true
             Layout.margins: Theme.sm
-            readonly property bool stops: panel.several && booksSearch.running
-            kind: stops ? "secondary" : "primary"
-            iconName: stops ? "dismiss" : "search"
-            text: I18n.t(stops ? "find.stop" : "find.search")
-            enabled: stops || field.text.trim().length > 0 && (AppState.searchScope !== "library" || libraryController.rootCount > 0)
-            onClicked: stops ? booksSearch.stop() : panel.run()
+            AtlasToolButton {
+                iconName: "options"
+                text: I18n.t("find.options")
+                choice: true
+                on: panel.optionsShown
+                onClicked: panel.optionsAsked = !panel.optionsShown
+            }
+            Item { Layout.fillWidth: true }
+            AtlasButton {
+                readonly property bool stops: panel.several && booksSearch.running
+                kind: stops ? "secondary" : "primary"
+                iconName: stops ? "dismiss" : "search"
+                text: I18n.t(stops ? "find.stop" : "find.search")
+                enabled: stops || field.text.trim().length > 0 && (AppState.searchScope !== "library" || libraryController.rootCount > 0)
+                onClicked: stops ? booksSearch.stop() : panel.run()
+            }
         }
 
         Label {
@@ -247,7 +264,7 @@ Rectangle {
                 : panel.view.searching
                 ? I18n.t("find.progress", panel.found, Math.round(panel.view.searchProgress * 100))
                 : panel.found === 0 ? I18n.t("find.noResults")
-                : I18n.t("find.total", panel.found)
+                : I18n.t("find.total", panel.found) + (panel.view.searchFull ? "\n" + I18n.t("find.booksFull") : "")
             color: Theme.muted
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontCaption
@@ -308,7 +325,7 @@ Rectangle {
                 readonly property bool book: modelData.kind === "book"
                 readonly property bool chosen: index === (panel.several ? panel.row : panel.shown)
                 Accessible.name: book ? modelData.title + ", " + I18n.t("find.total", modelData.count)
-                    : (source.length > 0 ? sourceIcon.where + ", " : "") + modelData.before + modelData.match + modelData.after
+                    : (source.length > 0 ? sourceIcon.where + ", " : "") + modelData.before + modelData.match + modelData.after + (pageNumber.text.length > 0 ? ", " + pageNumber.text : "")
                 Accessible.selected: chosen
                 property bool a11yTreeRow: book // reported as open or folded
                 readonly property bool hasChildren: book

@@ -100,6 +100,8 @@ add_library(atlas_annotation_core STATIC
     src/core/annotations/PageGeometry.h
     src/core/annotations/ReadingOrder.cpp
     src/core/annotations/ReadingOrder.h
+    src/core/annotations/ShapeFit.cpp
+    src/core/annotations/ShapeFit.h
 )
 target_include_directories(atlas_annotation_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_annotation_core PUBLIC atlas_core)
@@ -573,6 +575,11 @@ add_executable(atlas_annotation_core_tests tests/annotations/annotation_core_tes
 target_link_libraries(atlas_annotation_core_tests PRIVATE atlas_annotation_core)
 atlas_enable_warnings(atlas_annotation_core_tests)
 add_test(NAME atlas_annotation_core COMMAND atlas_annotation_core_tests)
+
+add_executable(atlas_shape_fit_tests tests/annotations/shape_fit_tests.cpp)
+target_link_libraries(atlas_shape_fit_tests PRIVATE atlas_annotation_core)
+atlas_enable_warnings(atlas_shape_fit_tests)
+add_test(NAME atlas_shape_fit COMMAND atlas_shape_fit_tests)
 
 add_executable(atlas_annotation_store_tests tests/annotations/annotation_store_tests.cpp)
 target_link_libraries(atlas_annotation_store_tests PRIVATE atlas_annotation_store atlas_library_index)

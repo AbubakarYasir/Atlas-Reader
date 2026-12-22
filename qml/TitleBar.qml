@@ -19,6 +19,7 @@ Rectangle {
     property bool canSave: false
     property bool canUndo: false
     property bool canRedo: false
+    property bool commentChosen: false
     property bool hasDocument: false
     property var bookmarks: null
     signal commandRequested(string command)
@@ -177,6 +178,7 @@ Rectangle {
             Layout.rightMargin: bar.customFrame ? 6 : 10
             canUndo: bar.canUndo
             canRedo: bar.canRedo
+            commentChosen: bar.commentChosen
             hasDocument: bar.hasDocument
             bookmarks: bar.bookmarks
             onCommandRequested: (command) => bar.commandRequested(command)

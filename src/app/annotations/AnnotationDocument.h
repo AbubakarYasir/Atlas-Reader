@@ -117,6 +117,7 @@ public:
     Q_INVOKABLE bool styleSelected(const QVariantMap& changes);
     // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
     Q_INVOKABLE QVariantMap info(const QString& id) const;
+    Q_INVOKABLE QVariantList repliesTo(const QString& id) const; // info() of each, the whole talk, oldest first
     Q_INVOKABLE QStringList idsWithText() const; // shown ones that have a note, replies left out
     Q_INVOKABLE QString firstEditable() const; // in page order, or ""
     Q_INVOKABLE bool setContents(const QString& id, const QString& text);
@@ -153,6 +154,7 @@ public:
     // where the drag began; endDrag() keeps the result as one undo step or not.
     void dragBy(double dx, double dy);
     void dragTo(const annotations::Rect& from, const annotations::Rect& to);
+    void dragTurn(double degrees, annotations::PageSize page); // clockwise
     void dragPoint(std::size_t index, annotations::Point to); // of the only one selected
     void endDrag(bool keep);
     // Words finished during a save are not lost: they are added when it is done.

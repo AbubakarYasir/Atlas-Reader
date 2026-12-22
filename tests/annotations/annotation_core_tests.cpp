@@ -832,6 +832,10 @@ void checkTakeBackAndCopies() {
     require(near(editor.find("pdf")->rect.left, 0.1) && !editor.canUndo() && !editor.canRedo(), "It leaves no step behind.");
     require(editor.duplicate(Ids{"pdf"}, Ids{"copy"}, 0.05, 0.05).ok, "A copy.");
     const Annotation* copy = editor.find("copy");
+    require(editor.setStatus(Ids{"pdf"}, "accepted", "Omar").ok && editor.duplicate(Ids{"pdf"}, Ids{"second"}, 0.05, 0.05).ok
+                && editor.find("second")->review == Review{} && editor.undo().ok && editor.undo().ok,
+            "What was said of a comment is not said of its copy.");
+    copy = editor.find("copy");
     require(copy->pdfName.empty() && !copy->hiddenInPdf && !isFromPdf(*copy), "The name and hidden mark stay with the original.");
 }
 
@@ -873,6 +877,50 @@ void checkShapesAndLooks() {
     const Annotation& moved = *editor.find("callout");
     require(near(moved.rect.left, 0.6) && near(moved.strokes[0].points[0].x, 0.3) && near(moved.strokes[0].points[0].y, 0.9), "The tip stays.");
     require(moved.strokes[0].points.back() == pointerStart(moved.rect, {0.3, 0.9}), "The line leaves the box at its nearest side.");
+
+    // Turned round their middle, on a page twice as high as it is wide.
+    {
+        constexpr PageSize tall{300, 600};
+        AnnotationEditor turning("doc-1");
+        require(turning.add(box("r", Kind::rectangle, {0.2, 0.4, 0.6, 0.5})).ok, "A box of 120 by 60 points.");
+        require(turning.rotate(Ids{"r"}, 90, tall).ok, "On its side.");
+        const Annotation side = *turning.find("r");
+        require(side.turn == 0.0f && near(side.rect.width(), 0.2) && near(side.rect.height(), 0.2) && near(middleOf(side.rect).x, 0.4),
+                "A box on its side is another box.");
+        require(turning.undo().ok && turning.rotate(Ids{"r"}, -30, tall).ok, "Thirty degrees the other way.");
+        const Annotation tilted = *turning.find("r");
+        require(near(tilted.turn, 330.0) && near(tilted.rect.left, 0.2) && near(tilted.rect.top, 0.4) && near(tilted.rect.right, 0.6) && near(tilted.rect.bottom, 0.5), "The upright box stays the same.");
+        const Rect all = bounds(tilted); // 120 cos 30 + 60 sin 30 points wide
+        require(near(all.width() * 300, 120 * 0.8660254 + 30, 0.001) && near(all.height() * 600, 60 * 0.8660254 + 60, 0.001), "And covers more of the page.");
+        const Point corner = turned({0.6, 0.4}, middleOf(tilted.rect), 330, 0.5);
+        require(corner.y < 0.4 && hits(tilted, corner, tall, 0.5) && !hits(tilted, {0.6, 0.4}, tall, 0.5), "It is touched where it is seen.");
+        // Dragging one corner leaves the opposite one where it was.
+        const Point still = turned({0.2, 0.5}, middleOf(tilted.rect), 330, 0.5);
+        require(turning.scale(Ids{"r"}, tilted.rect, {0.2, 0.35, 0.7, 0.5}).ok, "Larger.");
+        const Annotation& larger = *turning.find("r");
+        const Point now = turned({larger.rect.left, larger.rect.bottom}, middleOf(larger.rect), larger.turn, larger.aspect);
+        require(near(now.x, still.x) && near(now.y, still.y) && near(larger.rect.width(), 0.5), "The corner that was not dragged stays.");
+        require(turning.rotate(Ids{"r"}, 30, tall).ok && turning.find("r")->turn == 0.0f, "And straight again.");
+        Annotation text = box("t", Kind::freeText, {0.05, 0.02, 0.45, 0.06});
+        text.contents = "words";
+        require(turning.add(text).ok && turning.rotate(Ids{"t"}, 90, tall).ok && turning.find("t")->turn == 90.0f, "Words stay turned.");
+        require(bounds(*turning.find("t")).top >= -1e-9, "Nothing is turned off the page.");
+        Annotation twoPoints = line;
+        twoPoints.id = "l";
+        twoPoints.from = {0.2, 0.8};
+        twoPoints.to = {0.6, 0.8};
+        require(turning.add(twoPoints).ok && turning.rotate(Ids{"l"}, 90, tall).ok, "A line.");
+        require(near(turning.find("l")->from.x, 0.4) && near(turning.find("l")->from.y, 0.7) && near(turning.find("l")->to.y, 0.9), "Its ends go round.");
+        require(turning.rotate(Ids{"r", "l"}, 180, tall).ok && turning.undo().ok, "Several at once are one step.");
+        Annotation mark = box("m", Kind::highlight, {});
+        mark.rect = {};
+        mark.quads = {quadFromRect({0.1, 0.1, 0.2, 0.2})};
+        require(turning.add(mark).ok && turning.rotate(Ids{"m"}, 90, tall).reason == "cannotTurn", "A mark lies on its words.");
+        Annotation odd = tilted;
+        odd.id = "odd";
+        odd.kind = Kind::note;
+        require(!turning.add(odd).ok, "A note has no turn.");
+    }
 
     // Order on the page.
     AnnotationEditor page("doc-1");

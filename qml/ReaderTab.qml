@@ -68,6 +68,8 @@ Rectangle {
         panel: commentsPanel
         onToastRequested: (text) => tab.toastRequested(text)
         onProblemReported: (text) => tab.problemReported(text)
+        onPanelRequested: (name) => tab.openPanel(name)
+        onFormatRequested: tab.openRightPanel("format")
     }
     readonly property alias commentHub: hub
     // Visual QA (--show comments-<action>)
@@ -84,6 +86,10 @@ Rectangle {
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
         else if (action === "filter") commentsPanel.openFilter()
+        else if (action === "turned") {
+            hub.addTyped("textbox", 0, Qt.rect(0.35, 0.3, 0.3, 0.05), Qt.point(0, 0), "گھمائے ہوئے الفاظ\nturned words", 14)
+            view.turnSelection(-30)
+        }
         else if (action === "styles") {
             view.tool = ReaderViewport.RectangleTool
             preferences.rightPanel = "format"
@@ -159,7 +165,7 @@ Rectangle {
     }
     DifferentBookDialog {
         id: differentBook
-        fileName: decodeURIComponent(tab.sourcePath.split(/[\\/]/).pop())
+        fileName: tab.sourcePath.split(/[\\/]/).pop()
         onAnswered: (answer) => bookmarkModel.answerDifferentBook(answer)
     }
     Connections {
@@ -288,7 +294,7 @@ Rectangle {
             return
         }
         hub.annotations.finishDrawing()
-        overlay.finishWriting()
+        overlay.finishWriting(true)
         const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
         const counts = hub.annotations.saveCounts()
         const commentWork = counts.added + counts.changed + counts.removed > 0
@@ -333,7 +339,7 @@ Rectangle {
             return
         }
         hub.annotations.finishDrawing()
-        overlay.finishWriting()
+        overlay.finishWriting(true)
         if (flatten && hub.annotations.count === 0) tab.problemReported(tab.saveMessage("nothingToFlatten"))
         else if (flatten) saveDialog.ask("flatten")
         else if (tab.hiddenToAnswer) saveDialog.ask("copy")
@@ -440,8 +446,8 @@ Rectangle {
         }
         function onExportFinished(error, target) {
             const file = String(target).split(/[\\/]/).pop()
-            tab.toastRequested(error.length === 0 ? I18n.t("exchange.exported", decodeURIComponent(file))
-                                                  : I18n.t("exchange.error." + error))
+            if (error.length === 0) tab.toastRequested(I18n.t("exchange.exported", decodeURIComponent(file)))
+            else tab.problemReported(I18n.t("exchange.error." + error))
         }
         function onImportApplied(row) {
             if (row >= 0) {
@@ -487,7 +493,7 @@ Rectangle {
         id: importDialog
         hasBookmarks: bookmarkModel.totalCount > 0
         onAccepted: (mode) => {
-            preferences.navPanel = "bookmarks"
+            tab.openPanel("bookmarks")
             bookmarkModel.applyImportAsync(mode, bookmarksPanel.currentRow)
         }
     }
@@ -497,7 +503,7 @@ Rectangle {
             tab.problemReported(bookmarksPanel.readOnlyMessage())
             return
         }
-        importFile.currentFolder = tab.bookmarkFolder()
+        importFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
         importFile.open()
     }
 
@@ -612,7 +618,7 @@ Rectangle {
     // Ctrl+B / Bookmark buttons: open the panel and add a bookmark for this view.
     function addBookmarkHere() {
         if (!tab.ready) return
-        preferences.navPanel = "bookmarks"
+        openPanel("bookmarks")
         bookmarksPanel.addHere(false)
     }
     function showCapability() { if (capabilityChip.visible) capabilityPopup.open() }
@@ -673,11 +679,26 @@ Rectangle {
         findBar.close()
         return true
     }
-    function openSearch() {
-        findBar.visible = false
+    // Shows a panel that is asked for: from Read mode and Full screen, and in a narrow window
+    // in place of the one at the other side.
+    function openPanel(name) {
         AppState.readMode = false // the panel stands beside the page
         AppState.fullScreen = false
-        preferences.rightPanel = "search"
+        if (narrow) preferences.rightPanel = ""
+        preferences.navPanel = name
+    }
+    function openRightPanel(name) {
+        AppState.readMode = false
+        AppState.fullScreen = false
+        preferences.rightPanel = name
+    }
+    function togglePanels() {
+        if (navPanel === "" || AppState.chromeHidden) openPanel(preferences.navPanel || "bookmarks")
+        else preferences.navPanel = ""
+    }
+    function openSearch() {
+        findBar.visible = false
+        openRightPanel("search")
         searchPanel.focusField(view.selectedText.length < 80 ? view.selectedText : (view.searchQuery || ""))
     }
     // Visual QA (--show find:/search:)
@@ -946,7 +967,7 @@ Rectangle {
                     onMarkRequested: (tool, color, write) => hub.mark(tool, color, write)
                     onTyped: (tool, page, box, tip, text, points) => hub.addTyped(tool, page, box, tip, text, points)
                     onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
-                    onFormatRequested: preferences.rightPanel = "format"
+                    onFormatRequested: tab.openRightPanel("format")
                 }
 
                 // ---- where the link under the pointer, or reached with Tab, leads
@@ -1193,15 +1214,16 @@ Rectangle {
         }
 
         // ---- status bar (Foxit layout: navigation leading, zoom trailing)
-        Item {
+        FocusScope {
             id: statusArea
             // The ribbon has the rest: with large buttons they ran off a small window.
             readonly property bool roomy: tab.width >= (Theme.touch ? 1000 : 700)
             Layout.fillWidth: true
             readonly property bool autoHide: preferences.statusBarMode === 1
             property bool asked: false
+            onActiveFocusChanged: if (!activeFocus) asked = false
             readonly property bool shown: !AppState.chromeHidden && (asked || preferences.statusBarMode !== 2
-                && (!autoHide || statusHover.hovered || pageBox.activeFocus))
+                && (!autoHide || statusHover.hovered || activeFocus))
             Layout.preferredHeight: AppState.chromeHidden || preferences.statusBarMode === 2 && !asked ? 0
                 : autoHide ? (shown ? Theme.statusBarHeight : 6) : Theme.statusBarHeight
             visible: Layout.preferredHeight > 0
@@ -1238,7 +1260,7 @@ Rectangle {
                     onDone: statusArea.asked = false
                 }
                 StatusButton { iconName: "chevron_right"; text: I18n.t("nav.nextPage"); shortcutHint: "Ctrl+Page Down"; enabled: view.hasNextPage; onClicked: view.nextPage() }
-                StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "End"; enabled: view.hasNextPage; onClicked: view.lastPage() }
+                StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "Ctrl+End"; enabled: view.hasNextPage; onClicked: view.lastPage() }
                 Rectangle { width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
                 StatusButton { iconName: "arrow_left"; visible: statusArea.roomy; text: I18n.t("nav.previousView"); shortcutHint: "Alt+Left"; enabled: view.canGoBack; onClicked: view.goBack() }
                 StatusButton { iconName: "arrow_right"; visible: statusArea.roomy; text: I18n.t("nav.nextView"); shortcutHint: "Alt+Right"; enabled: view.canGoForward; onClicked: view.goForward() }
@@ -1367,6 +1389,7 @@ Rectangle {
                     value: Math.log(view.zoom)
                     onMoved: view.zoom = Math.exp(value)
                     Accessible.name: I18n.t("zoom.level")
+                    Accessible.description: Math.round(view.zoom * 100) + "%" // its own value is not one to read out
                     background: Rectangle {
                         x: zoomSlider.leftPadding
                         y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2

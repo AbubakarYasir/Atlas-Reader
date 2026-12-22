@@ -24,7 +24,6 @@ struct PageThumbnailProvider::Document {
     QByteArray bytes;
     std::unique_ptr<QBuffer> buffer;
     std::unique_ptr<QPdfDocument> pdf;
-    Source source;
 };
 
 namespace {
@@ -56,9 +55,9 @@ private:
 
 class ThumbnailJob final : public QRunnable {
 public:
-    ThumbnailJob(std::shared_ptr<PageThumbnailProvider::Document> document, int page, int colors,
+    ThumbnailJob(std::shared_ptr<PageThumbnailProvider::Document> document, PageThumbnailProvider::Source source, int page, int colors,
                  std::shared_ptr<const annotations::PagePaint> paint, QSize size, ThumbnailResponse* response)
-        : document_{std::move(document)}, page_{page}, colors_{colors}, paint_{std::move(paint)}, size_{size},
+        : document_{std::move(document)}, source_{std::move(source)}, page_{page}, colors_{colors}, paint_{std::move(paint)}, size_{size},
           response_{response} {}
 
     void run() override {
@@ -74,11 +73,11 @@ private:
     QImage render() {
         const QMutexLocker lock{&document_->mutex};
         auto& doc = *document_;
-        if (!doc.pdf || doc.revision != doc.source.revision) {
+        if (!doc.pdf || doc.revision != source_.revision) {
             doc.pdf.reset();
             doc.buffer.reset();
             doc.failed = false;
-            QFile file{doc.source.path};
+            QFile file{source_.path};
             if (!file.open(QIODevice::ReadOnly)) {
                 doc.failed = true;
                 return {};
@@ -88,7 +87,7 @@ private:
             doc.buffer = std::make_unique<QBuffer>(&doc.bytes);
             doc.buffer->open(QIODevice::ReadOnly);
             doc.pdf = std::make_unique<QPdfDocument>();
-            if (!doc.source.password.isEmpty()) doc.pdf->setPassword(doc.source.password);
+            if (!source_.password.isEmpty()) doc.pdf->setPassword(source_.password);
             doc.pdf->load(doc.buffer.get());
             if (doc.pdf->status() == QPdfDocument::Status::Loading) {
                 QEventLoop loop;
@@ -98,7 +97,7 @@ private:
                                  });
                 if (doc.pdf->status() == QPdfDocument::Status::Loading) loop.exec();
             }
-            doc.revision = doc.source.revision;
+            doc.revision = source_.revision;
             doc.failed = doc.pdf->status() != QPdfDocument::Status::Ready;
         }
         if (doc.failed || page_ < 0 || page_ >= doc.pdf->pageCount()) return {};
@@ -114,6 +113,7 @@ private:
     }
 
     std::shared_ptr<PageThumbnailProvider::Document> document_;
+    PageThumbnailProvider::Source source_;
     int page_;
     int colors_;
     std::shared_ptr<const annotations::PagePaint> paint_;
@@ -157,17 +157,13 @@ void PageThumbnailProvider::refresh(const ReaderController& controller) {
     }
 }
 
-std::shared_ptr<PageThumbnailProvider::Document> PageThumbnailProvider::documentFor(qulonglong sessionId) {
+std::pair<std::shared_ptr<PageThumbnailProvider::Document>, PageThumbnailProvider::Source> PageThumbnailProvider::documentFor(qulonglong sessionId) {
     const QMutexLocker lock{&mutex_};
     const auto source = sources_.find(sessionId);
     if (source == sources_.end()) return {};
     auto& document = documents_[sessionId];
     if (!document) document = std::make_shared<Document>();
-    {
-        const QMutexLocker docLock{&document->mutex};
-        document->source = *source;
-    }
-    return document;
+    return {document, *source}; // never waits for a page being drawn: the window needs this lock
 }
 
 QQuickImageResponse* PageThumbnailProvider::requestImageResponse(const QString& id, const QSize& requestedSize) {
@@ -186,7 +182,8 @@ QQuickImageResponse* PageThumbnailProvider::requestImageResponse(const QString& 
         const QMutexLocker lock{&offers().mutex};
         paint = offers().paints.value(parts.at(4).toULongLong()).lock();
     }
-    pool_.start(new ThumbnailJob{documentFor(sessionId), page, colors, std::move(paint), requestedSize, response});
+    auto [document, source] = documentFor(sessionId);
+    pool_.start(new ThumbnailJob{std::move(document), std::move(source), page, colors, std::move(paint), requestedSize, response});
     return response;
 }
 

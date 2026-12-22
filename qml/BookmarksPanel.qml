@@ -106,6 +106,24 @@ Rectangle {
         if (!rowData(row).chosen) bookmarks.choose(row, "only")
     }
     // The keyboard's place moves: alone it chooses the row, with Shift the rows up to it, with Ctrl nothing.
+    // As in Windows lists: the next bookmark that begins with what is typed.
+    property string typed: ""
+    Timer { id: typedTimer; interval: 1000; onTriggered: panel.typed = "" }
+    function typedLetter(event) {
+        return event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier) || event.text.trim().length === 0 && typed.length === 0
+               || event.text < " " ? "" : event.text
+    }
+    function typeAhead(letter) {
+        const again = typed === letter   // the same letter goes from one to the next
+        if (!again) typed += letter
+        typedTimer.restart()
+        const wanted = I18n.fold(typed)
+        const from = Math.max(0, list.currentIndex) + (typed.length === 1 ? 1 : 0)
+        for (let i = 0; i < list.count; ++i) {
+            const row = (from + i) % list.count
+            if (I18n.fold(rowData(row).title).startsWith(wanted)) { step(row, 0); return }
+        }
+    }
     function step(row, modifiers) {
         const to = Math.max(0, Math.min(list.count - 1, row))
         if (list.count === 0) return
@@ -435,6 +453,7 @@ Rectangle {
             Keys.onShortcutOverride: (event) => {
                 const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
                 event.accepted = ctrl && (event.key === Qt.Key_A || event.key === Qt.Key_X || event.key === Qt.Key_V && panel.bookmarks.hasCut)
+                                 || panel.typedLetter(event).length > 0 // letters look for a bookmark here, not for a tool
                                  || event.key === Qt.Key_Escape && (panel.bookmarks.hasCut || panel.bookmarks.chosenCount > 1)
             }
             Keys.onPressed: (event) => {
@@ -485,6 +504,7 @@ Rectangle {
                     const item = itemAtIndex(row)
                     panel.openMenu(row, item ? item.width / 2 : 0, item ? item.height : 0, item)
                 }
+                else if (panel.typedLetter(event).length > 0) panel.typeAhead(event.text)
                 else handled = false
                 event.accepted = handled
             }

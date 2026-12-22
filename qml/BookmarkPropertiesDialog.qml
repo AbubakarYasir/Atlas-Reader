@@ -136,6 +136,7 @@ DialogWindow {
         }
         FieldName { visible: !dialog.several; text: I18n.t("bookmarks.goesTo") }
         AtlasComboBox {
+            id: goesBox
             visible: !dialog.several
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.controlHeight
@@ -157,6 +158,7 @@ DialogWindow {
             }
             Label { text: "/ " + dialog.view.pageCount; color: Theme.muted; font.family: I18n.uiFamily; font.pixelSize: Theme.fontCaption }
             AtlasComboBox {
+                id: zoomBox
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.controlHeight
                 font.pixelSize: Theme.fontBody
@@ -212,7 +214,7 @@ DialogWindow {
                     selectByMouse: true
                     KeyNavigation.priority: KeyNavigation.BeforeItem // Tab goes on to the next field
                     KeyNavigation.tab: tags
-                    KeyNavigation.backtab: name.nextItemInFocusChain(false)
+                    KeyNavigation.backtab: dialog.goes === "address" ? address : dialog.goes === "page" ? zoomBox : goesBox
                     color: Theme.ink
                     selectionColor: Theme.accent
                     selectedTextColor: Theme.accentText

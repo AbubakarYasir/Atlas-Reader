@@ -35,6 +35,11 @@ struct PageSize final {
 // True when `at` is within half the line width plus `slop` points of it.
 [[nodiscard]] bool hits(const Annotation& annotation, Point at, PageSize page, double slop);
 
+// Moves it as told, off the page too.
+void shift(Annotation& annotation, Point by);
+// Turns the whole annotation round a point of its page, in degrees clockwise.
+void rotate(Annotation& annotation, Point middle, double degrees, PageSize page);
+
 // The eraser is a disc of `radius` points swept along the straight lines between
 // its positions, and the ink is `width` points wide: they touch when the stroke's
 // centre line comes within radius + width / 2 of the path.

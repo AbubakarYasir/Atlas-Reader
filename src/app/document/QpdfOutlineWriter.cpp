@@ -327,9 +327,7 @@ PdfSourceOutline QpdfOutlineWriter::parse(const QByteArray& json) {
     for (const auto& value : root.value(QStringLiteral("pages")).toArray()) {
         const QString ref = value.toObject().value(QStringLiteral("object")).toString();
         const QJsonObject dict = objects.dict(ref);
-        QJsonValue box = inherited(objects, dict, QStringLiteral("/CropBox"));
-        if (!box.isArray()) box = inherited(objects, dict, QStringLiteral("/MediaBox"));
-        const auto geometry = geometryOf(box, inherited(objects, dict, QStringLiteral("/Rotate")));
+        const auto geometry = geometryOf(qpdfjson::pageBox(objects, dict), inherited(objects, dict, QStringLiteral("/Rotate")));
         if (!geometry) {
             out.error = QStringLiteral("pageGeometry");
             return out;

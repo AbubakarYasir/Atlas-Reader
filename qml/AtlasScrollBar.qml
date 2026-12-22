@@ -7,7 +7,7 @@ ScrollBar {
     id: bar
     readonly property real length: orientation === Qt.Vertical ? height : width
 
-    visible: policy !== ScrollBar.AlwaysOff && size < 1
+    visible: policy !== ScrollBar.AlwaysOff && length * (1 - size) >= 1 // not for part of a pixel
     minimumSize: length > 0 ? Math.min(1, Theme.scrollThumbMinimum / length) : 0
     padding: 2
     implicitWidth: orientation === Qt.Vertical ? Theme.scrollBar : 0

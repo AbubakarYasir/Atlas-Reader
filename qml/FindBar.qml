@@ -41,7 +41,7 @@ TipSurface {
     }
 
     visible: false
-    width: row.implicitWidth + 12
+    width: Math.min(row.implicitWidth + 12, parent.width - 2 * Theme.scrollBar)   // the field gives way beside a wide panel
     height: Theme.toolButton + 10
     Accessible.role: Accessible.ToolBar
     Accessible.name: I18n.t("find.title")
@@ -67,13 +67,15 @@ TipSurface {
 
     RowLayout {
         id: row
-        anchors.centerIn: parent
+        anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
         spacing: 2
 
         AtlasSearchField {
             id: field
             escClears: false
             Layout.preferredWidth: 220
+            Layout.minimumWidth: 60
+            Layout.fillWidth: true
             implicitHeight: Theme.toolButton + 2
             placeholderText: I18n.t("find.placeholder")
             selectByMouse: true

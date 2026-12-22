@@ -17,6 +17,14 @@
 
 namespace atlas::app {
 namespace {
+// A number as saved. One that cannot be read, in a damaged file, is the usual one again.
+template <typename Number>
+[[nodiscard]] Number numberIn(const QSettings& settings, const QString& key, Number usual, Number least, Number most) {
+    bool read = false;
+    const double saved = settings.value(key, usual).toDouble(&read);
+    return read && std::isfinite(saved) ? static_cast<Number>(std::clamp(saved, static_cast<double>(least), static_cast<double>(most))) : usual;
+}
+
 [[nodiscard]] int normalizedUpdateDays(int days) {
     return days == 0 || days == 1 || days == 3 || days == 7 ? days : 3;
 }
@@ -89,7 +97,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     language_ = normalizedLanguage(settings.value(QStringLiteral("language"), language_).toString());
     themeMode_ = normalizedThemeMode(settings.value(QStringLiteral("theme"), themeMode_).toString());
     touchMode_ = settings.value(QStringLiteral("touchMode"), false).toBool();
-    readingColors_ = std::clamp(settings.value(QStringLiteral("readingColors"), 0).toInt(), 0, 3);
+    readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 3);
     skin_ = settings.value(QStringLiteral("skin"), skin_).toString() == QStringLiteral("classic")
         ? QStringLiteral("classic") : QStringLiteral("colorful");
     // "skinColor" counts DerekSol as 0. Settings from beta.3 have only the old
@@ -99,7 +107,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     else if (settings.contains(QStringLiteral("themeColor")))
         themeColor_ = std::clamp(settings.value(QStringLiteral("themeColor"), 0).toInt() + 1, 1, kThemeColorCount - 1);
     ribbonCollapsed_ = settings.value(QStringLiteral("ribbonCollapsed"), false).toBool();
-    statusBarMode_ = std::clamp(settings.value(QStringLiteral("statusBarMode"), 0).toInt(), 0, 2);
+    statusBarMode_ = numberIn(settings, QStringLiteral("statusBarMode"), 0, 0, 2);
     bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
                                    kBookmarkTextMin, kBookmarkTextMax);
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
@@ -108,7 +116,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         navPanel_ = knownNavPanel(settings.value(QStringLiteral("navPanel")).toString());
     }
     rightPanel_ = knownRightPanel(settings.value(QStringLiteral("rightPanel")).toString());
-    rightPanelWidth_ = std::clamp(settings.value(QStringLiteral("rightPanelWidth"), 300).toInt(), 260, 560);
+    rightPanelWidth_ = numberIn(settings, QStringLiteral("rightPanelWidth"), 300, 260, 560);
     for (const char* tool : styledTools) {
         const QString name = QString::fromLatin1(tool);
         const QVariantMap start = styleOf(*firstLookOf(name));
@@ -128,26 +136,29 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     for (const QString& entry : settings.value(QStringLiteral("colorNames")).toStringList()) names.insert(entry.left(7), entry.mid(8));
     colorNames_ = cleanColorNames(names);
     keepTool_ = settings.value(QStringLiteral("keepTool"), true).toBool();
+    noteWidth_ = numberIn(settings, QStringLiteral("noteWidth"), noteWidth_, 180, 800);
+    noteTextSize_ = numberIn(settings, QStringLiteral("noteTextSize"), noteTextSize_, 10, 32);
+    tidyShapes_ = settings.value(QStringLiteral("tidyShapes"), true).toBool();
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
-    eraserSize_ = std::clamp(settings.value(QStringLiteral("eraserSize"), 12.0).toDouble(), 2.0, 72.0);
+    eraserSize_ = numberIn(settings, QStringLiteral("eraserSize"), 12.0, 2.0, 72.0);
     eraserPartial_ = settings.value(QStringLiteral("eraserPartial"), true).toBool();
-    joinStrokesMs_ = std::clamp(settings.value(QStringLiteral("joinStrokesMs"), 2000).toInt(), 0, 10000);
+    joinStrokesMs_ = numberIn(settings, QStringLiteral("joinStrokesMs"), 2000, 0, 10000);
     penPressure_ = settings.value(QStringLiteral("penPressure"), true).toBool();
-    pressureResponse_ = std::clamp(settings.value(QStringLiteral("pressureResponse"), 1).toInt(), 0, 2);
+    pressureResponse_ = numberIn(settings, QStringLiteral("pressureResponse"), 1, 0, 2);
     steadyPen_ = settings.value(QStringLiteral("steadyPen"), false).toBool();
-    penButton_ = std::clamp(settings.value(QStringLiteral("penButton"), 0).toInt(), 0, 2);
-    defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
-    defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 3);
-    defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
+    penButton_ = numberIn(settings, QStringLiteral("penButton"), 0, 0, 2);
+    defaultPageDisplay_ = numberIn(settings, QStringLiteral("defaultPageDisplay"), 1, 0, 3);
+    defaultZoom_ = numberIn(settings, QStringLiteral("defaultZoom"), 0, 0, 3);
+    defaultReadingDirection_ = numberIn(settings, QStringLiteral("defaultReadingDirection"), 0, 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
     searchDiacritics_ = settings.value(QStringLiteral("searchDiacritics"), false).toBool();
-    searchMatch_ = std::clamp(settings.value(QStringLiteral("searchMatch"), 0).toInt(), 0, 2);
+    searchMatch_ = numberIn(settings, QStringLiteral("searchMatch"), 0, 0, 2);
     searchHighlightAll_ = settings.value(QStringLiteral("searchHighlightAll"), true).toBool();
     recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
-    snapshotDpi_ = std::clamp(settings.value(QStringLiteral("snapshotDpi"), 300).toInt(), 72, 600);
+    snapshotDpi_ = numberIn(settings, QStringLiteral("snapshotDpi"), 300, 72, 600);
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
     searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
@@ -160,13 +171,13 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     welcomeShown_ = settings.value(QStringLiteral("welcomeShown"), false).toBool();
     // Earlier builds stored an on/off switch that started off; "on" meant daily.
     updateCheckDays_ = settings.contains(QStringLiteral("updateCheckDays"))
-        ? normalizedUpdateDays(settings.value(QStringLiteral("updateCheckDays")).toInt())
+        ? normalizedUpdateDays(numberIn(settings, QStringLiteral("updateCheckDays"), 3, 0, 365))
         : settings.value(QStringLiteral("autoCheckUpdates"), false).toBool() ? 1 : 3;
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
     windowPlace_ = settings.value(QStringLiteral("windowPlace")).toRect();
     windowMaximized_ = settings.value(QStringLiteral("windowMaximized"), false).toBool();
-    navPanelWidth_ = std::clamp(settings.value(QStringLiteral("navPanelWidth"), 240).toInt(), 160, 480);
+    navPanelWidth_ = numberIn(settings, QStringLiteral("navPanelWidth"), 240, 160, 480);
     trimRecentFiles(recentFiles_);
     applyLayoutDirection();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -719,6 +730,9 @@ void AppPreferences::save() const {
     for (auto name = colorNames_.cbegin(); name != colorNames_.cend(); ++name) names << name.key() + u' ' + name->toString();
     settings.setValue(QStringLiteral("colorNames"), names);
     settings.setValue(QStringLiteral("keepTool"), keepTool_);
+    settings.setValue(QStringLiteral("noteWidth"), noteWidth_);
+    settings.setValue(QStringLiteral("noteTextSize"), noteTextSize_);
+    settings.setValue(QStringLiteral("tidyShapes"), tidyShapes_);
     settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);
     settings.setValue(QStringLiteral("eraserSize"), eraserSize_);

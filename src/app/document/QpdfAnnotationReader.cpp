@@ -311,6 +311,22 @@ private:
         return static_cast<float>(size > 0 ? std::min(size, 4.0) : 1.0);
     }
 
+    // One Atlas turned. Moved by another program it moves along; made another size there, its
+    // own numbers no longer hold and it is what its /Rect says.
+    void readTurn(const QJsonObject& dict, Annotation& a) const {
+        const auto own = numbers(value(dict, "/AtlasTurned"));
+        const auto r = numbers(value(dict, "/Rect")).value_or(std::vector<double>{});
+        if (!own || own->size() != 9 || r.size() != 4) return;
+        const auto& n = *own;
+        const double dx = std::min(r[0], r[2]) - n[5];
+        const double dy = std::min(r[1], r[3]) - n[6];
+        constexpr double same = 0.05;
+        if (!(n[0] > 0 && n[0] < 360) || std::abs(std::max(r[0], r[2]) - n[7] - dx) > same || std::abs(std::max(r[1], r[3]) - n[8] - dy) > same) return;
+        a.rect = frame_.fromPdf(PdfRect{n[1] + dx, n[2] + dy, n[3] + dx, n[4] + dy});
+        a.turn = static_cast<float>(n[0]);
+        a.aspect = static_cast<float>(frame_.displayedWidth() / frame_.displayedHeight());
+    }
+
     // The rectangle with /RD taken off: where the shape or the words are.
     [[nodiscard]] Rect innerRect(const QJsonObject& dict) const {
         const auto inset = numbers(value(dict, "/RD"));
@@ -400,6 +416,7 @@ private:
         if (subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle")) {
             a.kind = subtype == QStringLiteral("/Square") ? Kind::rectangle : Kind::ellipse;
             a.rect = innerRect(dict);
+            readTurn(dict, a);
             return true;
         }
         if (subtype == QStringLiteral("/FreeText")) {
@@ -410,6 +427,7 @@ private:
             a.fontSize = style->size;
             a.frame = style->frame;
             a.rect = innerRect(dict);
+            readTurn(dict, a);
             a.text = textLook(dict, a.contents);
             if (const auto xy = numbers(value(dict, "/CL")); xy && (xy->size() == 4 || xy->size() == 6)) {
                 Stroke pointer;
@@ -493,11 +511,12 @@ void settleReviews(PdfAnnotations& out) {
     }
     std::unordered_map<std::string, std::array<const PdfReviewMark*, 2>> last;
     for (PdfReviewMark& mark : out.reviewMarks) {
-        for (std::size_t steps = 0; steps <= answers.size(); ++steps) {
-            const auto next = answers.find(mark.comment);
-            if (next == answers.end()) break;
-            mark.comment = next->second;
+        std::vector<std::string*> way; // each step is walked once; a ring is about nothing
+        for (auto next = answers.find(mark.comment); next != answers.end(); next = answers.find(mark.comment)) {
+            way.push_back(&next->second);
+            mark.comment = std::exchange(next->second, std::string{});
         }
+        for (std::string* step : way) *step = mark.comment;
         const PdfReviewMark*& best = last[mark.comment][mark.tick ? 1 : 0];
         if (best == nullptr || mark.date >= best->date) best = &mark;
     }
@@ -558,14 +577,10 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         const QString ref = pages.at(static_cast<qsizetype>(page)).toObject().value(QStringLiteral("object")).toString();
         const QJsonObject dict = objects.dict(ref);
         const QJsonArray entries = objects.resolve(dict.value(QStringLiteral("/Annots"))).toArray();
-        auto box = numbers(inherited(objects, dict, QStringLiteral("/CropBox")));
-        if (!box || box->size() != 4) box = numbers(inherited(objects, dict, QStringLiteral("/MediaBox")));
+        const QJsonArray box = qpdfjson::pageBox(objects, dict);
         PageFrame frame;
-        if (box && box->size() == 4) {
-            frame.box = {std::min((*box)[0], (*box)[2]), std::min((*box)[1], (*box)[3]),
-                         std::max((*box)[0], (*box)[2]), std::max((*box)[1], (*box)[3])};
-        }
-        const bool usable = box && frame.box.x1 > frame.box.x0 && frame.box.y1 > frame.box.y0;
+        const bool usable = !box.isEmpty();
+        if (usable) frame.box = {box.at(0).toDouble(), box.at(1).toDouble(), box.at(2).toDouble(), box.at(3).toDouble()};
         frame.rotate = inherited(objects, dict, QStringLiteral("/Rotate")).toInt(0);
         out.frames.push_back(usable ? frame : PageFrame{});
         if (entries.isEmpty()) continue;

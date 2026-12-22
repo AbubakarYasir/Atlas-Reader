@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <optional>
 
 namespace atlas::app {
@@ -67,6 +68,9 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QVariantMap colorNames READ colorNames WRITE setColorNames NOTIFY commentingChanged)
     // Looks kept to use again, by tool: up to maxSavedStyles maps like the ones of toolStyles.
     Q_PROPERTY(QVariantMap savedStyles READ savedStyles NOTIFY savedStylesChanged)
+    Q_PROPERTY(int noteWidth READ noteWidth WRITE setNoteWidth NOTIFY commentingChanged)       // of a new pop-up note, in pixels
+    Q_PROPERTY(int noteTextSize READ noteTextSize WRITE setNoteTextSize NOTIFY commentingChanged) // in pixels
+    Q_PROPERTY(bool tidyShapes READ tidyShapes WRITE setTidyShapes NOTIFY commentingChanged) // the pencil held still makes a rough shape tidy
     Q_PROPERTY(bool wordsInNote READ wordsInNote WRITE setWordsInNote NOTIFY commentingChanged) // the marked words go into the note
     Q_PROPERTY(bool singleKeys READ singleKeys WRITE setSingleKeys NOTIFY commentingChanged)    // one letter chooses a tool
     Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
@@ -196,6 +200,12 @@ public:
     [[nodiscard]] QVariantMap savedStyles() const { return savedStyles_; }
     Q_INVOKABLE void saveStyle(const QString& tool, const QVariantMap& look); // nothing when it is kept already
     Q_INVOKABLE void removeSavedStyle(const QString& tool, int index);
+    [[nodiscard]] int noteWidth() const { return noteWidth_; }
+    void setNoteWidth(int width) { setCommenting(noteWidth_, std::clamp(width, 180, 800)); }
+    [[nodiscard]] int noteTextSize() const { return noteTextSize_; }
+    void setNoteTextSize(int size) { setCommenting(noteTextSize_, std::clamp(size, 10, 32)); }
+    [[nodiscard]] bool tidyShapes() const { return tidyShapes_; }
+    void setTidyShapes(bool tidy) { setCommenting(tidyShapes_, tidy); }
     [[nodiscard]] bool wordsInNote() const { return wordsInNote_; }
     void setWordsInNote(bool copy) { setCommenting(wordsInNote_, copy); }
     [[nodiscard]] bool singleKeys() const { return singleKeys_; }
@@ -319,6 +329,9 @@ private:
     QVariantMap colorNames_;
     QVariantMap savedStyles_;
     bool keepTool_{true};
+    int noteWidth_{248};
+    int noteTextSize_{14};
+    bool tidyShapes_{true};
     bool wordsInNote_{false};
     bool singleKeys_{false};
     qreal eraserSize_{12.0};

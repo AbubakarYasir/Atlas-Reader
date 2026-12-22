@@ -8,6 +8,7 @@ AbstractButton {
     id: control
     property bool on: false
     property bool single: true          // one of a group; false: on or off by itself
+    readonly property bool inGroup: single
     property string iconName: ""
     default property alias content: holder.data
 
@@ -18,6 +19,8 @@ AbstractButton {
     Accessible.name: text
     Accessible.checkable: true
     Accessible.checked: on
+    focusPolicy: !single || AppState.groupStop(control) ? Qt.StrongFocus : Qt.ClickFocus
+    Keys.onPressed: (event) => AppState.groupKey(control, event, control.mirrored)
     Keys.onReturnPressed: clicked()
     Keys.onEnterPressed: clicked()
     ToolTip.visible: hovered || visualFocus

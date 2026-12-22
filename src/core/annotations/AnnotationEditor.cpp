@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <set>
 #include <unordered_set>
 
@@ -44,6 +45,13 @@ std::string validate(const Annotation& annotation) {
         || (annotation.cloud > 0.0f && !canCloud(annotation.kind)) || annotation.text.family.size() > 100
         || !bookmarks::isValidUtf8(annotation.text.family)) {
         return "invalidStyle";
+    }
+    // A PDF has three decimals of a degree: nearer to upright than this would come back as none.
+    if (annotation.turn != 0.0f
+        && (!std::isfinite(annotation.turn) || annotation.turn < 0.01f || annotation.turn > 359.99f || !std::isfinite(annotation.aspect)
+            || annotation.aspect < 0.001f || annotation.aspect > 1000.0f || !canTurn(annotation)
+            || (annotation.kind != Kind::rectangle && annotation.kind != Kind::ellipse && annotation.kind != Kind::freeText))) {
+        return "invalidGeometry";
     }
     const bool ends = annotation.fromEnd != LineEnd::none || annotation.toEnd != LineEnd::none;
     if ((ends && !hasEnds(annotation.kind) && !isCallout(annotation)) || (annotation.kind == Kind::line && ends)
@@ -99,7 +107,8 @@ std::string validate(const Annotation& annotation) {
     case Kind::ellipse:
     case Kind::other:
         if (annotation.rect.empty()) return "empty";
-        if (!onPage({annotation.rect.left, annotation.rect.top}) || !onPage({annotation.rect.right, annotation.rect.bottom})) {
+        // Upright, a turned one could reach over the edge.
+        if (const Rect r = annotation.turn != 0.0f ? bounds(annotation) : annotation.rect; !onPage({r.left, r.top}) || !onPage({r.right, r.bottom})) {
             return "invalidGeometry";
         }
         if (annotation.kind == Kind::freeText && !annotation.strokes.empty()
@@ -213,9 +222,10 @@ const Annotation* AnnotationEditor::at(std::uint32_t page, Point point, PageSize
     return hit == shown.rend() ? nullptr : *hit;
 }
 
-std::vector<const Annotation*> AnnotationEditor::repliesTo(std::string_view id) const {
+std::vector<const Annotation*> AnnotationEditor::repliesTo(std::string_view id) const { return repliesTo(std::unordered_set<std::string_view>{id}); }
+
+std::vector<const Annotation*> AnnotationEditor::repliesTo(std::unordered_set<std::string_view> thread) const {
     std::vector<const Annotation*> out;
-    std::unordered_set<std::string_view> thread{id};
     for (bool more = true; more;) { // a reply can stand before what it answers
         more = false;
         for (const auto& [key, a] : items_) {
@@ -516,6 +526,7 @@ EditResult AnnotationEditor::duplicate(std::span<const std::string> ids, std::sp
     for (std::size_t i = 0; i < selected.size(); ++i) {
         copies.push_back(*selected[i]);
         copies.back().id = newIds[i];
+        copies.back().review = {}; // what was said was said of the other one
     }
     // The copies lie over each other the way the originals do.
     std::sort(copies.begin(), copies.end(), [](const Annotation& a, const Annotation& b) {
@@ -527,11 +538,9 @@ EditResult AnnotationEditor::duplicate(std::span<const std::string> ids, std::sp
 EditResult AnnotationEditor::remove(std::span<const std::string> ids) {
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
-    for (std::size_t i = 0; i < selected.size(); ++i) { // grows by the replies
-        for (const Annotation* reply : repliesTo(selected[i]->id)) {
-            if (std::find(selected.begin(), selected.end(), reply) == selected.end()) selected.push_back(reply);
-        }
-    }
+    std::unordered_set<std::string_view> thread;
+    for (const Annotation* a : selected) thread.insert(a->id);
+    std::ranges::copy(repliesTo(std::move(thread)), std::back_inserter(selected));
     for (const Annotation* a : selected) {
         if (a->state == StorageState::conflict) return refuse("resolveFirst");
         if (a->locked) return refuse("locked");
@@ -613,6 +622,7 @@ EditResult AnnotationEditor::scale(std::span<const std::string> ids, const Rect&
         resized.push_back(*a);
         const Annotation& before = *selected.front();
         annotations::scale(resized.back(), from, box);
+        if (selected.size() == 1 && before.turn != 0.0f) resized.back().rect = turnedWithin(before.rect, resized.back().rect, before.turn, before.aspect);
         if (selected.size() == 1 && isCallout(before)) { // the tip stays
             static_cast<void>(moveGrip(resized.back(), 0, before.strokes.front().points.front()));
         }
@@ -620,6 +630,31 @@ EditResult AnnotationEditor::scale(std::span<const std::string> ids, const Rect&
     }
     Entry entry{EditKind::resize, {}};
     for (std::size_t i = 0; i < selected.size(); ++i) edit(entry, *selected[i], std::move(resized[i]));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::rotate(std::span<const std::string> ids, double degrees, PageSize page) {
+    if (!std::isfinite(degrees) || !isUsable(page)) return refuse("invalidGeometry");
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (!std::ranges::all_of(selected, [](const Annotation* a) { return canTurn(*a); })) return refuse("cannotTurn");
+    Rect together{};
+    for (const Annotation* a : selected) together = unite(together, selected.size() == 1 ? frameOf(*a) : bounds(*a));
+    std::vector<Annotation> all;
+    Rect after{};
+    for (const Annotation* a : selected) {
+        all.push_back(*a);
+        annotations::rotate(all.back(), middleOf(together), degrees, page);
+        after = unite(after, bounds(all.back()));
+    }
+    const Point back{std::clamp(0.0, -after.left, std::max(-after.left, 1.0 - after.right)),
+                     std::clamp(0.0, -after.top, std::max(-after.top, 1.0 - after.bottom))}; // onto the page again
+    Entry entry{EditKind::rotate, {}};
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (back.x != 0 || back.y != 0) shift(all[i], back);
+        if (std::string reason = validate(all[i]); !reason.empty()) return refuse(std::move(reason));
+    }
+    for (std::size_t i = 0; i < all.size(); ++i) edit(entry, *selected[i], std::move(all[i]));
     return commit(std::move(entry));
 }
 
@@ -641,7 +676,7 @@ EditResult AnnotationEditor::place(std::span<const std::string> ids, const std::
     if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
     std::vector<Rect> boxes;
     boxes.reserve(selected.size());
-    for (const Annotation* a : selected) boxes.push_back(frameOf(*a));
+    for (const Annotation* a : selected) boxes.push_back(a->turn != 0.0f ? bounds(*a) : frameOf(*a));
     const std::vector<Rect> before = boxes;
     arrange(boxes);
     Entry entry{EditKind::move, {}};
@@ -864,7 +899,7 @@ EditResult AnnotationEditor::setText(std::span<const TextEdit> edits) {
         if (changed.kind != Kind::freeText) return refuse("notText");
         changed.contents = edits[i].contents;
         if (isCallout(changed)) moveBox(changed, edits[i].box);
-        else changed.rect = edits[i].box;
+        else changed.rect = changed.turn != 0.0f ? turnedWithin(changed.rect, edits[i].box, changed.turn, changed.aspect) : edits[i].box;
         changed.fontSize = edits[i].fontSize;
         changed.text = edits[i].look;
         if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));

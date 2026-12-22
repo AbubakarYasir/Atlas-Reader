@@ -284,10 +284,15 @@ void draw(QJsonObject& dict, QJsonObject& objects, const Annotation& a, const Pa
     if (a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse) {
         // How far the shape or the words lie inside what is drawn: a cloud's bumps, a callout's pointer.
         const PdfRect inner = frame.toPdf(a.rect);
-        if (a.cloud > 0 || isCallout(a)) {
+        if (a.turn == 0.0f && (a.cloud > 0 || isCallout(a))) {
             dict.insert(QStringLiteral("/RD"), QJsonArray{rounded(inner.x0 - look.box.x0), rounded(inner.y0 - look.box.y0),
                                                           rounded(look.box.x1 - inner.x1), rounded(look.box.y1 - inner.y1)});
         } else dict.remove(QStringLiteral("/RD"));
+        // No key of the standard turns these. Other programs show the drawing; Atlas reads here the
+        // degrees, the upright box and the /Rect that belongs to them.
+        if (a.turn == 0.0f) dict.remove(QStringLiteral("/AtlasTurned"));
+        else dict.insert(QStringLiteral("/AtlasTurned"), QJsonArray{rounded(a.turn), rounded(inner.x0), rounded(inner.y0), rounded(inner.x1), rounded(inner.y1),
+                                                                    rounded(look.box.x0), rounded(look.box.y0), rounded(look.box.x1), rounded(look.box.y1)});
     }
     dict.insert(QStringLiteral("/AP"), appearance(objects, look, next));
     dict.remove(QStringLiteral("/AS"));
@@ -603,6 +608,9 @@ QString QpdfAnnotationWriter::annotationsDiffer(const AnnotationSavePlan& plan, 
         if (found == is.end()) return QStringLiteral("missing");
         const Annotation& now = *found->second;
         if (!sameLook(wanted != nullptr ? *wanted : *old, now)) return QStringLiteral("differentLook");
+        const auto& review = (wanted != nullptr ? wanted : old)->review;
+        if ((!review.status.empty() && review.statusBy != now.review.statusBy) || (review.checked && review.checkedBy != now.review.checkedBy))
+            return QStringLiteral("reviewer");
         if (now.hiddenInPdf != (old != nullptr && old->hiddenInPdf)) return QStringLiteral("visibility");
         if (wanted != nullptr && wanted->editable && !now.editable) return QStringLiteral("notEditable");
         if (wanted != nullptr && !wanted->replyTo.empty() && old == nullptr) {

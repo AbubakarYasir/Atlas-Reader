@@ -58,6 +58,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The last page can always be reached in Single Page view. Fit Page fits each page as you turn. Fit Visible works on rotated pages. Marquee Zoom goes to the area you marked. Links and bookmarks scroll sideways when they need to.
 - Select text with the keyboard: Shift with the arrows, Home and End, and Ctrl+Shift for words or the rest of the book. In Arabic and Urdu the arrows follow the line. F7 turns on a text cursor that the arrows move, and screen readers speak what it passes.
 - Three clicks select a line and four the page. Shift+click moves the end of a selection. A double click held and dragged goes on by whole words.
+- The arrow keys go past numbers in Arabic and Urdu text. Search no longer holds up selecting text or following links, and stops at 20,000 results. Closing a tab does not wait for its work to end.
 - Hold Alt and drag to select a box, such as one column of a table. Columns are copied with a tab between them, ready for a spreadsheet.
 - Ctrl+A selects the whole book, and Ctrl+C copies all of it while you read on. Select All on This Page is a command of its own.
 - Snapshot copies the page itself and not the screen: sharp at any zoom, at 150, 300 or 600 dpi (Preferences → General), over several pages, with your comments and in the book's own colours. A click copies the whole page.
@@ -74,6 +75,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Find shows results while you type and offers your last ten searches. The result in turn has a line round it, so it can be told without the colour.
 - The Library finds Arabic and Urdu titles however they are spelled, the words of a query in any order, and part of a word: بخاري finds البخاري. Volume 2 comes before volume 10, and Arabic names follow the alphabet.
 - A folder can be taken out of the Library (right-click it, or Del). No file is deleted, and books you opened or marked keep their bookmarks and comments.
+- The Library shows its books at once when a network drive is off. A folder added while another is being read is read next.
 - The mouse does more on the page: Shift and the wheel go sideways, the Back and Forward buttons go through the views, the middle button starts AutoScroll, and the wheel goes as many lines as Windows is set to.
 - AutoScroll takes the keys 0 to 9 for its speed, minus to turn round, Space to pause and the arrows for the page.
 - Zoom In and Zoom Out go to the next zoom in the list. A click with Marquee Zoom goes one step in, with Ctrl one step out.
@@ -92,6 +94,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A collapsed ribbon opens over the page, so the page does not jump.
 - Messages wrap, and a problem stays on screen until you close it.
 - In Arabic and Urdu: Close Left and Close Right close the side you see, arrows point the right way, and the Command Center also finds commands by their English names.
+- Panels open when you ask for them in a small window, in Read Mode and in Full Screen. In a low window the options of Search fold away, so the results have room.
+- Type the first letters of a bookmark to go to it. Number boxes take Arabic and Urdu digits.
+- Screen readers are told the search results, the groups of comments and which buttons are on.
 - Menus are redesigned. A right-click shows only what you can do there, with icons and shortcuts, instead of a long list that was mostly grey. Marked words offer Copy and the text markup tools; the page offers zoom, page fit and Read Mode; a bookmark and the Bookmarks panel each have their own menu. Books in the Library and every box you type in have a right-click menu in your language.
 - Menu text and corners are smaller, measured against Foxit, and buttons, boxes and windows have tighter corners to match. The arrow keys go round a menu; Home and End reach its ends.
 - Hold the mouse on a button of the ribbon or the title bar and a card says what it does and its shortcut. Buttons that are off explain themselves too.
@@ -121,6 +126,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Summarize Comments makes a PDF to read or print: the chapters of the book, the page, the marked words and your notes, in reading order. Comments can also be exported as a CSV table for a spreadsheet.
 - Give a color a name of your own, such as "proof" or "to check" (Preferences → Commenting, or F2 on a color in the Comments panel). The panel, the filter and exported files use it.
 - Keep the looks you use most: up to nine for each tool under My Styles in the Format panel, with Shift+1 to Shift+9.
+- Turn drawings, shapes and typed words with the round handle above them. Shift turns in steps of 15 degrees, and the right-click menu turns by 90. Other programs show them turned too.
+- Hold the pencil still at the end of a rough line, rectangle, oval or polygon and it becomes a tidy one. Writing is left alone. You can turn this off in Preferences → Commenting.
+- A pop-up note shows the replies and has a box to answer in. Drag a lower corner to make it larger, and choose the size of its text in Preferences → Commenting.
+- An older copy of a PDF cannot undo a status or a checkmark you saved. Two reviewers who wrote the same words both keep their comments when you import them.
+- Typed words, highlights and the frame of a chosen comment can be seen on Night and High contrast pages.
 - Give a comment a status (Accepted, Rejected, Cancelled, Completed, Deferred, Future) or a checkmark, one or several at once. Atlas shows the ones Foxit and Acrobat set, and they see yours. Sort and filter by both. Importing a colleague's file brings their status to comments you already have.
 - Ctrl+V puts copied words on the page as text. Copied comments give their words to other programs.
 - By a setting, the note of a new highlight, underline or strikeout has the marked words in it.

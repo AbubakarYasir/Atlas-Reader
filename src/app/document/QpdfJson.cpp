@@ -99,4 +99,25 @@ QJsonValue inherited(const Objects& objects, QJsonObject node, const QString& ke
     return {};
 }
 
+QJsonArray pageBox(const Objects& objects, const QJsonObject& page) {
+    const auto box = [&](const QString& key) -> QJsonArray {
+        const QJsonArray raw = inherited(objects, page, key).toArray();
+        if (raw.size() != 4) return {};
+        double side[4];
+        for (int i = 0; i < 4; ++i) {
+            const QJsonValue value = objects.resolve(raw.at(i));
+            if (!value.isDouble()) return {};
+            side[i] = value.toDouble();
+        }
+        const QJsonArray sorted{std::min(side[0], side[2]), std::min(side[1], side[3]), std::max(side[0], side[2]), std::max(side[1], side[3])};
+        return side[0] == side[2] || side[1] == side[3] ? QJsonArray{} : sorted;
+    };
+    const QJsonArray media = box(QStringLiteral("/MediaBox"));
+    const QJsonArray crop = box(QStringLiteral("/CropBox"));
+    if (crop.isEmpty() || media.isEmpty()) return crop.isEmpty() ? media : crop;
+    const QJsonArray both{std::max(crop.at(0).toDouble(), media.at(0).toDouble()), std::max(crop.at(1).toDouble(), media.at(1).toDouble()),
+                          std::min(crop.at(2).toDouble(), media.at(2).toDouble()), std::min(crop.at(3).toDouble(), media.at(3).toDouble())};
+    return both.at(2).toDouble() > both.at(0).toDouble() && both.at(3).toDouble() > both.at(1).toDouble() ? both : media;
+}
+
 } // namespace atlas::app::qpdfjson

@@ -31,7 +31,9 @@ Row {
                 implicitWidth: swatches.side
                 implicitHeight: swatches.side
                 hoverEnabled: true
-                focusPolicy: swatches.swatchFocus
+                readonly property bool inGroup: true
+                focusPolicy: AppState.groupStop(swatch) ? swatches.swatchFocus : swatches.swatchFocus & ~Qt.TabFocus
+                Keys.onPressed: (event) => AppState.groupKey(swatch, event, swatch.mirrored)
                 text: CommentTools.colorName(modelData.value)
                 readonly property bool on: !swatches.mixed && Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
@@ -118,6 +120,7 @@ Row {
         focusPolicy: swatches.swatchFocus
         iconName: "color"
         text: I18n.t("comment.moreColors")
+        choice: true
         on: swatches.custom
         Rectangle {   // the colour in use when it is none of the ten
             visible: swatches.custom

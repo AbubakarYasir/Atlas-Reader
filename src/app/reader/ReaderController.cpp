@@ -265,7 +265,7 @@ void ReaderController::copyText(const QString& text) const {
 }
 
 bool ReaderController::openExternalLink(const QString& url) const {
-    const QUrl target{url, QUrl::StrictMode};
+    const QUrl target{url}; // as the question before it reads the address: a space becomes %20
     const QString scheme = target.scheme().toLower();
     if (!target.isValid() || (scheme != QStringLiteral("https") && scheme != QStringLiteral("http") &&
                               scheme != QStringLiteral("mailto"))) {

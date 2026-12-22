@@ -42,8 +42,9 @@ void ReaderViewport::ensureTextWorker() {
     if (textWorker_) return;
     latestSearch_ = std::make_shared<std::atomic<quint64>>(0);
     textWorker_ = new DocumentTextWorker{latestSearch_};
-    textWorker_->moveToThread(&textThread_);
-    connect(&textThread_, &QThread::finished, textWorker_, &QObject::deleteLater);
+    textThread_ = std::make_unique<QThread>();
+    textWorker_->moveToThread(textThread_.get());
+    connect(textThread_.get(), &QThread::finished, textWorker_, &QObject::deleteLater);
     connect(textWorker_, &DocumentTextWorker::info, this, &ReaderViewport::onTextInfo);
     connect(textWorker_, &DocumentTextWorker::textFound, this, [this](quint64 revision) {
         if (revision != documentRevision_ || hasText_) return;
@@ -92,17 +93,15 @@ void ReaderViewport::ensureTextWorker() {
                 setZoom(available / (contentWidthPoints * atlas::reader::kPointsToLogicalPixels));
                 setContentX(pointsToContent(index, box).x() - layout_.settings().pageGap);
             });
-    textThread_.setObjectName(QStringLiteral("AtlasDocumentText"));
-    textThread_.start(QThread::LowPriority);
+    textThread_->setObjectName(QStringLiteral("AtlasDocumentText"));
+    textThread_->start(QThread::LowPriority);
 }
 
 void ReaderViewport::stopTextWorker() {
     if (!textWorker_) return;
     if (latestSearch_) latestSearch_->fetch_add(1); // stop a running search
     disconnect(textWorker_, nullptr, this, nullptr);
-    textThread_.requestInterruption();
-    textThread_.quit();
-    textThread_.wait();
+    letGo(std::move(textThread_));
     textWorker_ = nullptr; // deleted by QThread::finished -> deleteLater
 }
 
@@ -112,6 +111,8 @@ void ReaderViewport::onTextInfo(quint64 revision, const QVariantList& outline, c
     outline_ = outline;
     pageLabels_ = labels;
     collecting_ = 0; // the worker forgot it with the old file
+    linksRequested_.clear(); // what was asked of the old file got no answer
+    allAsked_.clear();
     const bool known = std::exchange(textReady_, true); // the same book, saved by Atlas
     hasText_ = hasText || (known && hasText_);
     if (!known) emit textInfoChanged();
@@ -182,6 +183,7 @@ void ReaderViewport::beginSearch(const QString& query, int flags, int fromPage) 
     searchQuery_ = query.trimmed();
     searchFlags_ = flags;
     searchHits_.clear();
+    hitsOn_.clear();
     searchIndex_ = -1;
     searchProgress_ = 0.0;
     if (!textWorker_ || searchQuery_.isEmpty()) {
@@ -205,18 +207,26 @@ void ReaderViewport::beginSearch(const QString& query, int flags, int fromPage) 
 void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount,
                                    bool finished) {
     if (!latestSearch_ || searchId != latestSearch_->load()) return;
-    searchHits_.append(hits);
+    const auto page = [](const QVariant& hit) { return hit.toMap().value(QStringLiteral("page")).toInt(); };
+    for (const QVariant& hit : hits) {
+        hitsOn_[page(hit)].push_back(static_cast<int>(searchHits_.size()));
+        searchHits_.push_back(hit);
+    }
     searchProgress_ = pageCount > 0 ? static_cast<qreal>(pagesDone) / pageCount : 1.0;
     if (finished) {
         searching_ = false;
         // Results arrive starting at the current page and wrap; keep reading order for the list
         // and keep the hit that is shown.
-        const QVariant shown = searchIndex_ >= 0 && searchIndex_ < searchHits_.size() ? searchHits_.at(searchIndex_)
-                                                                                      : QVariant{};
-        std::stable_sort(searchHits_.begin(), searchHits_.end(), [](const QVariant& a, const QVariant& b) {
-            return a.toMap().value(QStringLiteral("page")).toInt() < b.toMap().value(QStringLiteral("page")).toInt();
-        });
-        if (shown.isValid()) searchIndex_ = static_cast<int>(searchHits_.indexOf(shown));
+        // The search goes round once, so the pages before the first one are all at the end.
+        const auto wrap = std::ranges::adjacent_find(searchHits_, [&page](const QVariant& a, const QVariant& b) { return page(b) < page(a); });
+        if (wrap != searchHits_.end()) {
+            const auto front = static_cast<int>(std::distance(searchHits_.begin(), wrap)) + 1; // hits before the turn
+            const auto total = static_cast<int>(searchHits_.size());
+            std::rotate(searchHits_.begin(), wrap + 1, searchHits_.end());
+            const auto moved = [&](int at) { return at < front ? at + total - front : at - front; };
+            if (searchIndex_ >= 0) searchIndex_ = moved(searchIndex_);
+            for (auto& [on, places] : hitsOn_) for (int& at : places) at = moved(at);
+        }
     }
     if (searchWantsFirstHit_ && wantedHit_.first >= 0 && (showWantedHit() || !finished)) {
         emit searchChanged();
@@ -281,6 +291,7 @@ void ReaderViewport::clearSearch() {
     wantedHit_ = {-1, 0};
     searchQuery_.clear();
     searchHits_.clear();
+    hitsOn_.clear();
     searchExtras_.clear();
     searchIndex_ = -1;
     searching_ = false;
@@ -556,6 +567,7 @@ bool ReaderViewport::focusNextLink(int step) {
     if (!band) return false;
     std::vector<PageLink> seen;
     for (std::size_t page = band->first; page <= band->last; ++page) {
+        if (singlePageMode() && layout_.rowOf(page) != singleRow_) continue; // not on the screen
         const auto links = links_.find(static_cast<int>(page));
         if (links == links_.end()) continue;
         for (const QVariant& link : links->second) {
@@ -935,15 +947,18 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     }
     int kind = -1;
     if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
-        kind = gripAt(event->position()) >= 0 ? 9 : handleAt(event->position());
-        if (kind < 0 && !over.isEmpty()) kind = 8;
+        kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
+        if (kind < 0 && !over.isEmpty()) kind = 9;
     }
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
-    if (kind == 9 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
-    else if (kind >= 8) setCursor(Qt::SizeAllCursor);
-    else if (kind >= 0) setCursor(kind % 2 != 0 ? (kind == 1 || kind == 5 ? Qt::SizeVerCursor : Qt::SizeHorCursor)
-                                                : (kind == 0 || kind == 4 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor));
+    if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
+    else if (kind >= 9) setCursor(Qt::SizeAllCursor);
+    else if (kind == 8) setCursor(Qt::PointingHandCursor);
+    else if (kind >= 0) { // from the top left, going round; a turned selection turns them along
+        constexpr Qt::CursorShape shapes[] = {Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
+        setCursor(shapes[(kind + static_cast<int>(std::lround(selectionTurn() / 45))) % 4]);
+    }
     else updateToolCursor();
 }
 
@@ -1048,7 +1063,7 @@ int ReaderViewport::pageOfLabel(const QString& label) const {
     const int number = wanted.toInt(&numeric);
     // A printed label wins over the physical number when both exist ("12" may be page 20).
     for (int i = 0; i < pageLabels_.size(); ++i) {
-        if (pageLabels_.at(i).compare(wanted, Qt::CaseInsensitive) == 0 && pageLabels_.at(i) != QString::number(i + 1)) return i + 1;
+        if (pageLabels_.at(i).compare(wanted, Qt::CaseInsensitive) == 0) return i + 1;
     }
     return numeric && number >= 1 && number <= pageCount() ? number : 0;
 }

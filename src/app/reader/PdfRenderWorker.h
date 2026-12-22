@@ -11,6 +11,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QColor>
 #include <QImage>
 #include <QList>
 #include <QPoint>
@@ -54,6 +55,7 @@ private:
 // Reading colours (0 Paper … 3 High contrast) applied to a rendered page
 // image (ARGB32 premultiplied). Rendering only; the PDF is never changed.
 void applyReadingColors(QImage& image, int readingColors);
+[[nodiscard]] QColor readingColor(const QColor& color, int readingColors); // the same for one
 
 // The page on white paper, without the PDF's version of what `paint` changes. Null when
 // it cannot be drawn, or when `stop` says so.

@@ -23,7 +23,7 @@ The SVG checksums are for files with LF line endings, as delivered and as Git st
 
 ## Source
 
-- Owner-supplied package: `Atlas Reader brand and handoff - D04`, 22 December 2026.
+- Owner-supplied package: `Atlas Reader brand and handoff - D04`, 22 December 2026. D05 of the same day is that package with the new plate, made here.
 - The book is the package's drawing. On 22 December 2026 the owner asked for the blue square to be as large as Foxit's on the taskbar, with a tighter corner. It now fills the whole icon at every size, and the corner is 11% of the width (it was 22%, with a margin from 24 px up).
 - The large installer pictures are unchanged copies from the package.
 - The names with the logo, the PSD, the fonts and the web and Store pictures stay in the package and are not in this repository.

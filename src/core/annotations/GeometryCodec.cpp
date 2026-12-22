@@ -96,6 +96,8 @@ std::string encodeGeometry(const Annotation& annotation) {
     out.point({annotation.rect.right, annotation.rect.bottom});
     out.point(annotation.from);
     out.point(annotation.to);
+    out.real(annotation.turn);
+    out.real(annotation.aspect);
     return std::move(out.bytes);
 }
 
@@ -128,6 +130,8 @@ bool decodeGeometry(std::string_view bytes, Annotation& annotation) {
     const Point opposite = in.point();
     const Point from = in.point();
     const Point to = in.point();
+    const float turn = in.shortReal();
+    const float aspect = in.shortReal();
     if (!in.ok() || in.left() != 0) return false;
 
     annotation.strokes = std::move(strokes);
@@ -135,6 +139,8 @@ bool decodeGeometry(std::string_view bytes, Annotation& annotation) {
     annotation.rect = {corner.x, corner.y, opposite.x, opposite.y};
     annotation.from = from;
     annotation.to = to;
+    annotation.turn = turn;
+    annotation.aspect = aspect;
     return true;
 }
 

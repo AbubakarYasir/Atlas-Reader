@@ -25,6 +25,9 @@ enum class CaretMove { left, right, wordLeft, wordRight, up, down, lineStart, li
 [[nodiscard]] TextMatch lineAt(std::u16string_view text, std::size_t index) noexcept;
 // Whether the text around a place runs from right to left. Numbers never do.
 [[nodiscard]] bool rightToLeftAt(std::u16string_view text, std::size_t index) noexcept;
+// Whether the line a place is on runs from right to left: most of its letters do. The arrow
+// keys go by this one, or a number in an Arabic line would send them back.
+[[nodiscard]] bool rightToLeftLine(std::u16string_view text, std::size_t index) noexcept;
 // One letter on or back. Vowel marks go with their letter; a line end counts as one.
 // The start or the end of the text when there is no more.
 [[nodiscard]] std::size_t nextLetter(std::u16string_view text, std::size_t index) noexcept;

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <unordered_map>
 #include <utility>
 
@@ -338,6 +339,14 @@ QVariantMap AnnotationDocument::selectionInfo() const {
     return out;
 }
 
+QVariantList AnnotationDocument::repliesTo(const QString& id) const {
+    auto thread = editor_.repliesTo(utf8(id));
+    std::ranges::stable_sort(thread, {}, &Annotation::created);
+    QVariantList out;
+    for (const Annotation* reply : thread) out << info(qs(reply->id));
+    return out;
+}
+
 QVariantMap AnnotationDocument::info(const QString& id) const {
     const Annotation* a = editor_.find(utf8(id));
     if (a == nullptr) return {};
@@ -540,6 +549,36 @@ void AnnotationDocument::toggleChosen(const QString& id) {
     select(std::move(now));
 }
 
+// What is answered before its answers. Comments that answer each other in a ring: one of them
+// answers nothing.
+static std::vector<Annotation> parentsFirst(std::vector<Annotation> comments) {
+    std::unordered_map<std::string, std::size_t> places;
+    for (std::size_t i = 0; i < comments.size(); ++i) places.emplace(comments[i].id, i);
+    enum class Step : std::uint8_t { open, onTheWay, done };
+    std::vector<Step> steps(comments.size(), Step::open);
+    std::vector<std::size_t> order;
+    order.reserve(comments.size());
+    for (std::size_t i = 0; i < comments.size(); ++i) {
+        std::vector<std::size_t> way; // from the answer up
+        for (std::size_t at = i; steps[at] == Step::open;) {
+            steps[at] = Step::onTheWay;
+            way.push_back(at);
+            const auto parent = places.find(comments[at].replyTo);
+            if (parent == places.end()) break;
+            if (steps[parent->second] == Step::onTheWay) comments[at].replyTo.clear();
+            else at = parent->second;
+        }
+        for (; !way.empty(); way.pop_back()) {
+            steps[way.back()] = Step::done;
+            order.push_back(way.back());
+        }
+    }
+    std::vector<Annotation> out;
+    out.reserve(comments.size());
+    for (const std::size_t i : order) out.push_back(std::move(comments[i]));
+    return out;
+}
+
 void AnnotationDocument::importFrom(const QUrl& file) {
     if (!allowed()) return;
     const QString from = file.isLocalFile() ? file.toLocalFile() : file.toString();
@@ -567,29 +606,40 @@ void AnnotationDocument::importFrom(const QUrl& file) {
 void AnnotationDocument::addImported(ImportedComments found) {
     if (!found.error.isEmpty()) return emit imported(found.error, 0, 0, 0, 0, 0);
     if (!allowed()) return;
-    // The same comment again: of one kind, in one place, with the same words.
+    found.comments = parentsFirst(std::move(found.comments));
+    // The same comment again: of one kind, by one person, in one place, with the same words, about the same.
     const auto same = [](const Annotation& a, const Annotation& b) {
         const Rect x = bounds(a);
         const Rect y = bounds(b);
         const auto close = [](double p, double q) { return std::abs(p - q) < 0.002; };
-        return a.kind == b.kind && a.page == b.page && a.contents == b.contents && close(x.left, y.left) && close(x.top, y.top)
+        return a.kind == b.kind && a.page == b.page && a.author == b.author && a.replyTo == b.replyTo && a.contents == b.contents && close(x.left, y.left) && close(x.top, y.top)
                && close(x.right, y.right) && close(x.bottom, y.bottom);
     };
     std::unordered_map<std::uint32_t, std::vector<const Annotation*>> here;
     for (const Annotation* a : editor_.all()) here[a->page].push_back(a);
     std::unordered_map<std::string, std::string> ids; // in the file -> in the book
     std::vector<Annotation> fresh;
-    std::vector<std::pair<std::string, Review>> reviews;
+    std::unordered_map<std::string, std::uint32_t> pages; // of what is new
+    std::map<std::string, Review> said;
     int already = 0;
     for (Annotation& a : found.comments) {
+        if (!a.replyTo.empty()) { // an answer is where its comment is
+            a.replyTo = ids.at(a.replyTo);
+            const Annotation* parent = editor_.find(a.replyTo);
+            a.page = parent != nullptr ? parent->page : pages.at(a.replyTo);
+        }
         const auto& list = here[a.page];
         const auto twin = std::ranges::find_if(list, [&](const Annotation* b) { return same(a, *b); });
         const std::string id = twin == list.end() ? newId() : (*twin)->id;
         ids.emplace(std::exchange(a.id, id), id);
-        if (twin == list.end()) fresh.push_back(std::move(a));
-        else {
+        if (twin == list.end()) {
+            pages.emplace(id, a.page);
+            fresh.push_back(std::move(a));
+        } else {
             ++already;
-            const Review& mine = (*twin)->review;
+            if ((*twin)->state == StorageState::conflict) continue; // settled first
+            const auto heard = said.find(id); // the file may have it twice
+            const Review mine = heard != said.end() ? heard->second : (*twin)->review;
             Review both = mine;
             if (!a.review.status.empty() && a.review.status != mine.status && (mine.statusAt.empty() || a.review.statusAt > mine.statusAt)) {
                 both.status = a.review.status;
@@ -601,13 +651,11 @@ void AnnotationDocument::addImported(ImportedComments found) {
                 both.checkedBy = a.review.checkedBy;
                 both.checkedAt = a.review.checkedAt;
             }
-            if (both != mine) reviews.emplace_back(id, std::move(both));
+            if (both != mine) said.insert_or_assign(id, std::move(both));
         }
     }
+    const std::vector<std::pair<std::string, Review>> reviews{said.begin(), said.end()};
     if (fresh.empty() && reviews.empty()) return emit imported({}, 0, already, found.leftOut, 0, 0);
-    for (Annotation& a : fresh) {
-        if (!a.replyTo.empty()) a.replyTo = ids.at(a.replyTo);
-    }
     const int added = static_cast<int>(fresh.size());
     if (finish(editor_.importAll(std::move(fresh), reviews))) emit imported({}, added, already, found.leftOut, found.simplified, static_cast<int>(reviews.size()));
 }
@@ -769,6 +817,10 @@ bool AnnotationDocument::selectionMoves() const {
 
 void AnnotationDocument::dragTo(const Rect& from, const Rect& to) {
     drag([&] { return editor_.scale(selection_, from, to); });
+}
+
+void AnnotationDocument::dragTurn(double degrees, PageSize page) {
+    drag([&] { return editor_.rotate(selection_, degrees, page); });
 }
 
 void AnnotationDocument::dragPoint(std::size_t index, Point to) {

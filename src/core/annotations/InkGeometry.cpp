@@ -413,6 +413,8 @@ Stroke simplify(const Stroke& stroke, PageSize page, double tolerance) {
 }
 
 double distanceTo(const Annotation& annotation, Point at, PageSize page) {
+    // Seen from a turned one, the point is turned the other way.
+    if (annotation.turn != 0.0f) at = turned(at, middleOf(annotation.rect), -annotation.turn, page.width / page.height);
     const Vec p = inPoints(at, page);
     switch (annotation.kind) {
     case Kind::ink:
@@ -521,8 +523,8 @@ bool insideLasso(const Annotation& annotation, std::span<const Point> lasso) {
         });
     }
     const Rect box = frameOf(annotation);
-    const Point probes[] = {{box.left, box.top}, {box.right, box.top}, {box.right, box.bottom},
-                            {box.left, box.bottom}, {(box.left + box.right) / 2, (box.top + box.bottom) / 2}};
+    Point probes[] = {{box.left, box.top}, {box.right, box.top}, {box.right, box.bottom}, {box.left, box.bottom}, middleOf(box)};
+    if (annotation.turn != 0.0f) for (Point& p : probes) p = turned(p, middleOf(box), annotation.turn, annotation.aspect);
     return std::any_of(std::begin(probes), std::end(probes), [&](const Point& p) { return pointInPolygon(p, lasso); });
 }
 
@@ -566,8 +568,12 @@ Point limitMove(const Rect& box, double dx, double dy) {
 
 Point translate(Annotation& annotation, double dx, double dy) {
     const Point move = limitMove(bounds(annotation), dx, dy);
-    forEachPoint(annotation, [&](Point& p) { p = {p.x + move.x, p.y + move.y}; });
+    shift(annotation, move);
     return move;
+}
+
+void shift(Annotation& annotation, Point by) {
+    forEachPoint(annotation, [&](Point& p) { p = {p.x + by.x, p.y + by.y}; });
 }
 
 void scale(Annotation& annotation, const Rect& from, const Rect& to) {
@@ -576,6 +582,36 @@ void scale(Annotation& annotation, const Rect& from, const Rect& to) {
     forEachPoint(annotation, [&](Point& p) {
         p = {to.left + (p.x - from.left) * sx, to.top + (p.y - from.top) * sy};
     });
+}
+
+void rotate(Annotation& a, Point middle, double degrees, PageSize page) {
+    const double aspect = page.width / page.height;
+    if (a.kind != Kind::rectangle && a.kind != Kind::ellipse && a.kind != Kind::freeText) {
+        forEachPoint(a, [&](Point& p) { p = turned(p, middle, degrees, aspect); });
+        return;
+    }
+    const Point was = middleOf(a.rect);
+    const Point is = turned(was, middle, degrees, aspect);
+    double turn = std::fmod(a.turn + degrees, 360.0);
+    if (turn < 0) turn += 360.0;
+    double width = a.rect.width();
+    double height = a.rect.height();
+    const double quarters = std::round(turn / 90.0);
+    if (std::abs(turn - quarters * 90.0) < 0.05) { // as near as the hand can tell
+        turn = quarters * 90.0;
+        if (a.kind != Kind::freeText) { // a shape on its side is only another shape
+            if (static_cast<int>(quarters) % 2 != 0) {
+                const double across = height / aspect;
+                height = width * aspect;
+                width = across;
+            }
+            turn = 0;
+        }
+        if (turn >= 360.0) turn = 0;
+    }
+    a.rect = {is.x - width / 2, is.y - height / 2, is.x + width / 2, is.y + height / 2};
+    a.turn = static_cast<float>(turn);
+    a.aspect = turn == 0 ? 1.0f : static_cast<float>(aspect);
 }
 
 } // namespace atlas::annotations

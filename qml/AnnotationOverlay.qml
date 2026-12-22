@@ -53,13 +53,17 @@ Item {
     // Notes with something in them, those nearest the page being read first in a long book.
     function openAllNotes(ids) { for (const id of ids) if (noteAt(id) < 0) openNotes.append({ annotationId: id }) }
     function closeAllNotes() {
-        for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.keep()
+        for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.finish()
         openNotes.clear()
     }
-    // Everything written so far goes into the comments (before a save).
-    function finishWriting() {
+    // Everything written so far goes into the comments; before a save, a reply not sent yet too.
+    function finishWriting(replies) {
         typing.finish()
-        for (let i = 0; i < noteItems.count; ++i) if (noteItems.itemAt(i).item) noteItems.itemAt(i).item.keep()
+        for (let i = 0; i < noteItems.count; ++i) {
+            const card = noteItems.itemAt(i).item
+            if (card && replies) card.finish()
+            else if (card) card.keep()
+        }
     }
     function resetNote(id) {
         const at = noteAt(id)
@@ -76,7 +80,7 @@ Item {
             readonly property rect mark: { overlay.tick; return overlay.view.frameOf(annotationId) }
             readonly property bool near: mark.height > 0 && mark.y < overlay.height && mark.y + mark.height > 0
             property bool wanted: false
-            onNearChanged: if (near) wanted = true; else if (!item || !item.activeFocus) wanted = false
+            onNearChanged: if (near) wanted = true; else if (!item || !item.writing) wanted = false
             Component.onCompleted: wanted = near
             active: wanted
             sourceComponent: NoteCard {
@@ -86,13 +90,14 @@ Item {
                 tick: overlay.tick
                 onCloseRequested: Qt.callLater(overlay.closeNote, holder.annotationId)
                 onMenuRequested: (from) => overlay.menuRequested(holder.annotationId, from, 0, from.height)
+                onReplyMenuRequested: (id, from) => overlay.menuRequested(id, from, 0, from.height)
             }
         }
     }
 
     function showColors() { selectionBar.showColors = true }   // visual QA
     // --------------------------------------------------------- the selection
-    readonly property color edge: Theme.highContrast ? Theme.accent : "#0b4fae"
+    readonly property color edge: Theme.pageSelection[preferences.readingColors]
     component Handle: Rectangle {
         width: Theme.touch ? 12 : 8
         height: width
@@ -109,13 +114,16 @@ Item {
             y: modelData.y - 1
             width: modelData.width + 2
             height: modelData.height + 2
+            rotation: overlay.view.selectionTurn
+            antialiasing: rotation !== 0
             color: "transparent"
             border.width: 1
             border.color: overlay.edge
         }
     }
     Rectangle {
-        visible: overlay.chosen && !typing.active && overlay.view.selectionResizable
+        visible: overlay.chosen && !typing.active && (overlay.view.selectionResizable || overlay.view.selectionTurnable)
+        rotation: overlay.view.selectionTurn
         x: overlay.view.selectionFrame.x
         y: overlay.view.selectionFrame.y
         width: overlay.view.selectionFrame.width
@@ -123,8 +131,21 @@ Item {
         color: "transparent"
         border.width: overlay.info.count > 1 ? 1 : 0   // one alone has its outline already
         border.color: overlay.edge
+        Rectangle {   // to the handle that turns it (22 above: ReaderViewportInk.cpp)
+            visible: overlay.view.selectionTurnable
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: -22
+            width: 1
+            height: 22
+            color: overlay.edge
+        }
+        Handle {
+            visible: overlay.view.selectionTurnable
+            x: (parent.width - width) / 2
+            y: -22 - height / 2
+        }
         Repeater {   // from the top left, going round
-            model: [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]
+            model: !overlay.view.selectionResizable ? [] : [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]
             delegate: Handle {
                 required property var modelData
                 x: parent.width * modelData[0] - width / 2
@@ -141,6 +162,17 @@ Item {
             color: overlay.edge
             border.color: "#ffffff"
         }
+    }
+
+    Label {   // how far it is turned, while it is being turned
+        visible: overlay.view.turning
+        x: overlay.view.selectionFrame.x + (overlay.view.selectionFrame.width - width) / 2
+        y: overlay.view.selectionFrame.y + (overlay.view.selectionFrame.height - height) / 2
+        text: I18n.ltr(overlay.view.turnedTo + "°")
+        color: Theme.ink
+        font.pixelSize: Theme.fontCaption
+        padding: Theme.xs
+        background: Rectangle { color: Theme.raised; radius: Theme.radiusSmall; border.width: 1; border.color: Theme.controlBorder }
     }
 
     component FloatingBar: Rectangle {
@@ -176,9 +208,13 @@ Item {
     FloatingBar {
         id: selectionBar
         property bool showColors: false
-        about: overlay.view.selectionFrame
+        // Over the handle that turns the selection, not on it.
+        about: {
+            const f = overlay.view.selectionFrame
+            return overlay.view.selectionTurnable ? Qt.rect(f.x, f.y - 26, f.width, f.height + 26) : f
+        }
         // An open note has the place beside the mark; its Format pane has the colours.
-        visible: overlay.chosen && !(overlay.info.count === 1 && overlay.isNoteOpen(overlay.annotations.selection[0])) && !overlay.view.drawing && !typing.active && about.y < overlay.height && about.y + about.height > 0
+        visible: overlay.chosen && !(overlay.info.count === 1 && overlay.isNoteOpen(overlay.annotations.selection[0])) && !overlay.view.drawing && !overlay.view.turning && !typing.active && about.y < overlay.height && about.y + about.height > 0
         onVisibleChanged: if (!visible) showColors = false
         Connections { target: overlay.annotations; function onSelectionChanged() { selectionBar.showColors = false } }
         Accessible.role: Accessible.ToolBar
@@ -201,7 +237,11 @@ Item {
             visible: !selectionBar.showColors && overlay.info.editable === true
             iconName: "color"
             text: I18n.t("comment.color")
-            onClicked: selectionBar.showColors = true
+            onClicked: {
+                const byKey = activeFocus
+                selectionBar.showColors = true
+                if (byKey) Qt.callLater(() => colorSwatches.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason))
+            }
             Rectangle {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
                 width: 16; height: 3
@@ -215,10 +255,17 @@ Item {
             onClicked: overlay.formatRequested()
         }
         ColorSwatches {
+            id: colorSwatches
+            function leave() {
+                const byKey = overlay.Window.activeFocusItem !== overlay.view
+                selectionBar.showColors = false
+                if (byKey) Qt.callLater(() => colorButton.forceActiveFocus(Qt.TabFocusReason))
+            }
             visible: selectionBar.showColors
+            Keys.onEscapePressed: leave()
             swatchFocus: Qt.TabFocus
             current: overlay.info.color !== undefined ? overlay.info.color : "transparent"
-            onPicked: (value) => { overlay.annotations.styleSelected({ color: value }); selectionBar.showColors = false }
+            onPicked: (value) => { overlay.annotations.styleSelected({ color: value }); leave() }
         }
     }
 
@@ -247,6 +294,7 @@ Item {
                 id: dot
                 required property string modelData
                 readonly property bool on: Qt.colorEqual(preferences.toolStyles.highlight.color, modelData)
+                visible: overlay.width >= (Theme.touch ? 440 : 330)   // beside two open panels the tools have the room
                 enabled: overlay.annotations.canEdit
                 implicitWidth: Theme.touch ? 32 : 20
                 implicitHeight: Theme.touch ? 40 : 28
@@ -254,6 +302,8 @@ Item {
                 hoverEnabled: true
                 text: I18n.t("comment.highlightIn", CommentTools.colorName(modelData))
                 Accessible.name: text
+                Accessible.checkable: true
+                Accessible.checked: on
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: text
@@ -383,7 +433,7 @@ Item {
         selectByMouse: true
         horizontalAlignment: look.align === "center" ? TextEdit.AlignHCenter
                            : look.align === "right" || rtl && look.align !== "left" ? TextEdit.AlignRight : TextEdit.AlignLeft
-        color: look.color || "#000000"
+        color: overlay.view.shownColor(look.color || "#000000", preferences.readingColors)
         font.family: look.family || "Segoe UI"
         font.bold: look.bold === true
         font.italic: look.italic === true
@@ -395,9 +445,9 @@ Item {
         Accessible.name: I18n.t(framed ? "comment." + tool : "comment.typedText")
         // White under words that are being changed: the old ones are still on the page.
         background: Rectangle {
-            color: typing.look.fill !== undefined && typing.look.fill.a > 0 ? typing.look.fill : typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
+            color: typing.look.fill !== undefined && typing.look.fill.a > 0 ? overlay.view.shownColor(typing.look.fill, preferences.readingColors) : typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
             border.width: 1
-            border.color: "#0b4fae"
+            border.color: overlay.edge
         }
         onActiveFocusChanged: if (!activeFocus && !typingMenu.visible) finish()
         Keys.onEscapePressed: { finish(); overlay.view.tool = ReaderViewport.HandTool; overlay.view.forceActiveFocus() }

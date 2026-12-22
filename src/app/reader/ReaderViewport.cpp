@@ -87,6 +87,9 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
         if (qFuzzyCompare(1.0 + before, 1.0 + contentY_)) stopAutoScroll(); // reached the end
     });
     // Screen readers get the current page's text once the reader settles on a page.
+    holdTimer_.setSingleShot(true);
+    holdTimer_.setInterval(600);
+    connect(&holdTimer_, &QTimer::timeout, this, &ReaderViewport::tidyStroke);
     pageTextTimer_.setSingleShot(true);
     pageTextTimer_.setInterval(300);
     connect(&pageTextTimer_, &QTimer::timeout, this, &ReaderViewport::requestPageText);
@@ -540,8 +543,9 @@ void ReaderViewport::ensureWorker() {
     if (worker_) return;
     cancellation_ = std::make_shared<RenderCancellation>();
     worker_ = new PdfRenderWorker{cancellation_};
-    worker_->moveToThread(&workerThread_);
-    connect(&workerThread_, &QThread::finished, worker_, &QObject::deleteLater);
+    workerThread_ = std::make_unique<QThread>();
+    worker_->moveToThread(workerThread_.get());
+    connect(workerThread_.get(), &QThread::finished, worker_, &QObject::deleteLater);
     connect(worker_, &PdfRenderWorker::opened, this, &ReaderViewport::onOpened);
     connect(worker_, &PdfRenderWorker::rendered, this, &ReaderViewport::onRendered);
     connect(worker_, &PdfRenderWorker::renderFailed, this, &ReaderViewport::onRenderFailed);
@@ -562,16 +566,42 @@ void ReaderViewport::ensureWorker() {
                     worker->open(bytes, password, revision);
                 }, Qt::QueuedConnection);
             });
-    workerThread_.setObjectName(QStringLiteral("AtlasPageRenderer"));
-    workerThread_.start(QThread::LowPriority);
+    workerThread_->setObjectName(QStringLiteral("AtlasPageRenderer"));
+    workerThread_->start(QThread::LowPriority);
+}
+
+namespace {
+
+// Threads of closed tabs that were in the middle of something.
+QList<QPointer<QThread>>& lateThreads() {
+    static QList<QPointer<QThread>> threads;
+    return threads;
+}
+
+} // namespace
+
+// Ends a thread without making the window wait: one that draws a heavy page ends by
+// itself. Only Atlas closing waits for it.
+void ReaderViewport::letGo(std::unique_ptr<QThread> thread) {
+    thread->requestInterruption();
+    thread->quit();
+    if (thread->wait(50)) return;
+    static const bool waits = [] {
+        qAddPostRoutine([] { for (const auto& late : std::as_const(lateThreads())) if (late) late->wait(); });
+        return true;
+    }();
+    Q_UNUSED(waits)
+    lateThreads().removeIf([](const QPointer<QThread>& late) { return late.isNull(); });
+    lateThreads().push_back(thread.get());
+    connect(thread.get(), &QThread::finished, thread.get(), &QObject::deleteLater);
+    (void)thread.release();
 }
 
 void ReaderViewport::stopWorker() {
     if (!worker_) return;
     disconnect(worker_, nullptr, this, nullptr);
     QMetaObject::invokeMethod(worker_, &PdfRenderWorker::close, Qt::QueuedConnection);
-    workerThread_.quit();
-    workerThread_.wait();
+    letGo(std::move(workerThread_));
     worker_ = nullptr; // deleted by QThread::finished -> deleteLater
 }
 
@@ -1362,12 +1392,15 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     const auto addRect = [root](const QRectF& r, const QColor& color) {
         root->appendChildNode(new QSGSimpleRectNode(r, color));
     };
-    for (int h = 0; h < searchHits_.size(); ++h) {
-        const QVariantMap hit = searchHits_.at(h).toMap();
-        const int page = hit.value(QStringLiteral("page")).toInt();
-        if (page < static_cast<int>(band->first) || page > static_cast<int>(band->last)) continue;
+    std::vector<int> hitsHere;
+    for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
+        if (const auto on = hitsOn_.find(page); on != hitsOn_.end()) hitsHere.insert(hitsHere.end(), on->second.begin(), on->second.end());
+    }
+    for (const int h : hitsHere) {
         const bool current = h == searchIndex_;
         if (!current && !highlightAllHits_) continue;
+        const QVariantMap hit = searchHits_.at(h).toMap();
+        const int page = hit.value(QStringLiteral("page")).toInt();
         for (const QVariant& r : hit.value(QStringLiteral("rects")).toList()) {
             const QRectF at = pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift);
             addRect(at, current ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90});

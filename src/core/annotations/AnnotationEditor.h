@@ -49,6 +49,7 @@ enum class EditKind : std::uint8_t {
     restore,
     move,
     resize,
+    rotate,
     style,
     contents,
     hide,
@@ -162,6 +163,8 @@ public:
     EditResult restore(std::span<const std::string> ids);
     EditResult translate(std::span<const std::string> ids, double dx, double dy);
     EditResult scale(std::span<const std::string> ids, const Rect& from, const Rect& to);
+    // Turned together round the middle of them all, in degrees clockwise, and kept on the page.
+    EditResult rotate(std::span<const std::string> ids, double degrees, PageSize page);
     // One point of a line, a polygon, a polyline or a callout (gripsOf).
     EditResult movePoint(std::string_view id, std::size_t index, Point to);
     // Along the selection's own edge or middle; onPage: along the page's.
@@ -219,6 +222,7 @@ public:
     [[nodiscard]] std::uint64_t redoStamp() const noexcept { return canRedo() ? redo_.back().stamp : 0; }
     // Every reply to it, and to those, deleted ones left out.
     [[nodiscard]] std::vector<const Annotation*> repliesTo(std::string_view id) const;
+    [[nodiscard]] std::vector<const Annotation*> repliesTo(std::unordered_set<std::string_view> thread) const; // to any of these, without them
     EditResult undo();
     // Undoes the last command and forgets it, so there is nothing to redo: a drag
     // that goes on from where it began, or was given up.

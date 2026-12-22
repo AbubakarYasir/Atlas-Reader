@@ -16,6 +16,7 @@
 #include <QThreadPool>
 
 #include <memory>
+#include <utility>
 
 namespace atlas::app {
 
@@ -42,7 +43,7 @@ public:
 
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
 
-    [[nodiscard]] std::shared_ptr<Document> documentFor(qulonglong sessionId);
+    [[nodiscard]] std::pair<std::shared_ptr<Document>, Source> documentFor(qulonglong sessionId);
 
 private:
     QMutex mutex_;

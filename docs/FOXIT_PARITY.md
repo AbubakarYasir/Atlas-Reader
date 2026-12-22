@@ -227,7 +227,7 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order |
 | Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
 | Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
-| Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same without rotation, which the ink model does not have |
+| Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same. A rectangle, oval or text box turns too, and near a right angle it settles there |
 | Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
 | Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | One click and back to Hand. The typing box opens beside the note on the page |
 | Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Selected after drawing. The card does not open by itself |

@@ -207,6 +207,8 @@ int main(int argc, char** argv) {
                 prefs.setKeepTool(false);
                 prefs.setWordsInNote(true);
                 prefs.setSingleKeys(true);
+                prefs.setNoteWidth(5000);
+                prefs.setNoteTextSize(17);
                 prefs.setColorNames({{QStringLiteral("#FF0000"), QStringLiteral("  دلیل ")}, {QStringLiteral("#33cc00"), QStringLiteral(" ")},
                                      {QStringLiteral("red"), QStringLiteral("no")}});
                 const QVariantMap look{{QStringLiteral("color"), QColor(4, 5, 6)}, {QStringLiteral("fill"), QColor(Qt::transparent)},
@@ -242,6 +244,7 @@ int main(int argc, char** argv) {
                         && style(prefs, "callout").value(QStringLiteral("family")).toString().isEmpty(),
                     "The look of typed words is remembered for each tool.");
             require(prefs.colorNames() == QVariantMap{{QStringLiteral("#ff0000"), QStringLiteral("دلیل")}}, "Names of colours are kept, empty ones are not.");
+            require(prefs.noteWidth() == 800 && prefs.noteTextSize() == 17, "Pop-up notes keep their width and text size.");
             const QVariantList kept = prefs.savedStyles().value(QStringLiteral("rectangle")).toList();
             require(kept.size() == 1 && prefs.savedStyles().size() == 2, "A look is kept once, and only for tools that exist.");
             const QVariantMap one = kept.front().toMap();

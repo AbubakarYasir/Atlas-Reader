@@ -337,6 +337,10 @@ void testTextCaret() {
     require(nextLetter(arabic, 0) == 2 && nextLetter(arabic, 3) == 6 && previousLetter(arabic, 6) == 3 && previousLetter(arabic, 2) == 0, "Vowel marks go with their letter.");
     require(nextLetter(u"\U0001F600a", 0) == 2 && previousLetter(u"\U0001F600a", 2) == 0, "A pair is one letter.");
     require(rightToLeftAt(arabic, 0) && rightToLeftAt(arabic, 6) && !rightToLeftAt(arabic, 7), "Direction is that of the letters beside.");
+    // Every press of an arrow goes on, over a number too.
+    const std::u16string_view year = u"\u0633\u0646\u0629 1446 \u0647\u0640\nin 1446";
+    for (std::size_t at = 0; at < 11; ++at) require(rightToLeftLine(year, at), "The whole line has one direction.");
+    require(!rightToLeftLine(year, 13) && !rightToLeftLine(u"1446", 1) && !rightToLeftLine(u"", 0), "So have the others.");
     require(!rightToLeftAt(u"\u0633\u0646\u0629 1446", 5) && !rightToLeftAt(u"", 0), "Numbers run left to right.");
 }
 

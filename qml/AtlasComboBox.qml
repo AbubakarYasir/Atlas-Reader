@@ -10,7 +10,12 @@ ComboBox {
     property var value
     property bool pictures: false       // closed, it shows only the picture
     property string name: ""            // for screen readers, and the tooltip of a picture
+    property bool opensByKey: false     // a row is a command: the arrows open the list and choose nothing yet
     signal chosen(var value)
+    Keys.onPressed: (event) => {
+        event.accepted = opensByKey && !popup.visible && !event.modifiers && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)
+        if (event.accepted) popup.open()
+    }
 
     textRole: "label"
     valueRole: "value"

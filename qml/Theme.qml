@@ -85,6 +85,8 @@ QtObject {
 
     // Reading colours (rendering only, never written to the PDF).
     readonly property var readingPaper: ["#ffffff", "#f4ecd8", "#1b1b1d", "#000000"]
+    // The frame of what is chosen on a page in each of these: at least 3:1 on its paper.
+    readonly property var pageSelection: highContrast ? [accent, accent, accent, accent] : ["#0b4fae", "#0b4fae", "#7ab0ff", "#7ab0ff"]
 
     // A colour a PDF gives to words Atlas writes on its own background, such as a bookmark's
     // title: as it is where it can be read, else nearer to the ink until it can (WCAG 4.5).

@@ -19,6 +19,7 @@
 #include <QVariantMap>
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 
 class QPdfDocument;
@@ -54,14 +55,16 @@ public:
         QList<QRectF> lines;
     };
 
+    static constexpr int kMostHits = 20000; // as in a search through several books
+
     explicit DocumentTextWorker(std::shared_ptr<std::atomic<quint64>> latestSearch);
     ~DocumentTextWorker() override;
 
 public slots:
     void open(const QByteArray& bytes, const QString& password, quint64 revision);
     void close();
-    // Matches with Arabic/Urdu-aware normalization (core TextSearch). Results
-    // stream in batches; a newer search id cancels this one between pages.
+    // Matches with Arabic/Urdu-aware normalization (core TextSearch), a few pages at a time,
+    // up to kMostHits. A newer search id ends this one.
     void search(quint64 searchId, const QString& query, const atlas::reader::SearchOptions& options, int fromPage);
     // From where the reader began to where the pointer is, on the same page or another, whole
     // words or lines if asked. With an anchor the selection begins there instead.
@@ -115,10 +118,23 @@ private:
     [[nodiscard]] QRectF caretAt(atlas::reader::TextSpot spot);
     [[nodiscard]] atlas::reader::TextSpot movedCaret(atlas::reader::TextSpot from, atlas::reader::CaretMove move, double& goalX);
     void emitSelection(quint64 requestId, atlas::reader::TextSpot anchor, atlas::reader::TextSpot head, double goalX = -1, const QString& passed = {});
+    [[nodiscard]] static bool closing();
+    void searchSlice(quint64 searchId);
     void collectSlice(int fromPage);
     void lookForText(quint64 revision, int fromPage);
     void scanSlice();
 
+    struct Search final {
+        quint64 id{};
+        std::u16string needle;
+        atlas::reader::SearchOptions options;
+        int from{};
+        int step{}; // pages done
+        int room{}; // for more hits
+        QVariantList batch; // not told yet
+        std::chrono::steady_clock::time_point told;
+    };
+    std::unique_ptr<Search> search_;
     struct HeadingScan;
     std::unique_ptr<HeadingScan> scan_;
     std::shared_ptr<std::atomic<quint64>> latestSearch_;

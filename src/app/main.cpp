@@ -470,7 +470,7 @@ int main(int argc, char* argv[]) {
         QObject::connect(&singleInstance, &atlas::app::SingleInstance::filesReceived, window,
                          [window, &readerController](const QStringList& files) {
             for (const QString& file : files) readerController.openLocalFile(QUrl::fromLocalFile(file));
-            if (window->visibility() == QWindow::Minimized) window->showNormal();
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized); // maximised stays maximised
             window->show();
             window->raise();
             window->requestActivate();

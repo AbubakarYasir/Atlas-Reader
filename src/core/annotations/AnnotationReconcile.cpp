@@ -29,9 +29,15 @@ bool nearColor(std::uint32_t a, std::uint32_t b) {
     return true;
 }
 
+// `there` has not heard yet what `mine` says of the comment.
+bool reviewedBefore(const Review& there, const Review& mine) {
+    return (there.status != mine.status && there.statusAt < mine.statusAt) || (there.checked != mine.checked && there.checkedAt < mine.checkedAt);
+}
+
 bool sameShapeOnAnyPage(const Annotation& a, const Annotation& b) {
     if (a.kind != b.kind || a.strokes.size() != b.strokes.size() || a.quads.size() != b.quads.size()
-        || !near(a.rect, b.rect) || !near(a.from, b.from) || !near(a.to, b.to)) {
+        || !near(a.rect, b.rect) || !near(a.from, b.from) || !near(a.to, b.to)
+        || !near(a.turn, b.turn, 0.02)) {
         return false;
     }
     for (std::size_t i = 0; i < a.strokes.size(); ++i) {
@@ -407,8 +413,9 @@ ReconcileResult reconcile(const StoredAnnotations& earlier, const std::vector<An
         const bool unchanged = sameLook(was, pdf);
         switch (current.state) {
         case StorageState::embedded:
-            // An older version than the one Atlas knows: not an edit, an older copy.
-            if (!unchanged && !pdf.modified.empty() && pdf.modified < current.modified) {
+            // An older version than the one Atlas knows: not an edit, an older copy. A status and a
+            // tick have dates of their own.
+            if (!unchanged && ((!pdf.modified.empty() && pdf.modified < current.modified) || reviewedBefore(pdf.review, current.review))) {
                 conflict(current, &pdf);
                 break;
             }

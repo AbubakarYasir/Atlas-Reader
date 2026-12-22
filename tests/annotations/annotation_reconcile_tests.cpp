@@ -180,6 +180,19 @@ void checkOlderCopy() {
                 && find(shorter.pdfVersions, "own")->contents == "short", "Older words never replace newer ones.");
     const auto newer = again(edited, {saved(inPdf(0, 0.1, "longer still"), "own", "2026-12-22T10:00:00Z")});
     require(newer.updated == 1 && find(newer.annotations, "own")->contents == "longer still", "A later edit is followed.");
+
+    // A status and a tick leave the comment's own date alone, and are not lost either.
+    StoredAnnotations judged;
+    judged.annotations = {saved(inPdf(0, 0.1, "words"), "own", "2026-12-20T10:00:00Z")};
+    const std::vector<Annotation> before = judged.annotations;
+    judged.annotations[0].review = {"accepted", "Omar", "2026-12-21T10:00:00Z", true, "Omar", "2026-12-21T10:00:00Z"};
+    const auto unheard = again(judged, before);
+    require(unheard.conflicts == 1 && find(unheard.annotations, "own")->review.status == "accepted", "An older copy does not take a status away.");
+    std::vector<Annotation> after{judged.annotations};
+    after[0].review.status = "rejected";
+    after[0].review.statusAt = "2026-12-22T10:00:00Z";
+    const auto heard = again(judged, after);
+    require(heard.conflicts == 0 && find(heard.annotations, "own")->review.status == "rejected", "A later status is followed.");
 }
 
 // Someone deleted the comment I answered.

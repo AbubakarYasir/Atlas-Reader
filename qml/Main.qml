@@ -119,6 +119,7 @@ ApplicationWindow {
         const from = parts.findIndex(part => inside(root.activeFocusItem, part))
         for (let i = 1; i <= parts.length; ++i) {
             const part = parts[(Math.max(from, step > 0 ? -1 : 0) + step * i + parts.length * 2) % parts.length]
+            if (part.autoHide && !part.shown) part.asked = true // a status bar that hides itself
             const first = part.activeFocusOnTab || part === root.activeViewport ? part : part.nextItemInFocusChain(true)
             if (!first || !inside(first, part)) continue
             first.forceActiveFocus(Qt.TabFocusReason)
@@ -172,12 +173,12 @@ ApplicationWindow {
         if (!view || !tab) return
         if (command.indexOf("comment:") === 0) { root.currentHub.useTool(parseInt(command.slice(8))); return }
         switch (command) {
-        case "bookmark": tab.addBookmarkHere(); break
-        case "bookmarksPanel": preferences.navPanel = "bookmarks"; break
+        case "bookmark": tab.addBookmarkHere(); return // its name is typed next
+        case "bookmarksPanel": tab.openPanel("bookmarks"); break
         case "autoBookmarks": tab.openAutoBookmarks(); return
-        case "pagesPanel": preferences.navPanel = "pages"; break
-        case "commentsPanel": preferences.navPanel = "comments"; break
-        case "formatPanel": preferences.rightPanel = "format"; break
+        case "pagesPanel": tab.openPanel("pages"); break
+        case "commentsPanel": tab.openPanel("comments"); break
+        case "formatPanel": tab.openRightPanel("format"); break
         case "importComments": root.currentHub.importComments(); return
         case "exportComments": root.currentHub.exportComments("all", false); return
         case "summarizeComments": root.currentHub.summarize(); return
@@ -186,8 +187,8 @@ ApplicationWindow {
         case "exportHighlights": root.currentHub.exportComments("all", true); return
         case "showComments": root.currentHub.annotations.showAll = true; break
         case "hideComments": root.currentHub.annotations.showAll = false; break
-        case "signaturesPanel": preferences.navPanel = "signatures"; break
-        case "togglePanels": preferences.navPanel = preferences.navPanel === "" ? "bookmarks" : ""; break
+        case "signaturesPanel": tab.openPanel("signatures"); break
+        case "togglePanels": tab.togglePanels(); break
         case "find": tab.openFind(); return
         case "search": tab.openSearch(); return
         case "save": tab.save(); return
@@ -195,6 +196,9 @@ ApplicationWindow {
         case "saveFlat": tab.saveCopy(true); return
         case "exportBookmarks": tab.exportBookmarks(); return
         case "importBookmarks": tab.importBookmarks(); return
+        case "cut": root.currentHub.annotations.cutSelected(); break
+        case "paste": root.currentHub.paste(); break
+        case "commentProperties": root.currentHub.askProperties(); return
         case "undo": root.currentHub.undo(); break
         case "redo": root.currentHub.redo(); break
         case "goToPage": tab.focusPageBox(); return
@@ -324,7 +328,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
     Shortcut { sequence: "Ctrl+F11"; onActivated: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false } }
     Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
-    Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: preferences.navPanel = preferences.navPanel === "" ? "bookmarks" : "" }
+    Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
     Shortcut {
         sequence: "Esc"
         enabled: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.problemShown || ribbon.card.shown || titleBar.card.shown
@@ -417,6 +421,12 @@ ApplicationWindow {
                 root.activeViewport.pageDisplay = parseInt(parts[1])
                 root.activeViewport.rightToLeft = parts[2] === "rtl"
                 ribbon.currentTab = 4
+            }
+            else if (qaShow.indexOf("paper:") === 0 && reader.currentTab) { // paper:<reading colors>:<comments action>
+                const parts = qaShow.split(":")
+                preferences.readingColors = parseInt(parts[1])
+                ribbon.currentTab = 3
+                reader.currentTab.commentsQa(parts[2])
             }
             else if (qaShow.indexOf("find:") === 0 && reader.currentTab) { reader.currentTab.openFind(); reader.currentTab.findBarRun(qaShow.slice(5)) }
             else if (qaShow.indexOf("search-open:") === 0 && reader.currentTab) { AppState.searchScope = "open"; reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(12)) }
@@ -523,6 +533,7 @@ ApplicationWindow {
             onSaveRequested: if (reader.currentTab) reader.currentTab.save()
             canUndo: root.currentHistory !== null && root.currentHistory.canUndo
             canRedo: root.currentHistory !== null && root.currentHistory.canRedo
+            commentChosen: root.currentHub !== null && root.currentHub.annotations.selectionInfo.count > 0
             onUndoRequested: root.currentHub.undo()
             onRedoRequested: root.currentHub.redo()
             hasDocument: root.activeViewport !== null

@@ -49,6 +49,19 @@ QtObject {
     // out, because looking them up makes Qt read every installed font; they
     // appear as soon as that has been done in the background
     // (src/app/fonts/InterfaceFonts.h). Use for titles, names and paths.
+    // For comparing what is typed: case and Arabic/Urdu marks do not count.
+    function fold(text) {
+        return String(text).toLowerCase()
+            .replace(/[ً-ٰٟۖ-ۭـ‌‍]/g, "")   // harakat, tatweel, joiners
+            .replace(/[آأإٱ]/g, "ا")                         // alef forms
+            .replace(/[ىیي]/g, "ي")                               // yeh forms
+            .replace(/ک/g, "ك").replace(/ة/g, "ه")
+    }
+    // What was typed as a number, in the digits of any keyboard; NaN when it is none.
+    function number(text) {
+        return parseFloat(text.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x6F0)
+                              .replace(/[,\u066B]/, "."))
+    }
     function content(text) {
         const value = String(text)
         return atlasContentFonts.ready ? value : atlasContentFonts.shown(value, contentFamily(value))

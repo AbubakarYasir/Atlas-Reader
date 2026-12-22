@@ -275,6 +275,15 @@
                     "minItems": 2,
                     "maxItems": 3
                 },
+                "turn": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 359.99
+                },
+                "aspect": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
                 "locked": {
                     "const": true
                 }

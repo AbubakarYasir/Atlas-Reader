@@ -11,12 +11,27 @@ QtObject {
     property bool textCursor: false // the arrow keys go through the text (F7)
     property bool fullScreen: false
     readonly property bool chromeHidden: readMode || fullScreen
-    // The two Windows keys for a right-click menu. Laptops often have only the second.
     // The number printed on a page where the PDF has its own numbering, as in the page box.
     function pageLabel(view, page) {
         const labels = view ? view.pageLabels : []
         return page >= 1 && page <= labels.length ? labels[page - 1] : String(page)
     }
+    // Buttons of which one is on (`inGroup`), as radio buttons in Windows: Tab comes to the
+    // one that is on, the arrows go to the others.
+    function group(item) { return Array.from(item.parent.children).filter(c => c.inGroup === true && c.visible && c.enabled) }
+    function groupStop(item) {
+        const all = item.parent ? group(item) : []
+        return item.on || all[0] === item && !all.some(c => c.on)
+    }
+    function groupKey(item, event, mirrored) {
+        const by = event.key === Qt.Key_Down || event.key === (mirrored ? Qt.Key_Left : Qt.Key_Right) ? 1
+                 : event.key === Qt.Key_Up || event.key === (mirrored ? Qt.Key_Right : Qt.Key_Left) ? -1 : 0
+        if (by === 0 || item.inGroup !== true || event.modifiers & ~Qt.KeypadModifier) return
+        const all = group(item)
+        all[(all.indexOf(item) + by + all.length) % all.length].forceActiveFocus(Qt.TabFocusReason)
+        event.accepted = true
+    }
+    // The two Windows keys for a right-click menu. Laptops often have only the second.
     function isMenuKey(event) {
         return event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)
     }

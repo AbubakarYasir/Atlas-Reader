@@ -19,9 +19,10 @@ bool rider(char16_t c) noexcept {
 
 enum class Way { none, left, right };
 
+bool number(char16_t c) noexcept { return (c >= u'0' && c <= u'9') || (c >= 0x0660 && c <= 0x0669) || (c >= 0x06F0 && c <= 0x06F9); }
+
 Way way(char16_t c) noexcept {
-    const bool number = (c >= u'0' && c <= u'9') || (c >= 0x0660 && c <= 0x0669) || (c >= 0x06F0 && c <= 0x06F9);
-    if (number) return Way::right;
+    if (number(c)) return Way::right;
     if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFE)) return Way::left;
     return isWordCharacter(c) && !space(c) && !rider(c) ? Way::right : Way::none;
 }
@@ -50,6 +51,19 @@ bool rightToLeftAt(std::u16string_view text, std::size_t index) noexcept {
         if (const Way w = way(text[i]); w != Way::none) return w == Way::left;
     }
     return false;
+}
+
+bool rightToLeftLine(std::u16string_view text, std::size_t index) noexcept {
+    const auto line = lineAt(text, index);
+    std::size_t left = 0;
+    std::size_t right = 0;
+    for (const char16_t c : text.substr(line.start, line.length)) {
+        if (number(c)) continue;
+        const Way w = way(c);
+        left += w == Way::left ? 1 : 0;
+        right += w == Way::right ? 1 : 0;
+    }
+    return left > right;
 }
 
 std::size_t nextLetter(std::u16string_view text, std::size_t index) noexcept {

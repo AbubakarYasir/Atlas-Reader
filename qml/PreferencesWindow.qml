@@ -59,7 +59,7 @@ ApplicationWindow {
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
-          settings: ["prefs.commenting.keepTool", "prefs.commenting.wordsInNote", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
+          settings: ["prefs.commenting.keepTool", "prefs.commenting.tidyShapes", "prefs.commenting.wordsInNote", "prefs.commenting.noteTextSize", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
           settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
@@ -116,6 +116,8 @@ ApplicationWindow {
         property string identityEmail
         property bool keepTool
         property bool wordsInNote
+        property bool tidyShapes
+        property int noteTextSize
         property var colorNames: ({})
         property bool singleKeys
         property bool eraserPartial
@@ -152,6 +154,8 @@ ApplicationWindow {
         draft.identityEmail = preferences.identityEmail
         draft.keepTool = preferences.keepTool
         draft.wordsInNote = preferences.wordsInNote
+        draft.tidyShapes = preferences.tidyShapes
+        draft.noteTextSize = preferences.noteTextSize
         draft.colorNames = Object.assign({}, preferences.colorNames)
         draft.singleKeys = preferences.singleKeys
         draft.eraserPartial = preferences.eraserPartial
@@ -190,6 +194,8 @@ ApplicationWindow {
         || draft.identityEmail !== preferences.identityEmail
         || draft.keepTool !== preferences.keepTool
         || draft.wordsInNote !== preferences.wordsInNote
+        || draft.tidyShapes !== preferences.tidyShapes
+        || draft.noteTextSize !== preferences.noteTextSize
         || namesDiffer(draft.colorNames, preferences.colorNames)
         || draft.singleKeys !== preferences.singleKeys
         || draft.eraserPartial !== preferences.eraserPartial
@@ -222,6 +228,8 @@ ApplicationWindow {
         preferences.identityEmail = draft.identityEmail
         preferences.keepTool = draft.keepTool
         preferences.wordsInNote = draft.wordsInNote
+        preferences.tidyShapes = draft.tidyShapes
+        preferences.noteTextSize = draft.noteTextSize
         preferences.colorNames = draft.colorNames
         preferences.singleKeys = draft.singleKeys
         preferences.eraserPartial = draft.eraserPartial
@@ -695,6 +703,12 @@ ApplicationWindow {
                                     onToggled: draft.keepTool = checked
                                 }
                                 SettingsHint { text: I18n.t("prefs.commenting.keepToolHint") }
+                                AtlasCheckBox {
+                                    text: I18n.t("prefs.commenting.tidyShapes")
+                                    checked: draft.tidyShapes
+                                    onToggled: draft.tidyShapes = checked
+                                }
+                                SettingsHint { text: I18n.t("prefs.commenting.tidyShapesHint") }
                             }
                             SettingsGroup {
                                 title: I18n.t("prefs.commenting.notes")
@@ -702,6 +716,17 @@ ApplicationWindow {
                                     text: I18n.t("prefs.commenting.wordsInNote")
                                     checked: draft.wordsInNote
                                     onToggled: draft.wordsInNote = checked
+                                }
+                                RowLayout {
+                                    spacing: Theme.md
+                                    Label { text: I18n.t("prefs.commenting.noteTextSize"); color: Theme.ink }
+                                    AtlasComboBox {
+                                        implicitWidth: 150
+                                        name: I18n.t("prefs.commenting.noteTextSize")
+                                        model: [[12, "small"], [14, "normal"], [17, "large"], [22, "larger"]].map(s => ({ value: s[0], label: I18n.t("prefs.textSize." + s[1]) }))
+                                        value: draft.noteTextSize
+                                        onChosen: (size) => draft.noteTextSize = size
+                                    }
                                 }
                             }
                             SettingsGroup {

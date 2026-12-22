@@ -59,14 +59,25 @@ Rectangle {
         horizontalAlignment: TextInput.AlignRight
         LayoutMirroring.enabled: false
         inputMethodHints: Qt.ImhFormattedNumbersOnly
-        Binding on text { when: !field.activeFocus; value: String(Math.round(field.value * 100) / 100) }
-        function take() {
-            const number = parseFloat(text.replace(",", "."))
-            if (!isNaN(number)) entered(Math.min(most, Math.max(least, number)))
+        function shown(number) { return String(Math.round(number * 100) / 100) }
+        Binding on text {
+            when: !field.activeFocus
+            restoreMode: Binding.RestoreNone // the number stays when typing begins
+            value: field.shown(field.value)
         }
-        onEditingFinished: take()
-        Keys.onUpPressed: entered(Math.min(most, value + (value < 4 ? 0.5 : 1)))
-        Keys.onDownPressed: entered(Math.max(least, value - (value <= 4 ? 0.5 : 1)))
+        function set(number) {
+            const fitting = Math.min(most, Math.max(least, number))
+            entered(fitting)
+            text = shown(fitting)
+        }
+        onEditingFinished: {
+            if (text === shown(value)) return
+            const number = I18n.number(text)
+            if (isNaN(number)) text = shown(value)
+            else set(number)
+        }
+        Keys.onUpPressed: set(value + (value < 4 ? 0.5 : 1))
+        Keys.onDownPressed: set(value - (value <= 4 ? 0.5 : 1))
     }
 
     ColumnLayout {
@@ -154,6 +165,11 @@ Rectangle {
                     visible: panel.keeps
                     spacing: 2
                     Repeater {
+                        id: keptStyles
+                        function remove(index) {
+                            preferences.removeSavedStyle(panel.tool, index)
+                            Qt.callLater(() => (itemAt(Math.min(index, count - 1)) || saveStyle).forceActiveFocus(Qt.TabFocusReason))
+                        }
                         model: panel.keeps ? (preferences.savedStyles[panel.tool] || []) : []
                         delegate: OptionButton {
                             id: kept
@@ -162,8 +178,11 @@ Rectangle {
                             implicitWidth: Theme.touch ? 48 : 40
                             text: I18n.t("comment.savedStyle", index + 1, I18n.ltr("Shift+" + (index + 1)))
                             onClicked: panel.savedStyleChosen(index)
-                            Keys.onDeletePressed: preferences.removeSavedStyle(panel.tool, index)
-                            Keys.onPressed: (event) => { if (AppState.isMenuKey(event)) { event.accepted = true; styleMenu.show(kept, index, 0, height) } }
+                            Keys.onDeletePressed: keptStyles.remove(index)
+                            Keys.onPressed: (event) => {
+                                if (AppState.isMenuKey(event)) { event.accepted = true; styleMenu.show(kept, index, 0, height) }
+                                else AppState.groupKey(kept, event, kept.mirrored)
+                            }
                             Rectangle {   // on paper, as on the page
                                 anchors { fill: parent; margins: 3 }
                                 color: "#ffffff"
@@ -186,6 +205,7 @@ Rectangle {
                         }
                     }
                     OptionButton {
+                        id: saveStyle
                         single: false
                         enabled: (preferences.savedStyles[panel.tool] || []).length < 9
                         iconName: "add"
@@ -376,7 +396,11 @@ Rectangle {
                         to: panel.tool === "marker" ? 0.9 : 1
                         stepSize: 0.05
                         Accessible.name: I18n.t("comment.opacity")
-                        Binding on value { when: !opacitySlider.pressed; value: panel.style ? panel.style.opacity : 1 }
+                        Binding on value {
+                            when: !opacitySlider.pressed
+                            restoreMode: Binding.RestoreNone // it goes on from where it is
+                            value: panel.style ? panel.style.opacity : 1
+                        }
                         onPressedChanged: if (!pressed) panel.apply({ opacity: value })
                         onMoved: if (!pressed) panel.apply({ opacity: value })
                         background: Rectangle {
@@ -413,6 +437,6 @@ Rectangle {
         id: styleMenu
         property int index: -1
         function show(from, at, x, y) { index = at; popup(from, x, y) }
-        AtlasMenuItem { iconName: "delete"; text: I18n.t("comment.removeStyle") + "\tDel"; onTriggered: preferences.removeSavedStyle(panel.tool, styleMenu.index) }
+        AtlasMenuItem { iconName: "delete"; text: I18n.t("comment.removeStyle") + "\tDel"; onTriggered: keptStyles.remove(styleMenu.index) }
     }
 }

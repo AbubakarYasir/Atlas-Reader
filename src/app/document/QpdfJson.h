@@ -4,6 +4,7 @@
 // outline and annotation code in app/document; nothing outside it uses qpdf.
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -46,5 +47,9 @@ struct Objects final {
 
 // A page attribute, inherited through /Parent when the page does not set it.
 [[nodiscard]] QJsonValue inherited(const Objects& objects, QJsonObject node, const QString& key);
+
+// What of a page is shown: [left, bottom, right, top] of its crop box, no larger than its
+// media box, as it is drawn. Empty when the page has neither.
+[[nodiscard]] QJsonArray pageBox(const Objects& objects, const QJsonObject& page);
 
 } // namespace atlas::app::qpdfjson

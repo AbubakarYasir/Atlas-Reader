@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <system_error>
 #include <utility>
 
@@ -107,6 +108,12 @@ Rect bounds(const Annotation& annotation) {
     case Kind::rectangle:
     case Kind::ellipse:
     case Kind::other:
+        if (annotation.turn != 0.0f) {
+            const Rect& r = annotation.rect;
+            for (const Point& corner : {Point{r.left, r.top}, Point{r.right, r.top}, Point{r.right, r.bottom}, Point{r.left, r.bottom}})
+                add(turned(corner, middleOf(r), annotation.turn, annotation.aspect));
+            break;
+        }
         add({annotation.rect.left, annotation.rect.top});
         add({annotation.rect.right, annotation.rect.bottom});
         for (const Stroke& stroke : annotation.strokes) { // a callout's pointer
@@ -235,7 +242,26 @@ Point pointerStart(const Rect& box, Point tip) noexcept {
     return {middle.x, tip.y < middle.y ? box.top : box.bottom};
 }
 
-Rect frameOf(const Annotation& a) { return isCallout(a) ? a.rect : bounds(a); }
+Rect frameOf(const Annotation& a) { return isCallout(a) || a.turn != 0.0f ? a.rect : bounds(a); }
+
+bool canTurn(const Annotation& a) noexcept {
+    return a.kind == Kind::ink || hasEnds(a.kind) || canCloud(a.kind) || (a.kind == Kind::freeText && !isCallout(a));
+}
+
+Point middleOf(const Rect& r) noexcept { return {(r.left + r.right) / 2, (r.top + r.bottom) / 2}; }
+
+Point turned(Point p, Point middle, double degrees, double aspect) noexcept {
+    const double angle = degrees * std::numbers::pi / 180.0;
+    const double x = (p.x - middle.x) * aspect; // both now in heights of the page
+    const double y = p.y - middle.y;
+    return {middle.x + (x * std::cos(angle) - y * std::sin(angle)) / aspect, middle.y + x * std::sin(angle) + y * std::cos(angle)};
+}
+
+Rect turnedWithin(const Rect& from, const Rect& to, double degrees, double aspect) noexcept {
+    const Point was = middleOf(to);
+    const Point is = turned(was, middleOf(from), degrees, aspect);
+    return {to.left + is.x - was.x, to.top + is.y - was.y, to.right + is.x - was.x, to.bottom + is.y - was.y};
+}
 
 const char* shownKindName(const Annotation& a) noexcept {
     if (isCallout(a)) return "callout";

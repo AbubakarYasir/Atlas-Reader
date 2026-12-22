@@ -142,6 +142,69 @@ void checkMarkerAndColors() {
     require(night.lightness() < 140, "Night colours reach the marker: " + hex(night));
 }
 
+// Held still, the pencil makes a rough shape tidy; lifted at once, it leaves it as drawn.
+void checkTidying() {
+    Reader r{writeBook};
+    r.view->setProperty("tidyShapes", true);
+    r.view->setProperty("joinStrokesMs", 2000);
+    r.pen(View::PencilTool, Qt::blue, 2);
+    const std::vector<QPointF> rough{r.at(0.2, 0.3), r.at(0.6, 0.305), r.at(0.603, 0.5), r.at(0.198, 0.495), r.at(0.202, 0.302)};
+    const auto draw = [&](int hold) {
+        r.mouse(QEvent::MouseButtonPress, rough.front());
+        for (std::size_t i = 1; i < rough.size(); ++i) {
+            for (int step = 1; step <= 20; ++step) r.mouse(QEvent::MouseMove, rough[i - 1] + (rough[i] - rough[i - 1]) * step / 20.0);
+        }
+        settle(hold);
+        r.mouse(QEvent::MouseMove, rough.back() + QPointF{30, 30}); // after it is tidy the hand may slip
+        r.mouse(QEvent::MouseButtonRelease, rough.back());
+    };
+    draw(800);
+    require(r.notes->count() == 1 && r.notes->editor().all().front()->kind == Kind::rectangle, "A rectangle.");
+    const Rect box = r.notes->editor().all().front()->rect;
+    require(std::abs(box.left - 0.2) < 0.01 && std::abs(box.right - 0.6) < 0.01 && std::abs(box.bottom - 0.5) < 0.01, "Where it was drawn.");
+    require(r.view->tool() == View::PencilTool && r.notes->undo() && r.notes->count() == 0, "The pencil stays, and it is one step.");
+    draw(0);
+    require(r.notes->count() == 1 && r.notes->editor().all().front()->kind == Kind::ink, "Lifted at once it stays as drawn.");
+    require(r.notes->undo(), "Taken back.");
+    // Where the pen lifts is not one more corner.
+    const std::vector<QPointF> three{r.at(0.4, 0.3), r.at(0.6, 0.5), r.at(0.2, 0.48), r.at(0.4, 0.302)};
+    r.mouse(QEvent::MouseButtonPress, three.front());
+    for (std::size_t i = 1; i < three.size(); ++i) {
+        for (int step = 1; step <= 20; ++step) r.mouse(QEvent::MouseMove, three[i - 1] + (three[i] - three[i - 1]) * step / 20.0);
+    }
+    settle(800);
+    r.mouse(QEvent::MouseButtonRelease, three.back() + QPointF{25, 25});
+    const Annotation& triangle = *r.notes->editor().all().front();
+    require(r.notes->count() == 1 && triangle.kind == Kind::polygon && triangle.strokes.front().points.size() == 3, "Three corners.");
+}
+
+// The round handle above the selection turns it.
+void checkTurning() {
+    Reader r{writeBook};
+    r.pen(View::RectangleTool, Qt::red, 4);
+    r.drag({r.at(0.3, 0.4), r.at(0.6, 0.5)});
+    const auto shape = [&]() -> const Annotation& { return *r.notes->editor().find(r.notes->selected().front()); };
+    const auto middle = [&] { return r.view->selectionFrame().center() + r.view->position(); };
+    const auto handle = [&] { return QPointF{middle().x(), r.view->selectionFrame().top() - 22 + r.view->position().y()}; };
+    require(r.view->property("selectionTurnable").toBool(), "A shape can be turned.");
+    const QPointF centre = middle();
+    const QPointF from = handle();
+    const double far = centre.y() - from.y();
+    const auto round = [&](double degrees) {
+        const double angle = degrees * 3.14159265358979 / 180;
+        return centre + QPointF{std::sin(angle) * far, -std::cos(angle) * far};
+    };
+    r.drag({from, round(20), round(38)}, Qt::ShiftModifier);
+    require(std::abs(shape().turn - 45) < 0.01, "With Shift in steps of 15 degrees: " + std::to_string(shape().turn));
+    require(std::abs(r.view->selectionFrame().center().x() + r.view->position().x() - centre.x()) < 1, "Round its own middle.");
+    require(near(r.pixel(r.at(0.3, 0.45)), Qt::white), "Nothing is left where it stood.");
+    // The handle has gone round with it; near straight it is straight.
+    r.drag({round(45), round(80), round(89)});
+    require(shape().turn == 0.0f && shape().rect.height() * 842 > shape().rect.width() * 595 * 2, "On its side.");
+    require(r.notes->undo() && std::abs(shape().turn - 45) < 0.01 && r.notes->undo() && shape().turn == 0.0f, "Each turn is a step.");
+    require(r.view->turnSelection(90) && r.notes->undo(), "From the menu too.");
+}
+
 void checkSelecting() {
     Reader r{writeBook};
     r.pen(View::RectangleTool, Qt::red, 4);
@@ -521,7 +584,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/segoeui.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
-        {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting},
+        {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting}, {"turning", checkTurning}, {"tidying", checkTidying},
         {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {

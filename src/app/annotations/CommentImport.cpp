@@ -338,8 +338,8 @@ std::optional<Annotation> fromJson(const QJsonObject& item) {
     const auto text = [&item](const char* name) { return item.value(QLatin1String(name)).toString().toStdString(); };
     const auto number = [&item](const char* name, double missing) { return static_cast<float>(item.value(QLatin1String(name)).toDouble(missing)); };
     const auto time = [&text](const char* name) {
-        const std::string at = text(name);
-        return QDateTime::fromString(QString::fromStdString(at), Qt::ISODate).isValid() ? at : std::string{};
+        const QDateTime at = QDateTime::fromString(QString::fromStdString(text(name)), Qt::ISODate); // from anywhere in the world
+        return at.isValid() ? at.toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ssZ")).toStdString() : std::string{};
     };
     Annotation a;
     a.id = text("id");
@@ -362,6 +362,8 @@ std::optional<Annotation> fromJson(const QJsonObject& item) {
     a.width = number("width", a.kind == Kind::freeText ? 0.0 : 1.0);
     a.fontSize = number("fontSize", 12.0);
     a.cloud = number("cloud", 0.0);
+    a.turn = number("turn", 0.0);
+    a.aspect = number("aspect", 1.0);
     a.locked = item.value(key("locked")).toBool();
     for (const auto& length : item.value(key("dash")).toArray()) a.dash.push_back(static_cast<float>(length.toDouble()));
     a.fromEnd = lineEndFromName(text("fromEnd")).value_or(LineEnd::none);
@@ -551,6 +553,7 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
             if (text("replyType") == key("group")) dict.insert(key("/RT"), key("/Group"));
             numbers("coords", "/QuadPoints");
             numbers("fringe", "/RD");
+            numbers("atlasturned", "/AtlasTurned");
             numbers("callout", "/CL");
             if (const QJsonArray color = colorList(text("color")); !color.isEmpty()) dict.insert(key("/C"), color);
             if (const QJsonArray color = colorList(text("interior-color")); !color.isEmpty()) dict.insert(key("/IC"), color);

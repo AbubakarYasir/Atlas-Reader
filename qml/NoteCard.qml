@@ -6,7 +6,8 @@ import QtQuick.Shapes
 
 // A comment's pop-up note: at the page's edge, joined to its mark by a band of the
 // mark's colour (FOXIT_PARITY §3.8.1). The text is kept when it loses the keyboard,
-// after a pause in typing, and when the note closes.
+// after a pause in typing, and when the note closes. A reply is sent with Enter, before a
+// save and when the note closes, not when the keyboard goes elsewhere for a moment.
 Item {
     id: note
 
@@ -16,25 +17,43 @@ Item {
     property int tick: 0                // changes whenever the page moves
     property point moved: Qt.point(0, 0) // where the reader dragged it to, from its own place
     property var info: ({})
+    property size chosen: Qt.size(0, 0) // as the reader dragged it; 0: as wide as last time, as high as its text
+    property var replies: []
     signal closeRequested()
     signal menuRequested(Item from)
+    signal replyMenuRequested(string id, Item from)
 
     readonly property rect mark: { tick; return view.frameOf(annotationId) }
     readonly property rect page: { tick; return info.page !== undefined ? view.pageFrame(info.page) : Qt.rect(0, 0, 0, 0) }
     readonly property bool shown: mark.height > 0 && mark.y < height && mark.y + mark.height > 0
     readonly property color tint: info.color !== undefined ? info.color : Theme.line
 
-    function read() { info = annotations.info(annotationId) }
+    function read() {
+        info = annotations.info(annotationId)
+        const now = annotations.repliesTo(annotationId)
+        if (JSON.stringify(now) !== JSON.stringify(replies)) replies = now
+    }
+    readonly property bool writing: area.activeFocus || newReply.activeFocus || newReply.text.length > 0 || answering !== null
+    property Item answering: null       // the reply whose words are being changed
     function focusText() { area.forceActiveFocus(); area.cursorPosition = area.length }
     function keep() {
         pause.stop()
         if (info.editable && area.text !== info.contents) annotations.setContents(annotationId, area.text)
+        if (answering) answering.keep()
     }
-    function close() { keep(); closeRequested() }
+    function finish() { keep(); newReply.send() }
+    function close() { finish(); closeRequested() }
+    // The line being written stays in sight in a long talk.
+    function reveal(item, line) {
+        const top = item.mapToItem(talk, 0, line.y).y
+        const pane = scroll.contentItem
+        if (top < pane.contentY) pane.contentY = top
+        else if (top + line.height > pane.contentY + pane.height) pane.contentY = top + line.height - pane.height
+    }
 
     visible: shown && info.id !== undefined
     Component.onCompleted: { read(); area.text = info.contents || "" }
-    Component.onDestruction: keep()
+    Component.onDestruction: finish()
     Connections {
         target: note.annotations
         function onChanged() {
@@ -75,8 +94,9 @@ Item {
         readonly property real bandTo: leftward ? x + width - 1 : x + 1
         x: Math.max(Theme.xs, Math.min(homeX + note.moved.x, note.width - width - Theme.xs))
         y: Math.max(Theme.xs, Math.min(homeY + note.moved.y, note.height - height - Theme.xs))
-        width: 248
-        height: header.height + Math.max(72, Math.min(area.implicitHeight, 200)) + 2
+        width: Math.max(180, Math.min(note.chosen.width || preferences.noteWidth, note.width - Theme.xs * 2))
+        height: Math.max(header.height + 48, Math.min(note.chosen.height || header.height + Math.max(72, Math.min(Math.ceil(talk.implicitHeight), 280)) + scroll.anchors.margins * 2 + 1,
+                                                      note.height - Theme.xs * 2))
         color: Theme.raised
         border.width: area.activeFocus ? Theme.fieldFocusLine : 1
         border.color: area.activeFocus ? Theme.focusRing : Theme.controlBorder
@@ -144,28 +164,151 @@ Item {
         AtlasScrollView {
             id: scroll
             anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 2 }
-            TextArea {
-                id: area
-                ContextMenu.menu: AtlasTextMenu { id: areaMenu; editor: area }
-                leftPadding: Theme.sm
-                rightPadding: Theme.sm
-                topPadding: Theme.xs
-                bottomPadding: Theme.sm
-                readOnly: !note.info.editable || note.annotations.status === "saving"
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                color: Theme.ink
-                selectionColor: Theme.accent
-                selectedTextColor: Theme.accentText
-                placeholderText: readOnly ? "" : I18n.t("comment.writeHere")
-                placeholderTextColor: Theme.muted
-                font.family: I18n.contentFamily(text) || I18n.uiFamily
-                font.pixelSize: Theme.fontBody
-                background: null
-                Accessible.name: I18n.t("comment.noteText")
-                onTextChanged: if (activeFocus) pause.restart()
-                onActiveFocusChanged: if (!activeFocus) note.keep()
-                Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
+            ColumnLayout {
+                id: talk
+                // Beside the scroll bar, not under it.
+                readonly property real bar: scroll.ScrollBar.vertical.visible ? scroll.ScrollBar.vertical.width : 0
+                x: scroll.mirrored ? bar : 0
+                width: scroll.availableWidth - bar
+                spacing: 0
+                TextArea {
+                    id: area
+                    Layout.fillWidth: true
+                    ContextMenu.menu: AtlasTextMenu { id: areaMenu; editor: area }
+                    leftPadding: Theme.sm
+                    rightPadding: Theme.sm
+                    topPadding: Theme.xs
+                    bottomPadding: Theme.sm
+                    readOnly: !note.info.editable || note.annotations.status === "saving"
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    color: Theme.ink
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.accentText
+                    placeholderText: readOnly ? "" : I18n.t("comment.writeHere")
+                    placeholderTextColor: Theme.muted
+                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                    font.pixelSize: preferences.noteTextSize
+                    background: null
+                    Accessible.name: I18n.t("comment.noteText")
+                    onTextChanged: if (activeFocus) pause.restart()
+                    onCursorRectangleChanged: if (activeFocus) note.reveal(area, cursorRectangle)
+                    onActiveFocusChanged: if (!activeFocus) note.keep()
+                    Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
+                }
+                Repeater {   // the talk about it, oldest first
+                    model: note.replies
+                    delegate: ColumnLayout {
+                        id: answer
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.spacing }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: Theme.sm
+                            Layout.rightMargin: Theme.xs
+                            Layout.topMargin: Theme.xs
+                            spacing: Theme.xs
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                text: I18n.content(answer.modelData.author || I18n.t("comments.reply"))
+                                color: Theme.ink
+                                elide: Text.ElideRight
+                                font.family: I18n.contentFamily(text)
+                                font.pixelSize: Theme.fontCaption
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                text: CommentTools.dateText(answer.modelData.modified || answer.modelData.created || "")
+                                color: Theme.muted
+                                font.pixelSize: Theme.fontCaption
+                            }
+                            AtlasIconButton {
+                                id: answerMore
+                                implicitWidth: 22; implicitHeight: 22; iconSize: 14; cornerRadius: 2
+                                iconName: "more_horizontal"
+                                text: I18n.t("action.more")
+                                onClicked: { note.forceActiveFocus(); note.replyMenuRequested(answer.modelData.id, answerMore) }
+                            }
+                        }
+                        TextArea {
+                            id: answerText
+                            Layout.fillWidth: true
+                            ContextMenu.menu: AtlasTextMenu { id: answerMenu; editor: answerText }
+                            leftPadding: Theme.sm
+                            rightPadding: Theme.sm
+                            topPadding: 0
+                            bottomPadding: Theme.xs
+                            text: answer.modelData.contents
+                            readOnly: !answer.modelData.editable || note.annotations.status === "saving"
+                            wrapMode: TextEdit.Wrap
+                            selectByMouse: true
+                            color: Theme.ink
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.accentText
+                            font.family: I18n.contentFamily(text) || I18n.uiFamily
+                            font.pixelSize: preferences.noteTextSize
+                            background: null
+                            Accessible.name: I18n.t("comments.reply")
+                            function keep() { if (!readOnly && text !== answer.modelData.contents) note.annotations.setContents(answer.modelData.id, text) }
+                            onCursorRectangleChanged: if (activeFocus) note.reveal(answerText, cursorRectangle)
+                            onActiveFocusChanged: {
+                                if (activeFocus) note.answering = answerText
+                                else if (!answerMenu.visible) {
+                                    if (note.answering === answerText) note.answering = null
+                                    keep()
+                                }
+                            }
+                            Component.onDestruction: keep()
+                            Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
+                        }
+                    }
+                }
+                AtlasTextField {   // Enter sends it
+                    id: newReply
+                    Layout.fillWidth: true
+                    Layout.margins: Theme.xs
+                    visible: note.annotations.canEdit && (note.replies.length > 0 || area.text.length > 0)
+                    placeholderText: I18n.t("comment.writeReply")
+                    Accessible.name: placeholderText
+                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                    font.pixelSize: preferences.noteTextSize
+                    function send() {
+                        if (text.trim().length > 0 && note.annotations.reply(note.annotationId, text).length > 0) text = ""
+                    }
+                    onAccepted: send()
+                    onActiveFocusChanged: if (activeFocus) note.reveal(newReply, Qt.rect(0, 0, width, height))
+                    Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
+                }
+            }
+        }
+        Repeater {   // its lower corners make it larger or smaller
+            model: [false, true]
+            delegate: Item {
+                id: grip
+                required property bool modelData   // the right one
+                width: 14
+                height: 14
+                x: modelData ? card.width - width : 0
+                y: card.height - height
+                HoverHandler { cursorShape: grip.modelData ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor }
+                DragHandler {
+                    target: null
+                    property rect from
+                    onActiveChanged: {
+                        if (active) from = Qt.rect(card.x, card.y, card.width, card.height)
+                        else preferences.noteWidth = card.width   // the next ones begin so
+                    }
+                    onTranslationChanged: {
+                        if (!active) return
+                        const wide = Math.max(180, from.width + (grip.modelData ? translation.x : -translation.x))
+                        note.chosen = Qt.size(wide, Math.max(header.height + 48, from.height + translation.y))
+                        // The corner across stays where it is.
+                        note.moved = Qt.point((grip.modelData ? from.x : from.x + from.width - wide) - card.homeX, from.y - card.homeY)
+                    }
+                }
             }
         }
         Timer { id: pause; interval: 2000; onTriggered: note.keep() }

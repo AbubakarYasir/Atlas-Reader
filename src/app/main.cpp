@@ -126,11 +126,11 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
         ? say(language,
             QStringLiteral("The Atlas library file is damaged.\n\nStart with the copy from %1? Bookmarks and comments added since then and not saved in the PDFs will be missing. The damaged file is kept.").arg(day),
             QStringLiteral("ملف مكتبة أطلس تالف.\n\nهل تريد البدء بالنسخة المحفوظة في %1؟ ستغيب الإشارات المرجعية والتعليقات التي أُضيفت بعدها ولم تُحفظ في ملفات PDF. يبقى الملف التالف محفوظًا.").arg(day),
-            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے۔\n\nکیا %1 کی نقل سے شروع کریں؟ اس کے بعد کے وہ بُک مارکس اور تبصرے اس میں نہیں ہوں گے جو پی ڈی ایف میں محفوظ نہیں ہوئے۔ خراب فائل بھی رکھی جائے گی۔").arg(day), Ask::yes)
+            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے۔\n\nکیا %1 کی کاپی سے شروع کریں؟ اس کے بعد کے وہ بُک مارکس اور تبصرے اس میں نہیں ہوں گے جو پی ڈی ایف میں محفوظ نہیں ہوئے۔ خراب فائل بھی رکھی جائے گی۔").arg(day), Ask::yes)
         : say(language,
             QStringLiteral("The Atlas library file is damaged, and there is no copy of it.\n\nStart with an empty library? Your PDFs are not touched. The damaged file is kept."),
             QStringLiteral("ملف مكتبة أطلس تالف، ولا توجد نسخة منه.\n\nهل تريد البدء بمكتبة فارغة؟ لن تُمس ملفات PDF. يبقى الملف التالف محفوظًا."),
-            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے اور اس کی کوئی نقل نہیں ہے۔\n\nکیا خالی لائبریری سے شروع کریں؟ آپ کی پی ڈی ایف فائلوں کو نہیں چھیڑا جائے گا۔ خراب فائل بھی رکھی جائے گی۔"), Ask::yes);
+            QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے اور اس کی کوئی کاپی نہیں ہے۔\n\nکیا خالی لائبریری سے شروع کریں؟ آپ کی پی ڈی ایف فائلوں کو نہیں چھیڑا جائے گا۔ خراب فائل بھی رکھی جائے گی۔"), Ask::yes);
     return wanted && atlas::index::replaceDamaged(database, copy,
         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss")).toStdString());
 }

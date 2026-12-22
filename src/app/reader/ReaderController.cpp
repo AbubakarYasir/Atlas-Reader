@@ -687,6 +687,8 @@ void ReaderController::saveSessions() const {
     settings.setValue(QStringLiteral("sources"), sources);
     settings.setValue(QStringLiteral("active"), model_.activeIndex());
     settings.setValue(QStringLiteral("library"), libraryVisible_);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) qWarning("Atlas: the open tabs could not be remembered for the next start.");
 }
 
 QString ReaderController::settingsPath() const {

@@ -229,7 +229,7 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
         close();
     }
     emit opened(documentRevision, static_cast<int>(error), sizes);
-    if (error == OpenError::none) emit documentBytes(documentRevision, bytes_, password);
+    if (error == OpenError::none) emit documentBytes(documentRevision, bytes_, password, sourcePath);
 }
 
 void PdfRenderWorker::makePicture(quint64 id, quint64 documentRevision, QSize size, int dpi, int rotationQuarterTurns, const std::vector<PicturePart>& parts) {

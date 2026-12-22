@@ -199,9 +199,11 @@ void AnnotationService::flush(const std::string& documentId, std::int64_t revisi
     post([documentId, revision, change = std::move(change)](Storage& storage) {
         try {
             auto& store = storage.open();
-            const auto first = writeChange(store, documentId, revision, change);
-            if (first.reason == "revisionConflict") static_cast<void>(writeChange(store, documentId, first.revision, change));
+            auto last = writeChange(store, documentId, revision, change);
+            if (last.reason == "revisionConflict") last = writeChange(store, documentId, last.revision, change);
+            if (!last.ok) qWarning("Atlas: the last comments of a closed book were not stored: %s", last.reason.c_str());
         } catch (const std::exception&) {
+            qWarning("Atlas: the last comments of a closed book were not stored.");
         }
     });
 }

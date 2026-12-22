@@ -11,6 +11,7 @@
 #include "app/document/QpdfOutlineWriter.h"
 #include "app/index/SqliteLibraryIndex.h"
 #include "app/reader/DocumentTextWorker.h"
+#include "app/storage/ReplaceFile.h"
 #include "core/bookmarks/BookmarkEditor.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
@@ -35,6 +36,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -187,6 +190,81 @@ void checkSave() {
     require(book.lastAdoption == BaseAdoption::unchanged, "Reopening the saved PDF needs no reconciling.");
     require(book.save().reason == QStringLiteral("nothingToSave"), "A second save has nothing to do.");
 }
+
+// What an ended save left beside the book goes with the next one; nothing else does.
+void checkLeftovers() {
+    Book book{"A003_outlines_links.pdf"};
+    editA003(book);
+    const auto put = [&](const QString& name, int hours) {
+        QFile file{QDir{book.folder}.filePath(name)};
+        require(file.open(QIODevice::WriteOnly) && file.write("%PDF") == 4, "A file.");
+        file.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * hours - 60), QFileDevice::FileModificationTime);
+    };
+    put(QStringLiteral(".كتاب البحث.atlas-save-0badf00d.pdf"), 2);
+    put(QStringLiteral(".كتاب البحث.atlas-copy-0badf00d.tmp"), 2);
+    put(QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp"), 0); // perhaps another Atlas at work
+    put(QStringLiteral(".كتاب البحث.atlas-save-notes.pdf"), 2);
+    put(QStringLiteral(".another.atlas-save-0badf00d.pdf"), 2);
+    require(book.save().ok, "Save succeeds.");
+    QStringList left = folderFiles(book.folder);
+    left.sort();
+    QStringList expected{QStringLiteral(".another.atlas-save-0badf00d.pdf"), QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp"),
+                         QStringLiteral(".كتاب البحث.atlas-save-notes.pdf"), QStringLiteral("كتاب البحث.pdf")};
+    expected.sort();
+    require(left == expected, "Left: " + left.join(u" | ").toStdString());
+}
+
+// The bookmarks are read from the file itself, not from a second copy in the temporary folder.
+void checkNoSecondCopy() {
+#ifdef Q_OS_WIN
+    const char* names[] = {"TMP", "TEMP"};
+#else
+    const char* names[] = {"TMPDIR"};
+#endif
+    std::vector<QByteArray> before;
+    for (const auto* name : names) {
+        before.push_back(qgetenv(name));
+        qputenv(name, "no such folder/at all");
+    }
+    QPdfDocument document;
+    document.load(fixture("A003_outlines_links.pdf"));
+    QFile file{fixture("A003_outlines_links.pdf")};
+    require(file.open(QIODevice::ReadOnly), "read");
+    const QByteArray bytes = file.readAll();
+    const auto direct = atlas::app::readOutline(document, bytes, {}, nullptr, file.fileName());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        if (before[i].isEmpty()) qunsetenv(names[i]);
+        else qputenv(names[i], before[i]);
+    }
+    require(titles(direct) == titles(atlas::app::readOutline(document, bytes)) && direct.size() > 1, "The same bookmarks.");
+    require(titles(atlas::app::readOutline(document, bytes, {}, nullptr, fixture("A001_simple_text.pdf"))) == titles(direct), "A file that changed is not believed.");
+}
+
+#ifdef Q_OS_WIN
+// A program that is just reading the book does not make the save fail.
+void checkBusyFile() {
+    QTemporaryDir dir;
+    const auto write = [&](const QString& name, const char* words) {
+        QFile file{dir.filePath(name)};
+        require(file.open(QIODevice::WriteOnly) && file.write(words) > 0, "A file.");
+        return file.fileName();
+    };
+    const QString target = write(QStringLiteral("book.pdf"), "old");
+    const QString next = write(QStringLiteral("next.tmp"), "new");
+    const HANDLE reader = CreateFileW(QDir::toNativeSeparators(target).toStdWString().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                      OPEN_EXISTING, 0, nullptr);
+    require(reader != INVALID_HANDLE_VALUE, "Another reader.");
+    std::thread ends{[reader] {
+        Sleep(500);
+        CloseHandle(reader);
+    }};
+    const bool replaced = atlas::app::replaceFile(target, next);
+    ends.join();
+    QFile now{target};
+    require(replaced && now.open(QIODevice::ReadOnly) && now.readAll() == "new" && QDir{dir.path()}.entryList(QDir::Files).size() == 1,
+            "Replaced when the other program let go.");
+}
+#endif
 
 // Colour, bold, italic, a web address and a zoom reach the PDF and come back from it.
 void checkLookAndTarget() {
@@ -381,7 +459,7 @@ void checkFailures() {
         bool replaced = false;
         const auto outcome = book.save({}, [&](std::string_view step) {
             if (step == "beforeReplace") {
-                for (const auto& file : pdf.dir().entryInfoList({QStringLiteral(".*.atlas-save-*.pdf")}, QDir::Files | QDir::Hidden))
+                for (const auto& file : pdf.dir().entryInfoList({QStringLiteral(".*.atlas-save-*.tmp")}, QDir::Files | QDir::Hidden))
                     removed += QFile::remove(file.absoluteFilePath()) ? 1 : 0;
             }
             if (step == "replace") replaced = true;
@@ -1186,6 +1264,11 @@ int main(int argc, char** argv) {
     try {
         checkRotatedNavigation();
         checkSave();
+        checkLeftovers();
+        checkNoSecondCopy();
+#ifdef Q_OS_WIN
+        checkBusyFile();
+#endif
         checkLookAndTarget();
         checkLongPath();
         checkDeepTree();

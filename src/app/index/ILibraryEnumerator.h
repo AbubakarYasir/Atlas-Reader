@@ -15,6 +15,7 @@ struct EnumeratedEntry final {
 struct DirectoryEnumeration final {
     bool opened{};
     bool complete{};
+    bool denied{}; // Windows does not let this user look inside
 };
 
 class ILibraryEnumerator {

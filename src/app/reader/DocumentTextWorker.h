@@ -31,9 +31,9 @@ class PdfPlaces;
 // The outline as the reader and the bookmark overlay see it: one entry per
 // item, depth first, with key, parentKey, position, title, page, fx/fy/hasPoint,
 // zoom and action (what following it does, see PdfPlaces::actionOf). Used on open
-// and by safe save to re-read a written file.
+// and by safe save to re-read a written file. `path` is where the bytes came from.
 [[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {},
-                                       std::unique_ptr<PdfPlaces>* places = nullptr);
+                                       std::unique_ptr<PdfPlaces>* places = nullptr, const QString& path = {});
 
 // The two ends of a selection, and the caret at its moving end.
 struct TextCaret final {
@@ -61,7 +61,7 @@ public:
     ~DocumentTextWorker() override;
 
 public slots:
-    void open(const QByteArray& bytes, const QString& password, quint64 revision);
+    void open(const QByteArray& bytes, const QString& password, quint64 revision, const QString& path = {});
     void close();
     // Matches with Arabic/Urdu-aware normalization (core TextSearch), a few pages at a time,
     // up to kMostHits. A newer search id ends this one.

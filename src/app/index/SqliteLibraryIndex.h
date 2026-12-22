@@ -119,6 +119,9 @@ public:
         const std::filesystem::path& source,
         std::int64_t scanGeneration,
         std::optional<std::string> filesystemIdentity);
+    // While a scan runs, each found book need not wait for the disk: after a power cut the
+    // last few are found again by the next scan, and the database stays whole.
+    void waitForDisk(bool wait);
     void finishRootScan(
         std::string rootId,
         std::int64_t scanGeneration,

@@ -85,6 +85,8 @@ public:
     Q_INVOKABLE void rescan();
     // Ends the scan that runs. What it found so far stays.
     Q_INVOKABLE void stopScan();
+    // A cause as the problem log keeps it: without the names of folders and books.
+    [[nodiscard]] static QString withoutPlaces(QString text);
     // From now on files that come, go or change are noticed without a word.
     void watchFolders();
     // The folder was moved or its drive has another letter: its books are looked for in `to`.
@@ -121,7 +123,7 @@ private:
     void requestRefresh();
     void checkOpenedFiles();
     void takeFileCheck(std::vector<std::filesystem::path> files, std::set<std::filesystem::path> present);
-    void logProblem(const QString& message) const;
+    void logProblem(const QString& cause) const;
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& key, const QString& detail);
     [[nodiscard]] bool busy() const { return scanPreparationPending_ || running_; }

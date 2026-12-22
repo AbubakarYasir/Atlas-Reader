@@ -20,6 +20,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A bookmark that opens a web page, an email address or another PDF now does so when clicked. Programs, scripts and files on other computers are never opened.
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
+- A save waits up to two seconds when another program is just reading the book, and has the new file written to the disk before it replaces the old one.
+- What an interrupted save left beside a book is removed by the next save, and the Library no longer lists it.
+- Opening a book no longer writes a second copy of it into the Windows temporary folder.
+- The problem log no longer names your folders and books.
+- The Library tells a folder that is offline from one that may not be read and one that was read only in part.
 - A save can no longer leave a book without its file: the old one is set aside until the new one is in place.
 - A book you renamed or moved keeps its bookmarks and comments when you open it, without a scan first.
 - When a different book is put under the name of an old one, Atlas asks before using your bookmarks and comments there.

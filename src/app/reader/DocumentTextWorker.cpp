@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -67,25 +68,26 @@ QVariantList rectsOf(const QPdfSelection& selection) {
 // Validate raw tree links before Qt constructs its eager bookmark model. Qt's
 // model can loop indefinitely on a /Next cycle, before our traversal runs.
 // qpdf only emits raw objects here: it is not asked to traverse outlines.
-bool safeOutlineStructure(const QByteArray& bytes, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
+// `source` is the file the bytes came from. It is read again where it is, so that no
+// second copy of a book is left on the disk; without it, or when it changed, a copy is made.
+bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
                           QHash<QString, bookmarks::TitleLook>& looks,
                           std::unique_ptr<PdfPlaces>& places) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
-    QTemporaryDir directory;
-    if (!directory.isValid()) return false;
-    const QString path = directory.filePath(QStringLiteral("outline-input.pdf"));
-    QFile input{path};
-    if (!input.open(QIODevice::WriteOnly) || input.write(bytes) != bytes.size() || !input.flush()) return false;
-    input.close();
-    QStringList args{QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"), QStringLiteral("--json-key=pages")};
-    if (!password.isEmpty()) args << QStringLiteral("--password-file=-");
-    args << QStringLiteral("--") << path;
+    std::optional<QTemporaryDir> directory;
+    QString path = source;
+    if (path.isEmpty() || QFileInfo{path}.size() != bytes.size()) {
+        directory.emplace();
+        if (!directory->isValid()) return false;
+        path = directory->filePath(QStringLiteral("outline-input.pdf"));
+        QFile input{path};
+        if (!input.open(QIODevice::WriteOnly) || input.write(bytes) != bytes.size() || !input.flush()) return false;
+    }
     QProcess process;
-    process.start(executable, args);
-    if (!process.waitForStarted(5000)) return false;
-    if (!password.isEmpty()) process.write(password.toUtf8() + '\n');
-    process.closeWriteChannel();
+    if (!qpdfjson::startQpdf(process, executable,
+                             {QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"), QStringLiteral("--json-key=pages")}, {path}, password))
+        return false;
     OutlineObjects output;
     QElapsedTimer timer;
     timer.start();
@@ -350,12 +352,13 @@ void DocumentTextWorker::scanSlice() {
     emit headingsReady(id, headings, result.bodySize, result.truncated);
 }
 
-QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password, std::unique_ptr<PdfPlaces>* placesOut) {
+QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password, std::unique_ptr<PdfPlaces>* placesOut,
+                         const QString& path) {
     QList<int> rotations;
     QHash<QString, QVariantMap> actions;
     QHash<QString, bookmarks::TitleLook> looks;
     std::unique_ptr<PdfPlaces> places;
-    const bool safe = safeOutlineStructure(sourceBytes, password, rotations, actions, looks, places);
+    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, places);
     if (placesOut) *placesOut = std::move(places);
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
@@ -384,7 +387,7 @@ void DocumentTextWorker::close() {
     collected_.clear();
 }
 
-void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, quint64 revision) {
+void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, quint64 revision, const QString& path) {
     close();
     revision_ = revision;
     bytes_ = bytes; // shared with the renderer; read-only
@@ -405,7 +408,7 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
         return;
     }
 
-    const QVariantList outline = readOutline(*document_, bytes_, password, &places_);
+    const QVariantList outline = readOutline(*document_, bytes_, password, &places_, path);
     const int count = document_->pageCount();
     QStringList labels;
     labels.reserve(count);

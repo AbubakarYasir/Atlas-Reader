@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QFuture>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QtConcurrentRun>
 #include <QUuid>
 
@@ -90,8 +91,8 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
                 : QStringLiteral("completeWithErrors");
             for (const auto& root : summary.scan.roots) {
                 if (!root.failure.empty()) {
-                    logProblem(QStringLiteral("Scanning %1: %2")
-                        .arg(pathToQString(root.root.source), QString::fromUtf8(root.failure)));
+                    logProblem(QStringLiteral("Scanning folder %1: %2")
+                        .arg(QString::fromStdString(root.root.id), QString::fromUtf8(root.failure)));
                 }
             }
         } catch (const std::exception& error) {
@@ -275,8 +276,14 @@ void LibraryController::takeFileCheck(std::vector<std::filesystem::path> files, 
 }
 
 // Any thread. The window shows a short plain message; the exact cause goes
-// here so a problem can be traced afterwards.
-void LibraryController::logProblem(const QString& message) const {
+// here so a problem can be traced afterwards, without the names of folders and books.
+QString LibraryController::withoutPlaces(QString text) {
+    static const QRegularExpression place{QStringLiteral(R"re("[^"]*[\\/][^"]*"|(?:[A-Za-z]:[\\/]|\\\\).*)re")};
+    return text.replace(place, QStringLiteral("(place)"));
+}
+
+void LibraryController::logProblem(const QString& cause) const {
+    const QString message = withoutPlaces(cause);
     qWarning().noquote() << "atlas.library" << message;
     static QMutex mutex;
     const QMutexLocker lock{&mutex};
@@ -570,10 +577,10 @@ void LibraryController::requestRefresh() {
                 const auto name = pathToQString(root.source.filename());
                 item.insert(QStringLiteral("name"), name.isEmpty() ? pathToQString(root.source) : name);
                 item.insert(QStringLiteral("availability"),
-                    root.availability == atlas::index::LibraryRootAvailability::available
-                        ? QStringLiteral("available")
-                        : root.availability == atlas::index::LibraryRootAvailability::offline
-                            ? QStringLiteral("offline") : QStringLiteral("partial"));
+                    root.availability == atlas::index::LibraryRootAvailability::available ? QStringLiteral("available")
+                    : root.availability == atlas::index::LibraryRootAvailability::offline ? QStringLiteral("offline")
+                    : root.availability == atlas::index::LibraryRootAvailability::permissionDenied ? QStringLiteral("denied")
+                                                                                                    : QStringLiteral("partial"));
                 snapshot.roots.push_back(item);
                 if (QString::fromUtf8(root.id) == selectedRootId) {
                     snapshot.selectedRootName = item.value(QStringLiteral("name")).toString();

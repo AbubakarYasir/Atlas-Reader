@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QPdfDocument>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QStorageInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -74,7 +75,7 @@ std::optional<QVariantList> reopen(const QString& path, const QString& password)
     if (document.status() != QPdfDocument::Status::Ready) return std::nullopt;
     QFile source{path};
     if (!source.open(QIODevice::ReadOnly)) return std::nullopt;
-    return readOutline(document, source.readAll(), password);
+    return readOutline(document, source.readAll(), password, nullptr, path);
 }
 
 bool sameAsPlan(const QVariantList& outline, const SavePlan& plan, const std::vector<std::string>& keys) {
@@ -103,7 +104,7 @@ QString backup(const QString& source, const std::filesystem::path& root, const s
     const QString name = QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")) +
                          QStringLiteral(".pdf");
     const QString copy = QDir{folder}.filePath(name);
-    if (!QFile::copy(source, copy) || sha256(copy) != expectedHash) {
+    if (!QFile::copy(source, copy) || sha256(copy) != expectedHash || !flushToDisk(copy)) {
         QFile::remove(copy);
         return {};
     }
@@ -117,6 +118,20 @@ struct TempFile final {
         if (!path.isEmpty()) QFile::remove(path);
     }
 };
+
+// A name beside `target` for the file being written. It does not end in .pdf, so no
+// program takes it for a book. What an ended Atlas left here for this book goes first.
+QString nameForWriting(const QFileInfo& target) {
+    const QString start = u'.' + target.completeBaseName();
+    static const QRegularExpression ours{QStringLiteral("^\\.atlas-(save|copy)-[0-9a-f]{8}\\.(pdf|tmp)(\\.flat\\.(pdf|tmp))?$")};
+    const QDir folder{target.absolutePath()};
+    const auto old = QDateTime::currentDateTime().addSecs(-3600); // another Atlas may be writing now
+    for (const auto& file : folder.entryInfoList(QDir::Files | QDir::Hidden)) {
+        if (file.fileName().startsWith(start) && ours.match(file.fileName().mid(start.size())).hasMatch() && file.lastModified() < old)
+            QFile::remove(file.filePath());
+    }
+    return folder.filePath(QStringLiteral("%1.atlas-save-%2.tmp").arg(start).arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0')));
+}
 
 // Writes the bookmarks and comments into `target` and proves the result by reading
 // it back. Empty, or the reason; `written` is every comment the new file has.
@@ -173,7 +188,7 @@ QString flattenChecked(const SafeSaveInput& input, const QString& qpdf, const QS
     const auto flat = QpdfAnnotationWriter::flatten(before, reading, next);
     out.commentsFlattened = flat.count;
     if (flat.count == 0) return QStringLiteral("nothingToFlatten");
-    TempFile second{target + QStringLiteral(".flat.pdf")};
+    TempFile second{target + QStringLiteral(".flat.tmp")};
     const QString failed = QpdfOutlineWriter::write(qpdf, target, input.password,
                                                     QpdfOutlineWriter::updateDocument(before, flat.objects), second.path);
     if (!failed.isEmpty()) return failed == QStringLiteral("validation") ? failed : QStringLiteral("writeFailed");
@@ -389,9 +404,7 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
         return fail(QStringLiteral("diskFull"));
 
     TempFile temp;
-    temp.path = QDir{targetInfo.absolutePath()}.filePath(
-        QStringLiteral(".%1.atlas-copy-%2.pdf").arg(targetInfo.completeBaseName())
-            .arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0')));
+    temp.path = nameForWriting(targetInfo);
     {
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
@@ -413,7 +426,7 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
         return fail(QStringLiteral("changedDuringSave"));
     // Into place under the chosen name (the file dialog already confirmed any overwrite).
     if (QFileInfo::exists(target) ? !replaceFile(target, temp.path)
-                                  : !QFile::rename(temp.path, target))
+                                  : !flushToDisk(temp.path) || !QFile::rename(temp.path, target))
         return fail(QStringLiteral("replaceFailed"));
     temp.path.clear();
     out.disposition = SaveDisposition::saved;
@@ -482,10 +495,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     // 3. Write a temporary file beside the original (same volume, so the
     //    replace is one rename) and check it.
     TempFile temp;
-    temp.path = QDir{info.absolutePath()}.filePath(
-        QStringLiteral(".%1.atlas-save-%2.pdf")
-            .arg(info.completeBaseName())
-            .arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0')));
+    temp.path = nameForWriting(info);
     {
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
@@ -550,7 +560,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     // If another writer changed it, preserve that version for explicit recovery.
     const auto restore = [&](const QString& reason) {
         TempFile recovery;
-        recovery.path = input.path + QStringLiteral(".atlas-restore-%1.pdf")
+        recovery.path = input.path + QStringLiteral(".atlas-restore-%1")
                                         .arg(QRandomGenerator::global()->generate());
         if (sha256(input.path) != verifiedHash || !step("restore") ||
             !QFile::copy(out.backupPath, recovery.path) || sha256(recovery.path) != originalHash ||

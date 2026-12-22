@@ -28,6 +28,9 @@ endif()
 # Sources are UTF-8 (Arabic/Urdu test strings); MSVC otherwise reads the ANSI code page.
 if(MSVC)
     add_compile_options(/utf-8)
+    # Control Flow Guard: a damaged PDF must not lead the program to other code.
+    add_compile_options(/guard:cf)
+    add_link_options(/guard:cf)
 endif()
 
 function(atlas_enable_warnings target)

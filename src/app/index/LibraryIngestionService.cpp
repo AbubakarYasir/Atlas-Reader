@@ -15,6 +15,22 @@ struct PendingDiscovery final {
     DiscoveredLibraryFile file;
 };
 
+class WithoutWaiting final {
+public:
+    explicit WithoutWaiting(SqliteLibraryIndex& index) : index_{index} { index_.waitForDisk(false); }
+    ~WithoutWaiting() {
+        try {
+            index_.waitForDisk(true);
+        } catch (const std::exception&) { // the next start sets it again
+        }
+    }
+    WithoutWaiting(const WithoutWaiting&) = delete;
+    WithoutWaiting& operator=(const WithoutWaiting&) = delete;
+
+private:
+    SqliteLibraryIndex& index_;
+};
+
 [[nodiscard]] bool hasIdentity(const DiscoveredLibraryFile& file) {
     return file.filesystemIdentity.state == FileIdentityState::available && !file.filesystemIdentity.identity.empty();
 }
@@ -67,6 +83,7 @@ LibraryIngestionSummary LibraryIngestionService::ingest(
     std::int64_t completedAtUtcMs,
     const std::function<void()>& onBooksAdded) const {
     LibraryIngestionSummary result;
+    const WithoutWaiting fast{index_};
     const auto readAgain = [&](const DiscoveredLibraryFile& file) {
         const auto inspected = inspect(file);
         index_.recordInspection(file.previousDocumentId, inspected.title, inspected.author, inspected.availability,

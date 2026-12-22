@@ -30,6 +30,7 @@ struct LibraryScanLimits final {
 struct LibraryScanSummary final {
     LibraryScanOutcome outcome{LibraryScanOutcome::complete};
     LibraryScanProgress progress;
+    bool denied{}; // with unavailable: the folder is there, but may not be read
 };
 
 struct LibraryScanRoot final {

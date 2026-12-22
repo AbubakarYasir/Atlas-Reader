@@ -577,11 +577,11 @@ void ReaderViewport::ensureWorker() {
         emit snapshotCopied();
     });
     connect(worker_, &PdfRenderWorker::documentBytes, this,
-            [this](quint64 revision, const QByteArray& bytes, const QString& password) {
+            [this](quint64 revision, const QByteArray& bytes, const QString& password, const QString& path) {
                 if (revision != documentRevision_) return;
                 ensureTextWorker();
-                QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, bytes, password, revision] {
-                    worker->open(bytes, password, revision);
+                QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, bytes, password, revision, path] {
+                    worker->open(bytes, password, revision, path);
                 }, Qt::QueuedConnection);
             });
     workerThread_->setObjectName(QStringLiteral("AtlasPageRenderer"));

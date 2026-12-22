@@ -107,7 +107,7 @@ signals:
     // Page sizes are in points with each page's /Rotate already applied.
     void opened(quint64 documentRevision, int error, const QList<QSizeF>& pageSizes);
     // The in-memory bytes (implicitly shared, read-only) for the text worker.
-    void documentBytes(quint64 documentRevision, const QByteArray& bytes, const QString& password);
+    void documentBytes(quint64 documentRevision, const QByteArray& bytes, const QString& password, const QString& path);
     // `base` is the page before Atlas's annotations and the reading colours, to
     // repaint parts of it while drawing. It shares `image` when they are the same.
     void rendered(quint64 ticket, quint64 documentRevision, int page, const QImage& image, const QImage& base);

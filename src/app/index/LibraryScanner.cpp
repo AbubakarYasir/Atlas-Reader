@@ -10,6 +10,13 @@
 namespace atlas::index {
 namespace {
 
+// What Atlas was writing when it was ended, as versions before this one named it.
+[[nodiscard]] bool isUnfinishedSave(const std::filesystem::path& path) {
+    const auto name = path.filename().u8string();
+    return name.find(u8".pdf.atlas-restore-") != name.npos
+        || (name.starts_with(u8'.') && (name.find(u8".atlas-save-") != name.npos || name.find(u8".atlas-copy-") != name.npos));
+}
+
 [[nodiscard]] bool isPdf(const std::filesystem::path& path) {
     // Compared as the system stores it: a name can end in letters its code page does not have.
     const auto extension = path.extension();
@@ -41,6 +48,7 @@ LibraryScanSummary LibraryScanner::scan(
     std::vector<std::filesystem::path> batch;
     batch.reserve(limits_.batchSize);
     bool sawReadableDirectory = false;
+    bool denied = false;
     bool incomplete = false;
     bool hitLimit = false;
 
@@ -86,7 +94,7 @@ LibraryScanSummary LibraryScanner::scan(
                 } else pendingDirectories.push_back(entry.path);
                 break;
             case EnumeratedEntryKind::regularFile:
-                if (isPdf(entry.path)) {
+                if (isPdf(entry.path) && !isUnfinishedSave(entry.path)) {
                     if (summary.progress.pdfFilesFound >= limits_.maximumFiles) {
                         stopped = true;
                         return false;
@@ -108,6 +116,7 @@ LibraryScanSummary LibraryScanner::scan(
         });
 
         sawReadableDirectory = sawReadableDirectory || listing.opened;
+        denied = denied || listing.denied;
         if (!listing.opened || !listing.complete) incomplete = true;
         if (cancelled.load(std::memory_order_relaxed)) {
             publish();
@@ -122,6 +131,7 @@ LibraryScanSummary LibraryScanner::scan(
     }
 
     publish();
+    summary.denied = !sawReadableDirectory && denied;
     if (!sawReadableDirectory) summary.outcome = LibraryScanOutcome::unavailable;
     else summary.outcome = incomplete ? LibraryScanOutcome::partial : LibraryScanOutcome::complete;
     return summary;

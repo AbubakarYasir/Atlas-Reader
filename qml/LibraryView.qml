@@ -187,7 +187,7 @@ Item {
                         required property int index
                         iconName: modelData.availability === "available" ? "folder_open" : "warning"
                         text: modelData.name
-                        detail: modelData.availability === "available" ? "" : I18n.t("library.folderOffline")
+                        detail: modelData.availability === "available" ? "" : I18n.t("library.folder." + modelData.availability)
                         selected: libraryController.selectedRootId === modelData.id
                         Accessible.description: modelData.path
                         ToolTip.visible: hovered && !folderMenu.visible

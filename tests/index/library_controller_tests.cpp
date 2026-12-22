@@ -29,6 +29,10 @@ int main(int argc, char** argv) {
     QCoreApplication app{argc, argv};
     try {
         using atlas::app::LibraryController;
+        require(LibraryController::withoutPlaces(QStringLiteral("rename: Access is denied.: \"C:\\Books\\فقه a.pdf\", \"D:/x\"")) == QStringLiteral("rename: Access is denied.: (place), (place)")
+                    && LibraryController::withoutPlaces(QStringLiteral("Cannot open \\\\server\\my books\\a.pdf")) == QStringLiteral("Cannot open (place)")
+                    && LibraryController::withoutPlaces(QStringLiteral("Profile database statement failed: disk I/O error")) == QStringLiteral("Profile database statement failed: disk I/O error"),
+                "The problem log names no folder and no book.");
         QTemporaryDir folder;
         require(folder.isValid(), "A temporary folder.");
         const std::filesystem::path root{folder.path().toStdWString()};

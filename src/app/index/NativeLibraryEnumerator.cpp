@@ -15,7 +15,7 @@ DirectoryEnumeration NativeLibraryEnumerator::forEachEntry(
     }
     error.clear();
     std::filesystem::directory_iterator current{directory, std::filesystem::directory_options::none, error};
-    if (error) return {false, false};
+    if (error) return {false, false, error == std::errc::permission_denied};
 
     const std::filesystem::directory_iterator end;
     while (current != end) {

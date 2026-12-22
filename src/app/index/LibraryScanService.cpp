@@ -105,7 +105,8 @@ IntegratedLibraryScanSummary LibraryScanService::scan(
                 root.id, rootResult.generation, LibraryRootAvailability::partiallyAvailable);
             break;
         case LibraryScanOutcome::unavailable:
-            index_.finishRootScan(root.id, rootResult.generation, LibraryRootAvailability::offline);
+            index_.finishRootScan(root.id, rootResult.generation, rootResult.scan.denied ? LibraryRootAvailability::permissionDenied
+                                                                                   : LibraryRootAvailability::offline);
             break;
         case LibraryScanOutcome::cancelled:
             break;

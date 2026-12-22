@@ -849,6 +849,12 @@ IndexedLocationObservation SqliteLibraryIndex::observeLocation(
     };
 }
 
+void SqliteLibraryIndex::waitForDisk(bool wait) {
+    std::scoped_lock lock{impl_->mutex};
+    execute(impl_->db, wait ? "PRAGMA synchronous = FULL" : "PRAGMA synchronous = NORMAL");
+    if (wait) execute(impl_->db, "PRAGMA wal_checkpoint(PASSIVE)");
+}
+
 void SqliteLibraryIndex::finishRootScan(
     std::string rootId,
     std::int64_t scanGeneration,

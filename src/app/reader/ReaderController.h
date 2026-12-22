@@ -24,6 +24,8 @@ class ReaderController final : public QAbstractListModel {
     Q_PROPERTY(int activeIndex READ activeIndex WRITE setActiveIndex NOTIFY activeIndexChanged)
     Q_PROPERTY(bool hasSessions READ hasSessions NOTIFY countChanged)
     Q_PROPERTY(bool canReopen READ canReopen NOTIFY closedChanged)
+    // How the last start ended: "" as it should, "early", or "atStart", while the books were opening.
+    Q_PROPERTY(QString lastEnd READ lastEnd CONSTANT)
     Q_PROPERTY(bool restoreEnabled READ restoreEnabled WRITE setRestoreEnabled NOTIFY restoreEnabledChanged)
 
 public:
@@ -50,6 +52,8 @@ public:
     void setActiveIndex(int index);
     [[nodiscard]] bool hasSessions() const;
     [[nodiscard]] bool restoreEnabled() const;
+    [[nodiscard]] QString lastEnd() const { return lastEnd_; }
+    void endsWell() const; // Atlas closes, or Windows does
     void setRestoreEnabled(bool enabled);
 
     Q_INVOKABLE void openLocalFile(const QUrl& file);
@@ -155,6 +159,8 @@ private:
     void scheduleRetiredCleanup(QFutureWatcher<atlas::reader::OpenResult>* watcher);
     void refreshModel(int previousActiveIndex, int previousCount);
     void restoreSessions();
+    void markRunning(const QString& stage) const; // empty: nothing runs
+    void settle();
     void startCapabilityCheck(std::uint64_t sessionId);
     struct CapabilityState {
         QVariantMap map;
@@ -182,6 +188,7 @@ private:
     std::unordered_map<std::uint64_t, bool> held_; // being saved: was closing asked for meanwhile?
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};
+    QString lastEnd_;
     bool libraryVisible_{true};
 };
 

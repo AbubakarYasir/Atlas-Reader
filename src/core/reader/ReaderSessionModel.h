@@ -13,6 +13,7 @@ enum class OpenState {
     ready,
     passwordRequired,
     missing,
+    noAccess, // there, but Windows or another program keeps it closed
     malformed,
     unsupportedSecurity,
     cancelled,

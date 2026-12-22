@@ -50,10 +50,17 @@ namespace {
     using atlas::reader::OpenResult;
     using atlas::reader::OpenState;
     const QFileInfo fileInfo{sourcePath};
+    bool notPdf = false;
     // The PC may have stopped while a save was putting the new file in place.
     if (!fileInfo.exists()) returnSetAsideFile(sourcePath);
     if (!fileInfo.exists() || !fileInfo.isFile()) {
         return {OpenState::missing, {}, 0, "The file is no longer available."};
+    }
+    {
+        QFile file{sourcePath};
+        if (!file.open(QIODevice::ReadOnly)) return {OpenState::noAccess, {}, 0, toUtf8(file.errorString())};
+        if (file.size() == 0) return {OpenState::malformed, {}, 0, "empty-file"};
+        if (!file.read(1024).contains("%PDF-")) notPdf = true;
     }
 
     QPdfDocument document;
@@ -73,7 +80,7 @@ namespace {
     case QPdfDocument::Error::UnsupportedSecurityScheme:
         return {OpenState::unsupportedSecurity, {}, 0, "This PDF uses unsupported security."};
     case QPdfDocument::Error::InvalidFileFormat:
-        return {OpenState::malformed, {}, 0, "This file is not a readable PDF."};
+        return {OpenState::malformed, {}, 0, notPdf ? "not-pdf" : "damaged-pdf"};
     case QPdfDocument::Error::DataNotYetAvailable:
     case QPdfDocument::Error::Unknown:
         return {OpenState::failed, {}, 0, "Atlas could not open this PDF."};
@@ -89,6 +96,7 @@ ReaderController::ReaderController(std::filesystem::path profileDirectory, QObje
 }
 
 ReaderController::~ReaderController() {
+    endsWell();
     for (auto& [id, pending] : pending_) {
         Q_UNUSED(id);
         QObject::disconnect(pending->watcher.get(), nullptr, this, nullptr);
@@ -664,14 +672,36 @@ void ReaderController::restoreSessions() {
     if (!restoreEnabled_) return;
     const QStringList sources = settings.value(QStringLiteral("sources")).toStringList();
     const int active = settings.value(QStringLiteral("active"), -1).toInt(); // read before opening rewrites it
-    const bool library = settings.value(QStringLiteral("library"), false).toBool();
+    const QString stage = settings.value(QStringLiteral("running")).toString();
+    if (!sources.isEmpty()) lastEnd_ = stage == QStringLiteral("starting") ? QStringLiteral("atStart")
+                                     : stage.isEmpty() ? QString{} : QStringLiteral("early");
+    // A book that ended Atlas would end it again at every start: its tab comes back, the book does not.
+    const bool library = settings.value(QStringLiteral("library"), false).toBool() || lastEnd_ == QStringLiteral("atStart");
     restoring_ = true;
     for (const QString& source : sources) beginOpen(source);
     for (const auto& session : model_.sessions()) restored_.insert(session.id);
     if (active >= 0 && active < rowCount()) setActiveIndex(active); // the tab that was in front
     if (library) showLibrary();
     restoring_ = false;
+    markRunning(QStringLiteral("starting"));
+    settle();
     wake();
+}
+
+void ReaderController::markRunning(const QString& stage) const {
+    QSettings settings{settingsPath(), QSettings::IniFormat};
+    if (stage.isEmpty()) settings.remove(QStringLiteral("running"));
+    else settings.setValue(QStringLiteral("running"), stage);
+}
+
+void ReaderController::endsWell() const { markRunning({}); }
+
+// The first pages are drawn a while after the book is open.
+void ReaderController::settle() {
+    QTimer::singleShot(15000, this, [this] {
+        if (!pending_.empty()) settle();
+        else markRunning(QStringLiteral("reading"));
+    });
 }
 
 void ReaderController::saveSessions() const {

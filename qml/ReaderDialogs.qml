@@ -36,21 +36,10 @@ Item {
         if (unstoredDialog.tabs.indexOf(tab) < 0) unstoredDialog.tabs = unstoredDialog.tabs.concat([tab])
         unstoredDialog.open()
     }
-    function showToast(text) { show(text, false) }
+    function showToast(text) { notices.say(text) }
     // Why something did not happen, and what to do. It stays until it is closed.
-    function showProblem(text) { show(text, true) }
-    function show(text, problem) {
-        toast.text = text
-        toast.problem = problem
-        toast.open()
-        // Announced from the label: Accessible is not available on a Popup, so
-        // screen readers never heard "Saved" or a save error.
-        toastLabel.Accessible.announce(text, problem ? Accessible.Assertive : Accessible.Polite)
-        if (problem) toastTimer.stop()
-        else toastTimer.restart()
-    }
-    readonly property bool problemShown: toast.opened && toast.problem
-    function closeProblem() { toast.close() }
+    function showProblem(text) { notices.report(text) }
+    readonly property alias notices: notices
 
     Connections {
         target: dialogs.view
@@ -268,50 +257,5 @@ Item {
         AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
     }
 
-    // ---- one message at a time: a short confirmation, or a problem
-    Popup {
-        id: toast
-        property string text: ""
-        property bool problem: false
-        x: Math.round((dialogs.width - width) / 2)
-        y: dialogs.height - height - 56
-        width: Math.min(implicitWidth, 520, dialogs.width - Theme.xxl * 2)
-        padding: Theme.md
-        closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: Theme.inkStrong; radius: Theme.radiusControl }
-        contentItem: RowLayout {
-            spacing: Theme.sm
-            IconImage {
-                Layout.alignment: Qt.AlignTop
-                visible: toast.problem
-                source: Theme.icon("warning")
-                sourceSize.width: 18
-                sourceSize.height: 18
-                color: Theme.raised
-            }
-            Label {
-                id: toastLabel
-                Layout.fillWidth: true
-                text: toast.text
-                color: Theme.raised
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignLeft
-            }
-            AtlasIconButton {
-                Layout.alignment: Qt.AlignTop
-                visible: toast.problem
-                implicitWidth: Theme.touch ? 40 : 24
-                implicitHeight: Theme.touch ? 40 : 24
-                iconSize: 14
-                cornerRadius: Theme.radiusSmall
-                iconName: "dismiss"
-                iconColor: Theme.raised
-                hoverColor: Qt.alpha(Theme.raised, 0.2)
-                text: I18n.t("action.close")
-                onClicked: toast.close()
-            }
-        }
-        // Long enough to read: about fifteen letters a second.
-        Timer { id: toastTimer; interval: Math.max(2500, 1000 + toast.text.length * 65); onTriggered: toast.close() }
-    }
+    Notices { id: notices }
 }

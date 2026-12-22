@@ -153,7 +153,7 @@ ApplicationWindow {
         draft.bookView = preferences.bookView
         draft.snapshotDpi = preferences.snapshotDpi
         draft.recentLimit = preferences.recentLimit
-        draft.language = preferences.language
+        draft.language = preferences.languageChoice
         draft.themeMode = preferences.themeMode
         draft.skin = preferences.skin
         draft.themeColor = preferences.themeColor
@@ -201,7 +201,7 @@ ApplicationWindow {
         || draft.bookView !== preferences.bookView
         || draft.snapshotDpi !== preferences.snapshotDpi
         || draft.recentLimit !== preferences.recentLimit
-        || draft.language !== preferences.language
+        || draft.language !== preferences.languageChoice
         || draft.themeMode !== preferences.themeMode
         || draft.skin !== preferences.skin
         || draft.themeColor !== preferences.themeColor
@@ -525,6 +525,11 @@ ApplicationWindow {
                             SettingsPage {
                                 SettingsGroup {
                                     title: I18n.t("prefs.languageGroup")
+                                    AtlasRadioButton {
+                                        text: I18n.t("prefs.languageSystem", I18n.languages.find(l => l.code === preferences.windowsLanguage).name)
+                                        checked: draft.language === "system"
+                                        onClicked: draft.language = "system"
+                                    }
                                     Repeater {
                                         model: I18n.languages
                                         delegate: AtlasRadioButton {

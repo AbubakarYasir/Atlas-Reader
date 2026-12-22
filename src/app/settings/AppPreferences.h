@@ -20,6 +20,8 @@ namespace atlas::app {
 class AppPreferences final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+    Q_PROPERTY(QString languageChoice READ languageChoice WRITE setLanguage NOTIFY languageChanged) // or "system"
+    Q_PROPERTY(QString windowsLanguage READ windowsLanguage CONSTANT)
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
     Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
@@ -111,7 +113,11 @@ public:
     explicit AppPreferences(QString settingsFile, QObject* parent = nullptr);
 
     [[nodiscard]] QString language() const { return language_; }
-    void setLanguage(const QString& language);
+    [[nodiscard]] QString languageChoice() const { return languageChoice_; }
+    void setLanguage(const QString& language); // en, ar, ur, or "system" for the language of Windows
+    // The first of the reader's Windows languages that Atlas speaks.
+    [[nodiscard]] static QString firstKnownLanguage(const QStringList& windowsLanguages);
+    [[nodiscard]] static QString windowsLanguage();
     [[nodiscard]] QString themeMode() const { return themeMode_; }
     void setThemeMode(const QString& mode);
     [[nodiscard]] bool dark() const;
@@ -346,6 +352,7 @@ private:
 
     QString settingsFile_;
     QString language_{QStringLiteral("en")};
+    QString languageChoice_{QStringLiteral("system")};
     QString themeMode_{QStringLiteral("system")};
     bool touchMode_{};
     QString ownPaper_{QStringLiteral("#e6e6e6")};
@@ -419,7 +426,6 @@ private:
     QStringList trustedSites_;
     bool persist_{true};
     // The user's own choice while a command line one is in use.
-    std::optional<QString> savedLanguage_;
     std::optional<QString> savedThemeMode_;
 };
 

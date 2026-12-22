@@ -308,6 +308,23 @@ int main(int argc, char** argv) {
                     "The Comments and Format panels and the eraser are remembered.");
         }
         {
+            // Nobody has to read English to find the setting for another language.
+            using atlas::app::AppPreferences;
+            require(AppPreferences::firstKnownLanguage({QStringLiteral("ur-PK"), QStringLiteral("en-US")}) == QStringLiteral("ur")
+                        && AppPreferences::firstKnownLanguage({QStringLiteral("fr-FR"), QStringLiteral("ar_EG")}) == QStringLiteral("ar")
+                        && AppPreferences::firstKnownLanguage({QStringLiteral("de")}) == QStringLiteral("en")
+                        && AppPreferences::firstKnownLanguage({QStringLiteral("arn")}) == QStringLiteral("en"),
+                    "The first Windows language that Atlas speaks, or English.");
+            {
+                const QString fresh = dir.filePath(QStringLiteral("first.ini"));
+                AppPreferences first{fresh};
+                require(first.languageChoice() == QStringLiteral("system") && first.language() == AppPreferences::windowsLanguage(),
+                        "The first start speaks the language of Windows.");
+                first.setLanguage(first.language());
+                require(AppPreferences{fresh}.languageChoice() == first.language(), "A language that was picked stays.");
+                first.setLanguage(QStringLiteral("system"));
+                require(AppPreferences{fresh}.languageChoice() == QStringLiteral("system"), "Windows can lead again.");
+            }
             // Starting with a forced language once stopped everything from being saved,
             // so the welcome window came back at every start.
             const QString ini = dir.filePath(QStringLiteral("forced.ini"));

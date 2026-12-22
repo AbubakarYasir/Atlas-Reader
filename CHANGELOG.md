@@ -20,6 +20,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A bookmark that opens a web page, an email address or another PDF now does so when clicked. Programs, scripts and files on other computers are never opened.
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
+- When a book ends Atlas while it opens, its tab comes back at the next start but the book stays closed, so Atlas can always be started again.
+- A problem message stays until you close it; the next message stands above it. "Saving…" stays for as long as the save takes, also when Atlas is waiting to close.
+- Atlas starts in the language of Windows when that is English, Arabic or Urdu, and the Welcome window offers all three.
+- A book that another program holds, an empty file, a damaged PDF and a file that is no PDF each have their own message. All of them were called missing or unreadable.
+- F1 lists the keyboard shortcuts, F4 brings back the panel you used last, Shift+F4 does the same for Search and Format, and a right-click works on the ribbon and the status bar.
 - Updates come in the background and are installed when you close Atlas. No window opens for them. Preferences → Updates can turn this off or let you choose the moment.
 - Import reads the bookmark files (XML) that Foxit exports, with colours, bold and italic.
 - "Don't show this again" in the Welcome window and in the question before the first save, and "Don't ask again for" a site when a web link is opened. Preferences brings each question back.

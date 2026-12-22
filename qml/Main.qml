@@ -114,7 +114,7 @@ ApplicationWindow {
 
     // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
     function nextPart(step) {
-        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts())
+        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts(), [readerDialogs.notices.closeButton])
             .filter(part => part.visible && part.enabled)
         const inside = (item, part) => { for (let up = item; up; up = up.parent) if (up === part) return true; return false }
         const from = parts.findIndex(part => inside(root.activeFocusItem, part))
@@ -338,14 +338,16 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
     Shortcut { sequence: "Ctrl+F11"; onActivated: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false } }
     Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
+    Shortcut { sequence: "F1"; onActivated: shortcutsDialog.open() }
     Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
+    Shortcut { sequence: "Shift+F4"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.toggleRightPanel() }
     Shortcut {
         sequence: "Esc"
-        enabled: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.problemShown || ribbon.card.shown || titleBar.card.shown
+        enabled: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.notices.problemShown || ribbon.card.shown || titleBar.card.shown
             || root.activeViewport !== null && root.activeViewport.autoScrolling
         onActivated: {
             if (ribbon.card.shown || titleBar.card.shown) { ribbon.card.dismiss(); titleBar.card.dismiss(); return }
-            if (readerDialogs.problemShown) { readerDialogs.closeProblem(); return }
+            if (readerDialogs.notices.problemShown) { readerDialogs.notices.closeProblem(); return }
             if (backstage.visible) { backstage.visible = false; return }
             if (ribbon.peek) { ribbon.peek = false; return }
             // What is going on at the page ends first; the next Esc leaves the mode.
@@ -392,6 +394,7 @@ ApplicationWindow {
         }
     }
     ReaderDialogs { id: readerDialogs; z: 50; onCloseCancelled: root.closeAfterSave = false }
+    Binding { target: readerDialogs.notices; property: "busyText"; value: AppState.savesRunning === 0 ? "" : I18n.t(root.closeAfterSave ? "save.thenCloses" : "save.saving") }
 
     // Visual QA (--show): open one surface after startup.
     Timer {
@@ -486,7 +489,16 @@ ApplicationWindow {
     }
     // ADR-0011: first start, updates, and the default-reader state when the
     // user comes back from Windows Settings.
-    WelcomeDialog { id: welcomeDialog }
+    WelcomeDialog {
+        id: welcomeDialog
+        onAddFolderRequested: folderDialog.open()
+        onOpenRequested: pdfDialog.open()
+    }
+    // How the last start ended: a book that ends Atlas is not opened again by itself.
+    Component.onCompleted: {
+        if (readerController.lastEnd === "atStart") readerDialogs.showProblem(I18n.t("start.booksLeftClosed"))
+        else if (readerController.lastEnd === "early") readerDialogs.showToast(I18n.t("start.endedEarly"))
+    }
     UpdateDialog { id: updateDialog }
     Timer {
         interval: 700
@@ -676,6 +688,7 @@ ApplicationWindow {
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onCommandRequested: (command) => root.runCommand(command)
                         onProblemReported: (text) => readerDialogs.showProblem(text)
+                        onProblemSolved: (text) => readerDialogs.notices.solved(text)
                     }
                 }
             }

@@ -117,6 +117,7 @@ const char* openStateName(OpenState state) noexcept {
     case OpenState::ready: return "ready";
     case OpenState::passwordRequired: return "passwordRequired";
     case OpenState::missing: return "missing";
+    case OpenState::noAccess: return "noAccess";
     case OpenState::malformed: return "malformed";
     case OpenState::unsupportedSecurity: return "unsupportedSecurity";
     case OpenState::cancelled: return "cancelled";

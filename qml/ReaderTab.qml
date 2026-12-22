@@ -36,6 +36,7 @@ Rectangle {
     signal toastRequested(string text)
     signal commandRequested(string command)   // one of the window's commands (Main.runCommand)
     signal problemReported(string text)
+    signal problemSolved(string text)
 
     // Ctrl+G also works while the status bar is hidden: it shows until the page box is left.
     function focusPageBox() {
@@ -189,6 +190,7 @@ Rectangle {
     readonly property bool heldOpen: saveRunning || unstored || hub.annotations.storing || bookmarkModel.storing
     property bool closeAsked: false
     onSaveRunningChanged: {
+        AppState.savesRunning += saveRunning ? 1 : -1
         if (saveRunning) saveOk = false
         else askAboutUnstored()
     }
@@ -345,24 +347,27 @@ Rectangle {
     Connections {
         target: bookmarkModel
         function onCopySaved(ok, reason, path) {
-            tab.saveOk = ok
-            if (ok) tab.toastRequested(I18n.t("save.copyDone", path.split(/[\\/]/).pop()))
-            else tab.problemReported(tab.saveMessage(reason))
+            tab.savedAs(ok, reason, I18n.t("save.copyDone", path.split(/[\\/]/).pop()))
         }
+    }
+    property string saveProblem: ""
+    function savedAs(ok, reason, done) {
+        saveOk = ok
+        if (saveProblem.length > 0) problemSolved(saveProblem)
+        saveProblem = ok ? "" : saveMessage(reason)
+        if (ok) toastRequested(done)
+        else problemReported(saveProblem)
     }
     function runSave(removeHidden) {
         tab.saveAsked = true
         tab.saveRemovesHidden = removeHidden
-        tab.toastRequested(I18n.t("save.saving"))
         bookmarkModel.save(removeHidden, hub.annotations)
     }
     Connections {
         target: bookmarkModel
         function onSaveFinished(ok, reason, pdfChanged, added, changed, removed) {
-            tab.saveOk = ok
             if (pdfChanged) readerController.acceptSavedFile(tab.sourcePath)
-            if (ok) tab.toastRequested(I18n.t("save.done"))
-            else tab.problemReported(tab.saveMessage(reason))
+            tab.savedAs(ok, reason, I18n.t("save.done"))
         }
     }
 
@@ -718,8 +723,13 @@ Rectangle {
         preferences.rightPanel = name
     }
     function togglePanels() {
-        if (navPanel === "" || AppState.chromeHidden) openPanel(preferences.navPanel || "bookmarks")
+        if (navPanel === "" || AppState.chromeHidden) openPanel(preferences.navPanel || AppState.lastPanel)
         else preferences.navPanel = ""
+    }
+    function toggleRightPanel() {
+        if (preferences.rightPanel !== "" && !AppState.chromeHidden) { preferences.rightPanel = ""; view.forceActiveFocus() }
+        else if (AppState.lastRightPanel === "search") openSearch()
+        else openRightPanel(AppState.lastRightPanel)
     }
     function openSearch() {
         findBar.visible = false
@@ -743,7 +753,11 @@ Rectangle {
     readonly property string navPanel: narrow && preferences.rightPanel !== "" ? "" : preferences.navPanel
     Connections {
         target: preferences
-        function onNavPanelChanged() { if (tab.visible && tab.narrow && preferences.navPanel !== "") preferences.rightPanel = "" }
+        function onRightPanelChanged() { if (preferences.rightPanel !== "") AppState.lastRightPanel = preferences.rightPanel }
+        function onNavPanelChanged() {
+            if (preferences.navPanel !== "") AppState.lastPanel = preferences.navPanel
+            if (tab.visible && tab.narrow && preferences.navPanel !== "") preferences.rightPanel = ""
+        }
     }
     property var pendingPlace: ({ down: 0, across: 0 })   // the part of that page that was at the top
     function restorePosition() {
@@ -1317,6 +1331,8 @@ Rectangle {
                 : autoHide ? (shown ? Theme.statusBarHeight : 6) : Theme.statusBarHeight
             visible: Layout.preferredHeight > 0
             HoverHandler { id: statusHover }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: statusMenu.popup() }
+            StatusBarMenu { id: statusMenu }
 
         Rectangle {
             anchors.fill: parent
@@ -1583,8 +1599,9 @@ Rectangle {
                 : tab.status === "passwordRequired"
                     ? (tab.detail === "incorrect-password" ? I18n.t("reader.state.wrongPassword") : I18n.t("reader.state.password"))
                 : tab.status === "missing" ? I18n.t("reader.state.missing")
+                : tab.status === "noAccess" ? I18n.t("reader.state.noAccess")
                 : tab.status === "unsupportedSecurity" ? I18n.t("reader.state.unsupportedSecurity")
-                : I18n.t("reader.state.malformed")
+                : I18n.t(tab.detail === "empty-file" ? "reader.state.empty" : tab.detail === "not-pdf" ? "reader.state.notPdf" : "reader.state.malformed")
             color: tab.detail === "incorrect-password" ? Theme.danger : Theme.muted
             font.family: I18n.uiFamily
             font.pixelSize: Theme.fontBody

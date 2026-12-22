@@ -19,6 +19,8 @@ DialogWindow {
         { id: "deselect", key: "action.deselectAll", keys: "Ctrl+Shift+A" },
         { id: "pasteInPlace", key: "comment.pasteInPlace", keys: "Ctrl+Shift+V" },
         { id: "savedStyle", key: "shortcuts.savedStyle", keys: "Shift+1 – 9" },
+        { id: "shortcutList", key: "shortcuts.title", keys: "F1" },
+        { id: "rightPanel", key: "shortcuts.rightPanel", keys: "Shift+F4" },
         { id: "nextPart", key: "shortcuts.nextPart", keys: "F6" },
         { id: "previousPart", key: "shortcuts.previousPart", keys: "Shift+F6" },
         { id: "ribbon", key: "ribbon.collapse", keys: "Ctrl+F11" },
@@ -29,11 +31,11 @@ DialogWindow {
     readonly property var groups: [
         { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveCopy", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "preferences", "exit"] },
         { key: "shortcuts.pages", ids: ["goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "previousView", "nextView", "autoScroll"] },
-        { key: "ribbon.view", ids: ["zoomIn", "zoomOut", "zoomTo", "actualSize", "fitPage", "fitWidth", "fitVisible", "rotateClockwise", "rotateCounterclockwise", "readMode", "fullScreen", "togglePanels", "ribbon"] },
+        { key: "ribbon.view", ids: ["zoomIn", "zoomOut", "zoomTo", "actualSize", "fitPage", "fitWidth", "fitVisible", "rotateClockwise", "rotateCounterclockwise", "readMode", "fullScreen", "togglePanels", "rightPanel", "ribbon"] },
         { key: "ribbon.edit", ids: ["undo", "redo", "copy", "cut", "paste", "pasteInPlace", "selectAll", "deselect", "find", "search", "nextResult", "previousResult", "bookmark"] },
         { key: "shortcuts.tools", ids: ["hand", "selectText", "snapshot", "textCursor"] },
         { key: "ribbon.comment", ids: [] }, // the comment tools, and what is said below
-        { key: "ribbon.accessibility", ids: ["commandSearch", "nextPart", "previousPart", "menu", "leave"] }
+        { key: "ribbon.accessibility", ids: ["shortcutList", "commandSearch", "nextPart", "previousPart", "menu", "leave"] }
     ]
     readonly property var commentIds: ["showComments", "hideComments", "exportComments", "exportHighlights", "savedStyle"]
 

@@ -7,6 +7,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QUrl>
@@ -16,6 +17,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -180,6 +186,36 @@ int main(int argc, char* argv[]) {
                 require(library.rowCount() == 2 && waitForStatus(library, 0, QStringLiteral("ready")),
                     "Opening a book again wakes its tab.");
             }
+            restored.setActiveIndex(0);
+            {
+                // The PC or Atlas stopped: nobody took the mark away.
+                const auto stoppedAt = [&](const char* stage) {
+                    QSettings ini{QDir{profileDirectory}.filePath(QStringLiteral("reader-session.ini")), QSettings::IniFormat};
+                    ini.setValue(QStringLiteral("running"), QString::fromLatin1(stage));
+                };
+                {
+                    atlas::app::ReaderController calm{toPath(profileDirectory)};
+                    require(calm.lastEnd().isEmpty() && calm.activeIndex() == 0, "After a good end nothing is said.");
+                    require(readSettings(profileDirectory).contains("running=starting"), "A start is marked until the books are open.");
+                }
+                require(!readSettings(profileDirectory).contains("running="), "A good end takes the mark away.");
+                stoppedAt("reading");
+                {
+                    atlas::app::ReaderController early{toPath(profileDirectory)};
+                    require(early.lastEnd() == QStringLiteral("early") && early.activeIndex() == 0
+                                && statusAt(early, 0) != QStringLiteral("asleep"), "After an early end the books come back.");
+                }
+                stoppedAt("starting");
+                {
+                    atlas::app::ReaderController guarded{toPath(profileDirectory)};
+                    require(guarded.lastEnd() == QStringLiteral("atStart") && guarded.activeIndex() == -1 && guarded.rowCount() == 2,
+                            "When Atlas ended while its books opened, the tabs come back behind the Library.");
+                    require(statusAt(guarded, 0) == QStringLiteral("asleep") && statusAt(guarded, 1) == QStringLiteral("asleep"),
+                            "and no book is opened, so it can't end Atlas again.");
+                    guarded.setActiveIndex(0);
+                    require(waitForStatus(guarded, 0, QStringLiteral("ready")), "A tab the reader chooses opens its book.");
+                }
+            }
             restored.setRestoreEnabled(false);
             require(!readSettings(profileDirectory).contains("simple.pdf"),
                 "Disabling restoration must remove the stored source paths.");
@@ -192,6 +228,34 @@ int main(int argc, char* argv[]) {
             disabled.openLocalFile(QUrl::fromLocalFile(temp.filePath(QStringLiteral("missing.pdf"))));
             require(waitForStatus(disabled, 0, QStringLiteral("missing")),
                 "A missing direct-open path must produce a recoverable missing state.");
+            {
+                const auto openedAs = [&](const QString& name, const QByteArray& bytes) {
+                    QFile file{temp.filePath(name)};
+                    require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "A test file is written.");
+                    file.close();
+                    atlas::app::ReaderController one{toPath(temp.filePath(name + QStringLiteral("-profile")))};
+                    one.openLocalFile(QUrl::fromLocalFile(file.fileName()));
+                    require(waitForStatus(one, 0, QStringLiteral("malformed")), "A file that is no PDF is refused.");
+                    return detailAt(one, 0);
+                };
+                require(openedAs(QStringLiteral("empty.pdf"), {}) == QStringLiteral("empty-file"), "An empty file is named so.");
+                require(openedAs(QStringLiteral("letter.pdf"), "Dear reader, this is a letter.") == QStringLiteral("not-pdf"), "So is a file of another kind,");
+                require(openedAs(QStringLiteral("cut.pdf"), "%PDF-1.7\n1 0 obj\n<<") == QStringLiteral("damaged-pdf"), "and a PDF that was cut off.");
+#ifdef _WIN32
+                const QString held = temp.filePath(QStringLiteral("held.pdf"));
+                require(QFile::copy(simplePdf, held), "A book is copied.");
+                const HANDLE lock = CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(held).utf16()), GENERIC_READ, 0, nullptr,
+                                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                require(lock != INVALID_HANDLE_VALUE, "Another program holds the book.");
+                atlas::app::ReaderController waiting{toPath(temp.filePath(QStringLiteral("held-profile")))};
+                waiting.openLocalFile(QUrl::fromLocalFile(held));
+                const bool told = waitForStatus(waiting, 0, QStringLiteral("noAccess"));
+                CloseHandle(lock);
+                require(told, "A book another program holds is not called missing.");
+                waiting.retryAt(0);
+                require(waitForStatus(waiting, 0, QStringLiteral("ready")), "Try Again opens it once it is free.");
+#endif
+            }
             disabled.openLocalFile(QUrl{QStringLiteral("https://example.com/untrusted.pdf")});
             require(disabled.rowCount() == 1, "Reader open must not accept network URLs.");
         }

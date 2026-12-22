@@ -839,14 +839,19 @@ Rectangle {
         AtlasMenuSeparator {}
         AtlasMenuItem { text: I18n.t("view.chooseColors"); onTriggered: ribbon.preferencesRequested("accessibility") }
     }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: ribbonMenu.popup() }
+    AtlasMenu {
+        id: ribbonMenu
+        AtlasMenuItem {
+            text: I18n.t("ribbon.collapse") + "\tCtrl+F11"
+            choice: true
+            on: preferences.ribbonCollapsed
+            onTriggered: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false }
+        }
+    }
     AtlasMenu {
         id: viewSettingMenu
-        AtlasMenu {
-            title: I18n.t("cmd.statusBar")
-            AtlasMenuItem { text: I18n.t("cmd.statusShow"); choice: true; on: preferences.statusBarMode === 0; onTriggered: preferences.statusBarMode = 0 }
-            AtlasMenuItem { text: I18n.t("cmd.statusAuto"); choice: true; on: preferences.statusBarMode === 1; onTriggered: preferences.statusBarMode = 1 }
-            AtlasMenuItem { text: I18n.t("cmd.statusHide"); choice: true; on: preferences.statusBarMode === 2; onTriggered: preferences.statusBarMode = 2 }
-        }
+        StatusBarMenu {}
         PanelsMenu {}
         AtlasMenuItem { text: I18n.t("cmd.pageGaps"); choice: true; on: preferences.pageGaps; onTriggered: preferences.pageGaps = !preferences.pageGaps }
         AtlasMenuItem { iconName: "library"; text: I18n.t("nav.library"); onTriggered: readerController.showLibrary() }

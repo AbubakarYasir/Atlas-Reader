@@ -103,7 +103,9 @@ QVariantMap cleanAutoBookmarks(const QVariantMap& choices) {
 AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     : QObject{parent}, settingsFile_{std::move(settingsFile)} {
     const QSettings settings{settingsFile_, QSettings::IniFormat};
-    language_ = normalizedLanguage(settings.value(QStringLiteral("language"), language_).toString());
+    if (const QString saved = settings.value(QStringLiteral("language")).toString(); !saved.isEmpty() && saved != languageChoice_)
+        languageChoice_ = normalizedLanguage(saved);
+    language_ = languageChoice_ == QStringLiteral("system") ? windowsLanguage() : languageChoice_;
     themeMode_ = normalizedThemeMode(settings.value(QStringLiteral("theme"), themeMode_).toString());
     touchMode_ = settings.value(QStringLiteral("touchMode"), false).toBool();
     readingColors_ = numberIn(settings, QStringLiteral("readingColors"), 0, 0, 5);
@@ -229,10 +231,22 @@ QString AppPreferences::normalizedThemeMode(const QString& value) {
     return QStringLiteral("system");
 }
 
+QString AppPreferences::firstKnownLanguage(const QStringList& windowsLanguages) {
+    for (const QString& name : windowsLanguages) {
+        const QString code = name.section(QLatin1Char('-'), 0, 0).section(QLatin1Char('_'), 0, 0).toLower();
+        if (normalizedLanguage(code) == code) return code;
+    }
+    return QStringLiteral("en");
+}
+
+QString AppPreferences::windowsLanguage() { return firstKnownLanguage(QLocale::system().uiLanguages()); }
+
 void AppPreferences::setLanguage(const QString& language) {
-    const QString code = normalizedLanguage(language);
-    if (code == language_ && !savedLanguage_) return;
-    savedLanguage_.reset();
+    const bool system = language == QStringLiteral("system");
+    const QString code = system ? windowsLanguage() : normalizedLanguage(language);
+    const QString choice = system ? language : code;
+    if (code == language_ && choice == languageChoice_) return;
+    languageChoice_ = choice;
     language_ = code;
     applyLayoutDirection();
     save();
@@ -817,7 +831,6 @@ bool AppPreferences::hasHistory() const {
 }
 
 void AppPreferences::overrideLanguage(const QString& language) {
-    if (!savedLanguage_) savedLanguage_ = language_;
     language_ = normalizedLanguage(language);
     applyLayoutDirection();
     emit languageChanged();
@@ -856,7 +869,7 @@ void AppPreferences::saveWindowPlace(const QRect& place, bool maximized) {
 void AppPreferences::save() const {
     if (!persist_) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
-    settings.setValue(QStringLiteral("language"), savedLanguage_.value_or(language_));
+    settings.setValue(QStringLiteral("language"), languageChoice_);
     settings.setValue(QStringLiteral("theme"), savedThemeMode_.value_or(themeMode_));
     settings.setValue(QStringLiteral("touchMode"), touchMode_);
     settings.setValue(QStringLiteral("readingColors"), readingColors_);

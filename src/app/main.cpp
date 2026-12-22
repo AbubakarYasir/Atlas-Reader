@@ -383,7 +383,7 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
     atlas::app::WindowFrame windowFrame;
     atlas::app::UpdateService updates(QGuiApplication::applicationVersion(), preferences, systemIntegration);
 
-    QObject::connect(&app, &QGuiApplication::commitDataRequest, &updates, [&updates](QSessionManager&) { updates.sessionEnds(); },
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, &updates, [&updates, &readerController](QSessionManager&) { readerController.endsWell(); updates.sessionEnds(); },
                      Qt::DirectConnection);
 
     // Declared after the objects it exposes so it is destroyed first: QML

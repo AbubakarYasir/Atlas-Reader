@@ -10,6 +10,10 @@ QtObject {
     property var bookHit: null      // a result in another book, for the tab that shows it
     property bool textCursor: false // the arrow keys go through the text (F7)
     property bool fullScreen: false
+    property int savesRunning: 0
+    // What F4 and Shift+F4 bring back.
+    property string lastPanel: "bookmarks"
+    property string lastRightPanel: "search"
     readonly property bool chromeHidden: readMode || fullScreen
     // The number printed on a page where the PDF has its own numbering, as in the page box.
     function pageLabel(view, page) {

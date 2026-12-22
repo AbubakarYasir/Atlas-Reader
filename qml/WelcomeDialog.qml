@@ -11,6 +11,8 @@ DialogWindow {
     bodyWidth: 492
     closePolicy: Popup.CloseOnEscape
     onClosed: updates.checkIfDue()
+    signal addFolderRequested()
+    signal openRequested()
 
     body: ColumnLayout {
         Accessible.role: Accessible.Dialog
@@ -43,6 +45,22 @@ DialogWindow {
             color: Theme.ink
             wrapMode: Text.WordWrap
         }
+        Flow { // each name in its own script, for a reader who knows only that one
+            Layout.fillWidth: true
+            spacing: Theme.lg
+            Accessible.role: Accessible.Grouping
+            Accessible.name: I18n.t("prefs.languageGroup")
+            Repeater {
+                model: I18n.languages
+                delegate: AtlasRadioButton {
+                    required property var modelData
+                    text: modelData.name
+                    font.family: modelData.code === "ur" ? I18n.urduFamily : modelData.code === "ar" ? I18n.arabicFamily : I18n.systemFamily
+                    checked: preferences.language === modelData.code
+                    onClicked: preferences.language = modelData.code
+                }
+            }
+        }
         FieldGroup {
             visible: atlasSystem.supported && atlasSystem.installed
             title: I18n.t("defaultApp.group")
@@ -64,12 +82,17 @@ DialogWindow {
             checked: !preferences.welcomeAgain
             onToggled: preferences.welcomeAgain = !checked
         }
-        AtlasButton {
-            id: startButton
+        RowLayout {
             Layout.alignment: Qt.AlignRight
-            kind: "primary"
-            text: I18n.t("welcome.start")
-            onClicked: dialog.close()
+            spacing: Theme.sm
+            AtlasButton { text: I18n.t("library.addFolder"); onClicked: { dialog.close(); dialog.addFolderRequested() } }
+            AtlasButton { text: I18n.t("action.openPdf"); onClicked: { dialog.close(); dialog.openRequested() } }
+            AtlasButton {
+                id: startButton
+                kind: "primary"
+                text: I18n.t("welcome.start")
+                onClicked: dialog.close()
+            }
         }
     }
     // Seen is seen, also when Atlas is ended from outside while it is open.

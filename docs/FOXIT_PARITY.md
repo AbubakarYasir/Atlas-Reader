@@ -403,7 +403,8 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add Folder moves to **Ctrl+Shift+O** |
 | Ctrl+Q | none | Exit |
 | Ctrl+F11 | none | Collapse / pin the ribbon |
-| F4 | none | Show / hide navigation panels |
+| F4 | none | Show / hide navigation panels, the last one used |
+| Shift+F4 | none | Show / hide Search or Format, the last one used |
 | Alt+3 / Alt+6 / Alt+7 | none | Hand / Select Text / SnapShot (done) |
 | Ctrl+3 | none | Fit Visible (done) |
 | Ctrl+M | none | Zoom To (done) |

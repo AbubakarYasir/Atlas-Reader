@@ -10,6 +10,7 @@
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/document/QpdfAnnotationReader.h"
+#include "app/document/QpdfOutlineWriter.h"
 #include "app/index/SqliteLibraryIndex.h"
 #include "app/reader/DocumentTextWorker.h"
 #include "core/annotations/AnnotationReconcile.h"
@@ -19,8 +20,13 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPdfDocument>
 #include <QPdfDocumentRenderOptions>
+#include <QProcess>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -31,6 +37,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -286,6 +293,72 @@ void requireAllSaved(Book& book, std::size_t count, const std::string& where) {
     for (const Annotation* a : all) require(a->state == StorageState::embedded, where + ": every comment is in the PDF.");
 }
 
+// The unpacked content of every stream in the file: page text, pictures, fonts.
+std::multiset<QByteArray> contents(const QString& path, const QString& password) {
+    QProcess qpdf;
+    qpdf.start(atlas::app::QpdfInspector::locate(),
+               {QStringLiteral("--password=") + password, QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"),
+                QStringLiteral("--json-stream-data=inline"), QStringLiteral("--decode-level=generalized"), path});
+    require(qpdf.waitForFinished(60000), "qpdf lists the streams");
+    const auto document = QJsonDocument::fromJson(qpdf.readAllStandardOutput());
+    const QJsonObject objects = document.object().value(QStringLiteral("qpdf")).toArray().at(1).toObject();
+    require(!objects.isEmpty(), "qpdf lists the objects");
+    // From the trailer down: a save may drop leftovers that nothing in the book uses.
+    std::multiset<QByteArray> found;
+    QSet<QString> seen;
+    std::vector<QJsonValue> todo{objects.value(QStringLiteral("trailer"))};
+    while (!todo.empty()) {
+        const QJsonValue value = todo.back();
+        todo.pop_back();
+        if (value.isArray()) {
+            for (const auto& item : value.toArray()) todo.push_back(item);
+        } else if (value.isObject()) {
+            const QJsonObject object = value.toObject();
+            for (const auto& item : object) todo.push_back(item);
+            const auto data = object.value(QStringLiteral("data"));
+            if (object.contains(QStringLiteral("dict")) && data.isString())
+                found.insert(QCryptographicHash::hash(data.toString().toLatin1(), QCryptographicHash::Sha256));
+        } else if (value.toString().endsWith(QStringLiteral(" R"))) {
+            const QString key = QStringLiteral("obj:") + value.toString();
+            if (objects.contains(key) && !seen.contains(key)) {
+                seen.insert(key);
+                todo.push_back(objects.value(key));
+            }
+        }
+    }
+    return found;
+}
+
+void requireContentsKept(const QString& before, const QString& after, const QString& password, const std::string& name) {
+    const auto old = contents(before, password);
+    const auto now = contents(after, password);
+    require(std::includes(now.begin(), now.end(), old.begin(), old.end()), name + ": a save changed something in the book itself.");
+}
+
+// Optional: ATLAS_LOCAL_PDFS names a folder of real PDFs, copied before use.
+// Files are numbered: names never reach a log.
+void checkLocalFiles() {
+    int number = 0, kept = 0, refused = 0, large = 0;
+    for (const auto& info : QDir{qEnvironmentVariable("ATLAS_LOCAL_PDFS")}.entryInfoList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name)) {
+        const std::string name = "file " + std::to_string(++number);
+        if (info.size() > 8 * 1024 * 1024) { ++large; continue; }
+        Book book{info.absoluteFilePath()};
+        const auto before = book.editor.all(true).size();
+        const auto mine = everyKind(0);
+        for (auto a : mine) book.add(std::move(a));
+        const auto saved = book.save();
+        if (!saved.ok) {
+            ++refused;
+            std::cout << name << " refused: " << saved.reason.toStdString() << '\n';
+            continue;
+        }
+        requireAllSaved(book, before + mine.size(), name);
+        requireContentsKept(info.absoluteFilePath(), book.pdf, {}, name);
+        ++kept;
+    }
+    std::cout << "local files: " << kept << " saved and unchanged inside, " << refused << " refused, " << large << " too large for this check\n";
+}
+
 void checkEveryKind(const QString& source, const QString& password = {}) {
     const std::string name = QFileInfo{source}.baseName().toStdString();
     Book book{source, password};
@@ -308,6 +381,7 @@ void checkEveryKind(const QString& source, const QString& password = {}) {
     require(saved.ok, name + ": the save succeeds: " + saved.reason.toStdString());
     require(saved.commentsAdded == static_cast<int>(mine.size()), name + ": every comment was written.");
     requireAllSaved(book, before + mine.size(), name);
+    requireContentsKept(original, book.pdf, password, name);
     for (const auto& [id, was] : mine) {
         const Annotation* now = book.editor.find(id);
         require(now != nullptr, name + ": a comment keeps its ID.");
@@ -548,6 +622,26 @@ void checkOnlyWhatChanged() {
     require(sha(book.pdf) == original, "And changes nothing.");
 }
 
+// The same book with its objects packed together, as most programs write them.
+// qpdf 12.4.1 lost a change to a packed object, so such books refused every save.
+void checkPacked() {
+    QTemporaryDir dir;
+    for (const char* name : {"A001_simple_text.pdf", "A003_outlines_links.pdf", "A020_annotations.pdf"}) {
+        const QString packed = dir.filePath(QString::fromLatin1(name));
+        require(QProcess::execute(atlas::app::QpdfInspector::locate(), {QStringLiteral("--object-streams=generate"), fixture(name), packed}) == 0,
+                "qpdf packs the objects");
+        checkEveryKind(packed);
+    }
+}
+
+void checkNumbers() {
+    atlas::app::PdfSourceOutline source;
+    const QByteArray update = atlas::app::QpdfOutlineWriter::updateDocument(
+        source, {{QStringLiteral("obj:1 0 R"), QJsonArray{1.5e-7, -2e-9, 1e21, 0.25, QStringLiteral("u:1.5e-07 \\\" 2e-9")}}});
+    require(update.contains("[0.00000015,-0.000000002,1000000000000000000000,0.25,"), "Numbers are written in full: " + update.toStdString());
+    require(update.contains("u:1.5e-07 \\\\\\\" 2e-9"), "Words are left as they are: " + update.toStdString());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -556,10 +650,16 @@ int main(int argc, char** argv) {
 #endif
     QGuiApplication app{argc, argv};
     try {
+        if (qEnvironmentVariableIsSet("ATLAS_LOCAL_PDFS")) {
+            checkLocalFiles();
+            return EXIT_SUCCESS;
+        }
         for (const char* name : {"A001_simple_text.pdf", "A002_geometry_labels.pdf", "A003_outlines_links.pdf", "A011_visual_geometry.pdf",
                                  "A013_image_only.pdf", "A020_annotations.pdf"}) {
             checkEveryKind(fixture(name));
         }
+        checkPacked();
+        checkNumbers();
         checkChanges();
         checkFailures();
         checkCopies();

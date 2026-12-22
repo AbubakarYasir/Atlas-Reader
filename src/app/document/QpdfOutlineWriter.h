@@ -59,6 +59,7 @@ struct PdfSourceOutline final {
     QJsonObject outlinesDict;              // the old /Outlines dictionary (other keys are kept)
     QJsonObject json;                      // qpdf's whole output
     qpdfjson::Objects objects;
+    QHash<QString, int> packedIn;          // "obj:N 0 R" → the object stream it is stored in
     QJsonObject trailer;
     QJsonObject preservation;              // everything a save must not change (refs normalized)
 };
@@ -85,6 +86,8 @@ public:
     // The page's content streams, and what drawings added to a page are called.
     [[nodiscard]] static QJsonArray pageContents(const PdfSourceOutline& source, const QJsonObject& page);
     [[nodiscard]] static QString flattenedName();
+    // Adds unchanged copies of the objects packed together with a changed one:
+    // qpdf before 12.4.3 loses a change when it reads that object stream later.
     [[nodiscard]] static QByteArray updateDocument(const PdfSourceOutline& source, const QJsonObject& objects);
     // What a save must leave alone, apart from what `mask` lets it change.
     [[nodiscard]] static QJsonObject preservationOf(const PdfSourceOutline& source, const AnnotsMask& mask = {});

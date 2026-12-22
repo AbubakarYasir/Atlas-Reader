@@ -8,6 +8,9 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QFile>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 #include <cmath>
@@ -376,6 +379,30 @@ QJsonObject QpdfOutlineWriter::preservationOf(const PdfSourceOutline& source, co
     return preservation;
 }
 
+namespace {
+// qpdf keeps five decimals of a number written as 1.5e-07, so none is.
+QByteArray plainNumbers(const QByteArray& json) {
+    QByteArray out;
+    out.reserve(json.size());
+    bool inString = false;
+    for (qsizetype i = 0; i < json.size(); ++i) {
+        const char c = json[i];
+        if (inString || !(c == '-' || (c >= '0' && c <= '9'))) {
+            out += c;
+            if (inString && c == '\\') out += json[++i];
+            else if (c == '"') inString = !inString;
+            continue;
+        }
+        const qsizetype start = i;
+        while (i + 1 < json.size() && QByteArrayView("0123456789+-.eE").contains(json[i + 1])) ++i;
+        const QByteArray number = json.mid(start, i + 1 - start);
+        out += number.contains('e') || number.contains('E')
+            ? QByteArray::number(number.toDouble(), 'f', QLocale::FloatingPointShortest) : number;
+    }
+    return out;
+}
+} // namespace
+
 PdfSourceOutline QpdfOutlineWriter::read(const QString& qpdf, const QString& path, const QString& password) {
     const Run run = runQpdf(qpdf,
                             {QStringLiteral("--json=2"), QStringLiteral("--json-key=outlines"),
@@ -386,7 +413,20 @@ PdfSourceOutline QpdfOutlineWriter::read(const QString& qpdf, const QString& pat
         out.error = run.exitCode < 0 ? QStringLiteral("qpdfUnavailable") : QStringLiteral("unreadable");
         return out;
     }
-    return parse(run.output);
+    PdfSourceOutline out = parse(run.output);
+    const bool packed = std::any_of(out.objects.map.begin(), out.objects.map.end(), [](const QJsonValue& object) {
+        return object.toObject().value(QStringLiteral("stream")).toObject().value(QStringLiteral("dict")).toObject()
+                   .value(QStringLiteral("/Type")).toString() == QStringLiteral("/ObjStm");
+    });
+    if (out.ok && packed) {
+        static const QRegularExpression entry{QStringLiteral("(\\d+)/0: compressed; stream = (\\d+)")};
+        const QString table = QString::fromLatin1(runQpdf(qpdf, {QStringLiteral("--show-xref")}, {path}, password).output);
+        for (auto match = entry.globalMatch(table); match.hasNext();) {
+            const auto found = match.next();
+            out.packedIn.insert(QStringLiteral("obj:%1 0 R").arg(found.captured(1)), found.captured(2).toInt());
+        }
+    }
+    return out;
 }
 
 QString QpdfOutlineWriter::flattenedName() { return QStringLiteral("/AtlasComment"); }
@@ -397,7 +437,17 @@ QJsonArray QpdfOutlineWriter::pageContents(const PdfSourceOutline& source, const
 
 QByteArray QpdfOutlineWriter::updateDocument(const PdfSourceOutline& source, const QJsonObject& objects) {
     const QJsonObject header{{QStringLiteral("jsonversion"), 2}, {QStringLiteral("maxobjectid"), source.maxObjectId}};
-    return QJsonDocument{QJsonObject{{QStringLiteral("qpdf"), QJsonArray{header, objects}}}}.toJson(QJsonDocument::Compact);
+    QSet<int> touched;
+    for (auto it = objects.begin(); it != objects.end(); ++it) {
+        if (const auto home = source.packedIn.find(it.key()); home != source.packedIn.end()) touched.insert(home.value());
+    }
+    QJsonObject all = objects;
+    for (auto it = source.packedIn.begin(); it != source.packedIn.end(); ++it) {
+        if (!touched.contains(it.value()) || all.contains(it.key())) continue;
+        if (const auto unchanged = source.objects.map.find(it.key()); unchanged != source.objects.map.end())
+            all.insert(it.key(), unchanged.value());
+    }
+    return plainNumbers(QJsonDocument{QJsonObject{{QStringLiteral("qpdf"), QJsonArray{header, all}}}}.toJson(QJsonDocument::Compact));
 }
 
 std::optional<QByteArray> QpdfOutlineWriter::buildUpdate(const PdfSourceOutline& source,

@@ -788,6 +788,7 @@ void BookmarkModel::open(BookmarkService::OpenChoice choice) {
                                : result.status == Status::differentBook ? QStringLiteral("differentBook")
                                : result.status == Status::outlineUnsupported
                                    ? QStringLiteral("outlineUnsupported")
+                               : result.status == Status::partMissing ? QStringLiteral("partMissing")
                                    : QStringLiteral("storageError");
         setStatus(QStringLiteral("readOnly"), reason);
     }, choice);

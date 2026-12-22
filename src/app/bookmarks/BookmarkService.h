@@ -30,6 +30,7 @@ struct BookmarkOpenResult final {
         notInLibrary,       // no library document at this path: read-only outline
         ambiguous,          // more than one library document at this path: read-only
         outlineUnsupported, // the PDF's outline breaks overlay limits: read-only
+        partMissing,        // Atlas's own qpdf is gone, so no PDF's outline can be read
         storageError,       // the profile could not be read: read-only
         recoveryRequired,   // unresolved interrupted save; preserve local research
         recoveredReopen,    // original restored; reader must reload its PDF

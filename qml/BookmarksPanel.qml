@@ -359,7 +359,7 @@ Rectangle {
             text: panel.bookmarks.status === "loading" || panel.pagesFailed ? ""
                   : panel.bookmarks.totalCount === 0
                     ? (panel.canEdit ? I18n.t("bookmarks.empty")
-                       : panel.bookmarks.statusReason === "outlineUnsupported" ? "" : I18n.t("bookmarks.none"))
+                       : ["outlineUnsupported", "partMissing"].includes(panel.bookmarks.statusReason) ? "" : I18n.t("bookmarks.none"))
                   : panel.bookmarks.filter.length > 0 && list.count === 0 ? I18n.t("bookmarks.noMatches") : ""
         }
         AtlasSpinner {

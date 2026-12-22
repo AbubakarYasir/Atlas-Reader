@@ -607,6 +607,26 @@ void checkReadOnly() {
                 refusals.reasons == QStringList{QStringLiteral("readOnly")},
             "Read-only books refuse edits with a reason.");
 
+    // Bookmarks nobody could read: the book is blamed only when Atlas has all its own parts.
+    {
+        const QByteArray qpdf = qgetenv("ATLAS_QPDF"), path = qgetenv("PATH");
+        const QVariantList unread{QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
+        const auto reason = [&](const QByteArray& program) {
+            qputenv("ATLAS_QPDF", program);
+            BookmarkModel unreadable;
+            unreadable.setService(&service);
+            unreadable.attach(qpath(profile.stranger), unread);
+            waitFor([&] { return unreadable.status() == QStringLiteral("readOnly"); }, "an unreadable outline");
+            return unreadable.statusReason();
+        };
+        qputenv("PATH", "");
+        const QString without = reason({}), with = reason(QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("ATLAS_QPDF", qpdf);
+        qputenv("PATH", path);
+        require(without == QStringLiteral("partMissing"), "Without qpdf the PDF is not blamed: " + without.toStdString());
+        require(with == QStringLiteral("outlineUnsupported"), "With it, it is the PDF's outline: " + with.toStdString());
+    }
+
     // Two library documents at one path: ambiguous, never guessed.
     {
         atlas::index::SqliteLibraryIndex index{profile.database};
@@ -757,6 +777,7 @@ void checkQueuedWritesAndRecovery() {
 void runSql(const Profile& profile, const char* sql) {
     sqlite3* db = nullptr;
     require(sqlite3_open(atlas::storage::pathToUtf8(profile.database).c_str(), &db) == SQLITE_OK, "open");
+    sqlite3_busy_timeout(db, 5000); // the worker may still be writing
     atlas::storage::execute(db, sql);
     sqlite3_close(db);
 }

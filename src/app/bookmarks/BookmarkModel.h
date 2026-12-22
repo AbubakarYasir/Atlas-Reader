@@ -40,7 +40,8 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(atlas::app::BookmarkService* service READ service WRITE setService NOTIFY serviceChanged)
     // "none", "loading", "editable", "readOnly"
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
-    // Why it is read-only: "notInLibrary", "ambiguous", "outlineUnsupported", "storageError", or "".
+    // Why it is read-only: "notInLibrary", "ambiguous", "outlineUnsupported", "partMissing",
+    // "storageError", or "".
     Q_PROPERTY(QString statusReason READ statusReason NOTIFY statusChanged)
     // The PDF's outline differs from the one Atlas last read (reconciled in N5.4).
     Q_PROPERTY(bool outlineChangedOutside READ outlineChangedOutside NOTIFY statusChanged)

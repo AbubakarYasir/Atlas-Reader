@@ -31,7 +31,7 @@ DYNAMIC = {
     "autoBookmarks.applyTo.": ["all", "even", "odd"],
     "view.colors.": ["0", "1", "2", "3", "4", "5", "6", "7"],
     "bookmarks.state.": ["embedded", "local_only", "pending_embed", "local_override", "locally_hidden", "conflict"],
-    "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "storageError", "recoveryRequired", "recoveredReopen", "differentBook"],
+    "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "partMissing", "storageError", "recoveryRequired", "recoveredReopen", "differentBook"],
     "recovery.failed.": ["busy", "backupMissing", "notSafe", "copyFailed", "replaceFailed", "noJournal", "other"],
     "exchange.error.": ["notJson", "wrongFormat", "newerVersion", "badVersion", "tooLarge", "tooMany", "tooDeep",
                         "badItem", "unreadable", "writeFailed", "nothing", "noSelection"],

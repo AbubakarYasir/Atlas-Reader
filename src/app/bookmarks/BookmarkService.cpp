@@ -1,6 +1,7 @@
 #include "app/bookmarks/BookmarkService.h"
 
 #include "app/bookmarks/OutlineSafeSave.h"
+#include "app/document/DocumentCapabilityCheck.h"
 #include "app/document/PdfFileId.h"
 #include "app/index/NativeFileIdentityProvider.h"
 #include "app/index/SqliteLibraryIndex.h"
@@ -240,7 +241,7 @@ BookmarkOpenResult BookmarkService::Storage::openBook(const QString& path, const
     library->noteFileIdentity(result.documentId, source, identity);
     library->recordOpened(result.documentId, QDateTime::currentMSecsSinceEpoch());
     if (!outline.isEmpty() && !result.base) {
-        result.status = Status::outlineUnsupported;
+        result.status = QpdfInspector::locate().isEmpty() ? Status::partMissing : Status::outlineUnsupported;
         return result;
     }
 

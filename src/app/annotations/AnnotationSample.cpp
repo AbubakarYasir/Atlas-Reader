@@ -92,7 +92,9 @@ void AnnotationSample::paint(QPainter* painter) {
         painter->setPen(QColor{0x13, 0x13, 0x13});
         painter->drawText(QPointF{}, words_);
         painter->restore();
-        sample->quads = {quadFromRect({at.left() / size.width, at.top() / size.height, at.right() / size.width, at.bottom() / size.height})};
+        if (sample->kind == Kind::caret) sample->rect = caretOnLine(at.right(), at.top(), at.bottom(), size.width, size.height);
+        if (tool_ != QStringLiteral("insertText"))
+            sample->quads = {quadFromRect({at.left() / size.width, at.top() / size.height, at.right() / size.width, at.bottom() / size.height})};
         break;
     }
     }

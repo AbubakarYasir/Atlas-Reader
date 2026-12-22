@@ -59,10 +59,25 @@ std::u16string toU16(const QString& text) {
     return std::u16string{reinterpret_cast<const char16_t*>(text.utf16()), static_cast<std::size_t>(text.size())};
 }
 
+// The engine gives a box for every letter or word. Those that stand beside each other make a line;
+// a gap much wider than the line is high divides two columns.
 QVariantList rectsOf(const QPdfSelection& selection) {
-    QVariantList rects;
-    for (const QPolygonF& polygon : selection.bounds()) rects.push_back(polygon.boundingRect());
-    return rects;
+    std::vector<QRectF> lines;
+    for (const QPolygonF& polygon : selection.bounds()) {
+        const QRectF box = polygon.boundingRect();
+        if (box.isEmpty()) continue;
+        if (!lines.empty()) {
+            QRectF& line = lines.back();
+            const qreal shared = std::min(line.bottom(), box.bottom()) - std::max(line.top(), box.top());
+            const qreal gap = std::max(line.left(), box.left()) - std::min(line.right(), box.right());
+            if (shared >= std::min(line.height(), box.height()) / 2 && gap < 1.5 * std::max(line.height(), box.height())) {
+                line |= box;
+                continue;
+            }
+        }
+        lines.push_back(box);
+    }
+    return {lines.begin(), lines.end()};
 }
 
 // Validate raw tree links before Qt constructs its eager bookmark model. Qt's

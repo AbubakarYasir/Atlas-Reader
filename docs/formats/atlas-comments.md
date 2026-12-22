@@ -23,20 +23,20 @@ A comment:
 | Member | When | Meaning |
 |---|---|---|
 | `id` | always | Atlas ID. Unique in the file. |
-| `kind` | always | `ink`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `freeText`, `line`, `arrow`, `polyline`, `rectangle`, `ellipse`, `polygon` or `other`. What each can do: [annotation-types.md](annotation-types.md). |
+| `kind` | always | `ink`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `freeText`, `line`, `arrow`, `polyline`, `rectangle`, `ellipse`, `polygon`, `caret` (where words go in) or `other`. What each can do: [annotation-types.md](annotation-types.md). |
 | `page` | always | Page index from 0. |
 | `color` | always | `#rrggbb`. |
 | `opacity` | always | 0 to 1. |
 | `replyTo` | replies | `id` of the comment it answers. It may be missing from a file of selected comments. |
 | `group` | grouped comments | The same text for all comments of one group on a page: the `id` of one of them. |
 | `contents` | when written | The note. |
-| `markedText` | text marks | The words under the mark. Left out when the PDF does not allow copying. |
+| `markedText` | text marks, and a caret that replaces words | The words under the mark. Left out when the PDF does not allow copying. |
 | `author`, `created`, `modified` | when known | Times are ISO 8601. |
 | `subject` | when written | What the comment is about. |
 | `status` | reviewed comments | `accepted`, `rejected`, `cancelled`, `completed`, `deferred` or `future`. |
 | `checked` | comments with a checkmark | `true`. |
 | `statusBy`, `statusAt`, `checkedBy`, `checkedAt` | when known | Who said it last, and when (ISO 8601). |
-| `quads` | text marks | One `[topLeft, topRight, bottomRight, bottomLeft]` for each line of text. |
+| `quads` | text marks, and a caret that replaces words | One `[topLeft, topRight, bottomRight, bottomLeft]` for each line of text. |
 | `strokes` | ink | `{points, pressure}`. `pressure` has one value from 0 to 1 for each point, and is there only when a pen gave it. |
 | `from`, `to` | line, arrow | The two ends. |
 | `points` | polygon, polyline | The corners in order. A polygon goes back to the first. |

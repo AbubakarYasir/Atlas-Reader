@@ -17,8 +17,10 @@
 #include <QString>
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace atlas::app {
@@ -46,6 +48,9 @@ struct PdfAnnotations final {
     std::vector<annotations::Annotation> annotations;
     // The PDF's own keys for a border, fill or callout Atlas does not draw, by pdfRef.
     std::unordered_map<std::string, QJsonObject> unknownLooks;
+    // Words struck out to be replaced are one comment with the mark for the new ones, and not listed:
+    // page and place of the mark, and the place of the strikeout.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> struck;
     std::vector<PdfReviewMark> reviewMarks; // the later one counts; Annotation::review has the outcome
 };
 

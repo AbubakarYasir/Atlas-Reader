@@ -96,7 +96,9 @@ QCursor textPointer(const QUrl& tool, double dpr) {
 }
 
 bool isPlaced(int tool) { return tool >= ReaderViewport::SelectAnnotationTool; }
-bool isTextMarkupTool(int tool) { return tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool; }
+bool isTextMarkupTool(int tool) {
+    return (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool) || tool == ReaderViewport::ReplaceTextTool;
+}
 
 // The comment is what this tool makes.
 bool madeBy(int tool, const Annotation& a) {
@@ -109,6 +111,8 @@ bool madeBy(int tool, const Annotation& a) {
     case ReaderViewport::UnderlineTool: return a.kind == Kind::underline;
     case ReaderViewport::StrikeoutTool: return a.kind == Kind::strikeout;
     case ReaderViewport::SquigglyTool: return a.kind == Kind::squiggly;
+    case ReaderViewport::ReplaceTextTool: return a.kind == Kind::caret && !a.quads.empty();
+    case ReaderViewport::InsertTextTool: return a.kind == Kind::caret && a.quads.empty();
     case ReaderViewport::LineTool: return a.kind == Kind::line;
     case ReaderViewport::ArrowTool: return a.kind == Kind::arrow;
     case ReaderViewport::RectangleTool: return a.kind == Kind::rectangle;
@@ -129,6 +133,7 @@ Kind markupKind(int tool) {
     case ReaderViewport::UnderlineTool: return Kind::underline;
     case ReaderViewport::StrikeoutTool: return Kind::strikeout;
     case ReaderViewport::SquigglyTool: return Kind::squiggly;
+    case ReaderViewport::ReplaceTextTool: return Kind::caret;
     default: return Kind::highlight;
     }
 }
@@ -430,7 +435,7 @@ bool ReaderViewport::selectionSizable() const {
     if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty() || !selectionBounds()) return false;
     return std::all_of(annotations_->selected().begin(), annotations_->selected().end(), [this](const std::string& id) {
         const Annotation* a = annotations_->editor().find(id);
-        return a != nullptr && a->editable && !a->locked && a->state != StorageState::conflict && !isTextMarkup(a->kind) && a->kind != Kind::note;
+        return a != nullptr && a->editable && !a->locked && a->state != StorageState::conflict && !followsWords(a->kind) && a->kind != Kind::note;
     });
 }
 
@@ -515,7 +520,8 @@ QVariantList ReaderViewport::selectionOutlines() const {
     for (const std::string& id : chosen) {
         const Annotation* a = annotations_->editor().find(id);
         if (a == nullptr || pageFrame(static_cast<int>(a->page)).isEmpty()) continue;
-        if (isTextMarkup(a->kind)) {
+        if (followsWords(a->kind)) {
+            if (a->kind == Kind::caret) out << toItem(a->page, a->rect);
             std::vector<Rect> lines; // the pieces of one line get one outline
             for (const Quad& q : a->quads) {
                 const Rect piece = unite(rectBetween(q.topLeft, q.bottomRight), rectBetween(q.topRight, q.bottomLeft));
@@ -663,7 +669,7 @@ std::vector<std::pair<std::string, QRectF>> ReaderViewport::signs(std::size_t pa
     std::unordered_set<std::string_view> answered;
     for (const Annotation* a : here) if (!a->replyTo.empty() && !a->hidden) answered.insert(a->replyTo);
     for (const Annotation* a : here) {
-        if (a->hidden || !a->replyTo.empty() || a->kind == Kind::note) continue;
+        if (a->hidden || !a->replyTo.empty() || a->kind == Kind::note || a->kind == Kind::caret) continue; // those are signs themselves
         if (answered.contains(a->id) || (a->kind != Kind::freeText && !a->contents.empty())) found.emplace_back(a->id, signPlace(*a));
     }
     return found;
@@ -731,6 +737,8 @@ void ReaderViewport::updateToolCursor() {
         case UnderlineTool:
         case StrikeoutTool:
         case SquigglyTool:
+        case ReplaceTextTool:
+        case InsertTextTool:
         case PencilTool:
         case MarkerTool:
         case EraserTool: return std::nullopt;
@@ -741,7 +749,7 @@ void ReaderViewport::updateToolCursor() {
         setCursor(*shape);
         return;
     }
-    if (isTextMarkupTool(tool)) {
+    if (isTextMarkupTool(tool) || tool == InsertTextTool) {
         setCursor(textPointer(toolPicture_, devicePixelRatio()));
         return;
     }
@@ -931,7 +939,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         setGesture(tool == LassoTool ? Gesture::lasso : Gesture::frame);
         return true;
     }
-    if (!isPlaced(tool) || isTextMarkupTool(tool)) return false; // text tools select text first
+    if (!isPlaced(tool) || isTextMarkupTool(tool) || tool == InsertTextTool) return false; // text tools select text first
     // A click beside a selection only lets go of it. A drag draws at once, or with
     // Keep Tool Selected every second shape would be lost.
     clickLetsGo_ = !annotations_->selected().empty() && !selectionFrame().contains(at);
@@ -1554,22 +1562,60 @@ bool ReaderViewport::markSelection(int tool) {
         const PageSize size = pageSize(mark.page);
         for (const QVariant& value : part.rects) {
             const QRectF r = value.toRectF();
-            if (r.isEmpty()) continue;
             mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
                                                           onPage({r.right() / size.width, r.bottom() / size.height}))));
         }
         if (mark.quads.empty()) continue;
-        if (wordsInNote_) mark.contents = atlas::bookmarks::clipUtf8(part.text.normalized(QString::NormalizationForm_KC).simplified().toStdString(),
+        if (mark.kind == Kind::caret) {
+            if (&part != &selection_.back()) {
+                mark.kind = Kind::strikeout; // the new words come after the last page of it
+            } else {
+                const Rect last = unite(rectBetween(mark.quads.back().topLeft, mark.quads.back().bottomRight), rectBetween(mark.quads.back().topRight, mark.quads.back().bottomLeft));
+                mark.rect = caretOnLine((part.text.isRightToLeft() ? last.left : last.right) * size.width, last.top * size.height, last.bottom * size.height,
+                                        size.width, size.height);
+            }
+        } else if (wordsInNote_) mark.contents = atlas::bookmarks::clipUtf8(part.text.normalized(QString::NormalizationForm_KC).simplified().toStdString(),
                                                                           AnnotationEditor::maxContentsBytes);
         marks.push_back(std::move(mark));
     }
     std::vector<std::string> ids = annotations_->addAll(std::move(marks));
     if (ids.empty()) return false;
     clearSelection();
-    const QString made = QString::fromStdString(ids.front());
+    const QString made = QString::fromStdString(tool == ReplaceTextTool ? ids.back() : ids.front());
     annotations_->select(std::move(ids));
-    emit commentMade(made);
+    if (tool == ReplaceTextTool) emit noteRequested(made); // for the new words
+    else emit commentMade(made);
     return true;
+}
+
+void ReaderViewport::insertTextAt(QPointF itemPos) {
+    const auto page = pageAtContent(toContent(itemPos));
+    if (!page || !annotations_) return;
+    if (!annotations_->editable()) {
+        emit annotations_->refused(annotations_->isSaving() ? QStringLiteral("saving") : annotations_->status());
+        return;
+    }
+    insertAt_ = {*page, contentToPoints(*page, toContent(itemPos)), mayBeWords(itemPos)};
+    if (!insertAt_->words) return insertWhenPlaced(); // a scanned page, or the margin: just there
+    askSelection([worker = textWorker_, on = static_cast<int>(*page), at = insertAt_->at](quint64 id) { worker->placeCaret(id, on, at); });
+}
+
+void ReaderViewport::insertWhenPlaced() {
+    const auto [page, at, words] = *std::exchange(insertAt_, std::nullopt);
+    if (!annotations_ || page >= layout_.pageCount()) return;
+    constexpr double usual = 10.0; // the height of a line, where there is none
+    QRectF line{at.x(), at.y() - usual / 2, 0, usual};
+    if (words && caret_.head.page == static_cast<int>(page) && caret_.line.height() > 0) line = caret_.line;
+    const PageSize size = pageSize(page);
+    Annotation mark = styled(Kind::caret, page);
+    mark.rect = caretOnLine(line.x(), line.top(), line.bottom(), size.width, size.height);
+    clearSelection();
+    const std::string id = annotations_->add(std::move(mark));
+    if (!id.empty()) {
+        annotations_->select({id});
+        emit noteRequested(QString::fromStdString(id));
+    }
+    toolDone();
 }
 
 QVariantMap ReaderViewport::pasteSpot() const {
@@ -1750,7 +1796,7 @@ void ReaderViewport::requestMarkedText(const QStringList& ids) {
     QList<DocumentTextWorker::TextMark> marks;
     for (const QString& id : ids) {
         const Annotation* a = annotations_->editor().find(id.toStdString());
-        if (a == nullptr || !isTextMarkup(a->kind) || a->page >= layout_.pageCount()) continue;
+        if (a == nullptr || a->quads.empty() || a->page >= layout_.pageCount()) continue;
         const PageSize size = pageSize(a->page);
         DocumentTextWorker::TextMark mark{id, static_cast<int>(a->page), {}};
         for (const Quad& quad : a->quads) {

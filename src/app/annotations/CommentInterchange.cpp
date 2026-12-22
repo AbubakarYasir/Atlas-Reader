@@ -142,6 +142,7 @@ QString elementOf(Kind kind) {
     case Kind::ellipse: return QStringLiteral("circle");
     case Kind::polygon: return QStringLiteral("polygon");
     case Kind::polyline: return QStringLiteral("polyline");
+    case Kind::caret: return QStringLiteral("caret");
     case Kind::other: break;
     }
     return {};
@@ -214,6 +215,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
         }
         writeBorder(dict, attribute);
         if (a->kind == Kind::note) attribute("icon", dict.value(QStringLiteral("/Name")).toString(QStringLiteral("/Note")).mid(1));
+        if (a->kind == Kind::caret) attribute("intent", dict.value(QStringLiteral("/IT")).toString().mid(1));
         if (isTextMarkup(a->kind)) attribute("coords", list(dict.value(QStringLiteral("/QuadPoints")).toArray()));
         if (a->kind == Kind::line || a->kind == Kind::arrow) {
             const QJsonArray ends = dict.value(QStringLiteral("/L")).toArray();

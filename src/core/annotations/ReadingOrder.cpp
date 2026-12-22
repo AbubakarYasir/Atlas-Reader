@@ -22,7 +22,7 @@ struct Place final {
 
 Place placeOf(const Annotation& a) {
     constexpr double line = 0.015; // about one line of a book page
-    if (isTextMarkup(a.kind) && !a.quads.empty()) {
+    if (!a.quads.empty()) {
         const Quad& q = a.quads.front();
         const double top = std::min(q.topLeft.y, q.topRight.y);
         const double bottom = std::max(q.bottomLeft.y, q.bottomRight.y);

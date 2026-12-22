@@ -357,12 +357,14 @@ template <typename F> void forEachPoint(Annotation& annotation, F&& f) {
     case Kind::underline:
     case Kind::strikeout:
     case Kind::squiggly:
+    case Kind::caret:
         for (Quad& quad : annotation.quads) {
             f(quad.topLeft);
             f(quad.topRight);
             f(quad.bottomRight);
             f(quad.bottomLeft);
         }
+        if (annotation.kind == Kind::caret) mapRect(annotation.rect);
         break;
     case Kind::line:
     case Kind::arrow:
@@ -426,8 +428,9 @@ double distanceTo(const Annotation& annotation, Point at, PageSize page) {
     case Kind::highlight:
     case Kind::underline:
     case Kind::strikeout:
-    case Kind::squiggly: {
-        double best = std::numeric_limits<double>::infinity();
+    case Kind::squiggly:
+    case Kind::caret: {
+        double best = annotation.kind == Kind::caret ? distanceToRectArea(p, annotation.rect, page) : std::numeric_limits<double>::infinity();
         for (const Quad& quad : annotation.quads) best = std::min(best, distanceToQuadArea(p, at, quad, page));
         return best;
     }
@@ -514,7 +517,7 @@ bool insideLasso(const Annotation& annotation, std::span<const Point> lasso) {
         const Point ends[] = {annotation.from, annotation.to};
         return passesThrough(ends, lasso);
     }
-    if (isTextMarkup(annotation.kind)) {
+    if (isTextMarkup(annotation.kind) || (annotation.kind == Kind::caret && !annotation.quads.empty())) {
         return std::any_of(annotation.quads.begin(), annotation.quads.end(), [&](const Quad& q) {
             const Point probes[] = {q.topLeft, q.topRight, q.bottomRight, q.bottomLeft,
                                     {(q.topLeft.x + q.bottomRight.x) / 2, (q.topLeft.y + q.bottomRight.y) / 2}};

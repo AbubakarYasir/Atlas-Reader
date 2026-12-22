@@ -296,7 +296,7 @@ void CommentsModel::runExport() {
 void CommentsModel::askForText() {
     if (!document_ || !asked_.isEmpty()) return;
     for (const Annotation* a : document_->editor().all()) {
-        if (!isTextMarkup(a->kind)) continue;
+        if (a->quads.empty()) continue;
         const QString id = qs(a->id);
         if (const auto known = marked_.constFind(id); known != marked_.constEnd() && known->quads == a->quads) continue;
         marked_.insert(id, {a->quads, {}});

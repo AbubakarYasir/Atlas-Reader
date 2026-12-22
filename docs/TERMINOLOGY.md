@@ -49,6 +49,8 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | What a PDF allows | Document Restrictions | قيود المستند | دستاویز کی پابندیاں |
 | Text box with a pointer | Callout | وسيلة شرح | کال آؤٹ |
 | Wavy line under words | Squiggly | تسطير متموج | لہردار انڈر لائن |
+| Words struck out, with new ones in their place | Replace Text | استبدال النص | متن تبدیل کریں |
+| New words between old ones | Insert Text | إدراج نص | متن داخل کریں |
 | Shape with a cloudy border | Cloud | سحابة | بادل |
 | What became of a comment | Set Status | تعيين الحالة | اسٹیٹس منتخب کریں |
 | Looks kept for a tool | My Styles | أنماطي | میرے اسٹائلز |

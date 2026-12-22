@@ -366,7 +366,7 @@ QVariantMap AnnotationDocument::selectionInfo() const {
     for (const Annotation* a : found) {
         const std::string& unit = a->group.empty() ? a->id : a->group;
         units.insert(unit);
-        if (!isTextMarkup(a->kind)) movable.insert(unit);
+        if (!followsWords(a->kind)) movable.insert(unit);
     }
     const auto all = [&found](auto&& test) { return std::all_of(found.begin(), found.end(), [&](const Annotation* a) { return test(*a); }); };
     QVariantMap out = styleOf(first);
@@ -379,6 +379,7 @@ QVariantMap AnnotationDocument::selectionInfo() const {
         {QStringLiteral("kind"), all([&](const Annotation& a) { return shownKindName(a) == shown; }) ? QString::fromLatin1(shown.data(), static_cast<qsizetype>(shown.size())) : QString{}},
         {QStringLiteral("page"), all([&](const Annotation& a) { return a.page == first.page; }) ? static_cast<int>(first.page) : -1},
         {QStringLiteral("contents"), qs(first.contents)},
+        {QStringLiteral("onWords"), all([](const Annotation& a) { return !a.quads.empty(); })},
         {QStringLiteral("markup"), all([](const Annotation& a) { return isTextMarkup(a.kind); })},
         {QStringLiteral("movable"), static_cast<int>(movable.size())},
         {QStringLiteral("units"), static_cast<int>(units.size())},
@@ -1008,7 +1009,7 @@ void AnnotationDocument::dragBy(double dx, double dy) {
 
 bool AnnotationDocument::moves(const std::string& id) const {
     const Annotation* a = editor_.find(id);
-    return a != nullptr && !a->locked && !isTextMarkup(a->kind);
+    return a != nullptr && !a->locked && !followsWords(a->kind);
 }
 
 bool AnnotationDocument::selectionMoves() const {

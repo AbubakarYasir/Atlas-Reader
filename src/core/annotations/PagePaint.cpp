@@ -12,7 +12,7 @@ bool overlap(const Rect& a, const Rect& b) noexcept {
 Rect paintedArea(const Annotation& a, PageSize size) {
     Rect r = bounds(a);
     double reach = 2.0;
-    if (isTextMarkup(a.kind)) {
+    if (followsWords(a.kind)) {
         double tallest = 0;
         for (const Quad& q : a.quads) {
             tallest = std::max(tallest, std::max(std::abs(q.bottomLeft.x - q.topLeft.x) * size.width,

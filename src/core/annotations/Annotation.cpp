@@ -13,7 +13,7 @@
 namespace atlas::annotations {
 namespace {
 
-constexpr std::array<std::pair<Kind, const char*>, 14> kNames{{
+constexpr std::array<std::pair<Kind, const char*>, 15> kNames{{
     {Kind::ink, "ink"},
     {Kind::highlight, "highlight"},
     {Kind::underline, "underline"},
@@ -27,6 +27,7 @@ constexpr std::array<std::pair<Kind, const char*>, 14> kNames{{
     {Kind::ellipse, "ellipse"},
     {Kind::polygon, "polygon"},
     {Kind::polyline, "polyline"},
+    {Kind::caret, "caret"},
     {Kind::other, "other"},
 }};
 
@@ -94,9 +95,13 @@ Rect bounds(const Annotation& annotation) {
     case Kind::underline:
     case Kind::strikeout:
     case Kind::squiggly:
+    case Kind::caret:
         for (const Quad& quad : annotation.quads) {
             for (const Point& corner : {quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft}) add(corner);
         }
+        if (annotation.kind != Kind::caret) break;
+        add({annotation.rect.left, annotation.rect.top});
+        add({annotation.rect.right, annotation.rect.bottom});
         break;
     case Kind::line:
     case Kind::arrow:
@@ -127,6 +132,8 @@ Rect bounds(const Annotation& annotation) {
 bool isTextMarkup(Kind kind) noexcept {
     return kind == Kind::highlight || kind == Kind::underline || kind == Kind::strikeout || kind == Kind::squiggly;
 }
+
+bool followsWords(Kind kind) noexcept { return isTextMarkup(kind) || kind == Kind::caret; }
 
 bool sameFamily(Kind a, Kind b) noexcept {
     const auto line = [](Kind kind) { return kind == Kind::line || kind == Kind::arrow; };
@@ -296,9 +303,19 @@ Stroke arcBetween(Point from, Point to) {
     return stroke;
 }
 
+Rect caretOnLine(double x, double lineTop, double lineBottom, double pageWidth, double pageHeight) noexcept {
+    const double tall = std::clamp(lineBottom - lineTop, 4.0, 72.0);
+    const double width = std::min(0.54 * tall, pageWidth);
+    const double height = std::min(0.81 * tall, pageHeight);
+    const double left = std::clamp(x - width / 2, 0.0, pageWidth - width);
+    const double top = std::clamp(lineBottom - 0.386 * tall, 0.0, pageHeight - height); // the tip under the letters
+    return {left / pageWidth, top / pageHeight, std::min(1.0, (left + width) / pageWidth), std::min(1.0, (top + height) / pageHeight)};
+}
+
 const char* shownKindName(const Annotation& a) noexcept {
     if (isArc(a)) return "arc";
     if (isCallout(a)) return "callout";
+    if (a.kind == Kind::caret) return a.quads.empty() ? "insertText" : "replaceText";
     if (a.kind == Kind::polygon && a.cloud > 0) return "cloud";
     return isTextBox(a) ? "textbox" : kindName(a.kind);
 }

@@ -18,6 +18,7 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <string>
@@ -32,7 +33,8 @@ struct PlannedAnnotation final {
     const annotations::Annotation* atlas{nullptr};    // what to write; null: stays as it is
     const annotations::Annotation* reviewed{nullptr}; // a new hidden note with this comment's status or tick
     bool tick{false};
-    [[nodiscard]] bool stays() const noexcept { return atlas == nullptr && reviewed == nullptr; }
+    const annotations::Annotation* struck{nullptr};   // the words this one replaces, an object of their own in a PDF
+    [[nodiscard]] bool stays() const noexcept { return atlas == nullptr && reviewed == nullptr && struck == nullptr; }
 };
 
 struct AnnotationSavePlan final {
@@ -50,6 +52,7 @@ struct AnnotationSavePlan final {
 struct StandaloneAnnotations final {
     QJsonObject objects;
     std::vector<std::pair<QString, const annotations::Annotation*>> list; // reference, and what it was made from
+    std::deque<annotations::Annotation> struck; // words that are replaced, as strikeouts; `list` points here too
     QStringList reviews; // references of the hidden notes with a status or a tick
 };
 

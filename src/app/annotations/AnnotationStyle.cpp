@@ -53,6 +53,7 @@ constexpr FirstLook firstLooks[] = {
     {"highlight", Kind::highlight, yellow, 1, 1, 0}, {"underline", Kind::underline, green, 1, 1, 0},
     {"strikeout", Kind::strikeout, red, 1, 1, 0},    {"squiggly", Kind::squiggly, green, 1, 1, 0},
     {"areaHighlight", Kind::highlight, yellow, 1, 1, 0},
+    {"replaceText", Kind::caret, red, 1, 1, 0},      {"insertText", Kind::caret, 0xEC5EC1FF, 1, 1, 0},
     {"line", Kind::line, red, 1.5f, 1, 0},           {"arrow", Kind::arrow, red, 1.5f, 1, 0},
     {"rectangle", Kind::rectangle, red, 1.5f, 1, 0}, {"ellipse", Kind::ellipse, red, 1.5f, 1, 0},
     {"polygon", Kind::polygon, red, 1.5f, 1, 0},     {"polyline", Kind::polyline, red, 1.5f, 1, 0},

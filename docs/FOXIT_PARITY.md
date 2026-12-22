@@ -161,7 +161,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste N6 · Select annotation N6 · Bookmark Done (N5.3) |
+| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · the Hand picks words after resting on them, Select Text is an arrow that turns into a text cursor only over words, as in Foxit (N6) · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste N6 · Select annotation N6 · Bookmark Done (N5.3) |
 | View | Zoom ▾ (in, out, marquee, loupe, magnifier, Zoom To Ctrl+M), Page Fit Option ▾ (Actual Size Ctrl+1, Fit Page Ctrl+0, Fit Width Ctrl+2, Fit Visible Ctrl+3), Reflow (Ctrl+4), Rotate View ▾ | Zoom, Page Fit, Rotate View Done · Fit Visible, Zoom To, marquee zoom, full zoom list Done (N4.4) · loupe, magnifier, Reflow Track A |
 | Edit | Edit Text, Edit Object ▾ | Track D |
 | Comment | Typewriter, Highlight | N6 |
@@ -200,7 +200,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout, squiggly Done (N6) · replace/insert text shown only, making them Track D |
+| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Done (N6), all six |
 | Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
 | Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
 | Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |

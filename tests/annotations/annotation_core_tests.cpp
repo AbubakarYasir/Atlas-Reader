@@ -126,7 +126,7 @@ void checkPageGeometry() {
 void checkModel() {
     Kind kind{};
     for (const Kind k : {Kind::ink, Kind::highlight, Kind::underline, Kind::strikeout, Kind::squiggly, Kind::note,
-                         Kind::freeText, Kind::line, Kind::arrow, Kind::rectangle, Kind::ellipse, Kind::other}) {
+                         Kind::freeText, Kind::line, Kind::arrow, Kind::rectangle, Kind::ellipse, Kind::polygon, Kind::polyline, Kind::caret, Kind::other}) {
         require(kindFromName(kindName(k), kind) && kind == k, "Kind names round-trip.");
     }
     require(!kindFromName("stamp", kind), "Unknown names are refused.");
@@ -645,6 +645,36 @@ void checkLassoAndQuads() {
     require(editor.translate(Ids{"q"}, 0.1, 0).ok && near(editor.find("q")->quads[0].bottomLeft, {0.2, 0.4}), "It moves whole.");
 }
 
+// Insert Text and Replace Text: a small mark under a line, with or without struck words.
+void checkCaret() {
+    const PageSize page{600, 800};
+    Annotation insert;
+    insert.id = "i";
+    insert.kind = Kind::caret;
+    insert.rect = caretOnLine(300, 400, 412, page.width, page.height);
+    require(near((insert.rect.left + insert.rect.right) / 2, 0.5) && insert.rect.top * page.height > 406 && insert.rect.top * page.height < 412,
+            "It stands under the place, its tip among the letters.");
+    const Rect corner = caretOnLine(600, 790, 800, page.width, page.height);
+    require(corner.right <= 1 && corner.bottom <= 1 && !corner.empty(), "At the edge it stays on the page.");
+    Annotation replace = insert;
+    replace.id = "r";
+    replace.quads = {quadFromRect({0.2, 0.5, 0.5, 0.515})};
+    require(std::string_view{shownKindName(insert)} == "insertText" && std::string_view{shownKindName(replace)} == "replaceText", "Each by its name.");
+    require(near(bounds(replace).left, 0.2) && near(bounds(replace).bottom, insert.rect.bottom), "The words and the mark are one.");
+    require(hits(replace, {0.25, 0.507}, page, 1) && !hits(insert, {0.25, 0.507}, page, 1) && hits(insert, {0.5, (insert.rect.top + insert.rect.bottom) / 2}, page, 1),
+            "A click on either finds it.");
+    const std::vector<Point> aroundWords{{0.19, 0.49}, {0.45, 0.49}, {0.45, 0.52}, {0.19, 0.52}};
+    require(insideLasso(replace, aroundWords) && !insideLasso(insert, aroundWords), "A lasso round the words takes the one that has them.");
+    require(followsWords(Kind::caret) && !isTextMarkup(Kind::caret), "It keeps to its words, and does not become a highlight.");
+    AnnotationEditor editor = editorWith({insert, replace});
+    require(near(editor.find("r")->quads[0].topLeft, {0.2, 0.5}), "Both are valid.");
+    Annotation nowhere = insert;
+    nowhere.id = "n";
+    nowhere.rect = {};
+    require(!editor.add(nowhere).ok, "One without a place is refused.");
+    require(editor.remove(Ids{"r"}).ok && !editor.find("r") && editor.undo().ok && editor.find("r")->quads.size() == 1, "Deleted and back as one.");
+}
+
 // Storing: sequence numbers, revisions, tombstones and what to write again.
 void checkStoring() {
     StoredAnnotations document = stored({fromPdf(box("n", Kind::note, {0.1, 0.1, 0.2, 0.2}), "1 0 R")});
@@ -1125,6 +1155,7 @@ int main() {
         checkSelectionEdits();
         checkGeometryLimits();
         checkLassoAndQuads();
+        checkCaret();
         checkStoring();
         checkRestoreDeleted();
         checkRevert();

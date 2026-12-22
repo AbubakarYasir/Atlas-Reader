@@ -317,6 +317,51 @@ void checkSelectText() {
     require(t.pointer() == Qt::BitmapCursor, "A tool that marks words has a pointer of its own.");
 }
 
+// Replace Text and Insert Text, as an editor marks a proof.
+void checkNewWords() {
+    using atlas::annotations::Annotation;
+    using atlas::annotations::Kind;
+    Text t;
+    settle(300);
+    QString asked;
+    QObject::connect(t.view, &View::noteRequested, [&](const QString& id) { asked = id; });
+    const auto made = [&](std::size_t count, const char* what) -> Annotation {
+        for (QDeadlineTimer limit{5000}; (asked.isEmpty() || t.notes->editor().all().size() < count) && !limit.hasExpired();) settle(20);
+        require(!asked.isEmpty() && t.notes->editor().all().size() == count, what);
+        return *t.notes->editor().find(std::exchange(asked, {}).toStdString());
+    };
+    t.pen(View::ReplaceTextTool, Qt::red, 1);
+    require(t.pointer() == Qt::BitmapCursor, "Its own pointer.");
+    t.drag({t.pt(58, 95), t.pt(95, 95)});
+    const Annotation replace = made(1, "Dragging over a word marks it, and its note opens.");
+    require(replace.kind == Kind::caret && replace.quads.size() == 1 && replace.color == 0xFF0000FF, "One comment, in red, with one line under it whatever pieces the letters come in.");
+    const double end = replace.quads.front().topRight.x;
+    require(std::abs((replace.rect.left + replace.rect.right) / 2 - end) < 0.003 && replace.rect.bottom > replace.quads.front().bottomLeft.y, "The mark stands after the last letter.");
+    require(t.view->property("tool").toInt() == View::HandTool, "Then the Hand is back.");
+    const auto info = t.notes->selectionInfo();
+    require(info.value(QStringLiteral("onWords")).toBool() && !info.value(QStringLiteral("markup")).toBool() && info.value(QStringLiteral("movable")).toInt() == 0,
+            "Its words can be copied; it is not moved by hand.");
+    t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
+    t.click(t.pt(96, 95)); // after "One"
+    const Annotation insert = made(2, "A click puts the mark there.");
+    require(insert.kind == Kind::caret && insert.quads.empty() && insert.color == 0xEC5EC1FF, "Without struck words.");
+    require(std::abs((insert.rect.left + insert.rect.right) / 2 - end) < 0.02 && std::abs(insert.rect.top - replace.rect.top) < 0.004, "Between the letters, on the same line.");
+    t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
+    t.click(t.pt(450, 220));
+    const Annotation loose = made(3, "Beside the words it goes where the click was.");
+    require(std::abs(loose.rect.left - 450 / kWide) < 0.02 && std::abs(loose.rect.top - 220 / kHigh) < 0.02, "There.");
+    t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
+    const QPointF first = t.at((insert.rect.left + insert.rect.right) / 2, (insert.rect.top + insert.rect.bottom) / 2);
+    t.click(first);
+    require(t.notes->editor().all().size() == 3, "A click on one chooses it.");
+    // Right to left the last letter is on the left.
+    t.pen(View::ReplaceTextTool, Qt::red, 1);
+    t.clicks(t.pt(525, 415), 2);
+    const Annotation arabic = made(4, "A double click marks the word.");
+    require((arabic.rect.left + arabic.rect.right) / 2 < arabic.quads.front().topRight.x - 0.01, "In Arabic the mark stands at the left end.");
+    require(t.notes->undo() && t.notes->editor().all().size() == 3, "One step back.");
+}
+
 void checkArabic() {
     Text t;
     t.clicks(t.pt(525, 415), 3);
@@ -341,7 +386,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

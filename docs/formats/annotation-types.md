@@ -7,6 +7,8 @@ Status: **Implemented** (N6). How each one is kept in a PDF, and which ones from
 | In Atlas | In the PDF | What it can have |
 |---|---|---|
 | Highlight, Underline, Strikeout, Squiggly | `/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly` with `/QuadPoints` | Colour, opacity |
+| Insert Text | `/Caret` with `/IT /Insert Text` | Colour, opacity |
+| Replace Text | `/Caret` with `/IT /Replace`, and a `/StrikeOut` that hangs on it (`/IRT`, `/RT /Group`) | Colour, opacity |
 | Area Highlight | `/Highlight` | Colour, opacity |
 | Note | `/Text` | Colour, opacity |
 | Pencil, Highlighter | `/Ink`; pen pressure in `/AtlasPressure` | Colour, opacity, width |
@@ -39,6 +41,8 @@ Each one is written with its own drawing (`/AP`), so other programs show it as A
 
 A locked comment refuses every change except unlocking, hiding and replies.
 
+Replace Text and Insert Text go with the marks on text, but their place is not dragged: delete one and make it again.
+
 ## Shown only
 
 Atlas shows these and leaves them in the PDF as they are. It changes a comment only when it can write back all of its look.
@@ -48,6 +52,7 @@ Atlas shows these and leaves them in the PDF as they are. It changes a comment o
 - Text boxes with a border and callouts made in another program. Their border colour is kept in ways that differ from program to program.
 - Typed text with several looks in one box.
 - Comments that belong to a layer, are marked read-only by the program that made them, or answer something Atlas does not list.
+- A caret with a paragraph sign.
 - A comment without the points or area its type needs.
 
 A comment longer than 64 KB stays in the PDF as it is; Atlas lists its beginning and does not change it. Links, form fields and pop-up windows are not comments.

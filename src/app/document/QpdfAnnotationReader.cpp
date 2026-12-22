@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <optional>
+#include <unordered_set>
 #include <utility>
 
 namespace atlas::app {
@@ -161,7 +163,7 @@ public:
         a.locked = (flags & flagLocked) != 0;
         if (canDash(a.kind)) a.dash = dashes(dict).value_or(std::vector<float>{});
         // PDFium also makes no drawing for lines and typed words that come without one.
-        if (hasEnds(a.kind) || a.kind == Kind::polygon || a.kind == Kind::freeText) a.notDrawn = true;
+        if (hasEnds(a.kind) || a.kind == Kind::polygon || a.kind == Kind::freeText || a.kind == Kind::caret) a.notDrawn = true;
         if (!value(dict, "/AP").toObject().isEmpty()) a.notDrawn = false;
         // Without a colour there is nothing for Atlas to draw; notes and text have defaults.
         if (!color && a.kind != Kind::note && a.kind != Kind::freeText) complete = false;
@@ -391,6 +393,7 @@ private:
         if (dict.contains(QStringLiteral("/CL")) && !value(dict, "/AtlasTextBox").toBool()) return true;
         if (dict.contains(QStringLiteral("/Measure")) || dict.contains(QStringLiteral("/Path"))) return true; // a measurement; a curved outline
         if (dict.contains(QStringLiteral("/OC"))) return true;                 // belongs to a layer
+        if (value(dict, "/Sy").toString(QStringLiteral("/None")) != QStringLiteral("/None")) return true; // a paragraph sign
         const QString rich = textString(value(dict, "/RC"));
         static const QRegularExpression mixed{QStringLiteral("<(b|i|u|strong|em|a)[ >]"),
                                               QRegularExpression::CaseInsensitiveOption};
@@ -415,6 +418,10 @@ private:
             if (value(dict, "/C").toArray().isEmpty()) a.color = 0xFFFF00FFu;
             const std::string name = utf8(value(dict, "/Name").toString(QStringLiteral("/Note")).mid(1)); // the standard's own
             a.text.icon = !name.empty() && validIcon(name) ? name : "Note";
+            return true;
+        }
+        if (subtype == QStringLiteral("/Caret")) {
+            a.kind = Kind::caret;
             return true;
         }
         if (subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle")) {
@@ -540,6 +547,32 @@ void settleReviews(PdfAnnotations& out) {
     }
 }
 
+// Other programs keep the words to be replaced as a strikeout that hangs on the mark for the new ones.
+void joinReplaced(PdfAnnotations& out) {
+    std::unordered_set<std::string> askedFor; // somebody speaks of it by itself
+    for (const PdfReviewMark& mark : out.reviewMarks) askedFor.insert(mark.comment);
+    std::map<std::pair<std::uint32_t, std::string>, Annotation*> carets;
+    for (Annotation& a : out.annotations) {
+        askedFor.insert(a.replyTo);
+        askedFor.insert(a.group);
+        if (a.kind == Kind::caret && a.editable && !a.pdfRef.empty()) carets.emplace(std::pair{a.page, a.pdfRef}, &a);
+    }
+    std::unordered_set<const Annotation*> joined;
+    for (Annotation& a : out.annotations) {
+        if (a.kind != Kind::strikeout || a.group.empty() || !a.editable || !a.contents.empty() || (!a.pdfRef.empty() && askedFor.contains(a.pdfRef))) continue;
+        const auto caret = carets.find({a.page, a.group});
+        if (caret == carets.end() || !caret->second->quads.empty() || caret->second->locked != a.locked || caret->second->hiddenInPdf != a.hiddenInPdf) continue;
+        caret->second->quads = std::move(a.quads);
+        out.struck.emplace(std::pair{a.page, static_cast<std::uint32_t>(caret->second->order)}, static_cast<std::uint32_t>(a.order));
+        joined.insert(&a);
+    }
+    if (joined.empty()) return;
+    std::vector<Annotation> left;
+    left.reserve(out.annotations.size() - joined.size());
+    for (Annotation& a : out.annotations) if (!joined.contains(&a)) left.push_back(std::move(a));
+    out.annotations = std::move(left);
+}
+
 // One of a group names another of it: find the first, which names nobody, and call them all after it.
 void settleGroups(std::vector<Annotation>& annotations) {
     std::unordered_map<std::string, Annotation*> byRef;
@@ -616,6 +649,7 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
             }
         }
     }
+    joinReplaced(out);
     settleReviews(out);
     settleGroups(out.annotations);
     out.ok = true;

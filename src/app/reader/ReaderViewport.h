@@ -267,6 +267,8 @@ public:
         CloudTool = 23,
         CalloutTool = 24, // from what it points at to where the words go
         ArcTool = 25,     // a quarter of an oval
+        ReplaceTextTool = 26, // words struck out, with a mark and a note for the new ones
+        InsertTextTool = 27,  // the mark alone, where a click puts it
     };
     Q_ENUM(Tool)
 
@@ -325,7 +327,7 @@ public:
     // Search & Highlight: marks every match found so far, as one step. Returns how many.
     Q_INVOKABLE int markSearchHits(const QVariantList& leftOut = {}); // places in searchHits
     [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
-    // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool.
+    // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool, or ReplaceTextTool.
     Q_INVOKABLE bool markSelection(int tool);
     // Where pasted words go: at this place, else under the pointer, else near the top of what
     // is shown. {page, fx, fy}.
@@ -607,6 +609,8 @@ private:
     void selectUnit(std::size_t page, QPointF at, atlas::reader::TextUnit unit);
     void openMenuByKey();
     void markWhenSelected();
+    void insertTextAt(QPointF itemPos);
+    void insertWhenPlaced();
     void nudge(QPointF pixels);
     [[nodiscard]] bool needsRender(const atlas::reader::TextureKey& key) const;
     [[nodiscard]] std::vector<QSGTexture*> takeTextures(); // render thread, or none is running
@@ -890,6 +894,12 @@ private:
     bool penErasing_{};       // its eraser end, or its button
     QElapsedTimer sincePen_;  // for resting hands
     int markupPending_{-1};   // a markup tool waits for the text under the drag
+    struct InsertSpot final {
+        std::size_t page{};
+        QPointF at; // in points
+        bool words{false};
+    };
+    std::optional<InsertSpot> insertAt_; // Insert Text waits for the place between two letters
     bool selectionArrived_{};
     bool clickLetsGo_{}; // the press fell beside a selection
     std::string clicked_; // chosen by a click with a drawing tool in hand

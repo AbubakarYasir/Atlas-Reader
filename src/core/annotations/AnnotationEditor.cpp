@@ -107,6 +107,7 @@ std::string validate(const Annotation& annotation) {
     case Kind::freeText:
     case Kind::rectangle:
     case Kind::ellipse:
+    case Kind::caret:
     case Kind::other:
         if (annotation.rect.empty()) return "empty";
         // Upright, a turned one could reach over the edge.
@@ -788,7 +789,7 @@ EditResult AnnotationEditor::place(std::span<const std::string> ids, std::size_t
         placed.push_back(*selected[i]);
         // A mark lies on its words and stays there.
         const std::size_t box = boxOf[i];
-        if (isTextMarkup(placed.back().kind) || boxes[box] == before[box]) continue;
+        if (followsWords(placed.back().kind) || boxes[box] == before[box]) continue;
         annotations::scale(placed.back(), before[box], boxes[box]);
         if (std::string reason = validate(placed.back()); !reason.empty()) return refuse(std::move(reason));
     }

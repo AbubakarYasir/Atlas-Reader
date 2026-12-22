@@ -73,6 +73,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A comment that two pages share keeps its status on the page where it stays, and the save no longer refuses it.
 - The Hand and Select Text behave as readers know them from Foxit. Select Text is an arrow and becomes a text pointer only over words; a click beside the words no longer jumps to far away ones, and a drag from empty paper draws a box. The Hand becomes a text pointer only when it rests on words, so a quick pull always moves the page. Over a comment the pointer is an arrow, and the tools that mark words show their picture beside the pointer.
 - Select All colours each line as one band, not letter by letter.
+- Replace Text and Insert Text mark a proof: drag over words to strike them out, or click where words are missing, and type the new ones. Each is one comment, kept in the PDF as Foxit and Acrobat keep theirs, and those made there are now read and changed in Atlas.
+- In PDFs that give every letter a box of its own, a selection, a search result and a text mark now cover whole lines evenly.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

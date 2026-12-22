@@ -93,6 +93,7 @@
                         "rectangle",
                         "ellipse",
                         "polygon",
+                        "caret",
                         "other"
                     ]
                 },
@@ -372,6 +373,7 @@
                                 "enum": [
                                     "note",
                                     "freeText",
+                                    "caret",
                                     "other"
                                 ]
                             }

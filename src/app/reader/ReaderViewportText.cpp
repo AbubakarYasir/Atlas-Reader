@@ -41,27 +41,8 @@ QString copied(const QString& text, bool joined) {
 
 namespace {
 bool followsText(int tool) {
-    return tool == ReaderViewport::SelectTool || (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool);
-}
-// The engine gives a box for every letter or word. Those that stand beside each other make a line;
-// a gap much wider than the line is high divides two columns.
-std::vector<QRectF> linesFrom(const QVariantList& boxes) {
-    std::vector<QRectF> lines;
-    for (const QVariant& value : boxes) {
-        const QRectF box = value.toRectF();
-        if (box.isEmpty()) continue;
-        if (!lines.empty()) {
-            QRectF& line = lines.back();
-            const qreal shared = std::min(line.bottom(), box.bottom()) - std::max(line.top(), box.top());
-            const qreal gap = std::max(line.left(), box.left()) - std::min(line.right(), box.right());
-            if (shared >= std::min(line.height(), box.height()) / 2 && gap < 1.5 * std::max(line.height(), box.height())) {
-                line |= box;
-                continue;
-            }
-        }
-        lines.push_back(box);
-    }
-    return lines;
+    return tool == ReaderViewport::SelectTool || (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool)
+           || tool == ReaderViewport::ReplaceTextTool;
 }
 } // namespace
 
@@ -94,7 +75,9 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
     connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
         if (revision != documentRevision_) return;
-        textAreas_[page] = linesFrom(rects);
+        std::vector<QRectF>& areas = textAreas_[page];
+        areas.clear();
+        for (const QVariant& rect : rects) areas.push_back(rect.toRectF());
         if (selectedAll_) update();
     });
     connect(textWorker_, &DocumentTextWorker::textCollected, this, [this](quint64 id, const QString& text) {
@@ -408,6 +391,7 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
     restartCaretBlink();
     runCaretMoves();
     if (selectionArrived_ && markupPending_ >= 0) markWhenSelected();
+    if (selectionArrived_ && insertAt_) insertWhenPlaced();
     if (selectionArrived_ && remarkPending_) remarkWhenSelected();
 }
 
@@ -853,13 +837,14 @@ void ReaderViewport::setToolPicture(const QUrl& picture) {
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
-    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(ArcTool));
+    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(InsertTextTool));
     if (tool == tool_) return;
     endGesture(true);
     tool_ = tool;
     forgetCorners();
     hoverKind_ = -1;
     markupPending_ = -1;
+    insertAt_.reset();
     taken_.reset();
     lastDrawing_.clear(); // the next drawing is a new one
     // A click beside a selection only lets go of it. The first click of a tool just picked must do its work.
@@ -1024,6 +1009,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     case UnderlineTool:
     case StrikeoutTool:
     case SquigglyTool:
+    case ReplaceTextTool:
         if (pressPage_) {
             if (!std::exchange(selectingText_, true)) emit drawingChanged();
             dragPos_ = event->position();
@@ -1031,6 +1017,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
             selectTo(dragPos_);
         }
         break;
+    case InsertTextTool: break; // it goes where the button comes up
     default:
         rubberBand_ = QRectF{pressPos_, event->position()}.normalized();
         update();
@@ -1056,7 +1043,9 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         if (dragged_ && !byHand_) startGlide();
     }
     if (dragged_ && tool_ != SelectTool && followsText(tool_)) markWhenSelected();
-    if (!dragged_) {
+    if (tool_ == InsertTextTool) {
+        if (dragged_ || !chooseWithTool(event->position())) insertTextAt(event->position());
+    } else if (!dragged_) {
         // A click: follow a link (any tool), otherwise put the caret there.
         if (tool_ == HandTool && handSelectsText_ && !byHand_) clearSelection();
         if (clicks_ > 1 || dragFromCaret_) {

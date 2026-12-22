@@ -5,6 +5,7 @@
 #include "core/annotations/AnnotationReconcile.h"
 #include "core/annotations/PageGeometry.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QSet>
 #include <QTransform>
@@ -91,6 +92,7 @@ QString subtypeOf(Kind kind) {
     case Kind::ellipse: return QStringLiteral("/Circle");
     case Kind::polygon: return QStringLiteral("/Polygon");
     case Kind::polyline: return QStringLiteral("/PolyLine");
+    case Kind::caret: return QStringLiteral("/Caret");
     case Kind::other: break;
     }
     return {};
@@ -189,6 +191,13 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         if (!a.text.icon.empty()) dict.insert(QStringLiteral("/Name"), u'/' + qs(a.text.icon));
         return;
     }
+    if (a.kind == Kind::caret) {
+        dict.insert(QStringLiteral("/IT"), a.quads.empty() ? QStringLiteral("/Insert Text") : QStringLiteral("/Replace"));
+        const PdfRect box = frame.toPdf(a.rect);
+        const double inside = rounded(std::min(std::abs(box.x1 - box.x0), std::abs(box.y1 - box.y0)) / 5);
+        dict.insert(QStringLiteral("/RD"), QJsonArray{inside, inside, inside, inside});
+        return;
+    }
     if (isTextMarkup(a.kind)) {
         dict.insert(QStringLiteral("/Subtype"), subtypeOf(a.kind)); // a highlight can become an underline
         QJsonArray quads;
@@ -283,10 +292,26 @@ QJsonObject newAnnotation(const Annotation& a) {
     return dict;
 }
 
+// A PDF has the words to be replaced as a strikeout that hangs on the mark for the new ones.
+Annotation struckWords(const Annotation& caret) {
+    Annotation words = caret;
+    words.kind = Kind::strikeout;
+    words.rect = {};
+    words.contents.clear();
+    words.subject.clear();
+    words.group.clear();
+    words.review = {};
+    return words;
+}
+Annotation markOnly(Annotation caret) {
+    if (caret.kind == Kind::caret) caret.quads.clear();
+    return caret;
+}
+
 // Its place, its look, and the drawing of it.
 void draw(QJsonObject& dict, QJsonObject& objects, const Annotation& a, const PageFrame& frame, int& next) {
     setLook(dict, a, frame);
-    const AnnotationAppearance look = appearanceOf(a, frame);
+    const AnnotationAppearance look = a.kind == Kind::caret ? appearanceOf(markOnly(a), frame) : appearanceOf(a, frame);
     dict.insert(QStringLiteral("/Rect"), rectArray(look.box));
     if (a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse) {
         // How far the shape or the words lie inside what is drawn: a cloud's bumps, a callout's pointer.
@@ -418,6 +443,11 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
     for (auto& [page, entries] : plan.pages) {
         const QJsonArray annots = annotsOf(source, page);
         QSet<int>& gone = removed[page];
+        QHash<int, int> strikeOf; // by the place of the mark for the new words
+        for (auto at = reading.struck.lower_bound({page, 0}); at != reading.struck.end() && at->first.first == page; ++at) {
+            strikeOf.insert(static_cast<int>(at->first.second), static_cast<int>(at->second));
+            if (gone.contains(static_cast<int>(at->first.second))) gone.insert(static_cast<int>(at->second));
+        }
         // What hangs on a deleted one and Atlas does not list goes too: its pop-up
         // window and other programs' review marks on it.
         for (bool more = !gone.isEmpty(); more;) {
@@ -443,12 +473,23 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
                 }
             }
         }
+        QHash<int, const Annotation*> struck; // strikeouts that change with their mark
+        std::vector<const Annotation*> unstruck; // marks whose strikeout the PDF no longer has
+        for (auto change = changed.lower_bound({page, 0}); change != changed.end() && change->first.first == page; ++change) {
+            const int strike = strikeOf.value(static_cast<int>(change->first.second), -1);
+            if (strike >= 0) struck.insert(strike, change->second);
+            else if (change->second->kind == Kind::caret && !change->second->quads.empty()) unstruck.push_back(change->second);
+        }
         for (int i = 0; i < annots.size(); ++i) {
             if (gone.contains(i)) continue;
             const auto change = changed.find({page, static_cast<std::uint32_t>(i)});
-            entries.push_back({static_cast<std::uint32_t>(i), change == changed.end() ? nullptr : change->second});
+            entries.push_back({static_cast<std::uint32_t>(i), change == changed.end() ? nullptr : change->second, nullptr, false, struck.value(i)});
         }
-        for (const Annotation* a : added[page]) entries.push_back({std::nullopt, a});
+        for (const Annotation* a : unstruck) entries.push_back({std::nullopt, nullptr, nullptr, false, a});
+        for (const Annotation* a : added[page]) {
+            entries.push_back({std::nullopt, a});
+            if (a->kind == Kind::caret && !a->quads.empty()) entries.push_back({std::nullopt, nullptr, nullptr, false, a});
+        }
         for (std::size_t i = 0; i < entries.size(); ++i) {
             if (entries[i].atlas != nullptr) plan.places.emplace(entries[i].atlas->id, std::pair{page, i});
         }
@@ -484,7 +525,8 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
     const auto listed = byPlace(reading);
     auto uses = usesOf(reading);
     const auto onOtherPages = [&uses](const PlannedAnnotation& entry) {
-        return entry.before && entry.atlas != nullptr && uses[entry.atlas->pdfRef] > 1;
+        const Annotation* about = entry.atlas != nullptr ? entry.atlas : entry.struck;
+        return entry.before && about != nullptr && uses[about->pdfRef] > 1;
     };
     // Every reference first: a reply can come before the one it answers.
     std::map<std::uint32_t, QStringList> refs;
@@ -535,6 +577,27 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
                 continue;
             }
             QJsonObject dict = entry.before ? source.objects.resolve(annots.at(*entry.before)).toObject() : QJsonObject{};
+            if (entry.struck != nullptr) {
+                const Annotation words = struckWords(*entry.struck);
+                const auto& [caretPage, caretPlace] = plan.places.at(words.id);
+                const std::optional<std::uint32_t> was = entries[caretPlace].before;
+                const auto before = was ? listed.find({page, *was}) : listed.end();
+                const bool drawn = entry.before && before != listed.end() && dict.contains(QStringLiteral("/AP")) && sameDrawing(*entry.struck, *before->second);
+                if (!entry.before) {
+                    dict = newAnnotation(words);
+                    dict.insert(QStringLiteral("/NM"), pdfText(words.id + "-words"));
+                    dict.insert(QStringLiteral("/IT"), QStringLiteral("/StrikeOutTextEdit"));
+                }
+                const QJsonValue subject = dict.value(QStringLiteral("/Subj")); // the other program's name for it
+                setWords(dict, words);
+                if (!subject.isUndefined()) dict.insert(QStringLiteral("/Subj"), subject);
+                dict.insert(QStringLiteral("/P"), source.pageRefs.at(static_cast<qsizetype>(page)));
+                dict.insert(QStringLiteral("/IRT"), refs[caretPage].at(static_cast<qsizetype>(caretPlace)));
+                dict.insert(QStringLiteral("/RT"), QStringLiteral("/Group"));
+                if (!drawn) draw(dict, out, words, frame, next);
+                putObject(out, ref, dict);
+                continue;
+            }
             if (entry.atlas == nullptr) {
                 if (!isRef(annots.at(*entry.before))) putObject(out, ref, dict);
                 continue;
@@ -611,6 +674,20 @@ StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotat
         }
         putObject(out.objects, ref, dict);
         out.list.emplace_back(ref, &a);
+        if (a.kind == Kind::caret && !a.quads.empty()) {
+            const Annotation& words = out.struck.emplace_back(struckWords(a));
+            QJsonObject strike = newAnnotation(words);
+            strike.insert(QStringLiteral("/Page"), static_cast<int>(a.page));
+            strike.insert(QStringLiteral("/NM"), pdfText((a.pdfName.empty() ? a.id : a.pdfName) + "-words"));
+            strike.insert(QStringLiteral("/IT"), QStringLiteral("/StrikeOutTextEdit"));
+            strike.insert(QStringLiteral("/IRT"), dict.value(QStringLiteral("/NM")));
+            strike.insert(QStringLiteral("/RT"), QStringLiteral("/Group"));
+            setWords(strike, words);
+            const QString strikeRef = refOf(next++);
+            draw(strike, out.objects, words, pdf.frames[a.page], next);
+            putObject(out.objects, strikeRef, strike);
+            out.list.emplace_back(strikeRef, &words);
+        }
         for (const bool tick : {false, true}) {
             if (tick ? !a.review.checked : a.review.status.empty()) continue;
             QJsonObject note = reviewNote(a, tick, dict.value(QStringLiteral("/NM")), tick ? a.review.checkedAt : a.review.statusAt);
@@ -722,10 +799,14 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
         QByteArray drawing;
         QSet<QString> gone;
         QSet<int> out;
+        QHash<int, std::uint32_t> caretOf; // by the place of the strikeout that belongs to it
+        for (auto at = reading.struck.lower_bound({page, 0}); at != reading.struck.end() && at->first.first == page; ++at)
+            caretOf.insert(static_cast<int>(at->second), at->first.second);
         for (int i = 0; i < annots.size(); ++i) {
             const QJsonObject annot = objects.resolve(annots.at(i)).toObject();
             if (!comments.contains(annot.value(QStringLiteral("/Subtype")).toString())) continue;
-            const auto known = listed.find({page, static_cast<std::uint32_t>(i)});
+            const bool struck = caretOf.contains(i);
+            const auto known = listed.find({page, struck ? caretOf.value(i) : static_cast<std::uint32_t>(i)});
             QJsonValue look = objects.resolve(annot.value(QStringLiteral("/AP"))).toObject().value(QStringLiteral("/N"));
             // A button-like look has one drawing per state.
             if (const QJsonObject wrapper = objects.map.value(QStringLiteral("obj:") + look.toString()).toObject();
@@ -755,7 +836,7 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
                     picture = look.toString();
                 }
             } else if (known != listed.end() && known->second->editable) {
-                const QJsonObject made = appearance(result.objects, appearanceOf(*known->second, frame), next);
+                const QJsonObject made = appearance(result.objects, appearanceOf(struck ? struckWords(*known->second) : markOnly(*known->second), frame), next);
                 picture = made.value(QStringLiteral("/N")).toString();
             } else if (!onlyListed) {
                 continue; // no look to draw: it stays a comment
@@ -768,7 +849,7 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
                     drawing += QByteArray::number(v, 'f', 5) + ' ';
                 drawing += "cm " + name.toLatin1() + " Do Q\n";
             }
-            if (!annot.contains(QStringLiteral("/StateModel"))) ++result.count;
+            if (!struck && !annot.contains(QStringLiteral("/StateModel"))) ++result.count;
             out.insert(i);
             if (isRef(annots.at(i))) gone.insert(annots.at(i).toString());
         }

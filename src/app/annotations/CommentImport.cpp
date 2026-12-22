@@ -470,7 +470,7 @@ ImportedComments readObjects(const QJsonObject& made, const std::vector<PageFram
         a.id = a.pdfRef;
         out.comments.push_back(std::move(a));
     }
-    out.leftOut = offered - static_cast<int>(out.comments.size());
+    out.leftOut = offered - static_cast<int>(out.comments.size() + read.struck.size());
     return out;
 }
 

@@ -94,7 +94,7 @@ AnnotationAppearance appearanceOf(const Annotation& a, const PageFrame& frame) {
         if (!shape.dash.empty()) look.content += "[] 0 d\n";
         if (shape.words) look.content += "Q\n";
     }
-    const bool byRect = a.kind == Kind::note || a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse;
+    const bool byRect = a.kind == Kind::note || a.kind == Kind::caret || a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse;
     if (!byRect || a.cloud > 0 || isCallout(a) || a.turn != 0.0f) { // the others say where they are by /Rect itself
         if (byRect) {
             covered |= turn.mapRect(QRectF{QPointF{a.rect.left * page.width, a.rect.top * page.height},

@@ -14,6 +14,8 @@ QtObject {
         { tool: ReaderViewport.UnderlineTool, style: "underline", key: "comment.underline", icon: "text_underline", keys: "Ctrl+U" },
         { tool: ReaderViewport.StrikeoutTool, style: "strikeout", key: "comment.strikeout", icon: "text_strikethrough", keys: "Shift+S" },
         { tool: ReaderViewport.SquigglyTool, style: "squiggly", key: "comment.squiggly", icon: "text_underline_squiggly", keys: "Shift+U" },
+        { tool: ReaderViewport.ReplaceTextTool, style: "replaceText", key: "comment.replaceText", icon: "text_replace", keys: "Ctrl+Shift+R" },
+        { tool: ReaderViewport.InsertTextTool, style: "insertText", key: "comment.insertText", icon: "text_insert", keys: "Shift+I" },
         { tool: ReaderViewport.AreaHighlightTool, style: "areaHighlight", key: "comment.areaHighlight", icon: "color_fill", keys: "" },
         { tool: ReaderViewport.NoteTool, style: "note", key: "comment.note", icon: "note", keys: "Ctrl+Shift+N", letter: "S" },
         { tool: ReaderViewport.TypewriterTool, style: "typewriter", key: "comment.typewriter", icon: "text_t", keys: "Shift+T", letter: "X" },
@@ -35,7 +37,8 @@ QtObject {
     ]
     readonly property var shapes: [ReaderViewport.RectangleTool, ReaderViewport.EllipseTool, ReaderViewport.PolygonTool, ReaderViewport.CloudTool,
                                   ReaderViewport.ArrowTool, ReaderViewport.LineTool, ReaderViewport.PolylineTool, ReaderViewport.ArcTool]
-    readonly property var marks: [ReaderViewport.HighlightTool, ReaderViewport.UnderlineTool, ReaderViewport.StrikeoutTool, ReaderViewport.SquigglyTool]
+    readonly property var marks: [ReaderViewport.HighlightTool, ReaderViewport.UnderlineTool, ReaderViewport.StrikeoutTool, ReaderViewport.SquigglyTool,
+                                 ReaderViewport.ReplaceTextTool]
     readonly property var markColors: ["#ffed00", "#33cc00", "#1e90ff", "#ff4fb4", "#ff8000"]   // of `colors`
     readonly property var stays: [ReaderViewport.PencilTool, ReaderViewport.MarkerTool, ReaderViewport.EraserTool] // until another tool is chosen
     function entry(tool) { return all.find(t => t.tool === tool) || null }
@@ -51,6 +54,8 @@ QtObject {
         underline: { key: "comment.kind.underline", icon: "text_underline", style: "underline" },
         strikeout: { key: "comment.kind.strikeout", icon: "text_strikethrough", style: "strikeout" },
         squiggly: { key: "comment.kind.squiggly", icon: "text_underline_squiggly", style: "squiggly" },
+        replaceText: { key: "comment.replaceText", icon: "text_replace", style: "replaceText" },
+        insertText: { key: "comment.insertText", icon: "text_insert", style: "insertText" },
         note: { key: "comment.kind.note", icon: "note", style: "note" },
         freeText: { key: "comment.kind.freeText", icon: "text_t", style: "typewriter" },
         textbox: { key: "comment.textbox", icon: "textbox", style: "textbox" },

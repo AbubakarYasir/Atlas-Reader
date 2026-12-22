@@ -417,6 +417,8 @@ Rectangle {
                     SmallToolButton { tool: ReaderViewport.StrikeoutTool }
                     SmallToolButton { tool: ReaderViewport.SquigglyTool }
                     SmallToolButton { tool: ReaderViewport.AreaHighlightTool }
+                    SmallToolButton { tool: ReaderViewport.ReplaceTextTool }
+                    SmallToolButton { tool: ReaderViewport.InsertTextTool }
                     RibbonSmallButton {
                         iconName: "search_square"
                         text: I18n.t("comments.searchHighlight")

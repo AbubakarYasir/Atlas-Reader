@@ -246,7 +246,7 @@ Item {
         Accessible.name: I18n.t("comment.bar")
 
         BarButton {
-            visible: !selectionBar.showColors && overlay.info.markup === true
+            visible: !selectionBar.showColors && overlay.info.onWords === true
             iconName: "copy"
             text: I18n.t("comment.copyText")
             onClicked: overlay.copyTextRequested()

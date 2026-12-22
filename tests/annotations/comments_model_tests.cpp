@@ -3,6 +3,7 @@
 #include "app/annotations/AnnotationDocument.h"
 #include "app/annotations/CommentExport.h"
 #include "app/annotations/CommentImport.h"
+#include "app/annotations/CommentInterchange.h"
 #include "app/annotations/CommentSummary.h"
 #include "app/annotations/CommentsModel.h"
 #include "app/document/DocumentCapabilityCheck.h"
@@ -275,6 +276,39 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
                             "<square page=\"0\" rect=\"300,100,400,150\" color=\"#00FF00\" name=\"g2\" inreplyto=\"g1\" replyType=\"group\"><contents>one of two</contents></square>"
                             "<circle page=\"0\" rect=\"300,200,400,250\" color=\"#00FF00\" name=\"g1\"/></annots></xfdf>";
     require(imported(target, {written(folder + QStringLiteral("/pair.xfdf"), pair)}).added == 2 && target.editor().groupOf(isNew("one of two").id).size() == 2, "A group is read.");
+    // New words, with or without old ones to strike out, are one comment on every way out and in.
+    {
+        std::vector<Annotation> marks(2);
+        for (Annotation& mark : marks) {
+            mark.kind = atlas::annotations::Kind::caret;
+            mark.color = 0xFF0000FF;
+            mark.author = "Sara";
+        }
+        marks[0].id = "caret-1";
+        marks[0].contents = "put this in";
+        marks[0].rect = {0.3, 0.3, 0.31, 0.31};
+        marks[1].id = "caret-2";
+        marks[1].contents = "put this instead";
+        marks[1].rect = {0.295, 0.405, 0.305, 0.415};
+        marks[1].quads = {atlas::annotations::quadFromRect({0.2, 0.39, 0.3, 0.41})};
+        const auto book = atlas::app::QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), folder + QStringLiteral("/clean1.pdf"), {});
+        require(book.ok, "The book is read.");
+        atlas::app::CommentExportInfo info;
+        const std::pair<const char*, QByteArray> files[] = {{"/new.fdf", atlas::app::commentsToFdf(marks, book, QStringLiteral("b.pdf"))},
+                                                            {"/new.xfdf", atlas::app::commentsToXfdf(marks, book, QStringLiteral("b.pdf"))},
+                                                            {"/new.atlas-comments.json", atlas::app::commentsToJson(marks, {}, info, QStringLiteral("2"), QStringLiteral("2026-12-22T00:00:00Z"))}};
+        for (const auto& [name, bytes] : files) {
+            keepForLooking(QString::fromLatin1(name + 1), bytes);
+            const auto now = imported(target, {written(folder + QLatin1String(name), bytes)});
+            require(now.added == 2 && now.leftOut == 0, std::string{name} + ": " + std::to_string(now.added) + " added, " + std::to_string(now.leftOut) + " left out " + now.error.toStdString());
+            const Annotation in = isNew("put this in");
+            const Annotation instead = isNew("put this instead");
+            require(in.kind == marks[0].kind && in.quads.empty() && std::abs(in.rect.left - 0.3) < 0.001 && std::abs(in.rect.bottom - 0.31) < 0.001, std::string{name} + ": Insert Text.");
+            require(instead.kind == marks[1].kind && instead.quads.size() == 1 && instead.group.empty() && instead.color == 0xFF0000FF
+                        && std::abs(instead.quads[0].bottomRight.y - 0.41) < 0.001, std::string{name} + ": Replace Text.");
+            require(target.undo(), "Taken back.");
+        }
+    }
     // Two readers say the same of one comment; an answer stands on another page, before what it answers.
     const QByteArray talk = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
                             "<text page=\"1\" rect=\"100,700,120,720\" name=\"r1\" inreplyto=\"q\" title=\"Ali\"><contents>agreed</contents></text>"

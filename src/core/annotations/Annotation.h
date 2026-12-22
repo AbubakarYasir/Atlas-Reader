@@ -35,6 +35,7 @@ enum class Kind : std::uint8_t {
     ellipse,
     polygon,   // corners in strokes[0], joined all round
     polyline,  // points in strokes[0], open at both ends
+    caret,     // where words go in (rect); with quads, what they take the place of is struck out
     other,     // a PDF annotation type Atlas shows but does not edit (stamp, link, widget, …)
 };
 
@@ -189,6 +190,8 @@ struct Annotation final {
 [[nodiscard]] Rect bounds(const Annotation& annotation);
 [[nodiscard]] Rect unite(const Rect& a, const Rect& b);
 [[nodiscard]] bool isTextMarkup(Kind kind) noexcept;
+// It stands on its words: it is not moved or sized by hand.
+[[nodiscard]] bool followsWords(Kind kind) noexcept;
 // One can become the other and stay the same comment: a highlight an underline,
 // a line an arrow.
 [[nodiscard]] bool sameFamily(Kind a, Kind b) noexcept;
@@ -229,7 +232,10 @@ void nameLine(Annotation& annotation) noexcept;
 [[nodiscard]] Rect frameOf(const Annotation& annotation);
 // Stable machine names ("ink", "highlight", …) for storage and export.
 [[nodiscard]] const char* kindName(Kind kind) noexcept;
-// The kind as the reader knows it: kindName(), but "textbox", "callout" and "cloud" by name.
+// The mark for new words at `x` on a line of text, all in points; as large as other programs make it.
+[[nodiscard]] Rect caretOnLine(double x, double lineTop, double lineBottom, double pageWidth, double pageHeight) noexcept;
+// The kind as the reader knows it: kindName(), but "textbox", "callout", "cloud", "insertText" and
+// "replaceText" by name.
 // PDF has no arc: it is a drawn line that is called one, as the subject other programs show.
 inline constexpr const char* arcSubject = "Arc";
 [[nodiscard]] bool isArc(const Annotation& annotation) noexcept;

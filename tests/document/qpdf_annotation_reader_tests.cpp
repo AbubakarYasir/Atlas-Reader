@@ -145,6 +145,39 @@ void checkReviewMarks() {
     require(second == Review{"completed", "Omar", "", false, "", ""}, "Without a date, and what programs keep for themselves is no status.");
 }
 
+// Insert Text and Replace Text the way Foxit writes them.
+void checkReplacedWords() {
+    const QJsonArray red{1, 0, 0};
+    const QJsonObject strike{{"/Subtype", "/StrikeOut"}, {"/IT", "/StrikeOutTextEdit"}, {"/Subj", "u:Replace Text"}, {"/IRT", "3 0 R"}, {"/RT", "/Group"},
+                             {"/Rect", QJsonArray{10, 70, 40, 80}}, {"/QuadPoints", QJsonArray{10, 80, 40, 80, 10, 70, 40, 70}}, {"/C", red}, {"/F", 4}};
+    const QJsonObject caret{{"/Subtype", "/Caret"}, {"/IT", "/Replace"}, {"/Subj", "u:Replace Text"}, {"/Contents", "u:better"}, {"/C", red}, {"/F", 4},
+                            {"/Rect", QJsonArray{38, 65, 43, 72}}, {"/RD", QJsonArray{1, 1, 1, 1}}};
+    QJsonObject insert = caret;
+    insert.insert(QStringLiteral("/IT"), QStringLiteral("/Insert Text"));
+    const auto read = [&](const QJsonObject& words, const QJsonObject& mark, const QJsonObject& extra) {
+        const QJsonObject objects{
+            {"obj:1 0 R", QJsonObject{{"value", QJsonObject{{"/MediaBox", QJsonArray{0, 0, 100, 100}}, {"/Annots", QJsonArray{"2 0 R", "3 0 R", "4 0 R"}}}}}},
+            {"obj:2 0 R", QJsonObject{{"value", words}}}, {"obj:3 0 R", QJsonObject{{"value", mark}}}, {"obj:4 0 R", QJsonObject{{"value", extra}}}};
+        return QpdfAnnotationReader::parse(QJsonObject{{"pages", QJsonArray{QJsonObject{{"object", "1 0 R"}}}}, {"qpdf", QJsonArray{QJsonObject{}, objects}}});
+    };
+    const auto pdf = read(strike, caret, insert);
+    require(pdf.ok && pdf.annotations.size() == 2 && pdf.struck.size() == 1, "The words and their mark are one comment, the other mark is one.");
+    const Annotation& replace = byRef(pdf, "3");
+    require(replace.kind == Kind::caret && replace.editable && replace.contents == "better" && replace.quads.size() == 1 && replace.group.empty()
+                && near(replace.quads.front().topLeft, 0.1, 0.2) && std::string_view{shownKindName(replace)} == "replaceText", "Replace Text.");
+    require(std::string_view{shownKindName(byRef(pdf, "4"))} == "insertText", "Insert Text.");
+    // A strikeout with words of its own, or one somebody answered, stays a comment.
+    QJsonObject speaks = strike;
+    speaks.insert(QStringLiteral("/Contents"), QStringLiteral("u:why"));
+    require(read(speaks, caret, insert).annotations.size() == 3, "Its words are not lost.");
+    const QJsonObject answer{{"/Subtype", "/Text"}, {"/IRT", "2 0 R"}, {"/Contents", "u:yes"}, {"/Rect", QJsonArray{1, 1, 9, 9}}, {"/C", red}};
+    const auto answered = read(strike, caret, answer);
+    require(answered.annotations.size() == 3 && byRef(answered, "4").replyTo == "2 0 R", "Nor is the answer.");
+    QJsonObject paragraph = insert;
+    paragraph.insert(QStringLiteral("/Sy"), QStringLiteral("/P"));
+    require(!byRef(read(strike, caret, paragraph), "4").editable, "A paragraph sign is only shown.");
+}
+
 // One page without a size, or one very long comment, does not hide the rest.
 void checkOddPages() {
     const auto page = [](const QJsonValue& box, const char* note) {
@@ -188,6 +221,7 @@ int main(int argc, char** argv) {
     try {
         checkDates();
         checkReviewMarks();
+        checkReplacedWords();
         checkOddPages();
         for (const auto* bad : {"", "{}", "[]", "{\"qpdf\":[{},{}]", "{\"qpdf\":[1]}"}) {
             require(!QpdfAnnotationReader::parse(bad).ok, "Damaged output is refused.");

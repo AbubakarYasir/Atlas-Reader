@@ -349,6 +349,7 @@ Item {
         readonly property bool changeable: reply ? about.editable === true : info.editable === true
         readonly property bool arrangeable: !reply && changeable && info.movable > 0
         readonly property bool isMark: !reply && info.markup === true
+        readonly property bool onWords: !reply && info.onWords === true
         AtlasMenuItem {
             applies: !menu.several && menu.changeable && (CommentTools.isTyped(menu.about.kind) || menu.reply)
             iconName: "edit"
@@ -391,12 +392,12 @@ Item {
             onTriggered: { hub.paste(menu.at.x, menu.at.y); menu.giveBack() }
         }
         AtlasMenuItem {
-            applies: !menu.several && menu.isMark
+            applies: !menu.several && menu.onWords
             text: I18n.t("comment.copyText")
             onTriggered: hub.copyMarkedText(menu.about.id)
         }
         AtlasMenuItem {
-            applies: !menu.several && !menu.isMark && (menu.about.contents || "").length > 0
+            applies: !menu.several && !menu.onWords && (menu.about.contents || "").length > 0
             text: I18n.t("comment.copyText")
             onTriggered: { readerController.copyText(menu.about.contents); menu.giveBack() }
         }

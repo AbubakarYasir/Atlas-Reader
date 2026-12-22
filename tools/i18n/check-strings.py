@@ -40,7 +40,7 @@ DYNAMIC = {
                            "historyStale", "other"],
     "help.": ["comment." + tool for tool in ("highlight", "underline", "strikeout", "areaHighlight", "note", "typewriter",
               "textbox", "pencil", "marker", "eraser", "rectangle", "oval", "arrow", "line", "select", "lasso",
-              "squiggly", "callout", "polygon", "cloud", "polyline")]
+              "squiggly", "callout", "polygon", "cloud", "polyline", "replaceText", "insertText")]
              + ["cmd." + layout for layout in ("singlePage", "continuous", "facing", "continuousFacing")],
     "comment.": ["typewriter", "textbox", "callout", "fromEnd", "toEnd"],
     "prefs.textSize.": ["small", "normal", "large", "larger"],

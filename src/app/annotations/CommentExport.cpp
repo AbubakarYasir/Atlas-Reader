@@ -114,6 +114,12 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
             item.insert(QStringLiteral("turn"), static_cast<double>(a.turn));
             item.insert(QStringLiteral("aspect"), static_cast<double>(a.aspect));
         }
+        if (!a.quads.empty()) {
+            QJsonArray quads;
+            for (const Quad& q : a.quads)
+                quads.append(QJsonArray{pointOf(q.topLeft), pointOf(q.topRight), pointOf(q.bottomRight), pointOf(q.bottomLeft)});
+            item.insert(QStringLiteral("quads"), quads);
+        }
         text("textLook", qs(textLookText(a.text)));
         switch (a.kind) {
         case Kind::polygon:
@@ -144,13 +150,7 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         case Kind::highlight:
         case Kind::underline:
         case Kind::strikeout:
-        case Kind::squiggly: {
-            QJsonArray quads;
-            for (const Quad& q : a.quads)
-                quads.append(QJsonArray{pointOf(q.topLeft), pointOf(q.topRight), pointOf(q.bottomRight), pointOf(q.bottomLeft)});
-            item.insert(QStringLiteral("quads"), quads);
-            break;
-        }
+        case Kind::squiggly: break;
         case Kind::line:
         case Kind::arrow:
             item.insert(QStringLiteral("from"), pointOf(a.from));
@@ -163,6 +163,7 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
             [[fallthrough]];
         case Kind::note:
         case Kind::freeText:
+        case Kind::caret:
         case Kind::other:
             item.insert(QStringLiteral("rect"), numbers({a.rect.left, a.rect.top, a.rect.right, a.rect.bottom}));
             if (a.kind == Kind::freeText) item.insert(QStringLiteral("fontSize"), static_cast<double>(a.fontSize));

@@ -321,6 +321,15 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     callout.text = {"Arial", true, false, true, false, TextAlign::center};
     callout.contents = "Look here";
     list.push_back(callout);
+    Annotation insert = basic(Kind::caret, page, 0xEC5EC1FF);
+    insert.rect = {0.7, 0.5, 0.71, 0.51};
+    insert.contents = "very";
+    list.push_back(insert);
+    Annotation replace = basic(Kind::caret, page, 0xFF0000FF);
+    replace.quads = {quadFromRect({0.62, 0.02, 0.9, 0.04}), quadFromRect({0.62, 0.045, 0.8, 0.065})};
+    replace.rect = {0.795, 0.06, 0.805, 0.07};
+    replace.contents = "الكلمات الجديدة";
+    list.push_back(replace);
     double top = 0.925;
     for (const auto& [from, to] : {std::pair{LineEnd::none, LineEnd::butt}, std::pair{LineEnd::reverseOpenArrow, LineEnd::reverseClosedArrow},
                                    std::pair{LineEnd::square, LineEnd::diamond}, std::pair{LineEnd::slash, LineEnd::openArrow}}) {
@@ -741,6 +750,67 @@ void checkFailures() {
     require(late.editor.find(mine) != nullptr && late.editor.find(mine)->state == StorageState::embedded, "It is known as saved.");
     require(unnamed.empty() || late.editor.find(unnamed)->state == StorageState::embedded, "So is a changed one without a name.");
     require(late.lastReading.conflicts == 0, "No false conflict.");
+}
+
+// Words to be replaced are one comment in Atlas and two objects in the PDF, as Foxit and Acrobat keep them.
+void checkReplaced() {
+    Book book{fixture("A020_annotations.pdf")};
+    const auto before = book.editor.all(true).size();
+    const auto objects = [&book](const char* type) {
+        QProcess qpdf;
+        qpdf.start(atlas::app::QpdfInspector::locate(), {QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"), book.pdf});
+        require(qpdf.waitForFinished(60000), "qpdf lists the objects");
+        std::vector<QJsonObject> found;
+        const QJsonObject all = QJsonDocument::fromJson(qpdf.readAllStandardOutput()).object().value(QStringLiteral("qpdf")).toArray().at(1).toObject();
+        for (auto at = all.begin(); at != all.end(); ++at) {
+            const QJsonObject dict = at.value().toObject().value(QStringLiteral("value")).toObject();
+            const QString intent = dict.value(QStringLiteral("/IT")).toString();
+            if (intent == QLatin1String(type)) found.push_back(dict);
+        }
+        return found;
+    };
+    Annotation words = basic(Kind::caret, 0, 0xFF0000FF);
+    words.quads = {quadFromRect({0.1, 0.6, 0.4, 0.62})};
+    words.rect = {0.395, 0.615, 0.405, 0.625};
+    words.contents = "new words";
+    const std::string id = book.add(words);
+    words.quads.clear();
+    words.rect = {0.6, 0.615, 0.61, 0.625};
+    const std::string bare = book.add(words);
+    auto saved = book.save();
+    require(saved.ok && saved.commentsAdded == 2, "Two comments: " + saved.reason.toStdString() + " " + std::to_string(saved.commentsAdded));
+    requireAllSaved(book, before + 2, "Replaced words");
+    require(objects("/Replace").size() == 1 && objects("/StrikeOutTextEdit").size() == 1 && objects("/Insert Text").size() == 1, "Under the names other programs know.");
+    const QJsonObject strike = objects("/StrikeOutTextEdit").front();
+    require(strike.value(QStringLiteral("/RT")).toString() == QStringLiteral("/Group") && strike.contains(QStringLiteral("/IRT")) && strike.contains(QStringLiteral("/AP"))
+                && !strike.contains(QStringLiteral("/Contents")), "The strikeout hangs on the mark and says nothing itself.");
+    // Read by someone who knows only the file: still one, with its words.
+    const auto reading = book.read(book.pdf);
+    require(reading.annotations.size() == before + 2 && reading.struck.size() == 1, "One in the list.");
+    const auto same = std::ranges::find_if(reading.annotations, [&](const Annotation& a) { return a.pdfName == id; });
+    require(same != reading.annotations.end() && same->quads.size() == 1 && same->contents == "new words" && same->editable && same->group.empty(), "Whole.");
+    // Both change together.
+    const std::string ids[] = {id};
+    book.run(book.editor.setStyle(ids, {0x0B4FAEFFu, 0.5F, {}}));
+    saved = book.save();
+    require(saved.ok, "Recoloured: " + saved.reason.toStdString());
+    requireAllSaved(book, before + 2, "Recoloured");
+    require(objects("/StrikeOutTextEdit").size() == 1 && objects("/StrikeOutTextEdit").front().value(QStringLiteral("/C")) == objects("/Replace").front().value(QStringLiteral("/C")),
+            "In one colour, and no second strikeout.");
+    // Another comment changes: these two stay as they are.
+    const std::string other[] = {bare};
+    const QJsonObject untouched = objects("/StrikeOutTextEdit").front();
+    book.run(book.editor.setContents(other[0], "very"));
+    saved = book.save();
+    require(saved.ok && saved.commentsChanged == 1, "Only the other: " + saved.reason.toStdString());
+    require(objects("/StrikeOutTextEdit").front().value(QStringLiteral("/M")) == untouched.value(QStringLiteral("/M")), "Not written again.");
+    requireAllSaved(book, before + 2, "The other");
+    // Deleted: neither stays.
+    book.run(book.editor.remove(ids));
+    saved = book.save();
+    require(saved.ok && saved.commentsRemoved == 1, "Deleted: " + saved.reason.toStdString());
+    requireAllSaved(book, before + 1, "Deleted");
+    require(objects("/Replace").empty() && objects("/StrikeOutTextEdit").empty() && objects("/Insert Text").size() == 1, "The strikeout goes with its mark.");
 }
 
 void checkCopies() {
@@ -1188,6 +1258,7 @@ int main(int argc, char** argv) {
         checkChanges();
         checkReviews();
         checkGroups();
+        checkReplaced();
         checkFailures();
         checkSharedComment();
         checkOtherKind();

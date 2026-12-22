@@ -183,7 +183,7 @@ void addMarkup(std::vector<PaintedShape>& shapes, const Annotation& a, const QCo
         const QPointF up = tl - bl; // towards the top of the letters
         const double height = std::hypot(up.x(), up.y());
         const double thickness = std::max(0.5, height / 16.0);
-        const double level = a.kind == Kind::strikeout ? 0.42 : 0.06;
+        const double level = a.kind == Kind::strikeout || a.kind == Kind::caret ? 0.42 : 0.06;
         const QLineF base{bl + up * level, br + (tr - br) * level};
         path.moveTo(base.p1());
         if (a.kind == Kind::squiggly) {
@@ -479,6 +479,17 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
     case Kind::underline:
     case Kind::strikeout:
     case Kind::squiggly: addMarkup(shapes, a, color, page); break;
+    case Kind::caret: {
+        addMarkup(shapes, a, color, page); // the words it replaces
+        const QRectF r = rectOf(a.rect, page);
+        const double line = std::min(r.width() / 5, r.height() / 7.5);
+        const QRectF in = r.adjusted(line, line, -line, -line);
+        QPainterPath mark{in.bottomLeft()};
+        mark.lineTo(in.center().x(), in.top());
+        mark.lineTo(in.bottomRight());
+        shapes.push_back({mark, color, line, Qt::FlatCap, Qt::MiterJoin});
+        break;
+    }
     case Kind::note: addNote(shapes, a, color, page); break;
     case Kind::freeText: addText(shapes, a, color, page); break;
     case Kind::line:

@@ -354,6 +354,7 @@ DialogWindow {
                 OptionButton { single: false; iconName: "text_bold"; text: I18n.t("comment.text.bold"); on: dialog.lookOf(dialog.level).bold; onClicked: dialog.setLook({ bold: !on }) }
                 OptionButton { single: false; iconName: "text_italic"; text: I18n.t("comment.text.italic"); on: dialog.lookOf(dialog.level).italic; onClicked: dialog.setLook({ italic: !on }) }
                 ColorSwatches {
+                    name: I18n.t("comment.color")
                     allowNone: true
                     noneText: I18n.t("bookmarks.noColor")
                     current: dialog.lookOf(dialog.level).color || "transparent"

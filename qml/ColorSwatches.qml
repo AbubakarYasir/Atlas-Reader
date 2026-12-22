@@ -9,6 +9,7 @@ import QtQuick.Dialogs
 Row {
     id: swatches
 
+    required property string name        // which colour it sets, for screen readers: there can be several
     property color current: "transparent"
     property bool allowNone: false      // also offers no colour at all: "transparent"
     property string noneText: I18n.t("comment.noFill")
@@ -45,6 +46,7 @@ Row {
                 readonly property bool on: !swatches.mixed && Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text
+                Accessible.description: swatches.name
                 Accessible.checked: on
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.delay: Theme.tipDelay
@@ -84,6 +86,7 @@ Row {
         readonly property bool on: !swatches.mixed && swatches.current.a === 0
         Accessible.role: Accessible.RadioButton
         Accessible.name: text
+        Accessible.description: swatches.name
         Accessible.checked: on
         ToolTip.visible: hovered || visualFocus
         ToolTip.delay: Theme.tipDelay
@@ -124,6 +127,7 @@ Row {
         iconSize: 16
         cornerRadius: Theme.radiusSmall
         focusPolicy: swatches.swatchFocus
+        Accessible.description: swatches.name
     }
     Column {
         anchors.verticalCenter: parent.verticalCenter

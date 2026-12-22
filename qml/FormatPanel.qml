@@ -361,12 +361,14 @@ Rectangle {
                 Caption { visible: !panel.eraser; text: I18n.t(panel.words ? "comment.textColor" : "comment.color") }
                 ColorSwatches {
                     id: mainColor
+                    name: I18n.t(panel.words ? "comment.textColor" : "comment.color")
                     visible: !panel.eraser
                     current: panel.style ? panel.style.color : "transparent"
                     onPicked: (value) => panel.apply({ color: value })
                 }
                 Caption { visible: panel.framed; text: I18n.t("comment.borderColor") }
                 ColorSwatches {
+                    name: I18n.t("comment.borderColor")
                     visible: panel.framed
                     current: panel.framed ? (panel.style.frame.a > 0 ? panel.style.frame : panel.style.color) : "transparent"
                     onPicked: (value) => panel.apply({ frame: value })
@@ -458,6 +460,7 @@ Rectangle {
 
                 Caption { visible: panel.hasFill; text: I18n.t("comment.fill") }
                 ColorSwatches {
+                    name: I18n.t("comment.fill")
                     visible: panel.hasFill
                     allowNone: true
                     current: panel.hasFill ? panel.style.fill : "transparent"

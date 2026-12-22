@@ -306,6 +306,7 @@ Item {
         }
         ColorSwatches {
             id: colorSwatches
+            name: I18n.t("comment.color")
             function leave() {
                 const byKey = overlay.Window.activeFocusItem !== overlay.view
                 selectionBar.showColors = false

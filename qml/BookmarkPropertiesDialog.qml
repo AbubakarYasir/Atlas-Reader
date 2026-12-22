@@ -139,6 +139,7 @@ DialogWindow {
                     OptionButton { single: false; iconName: "text_italic"; text: I18n.t("comment.text.italic"); on: dialog.italic; onClicked: dialog.italic = !on }
                 }
                 ColorSwatches {
+                    name: I18n.t("comment.color")
                     allowNone: true
                     fromPage: false
                     noneText: I18n.t("bookmarks.noColor")

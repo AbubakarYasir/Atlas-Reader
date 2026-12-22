@@ -4,7 +4,7 @@
 <path d="M30 2.5V13H40.5Z" fill="#cfe8fd" stroke="#6f8fb8" stroke-width="1" stroke-linejoin="round"/>
 <g transform="translate(11 16) scale(0.542)">
     <defs><linearGradient id="plate" gradientUnits="userSpaceOnUse" x1="7.608" y1="-4.391" x2="40.392" y2="52.391"><stop offset="0" stop-color="#1673e6"/><stop offset="1" stop-color="#0b429c"/></linearGradient></defs>
-  <rect x="2" y="2" width="44" height="44" rx="10" fill="url(#plate)"/>
+  <rect x="2" y="2" width="44" height="44" rx="4.84" fill="url(#plate)"/>
   <path d="M24 13.1C19.75 10.143 14.207 9.22 9 9.682Q7 9.774 7 11.682V33.982Q7 36.074 9 35.982C14.207 35.52 19.75 36.443 24 39.4Z" fill="#ffffff"/>
   <path d="M24 13.1C28.25 10.143 33.793 9.22 39 9.682Q41 9.774 41 11.682V33.982Q41 36.074 39 35.982C33.793 35.52 28.25 36.443 24 39.4Z" fill="#cfe8fd"/>
   <path d="M24 15.7C20.545 18.745 18 21.685 18 26.2V36.781C20.15 37.353 22.192 38.242 24 39.5Z" fill="#0a2f6e"/>

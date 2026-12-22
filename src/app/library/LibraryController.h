@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -108,6 +109,7 @@ signals:
 private:
     void requestRefresh();
     void checkOpenedFiles();
+    void takeFileCheck(std::vector<std::filesystem::path> files, std::set<std::filesystem::path> present);
     void logProblem(const QString& message) const;
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& key, const QString& detail);
@@ -131,6 +133,15 @@ private:
     QObject* workerContext_{};
     std::atomic_bool cancelled_{};
     std::vector<std::string> removals_; // folders to take out as soon as no scan runs
+    bool scanAgain_{};                  // a folder was added during a scan
+    // Shared with the thread that looks for files, which can outlive this.
+    struct FileCheck final {
+        std::mutex mutex;
+        LibraryController* owner{};
+        std::atomic_bool running{};
+        std::atomic_bool again{};
+    };
+    std::shared_ptr<FileCheck> fileCheck_{std::make_shared<FileCheck>()};
     std::vector<atlas::index::LibraryRecord> records_;
     std::set<std::string> favoriteIds_;
     QVariantList pendingProposals_;
@@ -142,7 +153,7 @@ private:
     QString statusKey_{QStringLiteral("ready")};
     int lastAddedCount_{};
     int rootCount_{};
-    std::uint64_t refreshRevision_{};
+    std::atomic_uint64_t refreshRevision_{};
     bool scanPreparationPending_{};
 };
 

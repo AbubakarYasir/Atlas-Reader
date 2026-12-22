@@ -34,14 +34,14 @@ DialogWindow {
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
             AtlasButton {
-                text: I18n.t("prefs.cancel")
-                onClicked: dialog.close()
-            }
-            AtlasButton {
                 id: remove
                 highlighted: true
                 text: I18n.t("library.removeFolder.remove")
                 onClicked: { dialog.close(); libraryController.removeRoot(dialog.folder.id) }
+            }
+            AtlasButton {
+                text: I18n.t("prefs.cancel")
+                onClicked: dialog.close()
             }
         }
     }

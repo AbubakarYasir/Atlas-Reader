@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 namespace atlas::app {
@@ -98,12 +100,18 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
         emit scanningChanged();
         emit statusChanged();
         if (!removals_.empty()) takeOutFolders(true); // the scan was cut short for them
+        else if (scanAgain_) startScan();             // a folder came while it ran
     });
-    runOnWorker([this] { checkOpenedFiles(); });
+    fileCheck_->owner = this;
     requestRefresh();
+    runOnWorker([this] { checkOpenedFiles(); });
 }
 
 LibraryController::~LibraryController() {
+    {
+        const std::scoped_lock lock{fileCheck_->mutex};
+        fileCheck_->owner = nullptr;
+    }
     cancelled_.store(true);
     scanWatcher_.waitForFinished();
     if (workerContext_ != nullptr && workerThread_.isRunning()) {
@@ -208,18 +216,50 @@ void LibraryController::refresh() { requestRefresh(); }
 
 // Worker thread. Books opened on their own are not under a scanned folder, so
 // their files are checked directly: a deleted one shows as missing, never as
-// ready to open, and nothing about it is removed.
+// ready to open, and nothing about it is removed. A drive that is switched off can take
+// half a minute to say so for each file: the looking has a thread of its own that nothing
+// waits for, not even the end of Atlas.
 void LibraryController::checkOpenedFiles() {
     try {
-        for (const auto& location : index_.openedFiles()) {
-            const bool present = QFileInfo{pathToQString(location.source)}.isFile();
-            index_.setDocumentAvailability(location.documentId, present
-                ? atlas::document::Availability::available
-                : atlas::document::Availability::missing);
+        std::vector<std::filesystem::path> files;
+        for (const auto& location : index_.openedFiles()) files.push_back(location.source);
+        if (files.empty()) return;
+        if (fileCheck_->running.exchange(true)) {
+            fileCheck_->again = true;
+            return;
         }
+        std::thread{[check = fileCheck_, files = std::move(files)]() mutable {
+            std::set<std::filesystem::path> present;
+            for (const auto& file : files) {
+                std::error_code error;
+                if (std::filesystem::is_regular_file(file, error)) present.insert(file);
+            }
+            check->running = false;
+            const std::scoped_lock lock{check->mutex};
+            if (check->owner != nullptr) check->owner->takeFileCheck(std::move(files), std::move(present));
+        }}.detach();
     } catch (const std::exception& error) {
         logProblem(QStringLiteral("Checking opened files: %1").arg(QString::fromUtf8(error.what())));
     }
+}
+
+void LibraryController::takeFileCheck(std::vector<std::filesystem::path> files, std::set<std::filesystem::path> present) {
+    runOnWorker([this, files = std::move(files), present = std::move(present)] {
+        try {
+            // A book may have moved while its old place was looked at.
+            for (const auto& location : index_.openedFiles()) {
+                if (std::ranges::find(files, std::filesystem::path{location.source}) == files.end()) continue;
+                index_.setDocumentAvailability(location.documentId, present.contains(location.source)
+                    ? atlas::document::Availability::available
+                    : atlas::document::Availability::missing);
+            }
+        } catch (const std::exception& error) {
+            logProblem(QStringLiteral("Checking opened files: %1").arg(QString::fromUtf8(error.what())));
+            return;
+        }
+        if (fileCheck_->again.exchange(false)) checkOpenedFiles();
+        QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
+    });
 }
 
 // Any thread. The window shows a short plain message; the exact cause goes
@@ -238,19 +278,24 @@ void LibraryController::logProblem(const QString& message) const {
 }
 
 void LibraryController::addRoot(const QUrl& folder) {
-    if (scanning()) return;
     const auto localPath = QDir::cleanPath(folder.toLocalFile());
     if (localPath.isEmpty() || !QFileInfo{localPath}.isDir()) {
         emit operationError(QStringLiteral("error.notFolder"));
         return;
     }
-    scanPreparationPending_ = true;
-    statusKey_ = QStringLiteral("scanning");
-    emit scanningChanged();
-    emit statusChanged();
+    // During a scan the folder is taken in at once, and its books after the scan.
+    const bool later = scanning();
+    if (later) {
+        scanAgain_ = true;
+    } else {
+        scanPreparationPending_ = true;
+        statusKey_ = QStringLiteral("scanning");
+        emit scanningChanged();
+        emit statusChanged();
+    }
     const auto source = toPath(localPath);
     const auto rootId = toUtf8(QUuid::createUuid().toString(QUuid::WithoutBraces));
-    runOnWorker([this, source, localPath, rootId] {
+    runOnWorker([this, source, localPath, rootId, later] {
         try {
             const auto persistedRoots = index_.roots();
             const bool exists = std::any_of(persistedRoots.begin(), persistedRoots.end(), [&](const auto& root) {
@@ -259,12 +304,20 @@ void LibraryController::addRoot(const QUrl& folder) {
             if (!exists) {
                 index_.registerRoot({rootId, source, atlas::index::LibraryRootAvailability::available});
             }
+            if (later) {
+                QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
+                return;
+            }
             std::vector<atlas::index::LibraryScanRoot> roots;
             for (const auto& root : index_.roots()) roots.push_back({root.id, root.source});
             QMetaObject::invokeMethod(this, [this, roots = std::move(roots)]() mutable {
                 beginScan(std::move(roots));
             }, Qt::QueuedConnection);
         } catch (const std::exception& error) {
+            if (later) {
+                reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what()));
+                return;
+            }
             const auto message = QString::fromUtf8(error.what());
             QMetaObject::invokeMethod(this, [this, message] { setScanPreparationFailed(message); }, Qt::QueuedConnection);
         }
@@ -289,7 +342,7 @@ void LibraryController::takeOutFolders(bool scanAgain) {
         checkOpenedFiles();
         QMetaObject::invokeMethod(this, [this, scanAgain] {
             requestRefresh();
-            if (scanAgain) startScan();
+            if (scanAgain || scanAgain_) startScan();
         }, Qt::QueuedConnection);
     });
 }
@@ -380,6 +433,7 @@ void LibraryController::requestRefresh() {
     const auto selectedRootId = selectedRootId_;
     const auto viewMode = viewMode_;
     runOnWorker([this, revision, query, selectedRootId, viewMode] {
+        if (revision != refreshRevision_.load()) return; // another letter was typed since
         struct Snapshot final {
             std::vector<atlas::index::LibraryRecord> records;
             std::set<std::string> favoriteIds;
@@ -460,6 +514,7 @@ void LibraryController::reportWorkerError(const QString& key, const QString& det
 
 void LibraryController::startScan() {
     if (scanning()) return;
+    scanAgain_ = false;
     scanPreparationPending_ = true;
     lastAddedCount_ = 0;
     statusKey_ = QStringLiteral("scanning");
@@ -491,6 +546,7 @@ void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roo
         statusKey_ = QStringLiteral("noRoots");
         emit statusChanged();
         emit scanningChanged();
+        if (scanAgain_) startScan();
         return;
     }
     cancelled_.store(false);
@@ -515,6 +571,7 @@ void LibraryController::setScanPreparationFailed(const QString& message) {
     emit scanningChanged();
     emit operationError(QStringLiteral("error.scan"));
     if (!removals_.empty()) takeOutFolders(false);
+    else if (scanAgain_) startScan();
 }
 
 QString LibraryController::availabilityName(atlas::document::Availability availability) {

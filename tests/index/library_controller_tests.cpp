@@ -4,7 +4,9 @@
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QFile>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include <functional>
 #include <iostream>
@@ -75,6 +77,12 @@ int main(int argc, char** argv) {
         require(library.selectedRootId().isEmpty(), "The folder is no longer shown.");
         require(waitFor([&] { return !library.scanning() && library.rootCount() == 1 && library.rowCount() == 3; }), "It is gone and the rest stays.");
         require(QFile::exists(folder.filePath(QStringLiteral("volumes/Volume 10.pdf"))), "No file is touched.");
+        // A folder added while a scan runs is taken in, and its books come after the scan.
+        std::filesystem::create_directories(root / "more");
+        library.rescan();
+        require(library.scanning(), "A scan runs.");
+        library.addRoot(QUrl::fromLocalFile(folder.filePath(QStringLiteral("more"))));
+        require(waitFor([&] { return !library.scanning() && library.rootCount() == 2; }), "The folder is there.");
         std::cout << "library controller tests passed\n";
         return 0;
     } catch (const std::exception& error) {

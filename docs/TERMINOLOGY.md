@@ -7,6 +7,7 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 ## Rules
 
 - **Follow Foxit's English** for its commands and settings ("Restore last session when application starts", "Restore last view settings when reopening", "Page Display", "Identity"). Where Foxit's own label is unclear out of context, use the plain Windows word and note it here.
+- **Use the word other software uses** (owner, 2026-12-22). Before writing a new label, find what Foxit, Acrobat, Office or Windows calls the same thing and use it. A button that opens the file window is "Save As…", never "Choose Name…".
 - **No invented headings.** A heading names what its settings do. "Basic Tools" over one Touch mode check box was wrong; it is now "Interface".
 - **No chatty sentences in controls.** Labels are short noun phrases or commands. Explanations go in one muted hint line, only when it changes a decision.
 - **Title Case** for English command names, window titles and headings; sentence case for check boxes, options and hints.
@@ -37,6 +38,13 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Annotation (N6) | Comment | تعليق | تبصرہ |
 | Highlight (N6) | Highlight | تمييز | نمایاں کریں |
 | Note (N6) | Note | ملاحظة | نوٹ |
+| Save (Ctrl+S) | Save | حفظ | محفوظ کریں |
+| Button that opens the file window | Save As… | حفظ باسم… | محفوظ کریں بطور… |
+| New PDF, the open book unchanged | Save a Copy… | حفظ نسخة… | نقل محفوظ کریں… |
+| Bookmark level | Promote · Demote | رفع المستوى · خفض المستوى | درجہ بڑھائیں · درجہ گھٹائیں |
+| Highlight, underline, strikeout together | Text Markup | ترميز النص | متن کا مارک اپ |
+| What a PDF allows | Document Restrictions | قيود المستند | دستاویز کی پابندیاں |
+| Pen settings | Pressure sensitivity · Stroke smoothing | حساسية الضغط · تنعيم الخطوط | دباؤ کی حساسیت · لکیروں کی ہمواری |
 | Updates | Check for Updates | التحقق من التحديثات | اپ ڈیٹس چیک کریں |
 | Default reader | Default PDF Reader | قارئ PDF الافتراضي | ڈیفالٹ پی ڈی ایف ریڈر |
 | Protection | Security | الأمان | سیکیورٹی |

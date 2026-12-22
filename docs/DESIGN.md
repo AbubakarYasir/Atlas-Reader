@@ -146,7 +146,7 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `HelpCard` | One for a whole bar. Name, shortcut and one sentence saying what the command does, never the name again. Opens after 600 ms, at once when the mouse goes along the bar, closes on a press. |
 | `AtlasTextField` | Label above, never placeholder-as-label; `controlBorder`; inline error with icon and text. |
 | `AtlasTabStrip` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
-| `PanelSplitter` | The edge of a side panel: drag, arrow keys, double-click to hide the panel. The width is remembered. |
+| `PanelSplitter` | The edge of a side panel: drag, arrow keys, double-click to hide the panel. The width is remembered. The small arrow in its middle hides the panel, and brings it back while it is hidden. |
 | Side panels in a narrow window (under 900 px) | One at a time. Search or Format takes the place of the open panel, which comes back when they close. |
 | `AtlasToolButton` | The small icon button of panels, bars and tabs: 26 px, 40 px in touch mode. |
 | `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |

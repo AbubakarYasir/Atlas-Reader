@@ -72,6 +72,7 @@ public:
     // argument and the options; the page may be a label of the book.
     [[nodiscard]] static QString requestFor(const QString& argument, const QString& page = {}, const QString& words = {});
     void openRequest(const QString& request);
+    Q_INVOKABLE bool isOpen(const QUrl& file) const;
     Q_INVOKABLE bool wasRestored(quint64 sessionId) const; // came back at the start, not opened now
     Q_INVOKABLE QVariantMap takeStart(quint64 sessionId); // page (zero-based), label, words: those that were asked for
     // Which of these files are gone; asked apart from the window, then filesMissing.

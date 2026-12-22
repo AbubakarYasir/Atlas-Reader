@@ -410,6 +410,9 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
         &atlas::app::LibraryController::openDocumentRequested,
         &readerController,
         &atlas::app::ReaderController::openLocalFile);
+    QObject::connect(&preferences, &atlas::app::AppPreferences::recentFilesChanged, &libraryController,
+                     [&] { libraryController.setRecentFiles(preferences.recentFiles()); });
+    libraryController.setRecentFiles(preferences.recentFiles());
     for (const auto& rootPath : parser.values(addLibraryRootOption)) {
         libraryController.addRoot(QUrl::fromLocalFile(QDir::cleanPath(rootPath)));
     }

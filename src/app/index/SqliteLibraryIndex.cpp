@@ -60,6 +60,10 @@ constexpr int currentSchemaVersion = 6;
     "WHERE inside.root_id = ?" #parameter " AND substr(l.source_path, 1, length(rtrim(inside.source_path, '/')) + 1) " \
     "= rtrim(inside.source_path, '/') || '/')))"
 
+// Books the reader took out of the library have a mark there; everything else about them stays.
+#define ATLAS_LISTED \
+    "NOT EXISTS (SELECT 1 FROM document_locations mark WHERE mark.document_id = d.document_id AND mark.root_id = 'atlas:removed-books')"
+
 [[nodiscard]] const char* availabilityName(document::Availability value) {
     switch (value) {
     case document::Availability::available: return "available";
@@ -220,18 +224,25 @@ void transaction(sqlite3* db, Work&& work) {
     }
 }
 
-// Two places that are no folder: books opened on their own, and books whose file was
-// replaced by another book. The second counts as scanned without finding them.
+// Places that are no folder: books opened on their own, books whose file was replaced by
+// another book (it counts as scanned without finding them), and the marks of books taken out.
 void ensureBuiltInRoots(sqlite3* db) {
     // A place under "replaced files" was last seen in scan 1 and never again: its book shows as missing.
     execute(db, "INSERT INTO library_roots(root_id, source_path, availability, scan_generation, last_completed_scan_generation) "
                 "VALUES('atlas:opened-files', ':opened-files', 'available', 0, 0), "
-                "('atlas:replaced-files', ':replaced-files', 'available', 2, 2) ON CONFLICT(root_id) DO NOTHING");
+                "('atlas:replaced-files', ':replaced-files', 'available', 2, 2), "
+                "('atlas:removed-books', ':removed-books', 'available', 0, 0) ON CONFLICT(root_id) DO NOTHING");
 }
 
 void withdrawProposals(sqlite3* db, const std::string& documentId) {
     Statement statement{db, "UPDATE reconciliation_proposals SET state = 'dismissed' WHERE document_id = ?1 AND state = 'pending'"};
     statement.bindText(1, documentId);
+    statement.run();
+}
+
+void showBooks(sqlite3* db, const std::string& which, const std::string& value) {
+    Statement statement{db, ("DELETE FROM document_locations WHERE root_id = 'atlas:removed-books' AND " + which).c_str()};
+    statement.bindText(1, value);
     statement.run();
 }
 
@@ -685,12 +696,16 @@ void SqliteLibraryIndex::removeRoot(const std::string& rootId) {
             " AND substr(l.source_path, 1, length(rtrim(r.source_path, '/')) + 1) = rtrim(r.source_path, '/') || '/')");
         run("UPDATE OR IGNORE document_locations AS l SET root_id = 'atlas:opened-files', last_seen_scan_generation = 0 "
             "WHERE l.root_id = ?1 "
-            "AND NOT EXISTS (SELECT 1 FROM document_locations o WHERE o.document_id = l.document_id AND o.root_id <> ?1) "
+            "AND NOT EXISTS (SELECT 1 FROM document_locations o WHERE o.document_id = l.document_id "
+            " AND o.root_id NOT IN (?1, 'atlas:removed-books')) "
             "AND EXISTS (SELECT 1 FROM documents d WHERE d.document_id = l.document_id "
             " AND (d.is_favorite = 1 OR d.last_opened_utc_ms IS NOT NULL "
             "  OR EXISTS (SELECT 1 FROM bookmark_overlays b WHERE b.document_id = d.document_id) "
             "  OR EXISTS (SELECT 1 FROM annotation_sets a WHERE a.document_id = d.document_id)))");
         run("DELETE FROM document_locations WHERE root_id = ?1");
+        execute(impl_->db, "DELETE FROM document_locations AS mark WHERE mark.root_id = 'atlas:removed-books' "
+                           "AND mark.document_id IN (SELECT document_id FROM temp.leaving) AND NOT EXISTS "
+                           "(SELECT 1 FROM document_locations o WHERE o.document_id = mark.document_id AND o.root_id <> 'atlas:removed-books')");
         execute(impl_->db, "DELETE FROM reconciliation_proposals WHERE document_id IN (SELECT document_id FROM temp.leaving) "
                            "AND document_id NOT IN (SELECT document_id FROM document_locations)");
         execute(impl_->db, "DELETE FROM documents WHERE document_id IN (SELECT document_id FROM temp.leaving) "
@@ -936,7 +951,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::allRecords() const {
         "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id "
         " ORDER BY l.location_id LIMIT 1) "
-        "FROM documents d ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
+        "FROM documents d WHERE " ATLAS_LISTED " ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     std::vector<LibraryRecord> result;
     for (;;) {
         const int step = sqlite3_step(statement.get());
@@ -964,7 +979,7 @@ std::vector<LibraryRecord> SqliteLibraryIndex::recordsForRoot(std::string rootId
     Statement statement{impl_->db,
         "SELECT DISTINCT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", l.source_path "
         "FROM documents d JOIN document_locations l ON l.document_id = d.document_id "
-        "WHERE " ATLAS_INSIDE_ROOT(1) " ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
+        "WHERE " ATLAS_INSIDE_ROOT(1) " AND " ATLAS_LISTED " ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     statement.bindText(1, rootId);
     std::vector<LibraryRecord> result;
     for (;;) {
@@ -1283,6 +1298,35 @@ void SqliteLibraryIndex::recordOpened(std::string documentId, std::int64_t opene
     if (sqlite3_changes(impl_->db) != 1) {
         throw std::invalid_argument("The requested library record does not exist.");
     }
+    showBooks(impl_->db, "document_id = ?1", documentId);
+}
+
+void SqliteLibraryIndex::takeOutBook(const std::string& documentId) {
+    std::scoped_lock lock{impl_->mutex};
+    transaction(impl_->db, [&] {
+        ensureBuiltInRoots(impl_->db);
+        Statement mark{impl_->db, "INSERT OR IGNORE INTO document_locations(document_id, root_id, source_path) "
+                                  "SELECT document_id, 'atlas:removed-books', ':' || document_id FROM documents WHERE document_id = ?1"};
+        mark.bindText(1, documentId);
+        mark.run();
+        withdrawProposals(impl_->db, documentId);
+    });
+}
+
+void SqliteLibraryIndex::showBooksIn(const std::filesystem::path& folder) {
+    std::scoped_lock lock{impl_->mutex};
+    showBooks(impl_->db, "document_id IN (SELECT document_id FROM document_locations "
+                         "WHERE substr(source_path, 1, length(rtrim(?1, '/')) + 1) = rtrim(?1, '/') || '/')", pathToUtf8(folder));
+}
+
+bool SqliteLibraryIndex::holdsWork(const std::string& documentId) const {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db,
+        "SELECT EXISTS (SELECT 1 FROM bookmark_nodes n WHERE n.document_id = ?1 AND n.deleted_utc_ms IS NULL AND (n.storage_state <> 'embedded' "
+        " OR n.description <> '' OR EXISTS (SELECT 1 FROM bookmark_node_tags t WHERE t.node_id = n.node_id))) "
+        "OR EXISTS (SELECT 1 FROM annotations a WHERE a.document_id = ?1 AND a.deleted_utc_ms IS NULL AND a.storage_state <> 'embedded')"};
+    statement.bindText(1, documentId);
+    return sqlite3_step(statement.get()) == SQLITE_ROW && sqlite3_column_int(statement.get(), 0) != 0;
 }
 
 std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesystem::path& source) const {
@@ -1554,42 +1598,12 @@ std::vector<LibraryRecord> SqliteLibraryIndex::favorites() const {
     Statement statement{impl_->db,
         "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
         "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
-        "FROM documents d WHERE d.is_favorite = 1 ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
+        "FROM documents d WHERE d.is_favorite = 1 AND " ATLAS_LISTED " ORDER BY d.file_name COLLATE NOCASE, d.document_id"};
     std::vector<LibraryRecord> result;
     for (;;) {
         const int step = sqlite3_step(statement.get());
         if (step == SQLITE_DONE) break;
         if (step != SQLITE_ROW) fail(impl_->db, "Reading favorites", step);
-        const auto* id = sqlite3_column_text(statement.get(), 0);
-        const auto* title = sqlite3_column_text(statement.get(), 1);
-        const auto* author = sqlite3_column_text(statement.get(), 2);
-        const auto* availability = sqlite3_column_text(statement.get(), 3);
-        const auto* path = sqlite3_column_text(statement.get(), 4);
-        result.push_back({
-            id == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(id)},
-            pathFromUtf8(path),
-            title == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(title)},
-            author == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(author)},
-            parseAvailability(availability),
-        });
-    }
-    return result;
-}
-
-std::vector<LibraryRecord> SqliteLibraryIndex::recentlyOpened(std::size_t limit) const {
-    const auto boundedLimit = static_cast<std::int64_t>(std::min<std::size_t>(limit, 1000));
-    std::scoped_lock lock{impl_->mutex};
-    Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
-        "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
-        "FROM documents d WHERE d.last_opened_utc_ms IS NOT NULL "
-        "ORDER BY d.last_opened_utc_ms DESC, d.document_id LIMIT ?1"};
-    statement.bindInteger(1, boundedLimit);
-    std::vector<LibraryRecord> result;
-    for (;;) {
-        const int step = sqlite3_step(statement.get());
-        if (step == SQLITE_DONE) break;
-        if (step != SQLITE_ROW) fail(impl_->db, "Reading recent books", step);
         const auto* id = sqlite3_column_text(statement.get(), 0);
         const auto* title = sqlite3_column_text(statement.get(), 1);
         const auto* author = sqlite3_column_text(statement.get(), 2);

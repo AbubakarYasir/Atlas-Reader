@@ -122,7 +122,7 @@ Row {
         implicitWidth: swatches.side
         implicitHeight: swatches.side
         iconSize: 16
-        cornerRadius: 2
+        cornerRadius: Theme.radiusSmall
         focusPolicy: swatches.swatchFocus
     }
     Column {

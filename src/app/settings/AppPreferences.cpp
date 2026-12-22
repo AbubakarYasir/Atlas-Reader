@@ -959,10 +959,10 @@ void AppPreferences::savePosition(const QString& path, int page, double zoom, in
     settings.setValue(positionKey(path), QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns, pages});
 }
 
-void AppPreferences::moveFolder(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths) {
+void AppPreferences::movePlace(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths) {
     const QString before = from.endsWith(QLatin1Char('/')) ? from : from + QLatin1Char('/');
     const QString after = to.endsWith(QLatin1Char('/')) ? to : to + QLatin1Char('/');
-    const auto moved = [&](const QString& path) { return path.startsWith(before, Qt::CaseInsensitive) ? after + path.mid(before.size()) : path; };
+    const auto moved = [&](const QString& path) { return path.compare(from, Qt::CaseInsensitive) == 0 ? to : path.startsWith(before, Qt::CaseInsensitive) ? after + path.mid(before.size()) : path; };
     for (QStringList* list : {&recentFiles_, &pinnedFiles_}) {
         for (QString& path : *list) {
             const QString now = moved(path);

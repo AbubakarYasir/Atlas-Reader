@@ -93,6 +93,12 @@ public:
     Q_INVOKABLE void locateRoot(const QString& rootId, const QUrl& to);
     // Stops looking at this folder (SqliteLibraryIndex::removeRoot); a scan that runs is ended first.
     Q_INVOKABLE void removeRoot(const QString& rootId);
+    // SqliteLibraryIndex::takeOutBook
+    Q_INVOKABLE void removeBook(const QString& documentId);
+    // The file of a missing book, chosen by the reader. Refused when another book with work of its own is there.
+    Q_INVOKABLE void locateBook(const QString& documentId, const QString& oldPath, const QUrl& file);
+    // What the Recent view lists, the latest first: the same files as on the File page.
+    void setRecentFiles(const QStringList& paths);
     Q_INVOKABLE void setFavorite(const QString& documentId, bool favorite);
     Q_INVOKABLE void openInReader(const QString& documentId);
     // N5.3 Command Center: books whose title, author or file name match, from
@@ -117,8 +123,8 @@ signals:
     void pendingProposalsChanged();
     void operationError(const QString& key); // of a sentence in Strings.js
     void openDocumentRequested(const QUrl& source);
-    // The opened books of a folder found elsewhere: their old and new paths, one by one.
-    void rootMoved(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
+    // A folder or a book was found elsewhere, with the old and new paths of its opened books, one by one.
+    void placeMoved(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
     void booksFound(int requestId, const QVariantList& books);
 
 private:
@@ -165,6 +171,7 @@ private:
     QVariantList pendingProposals_;
     QVariantList roots_;
     QString query_;
+    QStringList recentFiles_;
     QString selectedRootId_;
     QString selectedRootName_;
     int viewMode_{AllBooks};

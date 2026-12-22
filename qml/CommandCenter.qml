@@ -275,7 +275,7 @@ Item {
         iconName: "search"
         iconColor: Theme.titleBarText
         hoverColor: Theme.titleBarHover
-        cornerRadius: 2
+        cornerRadius: Theme.radiusSmall
         text: I18n.t("commandCenter.open")
         shortcutHint: "Alt+Q"
         onClicked: center.open()

@@ -374,8 +374,8 @@ public:
     Q_INVOKABLE void movePosition(const QString& from, const QString& to);
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
                                   bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0, int pages = 0);
-    // A folder was found elsewhere: recent and pinned files in it, and the places of the given books.
-    Q_INVOKABLE void moveFolder(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
+    // A folder or a book was found elsewhere: its recent and pinned files, and the places of the given books.
+    Q_INVOKABLE void movePlace(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
     // Most recent first, at most recentLimit paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);

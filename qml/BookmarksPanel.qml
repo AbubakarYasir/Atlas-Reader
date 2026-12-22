@@ -636,7 +636,7 @@ Rectangle {
                         id: arrow
                         x: panel.mirrored ? parent.width - width - row.indent : row.indent
                         y: row.lineCenter - height / 2
-                        implicitWidth: 20; implicitHeight: Theme.touch ? 40 : 24; iconSize: Theme.touch ? 16 : 12; cornerRadius: 2
+                        implicitWidth: 20; implicitHeight: Theme.touch ? 40 : 24; iconSize: Theme.touch ? 16 : 12; cornerRadius: Theme.radiusSmall
                         visible: row.hasChildren
                         focusPolicy: Qt.NoFocus
                         // Explicit per direction: the tree's arrows follow the interface,

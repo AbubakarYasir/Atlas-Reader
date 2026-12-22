@@ -1036,7 +1036,7 @@ Rectangle {
                             implicitWidth: Theme.railWidth - 6
                             implicitHeight: Theme.railWidth - 6
                             iconSize: 20
-                            cornerRadius: 2
+                            cornerRadius: Theme.radiusSmall
                             iconName: modelData.icon
                             text: I18n.t(modelData.key)
                             choice: true
@@ -1294,7 +1294,7 @@ Rectangle {
                             font.pixelSize: Theme.fontCaption
                         }
                         AtlasIconButton {
-                            implicitWidth: Theme.touch ? 40 : 24; implicitHeight: implicitWidth; iconSize: 12; cornerRadius: 2
+                            implicitWidth: Theme.touch ? 40 : 24; implicitHeight: implicitWidth; iconSize: 12; cornerRadius: Theme.radiusSmall
                             iconName: "dismiss"
                             text: I18n.t("action.close")
                             onClicked: { noTextBanner.dismissed = true; preferences.closeTextNotice(tab.sourcePath) }

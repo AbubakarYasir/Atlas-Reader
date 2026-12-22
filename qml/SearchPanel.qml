@@ -437,17 +437,8 @@ Rectangle {
             Accessible.name: I18n.t("find.results")
             Keys.onReturnPressed: panel.show(currentIndex)
             Keys.onEnterPressed: panel.show(currentIndex)
-            function goTo(index) {
-                currentIndex = Math.max(0, Math.min(count - 1, index))
-            }
             Keys.onPressed: (event) => {
-                const screen = Math.max(1, Math.floor(height / 40))
-                const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1, [Qt.Key_PageUp]: currentIndex - screen, [Qt.Key_PageDown]: currentIndex + screen }[event.key]
-                if (event.modifiers === Qt.NoModifier && to !== undefined && count > 0) {
-                    goTo(to)
-                    event.accepted = true
-                    return
-                }
+                if (AppState.listKey(list, event)) return
                 if (event.key === Qt.Key_Space && panel.ticking && currentItem && currentItem.place >= 0) {
                     panel.tick(currentItem.place)
                     event.accepted = true

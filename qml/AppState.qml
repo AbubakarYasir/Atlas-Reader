@@ -44,6 +44,17 @@ QtObject {
     function isMenuKey(event) {
         return event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)
     }
+    // Home, End, Page Up and Page Down in a list or a grid, which move only by arrow keys on their own.
+    function listKey(view, event) {
+        const columns = view.cellWidth > 0 ? Math.max(1, Math.floor(view.width / view.cellWidth + 0.01)) : 1
+        const row = view.cellHeight || (view.currentItem ? view.currentItem.height + view.spacing : view.height)
+        const screen = columns * Math.max(1, Math.floor(view.height / row))
+        const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: view.count - 1, [Qt.Key_PageUp]: view.currentIndex - screen, [Qt.Key_PageDown]: view.currentIndex + screen }[event.key]
+        if (to === undefined || event.modifiers !== Qt.NoModifier || view.count === 0) return false
+        view.currentIndex = Math.max(0, Math.min(view.count - 1, to))
+        event.accepted = true
+        return true
+    }
     // Foxit's zoom list, for the ribbon and the status bar.
     readonly property var zoomLevels: readerController.zoomLevels()
 }

@@ -304,7 +304,9 @@ int main(int argc, char* argv[]) {
             require(tabs.rowCount() == 2, "Changing one's mind keeps it open.");
             quint64 asked = 0;
             QObject::connect(&tabs, &atlas::app::ReaderController::startPageAsked, [&](quint64 which) { asked = which; });
+            require(!tabs.isOpen(QUrl::fromLocalFile(passwordPdf + QStringLiteral(".pdf"))), "Not a file of any tab.");
             tabs.openLocalPathAt(passwordPdf, 4);
+            require(tabs.isOpen(QUrl::fromLocalFile(passwordPdf.toUpper())), "Open in a tab, however its name is written.");
             require(tabs.rowCount() == 2 && asked == id && tabs.takeStart(id).value(QStringLiteral("page")) == 4 && tabs.takeStart(id).isEmpty(),
                 "A bookmark into another book names its page once.");
             tabs.closeAt(0);

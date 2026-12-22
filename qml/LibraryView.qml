@@ -10,12 +10,22 @@ Item {
 
     signal addFolderRequested()
     signal searchBooksRequested() // in their text
+    signal problemReported(string text)
     function askRemoveFolder(folder) {
-        removeFolderDialog.folder = folder
-        removeFolderDialog.open()
+        removeDialog.book = null
+        removeDialog.folder = folder
+        removeDialog.open()
     }
-    RemoveFolderDialog { id: removeFolderDialog }
-    // Visual QA (--show library-folder-menu, library-folder-remove)
+    function askRemoveBook(cell) {
+        removeDialog.book = { documentId: cell.documentId, name: cell.displayTitle }
+        removeDialog.open()
+    }
+    RemoveFromLibraryDialog { id: removeDialog }
+    // Visual QA (--show library-folder-menu, library-folder-remove, library-book-menu, library-book-remove)
+    function booksQa(ask) {
+        if (ask) askRemoveBook(bookView.itemAtIndex(0))
+        else bookView.openMenu(bookView.itemAtIndex(0), bookView.itemAtIndex(0), 40, 40)
+    }
     function reviewQa() { reviewDialog.open() }
     function foldersQa(ask) {
         if (ask) askRemoveFolder(libraryController.roots[0])
@@ -28,6 +38,16 @@ Item {
         property string rootId: ""
         title: I18n.t("library.locateFolder").replace("…", "")
         onAccepted: libraryController.locateRoot(rootId, selectedFolder)
+    }
+    FileDialog {
+        id: bookFileDialog
+        property var book: null
+        title: I18n.t("library.locateBook").replace("…", "")
+        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        onAccepted: {
+            if (readerController.isOpen(selectedFile)) library.problemReported(I18n.t("error.bookOpen"))
+            else libraryController.locateBook(book.documentId, book.path, selectedFile)
+        }
     }
     property alias searchField: searchField
 
@@ -213,7 +233,8 @@ Item {
                         property var folder: null
                         function openFor(row, point) {
                             folder = row.modelData
-                            popup(row, point ? point.x : Theme.sm, point ? point.y : row.height)
+                            const place = row.mapToItem(folderList, point ? point.x : Theme.sm, point ? point.y : row.height)
+                            popup(folderList, place.x, place.y)
                         }
                         AtlasMenuItem { iconName: "folder_open"; text: I18n.t("library.openFolder"); onTriggered: readerController.showPathInFolder(folderMenu.folder.path) }
                         AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(folderMenu.folder.path)) }
@@ -382,8 +403,11 @@ Item {
                 ScrollBar.vertical: AtlasScrollBar {}
                 function openMenu(cell, from, x, y) {
                     currentIndex = cell.index
-                    bookMenu.book = cell
-                    bookMenu.popup(from, x, y)
+                    // Its own copy, at a place in the list: a scan that ends meanwhile makes the rows anew.
+                    bookMenu.book = { documentId: cell.documentId, displayTitle: cell.displayTitle, sourcePath: cell.sourcePath,
+                                      availability: cell.availability, canOpen: cell.canOpen, favorite: cell.favorite }
+                    const place = from.mapToItem(bookView, x, y)
+                    bookMenu.popup(bookView, place.x, place.y)
                 }
                 Keys.onEnterPressed: if (currentItem && currentItem.canOpen) libraryController.openInReader(currentItem.documentId)
                 // The book that was clicked or reached by the arrow keys. Nothing looks chosen before that.
@@ -392,8 +416,10 @@ Item {
                     if (AppState.isMenuKey(event) && currentItem) {
                         openMenu(currentItem, currentItem, currentItem.width / 2, currentItem.height / 2)
                         event.accepted = true
-                    } else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) >= 0) picked = true
+                    } else if (AppState.listKey(bookView, event)) picked = true
+                    else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) >= 0) picked = true
                 }
+                Keys.onDeletePressed: if (currentItem && picked) library.askRemoveBook(currentItem)
                 AtlasMenu {
                     id: bookMenu
                     property var book: null
@@ -404,6 +430,15 @@ Item {
                         onTriggered: libraryController.openInReader(bookMenu.book.documentId)
                     }
                     AtlasMenuItem {
+                        applies: bookMenu.book !== null && bookMenu.book.availability === "missing"
+                        iconName: "folder_open"
+                        text: I18n.t("library.locateBook")
+                        onTriggered: {
+                            bookFileDialog.book = { documentId: bookMenu.book.documentId, path: bookMenu.book.sourcePath }
+                            bookFileDialog.open()
+                        }
+                    }
+                    AtlasMenuItem {
                         iconName: bookMenu.book !== null && bookMenu.book.favorite ? "star_filled" : "star"
                         text: I18n.t(bookMenu.book !== null && bookMenu.book.favorite ? "library.unfavorite" : "library.favorite")
                         onTriggered: libraryController.setFavorite(bookMenu.book.documentId, !bookMenu.book.favorite)
@@ -411,6 +446,8 @@ Item {
                     AtlasMenuSeparator {}
                     AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(bookMenu.book.sourcePath)) }
                     AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(bookMenu.book.sourcePath) }
+                    AtlasMenuSeparator {}
+                    AtlasMenuItem { iconName: "delete"; text: I18n.t("library.removeFolder") + "\tDel"; onTriggered: library.askRemoveBook(bookMenu.book) }
                 }
 
                 delegate: Item {

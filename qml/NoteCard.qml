@@ -142,13 +142,13 @@ Item {
                 }
                 AtlasIconButton {
                     id: moreButton
-                    implicitWidth: 24; implicitHeight: 24; iconSize: 14; cornerRadius: 2
+                    implicitWidth: 24; implicitHeight: 24; iconSize: 14; cornerRadius: Theme.radiusSmall
                     iconName: "more_horizontal"
                     text: I18n.t("action.more")
                     onClicked: { note.keep(); note.menuRequested(moreButton) }
                 }
                 AtlasIconButton {
-                    implicitWidth: 24; implicitHeight: 24; iconSize: 12; cornerRadius: 2
+                    implicitWidth: 24; implicitHeight: 24; iconSize: 12; cornerRadius: Theme.radiusSmall
                     iconName: "dismiss"
                     text: I18n.t("action.close")
                     onClicked: { note.close(); note.view.forceActiveFocus() }
@@ -228,7 +228,7 @@ Item {
                             }
                             AtlasIconButton {
                                 id: answerMore
-                                implicitWidth: 22; implicitHeight: 22; iconSize: 14; cornerRadius: 2
+                                implicitWidth: 22; implicitHeight: 22; iconSize: 14; cornerRadius: Theme.radiusSmall
                                 iconName: "more_horizontal"
                                 text: I18n.t("action.more")
                                 onClicked: { note.forceActiveFocus(); note.replyMenuRequested(answer.modelData.id, answerMore) }

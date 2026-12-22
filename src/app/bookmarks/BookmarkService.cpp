@@ -100,17 +100,6 @@ struct BookmarkService::Storage final {
         return found;
     }
 
-    [[nodiscard]] bool hasLocalWork(const std::string& documentId) const {
-        const auto nodes = overlay->load(documentId).nodes;
-        if (std::any_of(nodes.begin(), nodes.end(), [](const bookmarks::BookmarkNode& node) {
-                return node.state != bookmarks::StorageState::embedded || !node.description.empty() || !node.tags.empty();
-            })) return true;
-        const auto stored = comments->load(documentId).stored.annotations;
-        return std::any_of(stored.begin(), stored.end(), [](const annotations::Annotation& a) {
-            return a.state != annotations::StorageState::embedded;
-        });
-    }
-
     [[nodiscard]] bool anotherBook(const std::string& documentId, const std::string& revision,
                                    const bookmarks::SqliteBookmarkOverlay::SourceFacts& facts,
                                    const std::optional<bookmarks::BaseSnapshot>& now) const {
@@ -125,7 +114,7 @@ struct BookmarkService::Storage final {
     // with the reader's work stays; with work in both, neither may be dropped.
     void keepOneRecord(std::vector<std::string>& documents, const std::filesystem::path& source) const {
         std::vector<std::string> worked;
-        for (const auto& id : documents) if (hasLocalWork(id)) worked.push_back(id);
+        for (const auto& id : documents) if (library->holdsWork(id)) worked.push_back(id);
         if (worked.size() > 1) return;
         const std::string keep = worked.empty() ? documents.front() : worked.front();
         library->keepOneRecord(keep, source);
@@ -240,7 +229,7 @@ BookmarkOpenResult BookmarkService::Storage::openBook(const QString& path, const
             const std::string fresh = newDocumentId();
             library->separateBook(result.documentId, source, fresh, identity);
             result.documentId = fresh;
-        } else if (hasLocalWork(result.documentId)) {
+        } else if (library->holdsWork(result.documentId)) {
             result.status = Status::differentBook;
             result.documentId.clear();
             return result;

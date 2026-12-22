@@ -85,14 +85,11 @@ void checkSchema() {
         index.upsertRecord({"book-ur", temporary.path() / "مكتبتي" / "کتاب.pdf", "کتاب", "مصنف", atlas::document::Availability::available}, "root-ar");
         index.upsertRecord({"book-en", temporary.path() / "مكتبتي" / "research.pdf", "Atlas Research", "Atlas Author", atlas::document::Availability::available}, "root-ar");
         index.setFavorite("book-ar", true);
-        index.recordOpened("book-ar", 1000);
-        index.recordOpened("book-en", 2000);
 
         require(atlas::index::searchBooks(index.allRecords(), "القراءة").size() == 1, "An Arabic title.");
         require(atlas::index::searchBooks(index.allRecords(), "کتاب").size() == 1, "An Urdu title.");
         require(atlas::index::searchBooks(index.allRecords(), "research").size() == 1, "An English title.");
         require(index.favorites().size() == 1 && index.favorites().front().id == "book-ar", "Favorites must round-trip through the repository.");
-        require(index.recentlyOpened().size() == 2 && index.recentlyOpened().front().id == "book-en", "Recents must sort by persisted open time.");
 
         index.upsertRecord({"book-en", temporary.path() / "مكتبتي" / "research.pdf", "Updated Atlas Research", "Atlas Author", atlas::document::Availability::available}, "root-ar");
         require(atlas::index::searchBooks(index.allRecords(), "research").front().title == "Updated Atlas Research", "A new title is found.");
@@ -130,7 +127,6 @@ void checkSchema() {
         require(reopened.documentsAtPath(temporary.path() / "elsewhere.pdf").empty(),
             "An unknown path resolves to no document.");
         require(reopened.favorites().size() == 1, "Favorite state must survive reopening.");
-        require(reopened.recentlyOpened().front().id == "book-en", "Recent-opened state must survive reopening.");
 
         bool identityConflict = false;
         try {
@@ -568,7 +564,7 @@ void checkFolderRemoval() {
     for (const auto& record : index.allRecords()) left.insert(record.id);
     require(left == std::set<std::string>{"starred", "read", "nested", "twice", "elsewhere"}, "Only the untouched book leaves.");
     require(index.roots().size() == 2 && index.recordsForRoot("inner").size() == 1 && index.recordsForRoot("other").size() == 2, "The other folders keep theirs.");
-    require(index.openedFiles().size() == 2 && index.favorites().size() == 1 && index.recentlyOpened().size() == 1, "The reader's books stay as opened files.");
+    require(index.openedFiles().size() == 2 && index.favorites().size() == 1, "The reader's books stay as opened files.");
     for (const auto& record : index.allRecords()) require(record.availability == atlas::document::Availability::available, "And none shows as missing: " + record.id);
 
     // Added again, the folder takes its books back.
@@ -584,6 +580,68 @@ void checkFolderRemoval() {
         }
         require(refused && index.openedFiles().size() == 1, "Not a folder of the library.");
     }
+}
+
+void checkBookTakenOut() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto shelf = temporary.path() / "shelf";
+    const auto database = temporary.path() / "profile.sqlite3";
+    SqliteLibraryIndex index{database};
+    index.registerRoot({"shelf", shelf, LibraryRootAvailability::available});
+    for (const char* id : {"plain", "read", "kept"})
+        index.upsertRecord({id, shelf / (std::string{id} + ".pdf"), id, "", atlas::document::Availability::available}, "shelf");
+    index.setFavorite("read", true);
+    index.recordOpened("read", 1000);
+    const auto listed = [&] {
+        std::string ids;
+        for (const auto& record : index.allRecords()) ids += record.id + " ";
+        return ids;
+    };
+    const auto scan = [&](const char* root) {
+        const auto generation = index.beginRootScan(root);
+        for (const char* name : {"plain.pdf", "read.pdf", "kept.pdf"}) {
+            const auto seen = index.observeLocation(root, shelf / name, generation, std::nullopt);
+            if (seen.state == IndexedLocationObservationState::unlinked) (void)index.adoptOpenedFile(root, shelf / name, generation);
+        }
+        index.finishRootScan(root, generation, LibraryRootAvailability::available, 1);
+    };
+
+    index.takeOutBook("read");
+    index.takeOutBook("plain");
+    index.takeOutBook("plain");
+    require(listed() == "kept " && index.favorites().empty() && index.recordsForRoot("shelf").size() == 1, "They are in no list.");
+    scan("shelf");
+    require(listed() == "kept ", "A scan that sees their files does not bring them back.");
+    require(index.documentsAtPath(shelf / "read.pdf") == std::vector<std::string>{"read"}, "The file still belongs to the same book.");
+    index.recordOpened("read", 2000);
+    require(listed() == "kept read " && index.favorites().size() == 1, "Opening one does, as it was.");
+
+    // Its folder leaves and comes again.
+    index.takeOutBook("read");
+    index.removeRoot("shelf");
+    require(listed().empty() && index.documentsAtPath(shelf / "plain.pdf").empty(), "Nothing is left of the untouched one.");
+    require(index.documentsAtPath(shelf / "read.pdf").size() == 1, "The one that was read is still known.");
+    index.registerRoot({"again", shelf, LibraryRootAvailability::available});
+    index.showBooksIn(temporary.path() / "shel");
+    require(listed().empty(), "A folder with a like name is another one.");
+    index.showBooksIn(shelf);
+    scan("again");
+    require(listed() == "read " && index.recordsForRoot("again").size() == 1, "The folder added anew shows it again.");
+
+    // What counts as the reader's work.
+    require(!index.holdsWork("read") && !index.holdsWork("nobody"), "Opened and starred, but nothing written.");
+    sqlite3* db = nullptr;
+    require(sqlite3_open(database.string().c_str(), &db) == SQLITE_OK, "The profile opens.");
+    executeRaw(db, "INSERT INTO bookmark_overlays(document_id, revision) VALUES('read', 1);"
+                   "INSERT INTO bookmark_nodes(node_id, document_id, position, title, storage_state, base_key, local_revision) "
+                   "VALUES('n', 'read', 0, 'Chapter', 'embedded', 'k', 1)");
+    require(!index.holdsWork("read"), "The PDF's own bookmarks are not.");
+    executeRaw(db, "UPDATE bookmark_nodes SET description = 'a note'");
+    require(index.holdsWork("read"), "A note on one is.");
+    executeRaw(db, "UPDATE bookmark_nodes SET deleted_utc_ms = 1");
+    require(!index.holdsWork("read"), "Not once it is deleted.");
+    sqlite3_close(db);
 }
 
 void checkFolderMoved() {
@@ -627,6 +685,7 @@ int main() {
         checkBookSearch();
         checkFolderRemoval();
         checkFolderMoved();
+        checkBookTakenOut();
         checkFilenameOrdering();
         checkScanGenerationSafety();
         checkBooksInUnreachableFoldersAreNotShownAsAvailable();

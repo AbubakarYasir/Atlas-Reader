@@ -94,6 +94,8 @@ Rectangle {
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.signatures")
             Keys.onReturnPressed: if (currentItem) currentItem.clicked()
+            Keys.onEnterPressed: if (currentItem) currentItem.clicked()
+            Keys.onPressed: (event) => AppState.listKey(list, event)
 
             delegate: ItemDelegate {
                 id: row
@@ -165,7 +167,7 @@ Rectangle {
                         id: pageLabel
                         Layout.alignment: Qt.AlignTop
                         visible: row.modelData.page > 0
-                        text: I18n.t("signatures.page", row.modelData.page)
+                        text: I18n.t("signatures.page", AppState.pageLabel(panel.view, row.modelData.page))
                         color: Theme.muted
                         font.family: I18n.uiFamily
                         font.pixelSize: Theme.fontCaption

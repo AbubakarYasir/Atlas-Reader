@@ -227,7 +227,7 @@ Item {
         implicitWidth: Theme.touch ? 40 : 28
         implicitHeight: implicitWidth
         iconSize: 16
-        cornerRadius: 2
+        cornerRadius: Theme.radiusSmall
         focusPolicy: Qt.TabFocus      // the page keeps the keyboard: Delete and the arrows still work
     }
 

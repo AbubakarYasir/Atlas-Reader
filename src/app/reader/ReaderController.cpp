@@ -263,6 +263,13 @@ void ReaderController::wake() {
     launchOpen(session.id, session.revision, pathToQString(session.source));
 }
 
+bool ReaderController::isOpen(const QUrl& file) const {
+    const QString path = QDir::cleanPath(file.toLocalFile());
+    return std::ranges::any_of(model_.sessions(), [&](const auto& session) {
+        return QDir::cleanPath(pathToQString(session.source)).compare(path, Qt::CaseInsensitive) == 0;
+    });
+}
+
 bool ReaderController::wasRestored(quint64 sessionId) const { return restored_.contains(sessionId); }
 
 QVariantMap ReaderController::takeStart(quint64 sessionId) {

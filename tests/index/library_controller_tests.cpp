@@ -8,6 +8,9 @@
 #include <QTemporaryDir>
 #include <QUrl>
 
+#include <sqlite3.h>
+
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -55,6 +58,17 @@ int main(int argc, char** argv) {
         require(library.rowCount() == 1, "A search in Favorites stays in Favorites.");
         library.setProperty("viewMode", static_cast<int>(LibraryController::AllBooks));
         require(waitFor([&] { return library.rowCount() == 3; }), "All books are searched again.");
+        // Recent is the list of the File page, in its order.
+        const auto place = [&](const char* id) { return QString::fromStdU16String((root / "books" / (std::string{id} + ".pdf")).u16string()); };
+        const auto idAt = [&](int row) { return library.data(library.index(row), LibraryController::DocumentIdRole).toString(); };
+        library.setProperty("query", QString{});
+        library.setRecentFiles({place("three"), place("gone"), place("one").toUpper()});
+        library.setProperty("viewMode", static_cast<int>(LibraryController::Recent));
+        require(waitFor([&] { return library.rowCount() == 2 && idAt(0) == QStringLiteral("three") && idAt(1) == QStringLiteral("one"); }), "Two recent books, the latest first.");
+        library.setRecentFiles({});
+        require(waitFor([&] { return library.rowCount() == 0; }), "Cleared there, cleared here.");
+        library.setProperty("viewMode", static_cast<int>(LibraryController::AllBooks));
+        require(waitFor([&] { return library.rowCount() == 3; }), "All books again.");
         // By name as a reader sorts, and one folder can be taken out while a scan runs.
         library.setProperty("query", QString{});
         {
@@ -138,7 +152,7 @@ int main(int argc, char** argv) {
         require(patiently([&] { return problem == QStringLiteral("error.folderOther"); }), "Not a folder without any of its books.");
         const int books = library.rowCount();
         QString moved;
-        QObject::connect(&library, &LibraryController::rootMoved, [&](const QString&, const QString& to) { moved = to; });
+        QObject::connect(&library, &LibraryController::placeMoved, [&](const QString&, const QString& to) { moved = to; });
         library.locateRoot(more, QUrl::fromLocalFile(folder.filePath(QStringLiteral("moved"))));
         require(patiently([&] { return !moved.isEmpty() && !library.scanning(); }), "It moves.");
         require(patiently([&] {
@@ -147,6 +161,43 @@ int main(int argc, char** argv) {
             return false;
         }), "The same book in its new place.");
         require(library.rowCount() == books && library.pendingCount() == 0, "No second copy, and nothing to review.");
+        // The folders stand by their names, whatever the order they came in.
+        for (const char* name : {"shelf 10", "Shelf 2"}) {
+            std::filesystem::create_directories(root / name);
+            library.addRoot(QUrl::fromLocalFile(folder.filePath(QString::fromUtf8(name))));
+            require(patiently([&] { return !library.scanning() && std::ranges::any_of(library.roots(), [&](const QVariant& value) { return value.toMap().value(QStringLiteral("name")) == QString::fromUtf8(name); }); }), "Added.");
+        }
+        QStringList shelves;
+        for (const auto& value : library.roots()) shelves.append(value.toMap().value(QStringLiteral("name")).toString());
+        require(shelves == QStringList{QStringLiteral("books"), QStringLiteral("moved"), QStringLiteral("Shelf 2"), QStringLiteral("shelf 10")}, "By name.");
+
+        // A missing book is pointed to its file again, unless the file is another book with work of its own.
+        put(QStringLiteral("shelf 10/found.pdf"));
+        put(QStringLiteral("shelf 10/other.pdf"));
+        {
+            atlas::index::SqliteLibraryIndex index{database};
+            index.registerOpenedFile("found", root / "shelf 10" / "found.pdf");
+            index.registerOpenedFile("other", root / "shelf 10" / "other.pdf");
+            sqlite3* db = nullptr;
+            require(sqlite3_open(database.string().c_str(), &db) == SQLITE_OK, "The profile opens.");
+            const int made = sqlite3_exec(db, "INSERT INTO bookmark_overlays(document_id, revision) VALUES('other', 1);"
+                                              "INSERT INTO bookmark_nodes(node_id, document_id, position, title, storage_state, local_revision) "
+                                              "VALUES('n', 'other', 0, 'Mine', 'local_only', 1)", nullptr, nullptr, nullptr);
+            sqlite3_close(db);
+            require(made == SQLITE_OK, "A bookmark of its own.");
+        }
+        const auto bookAt = [&](const char* file) { return atlas::index::SqliteLibraryIndex{database}.documentsAtPath(root / "shelf 10" / file); };
+        problem.clear();
+        library.locateBook(QStringLiteral("one"), place("one"), QUrl::fromLocalFile(folder.filePath(QStringLiteral("shelf 10/other.pdf"))));
+        require(waitFor([&] { return problem == QStringLiteral("error.bookKnown"); }) && bookAt("other.pdf") == std::vector<std::string>{"other"}, "Nothing of another book is lost.");
+        moved.clear();
+        library.locateBook(QStringLiteral("one"), place("one"), QUrl::fromLocalFile(folder.filePath(QStringLiteral("shelf 10/found.pdf"))));
+        require(waitFor([&] { return moved.endsWith(QStringLiteral("shelf 10/found.pdf")); }) && bookAt("found.pdf") == std::vector<std::string>{"one"}, "The book has its file again.");
+        library.removeBook(QStringLiteral("two"));
+        require(waitFor([&] {
+            for (int row = 0; row < library.rowCount(); ++row) if (idAt(row) == QStringLiteral("two")) return false;
+            return library.rowCount() > 0;
+        }), "A book taken out is not listed.");
         std::cout << "library controller tests passed\n";
         return 0;
     } catch (const std::exception& error) {

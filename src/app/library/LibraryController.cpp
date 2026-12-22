@@ -40,10 +40,15 @@ namespace {
 }
 
 // By the name shown, as a reader sorts: Volume 2 before Volume 10, Arabic by its alphabet.
-[[nodiscard]] std::vector<atlas::index::LibraryRecord> byName(std::vector<atlas::index::LibraryRecord> books) {
+[[nodiscard]] QCollator nameOrder() {
     QCollator order;
     order.setNumericMode(true);
     order.setCaseSensitivity(Qt::CaseInsensitive);
+    return order;
+}
+
+[[nodiscard]] std::vector<atlas::index::LibraryRecord> byName(std::vector<atlas::index::LibraryRecord> books) {
+    const QCollator order = nameOrder();
     // Not QCollator::sortKey: on Windows its keys put Arabic among the Latin letters.
     std::vector<std::pair<QString, std::size_t>> names;
     names.reserve(books.size());
@@ -56,6 +61,16 @@ namespace {
     sorted.reserve(books.size());
     for (const auto& name : names) sorted.push_back(std::move(books[name.second]));
     return sorted;
+}
+
+// The books of these files, in the order of the files.
+[[nodiscard]] std::vector<atlas::index::LibraryRecord> theseOf(std::vector<atlas::index::LibraryRecord> books, const QStringList& files) {
+    QHash<QString, std::size_t> places;
+    for (std::size_t i = 0; i < books.size(); ++i) places.insert(QString::fromStdU16String(books[i].source.generic_u16string()).toCaseFolded(), i);
+    std::vector<atlas::index::LibraryRecord> chosen;
+    for (const auto& file : files)
+        if (const auto book = places.constFind(QDir::fromNativeSeparators(file).toCaseFolded()); book != places.cend()) chosen.push_back(books[*book]);
+    return chosen;
 }
 
 // Sorting every book for each letter typed would be slow, so only those found are.
@@ -322,6 +337,7 @@ void LibraryController::addRoot(const QUrl& folder) {
             });
             if (!exists) {
                 index_.registerRoot({rootId, source, atlas::index::LibraryRootAvailability::available});
+                index_.showBooksIn(source);
             }
             const QString name = QDir{localPath}.isRoot() ? QDir::toNativeSeparators(localPath) : QFileInfo{localPath}.fileName();
             QMetaObject::invokeMethod(this, [this, id = QString::fromStdString(rootId), name, added = !exists] { emit folderTaken(id, name, added); }, Qt::QueuedConnection);
@@ -439,7 +455,7 @@ void LibraryController::locateRoot(const QString& rootId, const QUrl& to) {
                 after.append(pathToQString(now));
             }
             QMetaObject::invokeMethod(this, [this, from = pathToQString(old), place, before, after] {
-                emit rootMoved(from, place, before, after);
+                emit placeMoved(from, place, before, after);
                 requestRefresh();
                 if (busy()) scanAgain_ = true;
                 else startScan();
@@ -477,6 +493,40 @@ void LibraryController::setFavorite(const QString& documentId, bool favorite) {
             QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
         } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
     });
+}
+
+void LibraryController::removeBook(const QString& documentId) {
+    runOnWorker([this, id = toUtf8(documentId)] {
+        try {
+            index_.takeOutBook(id);
+            QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
+    });
+}
+
+void LibraryController::locateBook(const QString& documentId, const QString& oldPath, const QUrl& file) {
+    const auto place = QDir::cleanPath(file.toLocalFile());
+    runOnWorker([this, id = toUtf8(documentId), oldPath, place] {
+        try {
+            const auto source = toPath(place);
+            for (const auto& other : index_.documentsAtPath(source)) {
+                if (other == id || !index_.holdsWork(other)) continue;
+                reportWorkerError(QStringLiteral("error.bookKnown"), place);
+                return;
+            }
+            index_.keepOneRecord(id, source);
+            index_.moveBook(id, source, fileIdentityProvider_.inspect(source).identity);
+            QMetaObject::invokeMethod(this, [this, oldPath, place] {
+                emit placeMoved(oldPath, place, {oldPath}, {place});
+                requestRefresh();
+            }, Qt::QueuedConnection);
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
+    });
+}
+
+void LibraryController::setRecentFiles(const QStringList& paths) {
+    recentFiles_ = paths;
+    if (viewMode_ == Recent) requestRefresh();
 }
 
 void LibraryController::findBooks(const QString& text, int requestId, int limit) {
@@ -554,7 +604,7 @@ void LibraryController::requestRefresh() {
     const auto query = query_;
     const auto selectedRootId = selectedRootId_;
     const auto viewMode = viewMode_;
-    runOnWorker([this, revision, query, selectedRootId, viewMode] {
+    runOnWorker([this, revision, query, selectedRootId, viewMode, recent = recentFiles_] {
         if (revision != refreshRevision_.load()) return; // another letter was typed since
         struct Snapshot final {
             std::vector<atlas::index::LibraryRecord> records;
@@ -565,7 +615,7 @@ void LibraryController::requestRefresh() {
         } snapshot;
 
         try {
-            snapshot.records = viewMode == Recent ? index_.recentlyOpened()
+            snapshot.records = viewMode == Recent ? theseOf(index_.allRecords(), recent)
                 : viewMode == Favorites          ? index_.favorites()
                                                  : index_.recordsForRoot(toUtf8(selectedRootId));
             if (!query.isEmpty()) snapshot.records = found(std::move(snapshot.records), toUtf8(query));
@@ -588,6 +638,9 @@ void LibraryController::requestRefresh() {
                     snapshot.selectedRootName = item.value(QStringLiteral("name")).toString();
                 }
             }
+            std::ranges::stable_sort(snapshot.roots, [order = nameOrder()](const QVariant& a, const QVariant& b) {
+                return order.compare(a.toMap().value(QStringLiteral("name")).toString(), b.toMap().value(QStringLiteral("name")).toString()) < 0;
+            });
             for (const auto& proposal : index_.reconciliationProposals()) {
                 if (proposal.state != atlas::index::ReconciliationProposalState::pending) continue;
                 QVariantMap item;

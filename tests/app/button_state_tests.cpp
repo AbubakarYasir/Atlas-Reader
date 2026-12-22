@@ -1,10 +1,13 @@
 // A button that shows a state of Atlas (the tool in use, an open panel) keeps its mark
 // when it is clicked again, answers to Enter as to Space, and leaves the keyboard where it was.
+// Also the scroll bar, the edge of a panel, and the keys that go far in a grid.
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlPropertyMap>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -28,9 +31,10 @@ void write(const QString& path, const QByteArray& content) {
 
 void prepareModule(const QDir& dir) {
     const QDir source(QStringLiteral(ATLAS_QML_DIR));
-    QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\n";
-    require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
-    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip")}) {
+    QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\nsingleton AppState 1.0 AppState.qml\n";
+    for (const QString name : {QStringLiteral("Theme.qml"), QStringLiteral("AppState.qml")})
+        require(QFile::copy(source.filePath(name), dir.filePath(name)), "a singleton is copied");
+    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
@@ -45,7 +49,7 @@ import QtQuick.Controls.Basic
 import "."
 ApplicationWindow {
     id: root
-    width: 600; height: 300; visible: true
+    width: 800; height: 300; visible: true
     property string tool: "hand"
     property int clicks: 0
     property var buttons: [icon, large, small]
@@ -57,6 +61,8 @@ ApplicationWindow {
     property alias last: last
     property int told: 0
     property int runs: 0
+    property alias grid: grid
+    property alias edge: edge
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
@@ -72,6 +78,19 @@ ApplicationWindow {
             id: list
             width: 60; height: 200; contentHeight: 2000
             ScrollBar.vertical: AtlasScrollBar { id: bar }
+        }
+        GridView {
+            id: grid
+            width: 100; height: 100; cellWidth: 100 / 3; cellHeight: 25; model: 100
+            keyNavigationEnabled: true
+            delegate: Item {}
+            Keys.onPressed: (event) => AppState.listKey(grid, event)
+        }
+        PanelSplitter {
+            id: edge
+            height: 200
+            onToggled: open = !open
+            onMoved: (width) => panelWidth = width
         }
         RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
     }
@@ -99,6 +118,9 @@ int main(int argc, char** argv) {
         const QDir dir(temporary.path());
         prepareModule(dir);
         QQmlEngine engine;
+        QQmlPropertyMap accessibility;
+        accessibility.insert(QStringLiteral("keyboardInUse"), true);
+        engine.rootContext()->setContextProperty(QStringLiteral("atlasAccessibility"), &accessibility);
         QQmlComponent component(&engine);
         component.setData(scene, QUrl::fromLocalFile(dir.filePath(QStringLiteral("Case.qml"))));
         const std::unique_ptr<QObject> object(component.create());
@@ -176,6 +198,39 @@ int main(int argc, char** argv) {
         require(object->property("told").toInt() == 1, "An arrow is no command.");
         strip->setProperty("current", 1);
         require(!right->isVisible() && !left->isVisible(), "A row that fits has no arrows.");
+        // Three books in a row, four rows on the screen.
+        auto* grid = object->property("grid").value<QQuickItem*>();
+        grid->forceActiveFocus();
+        const auto goes = [&](Qt::Key key, int to) {
+            QTest::keyClick(window, key);
+            const int now = grid->property("currentIndex").toInt();
+            require(now == to, "Key " + std::to_string(key) + " goes to " + std::to_string(to) + ", not " + std::to_string(now));
+        };
+        goes(Qt::Key_Home, 0);
+        goes(Qt::Key_PageDown, 12);
+        goes(Qt::Key_Right, 13);
+        goes(Qt::Key_PageDown, 25);
+        goes(Qt::Key_PageUp, 13);
+        goes(Qt::Key_End, 99);
+        goes(Qt::Key_PageDown, 99);
+        goes(Qt::Key_Home, 0);
+        goes(Qt::Key_PageUp, 0);
+
+        // The arrow on the edge of a panel hides it and brings it back; hidden, the edge has no width to change.
+        auto* edge = object->property("edge").value<QQuickItem*>();
+        const QPoint arrow = edge->mapToScene({edge->width() / 2, edge->height() / 2}).toPoint();
+        const int width = edge->property("panelWidth").toInt();
+        edge->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Right);
+        require(edge->property("panelWidth").toInt() == width + 16, "The arrow keys make the panel wider.");
+        QTest::mouseClick(window, Qt::LeftButton, {}, arrow);
+        require(!edge->property("open").toBool(), "A click on the arrow hides the panel.");
+        QTest::mousePress(window, Qt::LeftButton, {}, arrow + QPoint{0, 80});
+        for (int x = 5; x <= 60; x += 5) QTest::mouseMove(window, arrow + QPoint{x, 80});
+        QTest::mouseRelease(window, Qt::LeftButton, {}, arrow + QPoint{60, 80});
+        require(edge->property("panelWidth").toInt() == width + 16, "A hidden panel is not dragged.");
+        QTest::mouseClick(window, Qt::LeftButton, {}, arrow);
+        require(edge->property("open").toBool(), "Another click brings it back.");
 
         std::cout << "Button state tests passed\n";
         return 0;

@@ -160,12 +160,17 @@ public:
     // paths). Callers treat anything but exactly one result as "not known":
     // ambiguous identity never attaches research to a book.
     [[nodiscard]] std::vector<std::string> documentsAtPath(const std::filesystem::path& source) const;
-    [[nodiscard]] std::vector<LibraryRecord> recentlyOpened(std::size_t limit = 20) const;
+    // Bookmarks or comments that only Atlas has.
+    [[nodiscard]] bool holdsWork(const std::string& documentId) const;
+    // The book leaves the lists. Its file, bookmarks and comments stay, no scan brings it
+    // back, and it is listed again once it is opened or its folder is added anew.
+    void takeOutBook(const std::string& documentId);
+    void showBooksIn(const std::filesystem::path& folder);
 
     // Books opened from outside every library folder (File > Open, a double
     // click in Explorer). They are kept under a built-in root that is never
-    // scanned and never listed as a folder, so bookmarks, favourites and
-    // "Recently opened" work for any PDF without asking for a folder.
+    // scanned and never listed as a folder, so bookmarks and favourites
+    // work for any PDF without asking for a folder.
     static constexpr std::string_view openedFilesRootId{"atlas:opened-files"};
     void registerOpenedFile(std::string documentId, const std::filesystem::path& source,
                             const std::string& filesystemIdentity = {});

@@ -61,6 +61,7 @@ Rectangle {
             Accessible.name: I18n.t("panel.pages")
             Keys.onReturnPressed: if (panel.view) panel.view.goToPage(currentIndex + 1)
             Keys.onEnterPressed: if (panel.view) panel.view.goToPage(currentIndex + 1)
+            Keys.onPressed: (event) => AppState.listKey(grid, event)
 
             delegate: Item {
                 id: cell

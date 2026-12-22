@@ -574,8 +574,8 @@ void checkReadOnly() {
                 "A book opened on its own takes bookmarks without adding a folder.");
         atlas::index::SqliteLibraryIndex index{profile.database};
         require(index.documentsAtPath(profile.stranger).size() == 1 && index.openedFiles().size() == 1
-                    && index.roots().size() == 1 && index.recentlyOpened().size() >= 1,
-                "The opened book is remembered once, listed as recent, and adds no folder.");
+                    && index.roots().size() == 1,
+                "The opened book is remembered once, and adds no folder.");
     }
 
     // A file that is not there keeps the PDF's outline read-only.

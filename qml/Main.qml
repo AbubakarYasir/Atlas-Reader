@@ -472,7 +472,7 @@ ApplicationWindow {
             if (added) readerDialogs.showToast(I18n.t("library.folderAdded", I18n.isolate(name)), I18n.t("action.undo"), () => libraryController.removeRoot(rootId))
             else readerDialogs.showToast(I18n.t("library.folderThere", I18n.isolate(name)))
         }
-        function onRootMoved(from, to, oldPaths, newPaths) { preferences.moveFolder(from, to, oldPaths, newPaths) }
+        function onPlaceMoved(from, to, oldPaths, newPaths) { preferences.movePlace(from, to, oldPaths, newPaths) }
     }
 
     Loader {
@@ -524,6 +524,7 @@ ApplicationWindow {
             }
             else if (qaShow === "library") readerController.showLibrary()
             else if (qaShow.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.foldersQa(qaShow === "library-folder-remove") }
+            else if (qaShow.indexOf("library-book-") === 0) { readerController.showLibrary(); libraryView.booksQa(qaShow === "library-book-remove") }
             else if (qaShow === "library-review") { readerController.showLibrary(); libraryView.reviewQa() }
             else if (qaShow === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
             else if (qaShow === "backstage") { backstage.page = "open"; backstage.visible = true }
@@ -824,6 +825,7 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             onAddFolderRequested: folderDialog.open()
                             onSearchBooksRequested: root.searchLibrary()
+                            onProblemReported: (text) => readerDialogs.showProblem(text)
                         }
                         PanelSplitter {
                             visible: libraryPanel.active

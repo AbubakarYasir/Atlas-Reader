@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
                 shelf.addRecentFile(was);
                 shelf.setPinned(was, true);
                 shelf.savePosition(was, 12, 1.0, 1, 1, false, false, 0.0, 0.0, 0, 300);
-                shelf.moveFolder(QStringLiteral("D:/Books"), QStringLiteral("E:/Library/Books"), {was}, {now});
+                shelf.movePlace(QStringLiteral("D:/Books"), QStringLiteral("E:/Library/Books"), {was}, {now});
                 require(shelf.recentFiles() == QStringList{now, QStringLiteral("D:/Books two/two.pdf")} && shelf.pinnedFiles() == QStringList{now},
                         "Recent and pinned files go with their folder, and no other.");
                 require(shelf.positionFor(now).value(QStringLiteral("page")).toInt() == 12 && shelf.positionFor(now).value(QStringLiteral("pages")).toInt() == 300,
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
                 shelf.addRecentFile(QStringLiteral("D:/c/book.pdf"));
                 require(shelf.recentFolders().contains(QStringLiteral("D:/c")), "It is back once a file in it is opened.");
                 shelf.removeRecentFolder(QStringLiteral("D:/c"));
-                shelf.moveFolder(QStringLiteral("D:/b"), QStringLiteral("E:/b"), {}, {});
+                shelf.movePlace(QStringLiteral("D:/b"), QStringLiteral("E:/b"), {}, {});
                 require(atlas::app::AppPreferences{dir.filePath(QStringLiteral("folders.ini"))}.recentFolders()
                             == QStringList{QStringLiteral("E:/b"), QStringLiteral("D:/a")}, "Kept for the next start, and moved with its folder.");
             }

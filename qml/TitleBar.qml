@@ -98,7 +98,7 @@ Rectangle {
                 iconName: "folder_open"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
-                cornerRadius: 2
+                cornerRadius: Theme.radiusSmall
                 text: I18n.t("backstage.open")
                 help: I18n.t("help.open")
                 shortcutHint: "Ctrl+O"
@@ -113,7 +113,7 @@ Rectangle {
                 iconName: "save"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
-                cornerRadius: 2
+                cornerRadius: Theme.radiusSmall
                 enabled: bar.canSave
                 text: I18n.t("save.qat")
                 help: I18n.t("help.save")
@@ -127,7 +127,7 @@ Rectangle {
                 iconName: "arrow_undo"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
-                cornerRadius: 2
+                cornerRadius: Theme.radiusSmall
                 enabled: bar.canUndo
                 text: I18n.t("action.undo")
                 help: bar.undoStep || I18n.t("help.undo")
@@ -141,7 +141,7 @@ Rectangle {
                 iconName: "arrow_redo"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
-                cornerRadius: 2
+                cornerRadius: Theme.radiusSmall
                 enabled: bar.canRedo
                 text: I18n.t("action.redo")
                 help: bar.redoStep || I18n.t("help.redo")
@@ -155,7 +155,7 @@ Rectangle {
                 iconName: preferences.touchMode ? "tablet" : "hand_left"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
-                cornerRadius: 2
+                cornerRadius: Theme.radiusSmall
                 text: I18n.t("cmd.mouseTouch")
                 help: I18n.t(preferences.touchMode ? "help.mouseMode" : "help.touchMode")
                 Accessible.checkable: true
@@ -208,7 +208,7 @@ Rectangle {
             iconName: "arrow_sync"
             iconColor: Theme.titleBarText
             hoverColor: Theme.titleBarHover
-            cornerRadius: 2
+            cornerRadius: Theme.radiusSmall
             text: I18n.t("updates.available.short")
             help: I18n.t(updates.state === "ready" ? "updates.ready" : "updates.foundNotice", I18n.ltr(updates.waitingVersion))
             onClicked: bar.updateRequested()

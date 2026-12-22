@@ -347,11 +347,13 @@ public:
     // N5.3 Auto Create Bookmarks: suggests headings from the whole book in the
     // background (headingsProgress, then headingsReady). A new scan or
     // cancelHeadingScan stops the previous one.
-    Q_INVOKABLE void scanHeadings(int maxLevels);
+    // beginWith: words that begin a heading in this book, beside the ones Atlas knows.
+    Q_INVOKABLE void scanHeadings(int maxLevels, const QStringList& beginWith = {});
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     Q_INVOKABLE bool goToLabel(const QString& label);
     Q_INVOKABLE void askForMenu(qreal x, qreal y); // of the comment there, or the page
+    Q_INVOKABLE bool pageHasHits(int page) const { return hitsOn_.contains(page); } // zero-based
     Q_INVOKABLE int pageOfLabel(const QString& label) const; // from 1; 0 for none
     // A link's or bookmark's place: {page, fx, fy, hasTop, fit, zoom, box}. It sets the zoom too, unless keepZoom.
     Q_INVOKABLE void goToPlace(const QVariantMap& place);

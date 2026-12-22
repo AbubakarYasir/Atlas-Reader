@@ -109,6 +109,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The gaps between pages can be hidden (View → View Setting).
 - Copy Without Line Breaks joins the lines of a paragraph and mends words divided at the end of a line.
 - Search finds words that stand near each other, within ten words, and saves its results as a CSV table or as Markdown. Books that do not allow copying are saved without their text.
+- Bookmarks: find the bookmark of the place in view, open the tree to a level, sort by page, delete or hide one bookmark and keep those inside it, and hide the panel after use.
+- Automatic bookmarks can keep to a range of pages, take lines that begin with words you give, and leave out titles with others.
+- The Pages panel marks pages that have bookmarks or search results.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

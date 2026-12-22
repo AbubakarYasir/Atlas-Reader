@@ -21,6 +21,12 @@ DialogWindow {
     property var checks: []             // parallel to headings
     property int levels: 3
     property string placement: "after"
+    property int firstPage: 1
+    property int lastPage: 1
+    property string beginWith: ""       // words that begin a heading in this book, with commas between
+    property string scannedWith: ""
+    property string leaveOut: ""
+    function words(typed) { return typed.split(/[,\u060C;]/).map(word => word.trim()).filter(word => word.length > 0) }
     property bool scanning: false
     property int pagesDone: 0
     property int pageCount: 0
@@ -28,7 +34,13 @@ DialogWindow {
     property bool qaCreate: false       // visual QA: create as soon as the scan ends
     readonly property var rows: {       // indices shown for the chosen levels
         const out = []
-        for (let i = 0; i < headings.length; ++i) if (headings[i].level < levels) out.push(i)
+        const unwanted = words(leaveOut).map(word => I18n.fold(word))
+        for (let i = 0; i < headings.length; ++i) {
+            const heading = headings[i]
+            if (heading.level >= levels || heading.page + 1 < firstPage || heading.page + 1 > lastPage) continue
+            if (unwanted.length > 0 && unwanted.some(word => I18n.fold(heading.title).includes(word))) continue
+            out.push(i)
+        }
         return out
     }
     readonly property int chosen: {
@@ -39,6 +51,11 @@ DialogWindow {
 
     property var existing: []
     function start() {
+        firstPage = 1
+        lastPage = view ? view.pageCount : 1
+        scan()
+    }
+    function scan() {
         headings = []
         existing = []
         checks = []
@@ -47,7 +64,8 @@ DialogWindow {
         pageCount = view ? view.pageCount : 0
         scanning = true
         open()
-        view.scanHeadings(4)
+        scannedWith = beginWith
+        view.scanHeadings(4, words(beginWith))
     }
     function setAll(value) {
         const next = checks.slice()
@@ -168,6 +186,50 @@ DialogWindow {
                             onClicked: dialog.levels = index + 1
                             Accessible.name: I18n.t("autoBookmarks.levelsA11y." + (index + 1))
                         }
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.sm
+                    columns: 2
+                    columnSpacing: Theme.md
+                    rowSpacing: Theme.sm
+                    Label { text: I18n.t("autoBookmarks.pages"); color: Theme.ink; font.family: I18n.uiFamily }
+                    RowLayout {
+                        spacing: Theme.sm
+                        Repeater {
+                            model: ["firstPage", "lastPage"]
+                            delegate: AtlasTextField {
+                                required property string modelData
+                                required property int index
+                                Layout.preferredWidth: 72
+                                horizontalAlignment: TextInput.AlignHCenter
+                                Accessible.name: I18n.t("autoBookmarks." + modelData)
+                                text: dialog[modelData]
+                                onEditingFinished: {
+                                    const page = Math.round(I18n.number(text))
+                                    if (page >= 1 && page <= dialog.pageCount) dialog[modelData] = page
+                                    text = Qt.binding(() => dialog[modelData])
+                                }
+                            }
+                        }
+                    }
+                    Label { text: I18n.t("autoBookmarks.beginWith"); color: Theme.ink; font.family: I18n.uiFamily }
+                    AtlasTextField {
+                        Layout.fillWidth: true
+                        placeholderText: I18n.t("autoBookmarks.wordsHint")
+                        Accessible.name: I18n.t("autoBookmarks.beginWith")
+                        text: dialog.beginWith
+                        onTextEdited: dialog.beginWith = text
+                        onEditingFinished: if (dialog.visible && dialog.beginWith !== dialog.scannedWith) dialog.scan()
+                    }
+                    Label { text: I18n.t("autoBookmarks.leaveOut"); color: Theme.ink; font.family: I18n.uiFamily }
+                    AtlasTextField {
+                        Layout.fillWidth: true
+                        placeholderText: I18n.t("autoBookmarks.wordsHint")
+                        Accessible.name: I18n.t("autoBookmarks.leaveOut")
+                        text: dialog.leaveOut
+                        onTextEdited: dialog.leaveOut = text
                     }
                 }
                 Label {

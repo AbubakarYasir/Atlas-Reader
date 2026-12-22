@@ -118,6 +118,10 @@ public:
     // it, and they keep their order. Refused as a whole when one of them cannot change.
     EditResult moveMany(const std::vector<std::string>& ids, std::string_view target, Placement placement);
     EditResult removeMany(const std::vector<std::string>& ids);
+    // The bookmark alone; what lies inside it takes its place.
+    EditResult removeKeepingChildren(std::string_view id);
+    // Every group of siblings by `place`; one without a place stays behind the one before it.
+    EditResult sortBy(const std::unordered_map<std::string, double>& place);
     EditResult setLook(const std::vector<std::string>& ids, const LookChange& look);
     // Local node: removed with its subtree. Node from the PDF: hidden instead.
     EditResult remove(std::string_view id);

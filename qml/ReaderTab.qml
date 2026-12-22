@@ -948,6 +948,7 @@ Rectangle {
                 visible: tab.navPanel === "pages" && !AppState.chromeHidden
                 view: view
                 sessionId: tab.sessionId
+                bookmarks: bookmarkModel
             }
             BookmarksPanel {
                 id: bookmarksPanel

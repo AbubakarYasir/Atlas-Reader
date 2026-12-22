@@ -269,12 +269,13 @@ void collectLines(QPdfDocument& document, int page, std::vector<atlas::bookmarks
 struct DocumentTextWorker::HeadingScan final {
     quint64 id{};
     int maxLevels{3};
+    std::vector<std::string> beginWith;
     int nextPage{};
     std::vector<atlas::bookmarks::TextLine> lines;
     std::chrono::steady_clock::time_point lastProgress{};
 };
 
-void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels) {
+void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith) {
     if (!document_) {
         emit headingsReady(scanId, {}, 0, false);
         return;
@@ -282,6 +283,7 @@ void DocumentTextWorker::scanHeadings(quint64 scanId, int maxLevels) {
     scan_ = std::make_unique<HeadingScan>();
     scan_->id = scanId;
     scan_->maxLevels = maxLevels;
+    for (const QString& word : beginWith) scan_->beginWith.push_back(word.toStdString());
     scanSlice();
 }
 
@@ -306,6 +308,7 @@ void DocumentTextWorker::scanSlice() {
     }
     atlas::bookmarks::HeadingOptions options;
     options.maxLevels = scan_->maxLevels;
+    options.beginWith = std::move(scan_->beginWith);
     const auto result = atlas::bookmarks::detectHeadings(scan_->lines, options);
     QVariantList headings;
     headings.reserve(static_cast<qsizetype>(result.headings.size()));

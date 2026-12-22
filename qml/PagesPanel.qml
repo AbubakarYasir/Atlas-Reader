@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Pages panel (Foxit navigation pane → Pages, N4.4): page thumbnails rendered
@@ -9,9 +10,22 @@ Rectangle {
 
     required property var view          // ReaderViewport
     required property var sessionId
+    required property var bookmarks     // BookmarkModel
+    property int marksChanged: 0        // bookmarks or results changed: ask again
     readonly property var revision: view ? view.documentRevision : 0
 
     color: Theme.panel
+
+    Connections {
+        target: panel.bookmarks
+        function onHistoryChanged() { ++panel.marksChanged }
+        function onStatusChanged() { ++panel.marksChanged }
+    }
+    Connections {
+        target: panel.view
+        function onSearchChanged() { marksTimer.start() }
+    }
+    Timer { id: marksTimer; interval: 200; onTriggered: ++panel.marksChanged }
 
     ColumnLayout {
         anchors.fill: parent
@@ -65,7 +79,10 @@ Rectangle {
                 width: GridView.view.cellWidth
                 height: GridView.view.cellHeight
                 Accessible.role: Accessible.ListItem
-                Accessible.name: I18n.t("panel.pageA11y", AppState.pageLabel(panel.view, index + 1))
+                readonly property bool marked: panel.marksChanged >= 0 && panel.bookmarks.pageHasBookmark(index)
+                readonly property bool hasResult: panel.marksChanged >= 0 && !!panel.view && panel.view.pageHasHits(index)
+                Accessible.name: [I18n.t("panel.pageA11y", AppState.pageLabel(panel.view, index + 1)), marked ? I18n.t("find.inBookmark") : "",
+                                  hasResult ? I18n.t("find.results") : ""].filter(s => s.length > 0).join(", ")
                 Accessible.selected: current
 
                 Rectangle { // where the arrow keys are; Enter goes there
@@ -136,7 +153,22 @@ Rectangle {
                         }
                     }
                 }
+                Row { // what is on the page: a bookmark, search results
+                    anchors.right: frame.right
+                    anchors.verticalCenter: pageName.verticalCenter
+                    spacing: 2
+                    Repeater {
+                        model: [cell.marked ? "bookmark" : "", cell.hasResult ? "search" : ""].filter(name => name.length > 0)
+                        delegate: IconImage {
+                            required property string modelData
+                            source: Theme.icon(modelData)
+                            sourceSize: Qt.size(12, 12)
+                            color: Theme.muted
+                        }
+                    }
+                }
                 Text {
+                    id: pageName
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: frame.bottom
                     anchors.topMargin: 3

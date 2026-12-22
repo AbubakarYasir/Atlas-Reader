@@ -79,7 +79,16 @@ Rectangle {
         const data = rowData(row)
         if (data.page === undefined) return
         const action = bookmarks.actionOf(row)
-        if (action.kind !== undefined) followRequested(action)
+        if (action.kind === undefined) return
+        followRequested(action)
+        if (preferences.hideBookmarksAfterUse) preferences.navPanel = ""
+    }
+    // The bookmark of the place in view.
+    function findCurrent() {
+        const id = bookmarks.currentId
+        bookmarks.filter = ""
+        select(bookmarks.reveal(id))
+        focusTree()
     }
     function startRename(row) {
         if (!canEdit || row < 0) return
@@ -229,6 +238,12 @@ Rectangle {
                 text: panel.bookmarks.anyExpanded ? I18n.t("bookmarks.collapseAll") : I18n.t("bookmarks.expandAll")
                 enabled: panel.bookmarks.totalCount > 0 && panel.bookmarks.filter.length === 0
                 onClicked: panel.bookmarks.anyExpanded ? panel.bookmarks.collapseAll() : panel.bookmarks.expandAll()
+            }
+            AtlasToolButton {
+                iconName: "my_location"
+                text: I18n.t("bookmarks.findCurrent")
+                enabled: panel.bookmarks.currentId.length > 0
+                onClicked: panel.findCurrent()
             }
             AtlasToolButton {
                 iconName: "font_increase"
@@ -818,6 +833,11 @@ Rectangle {
             onTriggered: panel.select(panel.bookmarks.remove(rowMenu.row))
         }
         AtlasMenuItem {
+            applies: rowMenu.changeable && !rowMenu.several && rowMenu.data.hasChildren === true
+            text: I18n.t(rowMenu.data.fromPdf ? "bookmarks.hideKeep" : "bookmarks.deleteKeep")
+            onTriggered: panel.select(panel.bookmarks.removeKeepingChildren(rowMenu.row))
+        }
+        AtlasMenuItem {
             applies: panel.canEdit && !rowMenu.several && rowMenu.data.storage === "locally_hidden"
             iconName: "eye"
             text: I18n.t("bookmarks.unhide")
@@ -844,6 +864,27 @@ Rectangle {
         AtlasMenuItem { applies: list.count > 0; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: { list.forceActiveFocus(); panel.bookmarks.chooseAll() } }
         AtlasMenuItem { applies: panel.bookmarks.totalCount > 0 && !panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.bookmarks.expandAll() }
         AtlasMenuItem { applies: panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.bookmarks.collapseAll() }
+        AtlasMenu {
+            title: I18n.t("bookmarks.expandTo")
+            applies: panel.bookmarks.totalCount > 0 && panel.bookmarks.filter.length === 0
+            Repeater {
+                model: 4
+                delegate: AtlasMenuItem {
+                    required property int index
+                    text: I18n.t("bookmarks.level", index + 1)
+                    onTriggered: panel.bookmarks.expandTo(index + 1)
+                }
+            }
+        }
+        AtlasMenuItem { applies: panel.bookmarks.currentId.length > 0; iconName: "my_location"; text: I18n.t("bookmarks.findCurrent"); onTriggered: panel.findCurrent() }
+        AtlasMenuItem { applies: panel.canEdit && panel.bookmarks.totalCount > 1; text: I18n.t("bookmarks.sortByPage"); onTriggered: panel.bookmarks.sortByPage() }
+        AtlasMenuSeparator {}
+        AtlasMenuItem {
+            text: I18n.t("bookmarks.hideAfterUse")
+            choice: true
+            on: preferences.hideBookmarksAfterUse
+            onTriggered: preferences.hideBookmarksAfterUse = !on
+        }
         AtlasMenuItem {
             text: I18n.t("bookmarks.wrapLong")
             choice: true

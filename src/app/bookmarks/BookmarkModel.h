@@ -168,6 +168,8 @@ public:
     Q_INVOKABLE void setExpanded(int row, bool expanded);
     Q_INVOKABLE void expandAll();
     Q_INVOKABLE void collapseAll();
+    Q_INVOKABLE void expandTo(int level); // 1: the top level alone
+    Q_INVOKABLE bool pageHasBookmark(int page) const; // zero-based
     Q_INVOKABLE int rowOf(const QString& id) const;
     // Every role of one row by name ({nodeId, title, page, …}); empty if out of range.
     Q_INVOKABLE QVariantMap get(int row) const;
@@ -220,6 +222,8 @@ public:
     [[nodiscard]] bool hasCut() const { return !cut_.empty(); }
     Q_INVOKABLE int setNotes(int row, const QString& notes, const QStringList& tags);
     Q_INVOKABLE int remove(int row);
+    Q_INVOKABLE int removeKeepingChildren(int row); // one bookmark; those inside it take its place
+    Q_INVOKABLE void sortByPage();
     // What the move commands can do with this row now: {up, down, indent, outdent}.
     Q_INVOKABLE QVariantMap moveOptions(int row) const;
     Q_INVOKABLE int moveUp(int row);

@@ -89,7 +89,7 @@ public slots:
     void contentBox(quint64 requestId, int page);
     // N5.3 Auto Create Bookmarks: reads every page's text lines in short
     // slices (other text work runs in between) and suggests headings.
-    void scanHeadings(quint64 scanId, int maxLevels);
+    void scanHeadings(quint64 scanId, int maxLevels, const QStringList& beginWith = {});
     void cancelScan();
 
 signals:

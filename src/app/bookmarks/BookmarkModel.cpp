@@ -1087,6 +1087,32 @@ void BookmarkModel::collapseAll() {
     rebuildRows(false);
 }
 
+void BookmarkModel::expandTo(int level) {
+    if (!editor_) return;
+    expanded_.clear();
+    std::vector<std::string> open;
+    for (const auto& id : editor_->children(std::nullopt)) open.push_back(id);
+    for (int depth = 1; depth < level && !open.empty(); ++depth) {
+        std::vector<std::string> next;
+        for (const auto& id : open) {
+            const auto& inside = editor_->children(id);
+            if (inside.empty()) continue;
+            expanded_.insert(fromUtf8(id));
+            next.insert(next.end(), inside.begin(), inside.end());
+        }
+        open = std::move(next);
+    }
+    rebuildRows(false);
+}
+
+bool BookmarkModel::pageHasBookmark(int page) const {
+    return std::ranges::any_of(spotOf_, [&](const auto& spot) {
+        if (spot.second.page != page) return false;
+        const auto* node = editor_ ? editor_->find(spot.first) : nullptr;
+        return node != nullptr && node->state != bookmarks::StorageState::locallyHidden;
+    });
+}
+
 int BookmarkModel::rowOf(const QString& id) const {
     const auto key = toUtf8(id);
     for (std::size_t i = 0; i < rows_.size(); ++i) {
@@ -1523,6 +1549,27 @@ int BookmarkModel::remove(int row) {
     }
     const bool fromPdf = node->baseKey.has_value();
     return run(editor_->removeMany(ids), fromPdf && showHidden_ ? id : focus);
+}
+
+int BookmarkModel::removeKeepingChildren(int row) {
+    const auto* node = nodeAt(row);
+    if (!editable() || node == nullptr) {
+        emit refused(QStringLiteral("readOnly"));
+        return -1;
+    }
+    auto result = editor_->removeKeepingChildren(node->id);
+    const std::string first = result.nodeId;
+    return run(std::move(result), first);
+}
+
+void BookmarkModel::sortByPage() {
+    if (!editable()) {
+        emit refused(QStringLiteral("readOnly"));
+        return;
+    }
+    std::unordered_map<std::string, double> place;
+    for (const auto& [id, spot] : spotOf_) if (spot.page >= 0) place.emplace(id, spot.page + std::clamp(spot.top, 0.0, 1.0) * 0.999);
+    run(editor_->sortBy(place), {});
 }
 
 QVariantMap BookmarkModel::moveOptions(int row) const {

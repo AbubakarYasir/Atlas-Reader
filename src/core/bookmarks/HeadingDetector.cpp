@@ -1,5 +1,8 @@
 #include "core/bookmarks/HeadingDetector.h"
 
+#include "core/bookmarks/Utf8.h"
+#include "core/reader/TextSearch.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -158,6 +161,15 @@ std::string lowerAscii(std::string_view text) {
 
 } // namespace
 
+// In any spelling Search takes for the same.
+static bool beginsWithOne(std::string_view text, const std::vector<std::string>& words) {
+    const reader::SearchOptions whole{.wholeWords = true};
+    return std::ranges::any_of(words, [&](const std::string& word) {
+        const auto found = reader::findMatches(toUtf16(text), toUtf16(word), whole);
+        return !found.empty() && found.front().start == 0;
+    });
+}
+
 double estimateTypeSize(std::string_view text, double boxHeight) {
     if (!(boxHeight > 0) || !std::isfinite(boxHeight)) return 0;
     const Reach reach = reachOf(text);
@@ -252,7 +264,7 @@ HeadingResult detectHeadings(const std::vector<TextLine>& lines, const HeadingOp
         if (line.text.size() > options.maxTitleBytes || letterCount(line.text) < 2 || repeated(line)) continue;
         if (line.size >= bodySize * options.largerBy) {
             candidates.push_back({&line, true});
-        } else if (line.size >= bodySize * 0.92 && wordCount(line.text) <= 10 && startsLikeHeading(line.text) &&
+        } else if (line.size >= bodySize * 0.92 && wordCount(line.text) <= 10 && (startsLikeHeading(line.text) || beginsWithOne(line.text, options.beginWith)) &&
                    (bodyWidth <= 0 || line.source->width <= bodyWidth * 0.7)) {
             candidates.push_back({&line, false});
         }

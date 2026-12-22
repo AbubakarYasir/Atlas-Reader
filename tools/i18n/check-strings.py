@@ -20,6 +20,7 @@ DYNAMIC = {
     "availability.": ["available", "locked", "offline", "missing", "unreadable",
                       "unsupported", "readOnly", "unavailable"],
     "prefs.": ["ownPaper", "ownInk"],
+    "autoBookmarks.": ["firstPage", "lastPage"],
     "view.colors.": ["0", "1", "2", "3", "4", "5"],
     "bookmarks.state.": ["embedded", "local_only", "pending_embed", "local_override", "locally_hidden", "conflict"],
     "bookmarks.readOnly.": ["notInLibrary", "ambiguous", "outlineUnsupported", "storageError", "recoveryRequired", "recoveredReopen", "differentBook"],

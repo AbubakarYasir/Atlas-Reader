@@ -505,6 +505,74 @@ EditResult BookmarkEditor::setLook(const std::vector<std::string>& ids, const Lo
     return finish(EditKind::setLook, touched, ids.front());
 }
 
+EditResult BookmarkEditor::removeKeepingChildren(std::string_view id) {
+    if (pending_) return refuse("busy");
+    const auto found = nodes_.find(std::string{id});
+    if (found == nodes_.end()) return refuse("unknownNode");
+    if (frozen(found->second)) return refuse(frozenReason(found->second));
+    const std::string nodeId = found->first;
+    const bool fromPdf = isSource(found->second);
+    std::vector<std::string> inside;
+    for (const auto& child : children(nodeId)) {
+        const auto& node = nodes_.at(child);
+        if (!frozen(node)) inside.push_back(child);
+        else if (!fromPdf || node.state == S::conflict) return refuse(frozenReason(node));
+        // A hidden one stays inside the bookmark that is hidden now.
+    }
+    if (inside.empty()) return remove(nodeId);
+
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    remember(touched, nodeId);
+    const auto parent = found->second.parentId;
+    const auto group = groupKey(parent);
+    auto& siblings = children_[group];
+    siblings.insert(std::next(std::find(siblings.begin(), siblings.end(), nodeId)), inside.begin(), inside.end());
+    std::erase_if(children_[nodeId], [&](const std::string& child) { return std::find(inside.begin(), inside.end(), child) != inside.end(); });
+    for (const auto& child : inside) {
+        remember(touched, child);
+        auto& node = nodes_.at(child);
+        node.parentId = parent;
+        if (node.state == S::embedded) node.state = S::localOverride; // settled below
+    }
+    if (fromPdf) {
+        nodes_.at(nodeId).state = S::locallyHidden;
+        renumber(nodeId, touched);
+    } else {
+        std::erase(siblings, nodeId);
+        children_.erase(nodeId);
+        nodes_.erase(nodeId);
+    }
+    renumber(group, touched);
+    for (const auto& child : inside) settleSourceState(nodes_.at(child));
+    return finish(EditKind::remove, touched, inside.front());
+}
+
+EditResult BookmarkEditor::sortBy(const std::unordered_map<std::string, double>& place) {
+    if (pending_) return refuse("busy");
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    std::string first;
+    for (auto& [group, siblings] : children_) {
+        std::vector<std::pair<double, std::string>> order;
+        double last = -1.0;
+        for (const auto& id : siblings) {
+            if (const auto at = place.find(id); at != place.end()) last = at->second;
+            order.emplace_back(last, id);
+        }
+        if (std::ranges::is_sorted(order, {}, &std::pair<double, std::string>::first)) continue;
+        std::ranges::stable_sort(order, {}, &std::pair<double, std::string>::first);
+        for (std::size_t i = 0; i < order.size(); ++i) siblings[i] = order[i].second;
+        for (const auto& id : siblings) {
+            remember(touched, id);
+            if (auto& node = nodes_.at(id); node.state == S::embedded) node.state = S::localOverride; // settled below
+        }
+        renumber(group, touched);
+        for (const auto& id : siblings) settleSourceState(nodes_.at(id));
+        first = siblings.front();
+    }
+    if (touched.empty()) return refuse("unchanged");
+    return finish(EditKind::move, touched, first);
+}
+
 EditResult BookmarkEditor::remove(std::string_view id) {
     if (pending_) return refuse("busy");
     const auto found = nodes_.find(std::string{id});

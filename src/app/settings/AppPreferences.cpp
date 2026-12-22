@@ -114,6 +114,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     statusBarMode_ = numberIn(settings, QStringLiteral("statusBarMode"), 0, 0, 2);
     bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
                                    kBookmarkTextMin, kBookmarkTextMax);
+    hideBookmarksAfterUse_ = settings.value(QStringLiteral("hideBookmarksAfterUse"), false).toBool();
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
     recentLimit_ = numberIn(settings, QStringLiteral("recentLimit"), 20, 10, 100);
@@ -287,6 +288,13 @@ void AppPreferences::setRibbonCollapsed(bool collapsed) {
     ribbonCollapsed_ = collapsed;
     save();
     emit ribbonCollapsedChanged();
+}
+
+void AppPreferences::setHideBookmarksAfterUse(bool value) {
+    if (value == hideBookmarksAfterUse_) return;
+    hideBookmarksAfterUse_ = value;
+    save();
+    emit wrapBookmarksChanged();
 }
 
 void AppPreferences::setWrapBookmarks(bool wrap) {
@@ -750,6 +758,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("ribbonCollapsed"), ribbonCollapsed_);
     settings.setValue(QStringLiteral("statusBarMode"), statusBarMode_);
     settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
+    settings.setValue(QStringLiteral("hideBookmarksAfterUse"), hideBookmarksAfterUse_);
     settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);
     settings.setValue(QStringLiteral("recentLimit"), recentLimit_);

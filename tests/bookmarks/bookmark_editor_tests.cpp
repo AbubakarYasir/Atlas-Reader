@@ -8,6 +8,7 @@
 #include "core/bookmarks/BookmarkSearch.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -512,12 +513,50 @@ void checkSeveral() {
     require(f.editor->find(own) == nullptr && f.editor->find(second)->state == StorageState::locallyHidden,
             "My own goes, the PDF's waits for the save.");
 
+    // Alone: what was inside takes its place.
+    f.persist(f.editor->undo());
+    f.persist(f.editor->undo());
+    const auto parent = std::ranges::find_if(initial.nodes, [&](const auto& node) {
+        return std::ranges::any_of(initial.nodes, [&](const auto& child) { return child.parentId == node.id; });
+    })->id;
+    const auto inside = f.editor->children(parent);
+    const auto outside = f.editor->find(parent)->parentId;
+    const auto position = f.editor->find(parent)->position;
+    f.persist(f.editor->removeKeepingChildren(parent));
+    f.requireInSync("removed alone");
+    require(!inside.empty() && f.editor->find(parent)->state == StorageState::locallyHidden, "The PDF's own is hidden.");
+    for (std::size_t i = 0; i < inside.size(); ++i) {
+        const auto* child = f.editor->find(inside[i]);
+        require(child->parentId == outside && child->position == position + 1 + i && child->state == (inside[i] == partTwo ? StorageState::embedded : StorageState::localOverride),
+                "Its children stand after it; Part Two is then where the PDF has it.");
+    }
+    f.persist(f.editor->undo());
+    f.requireInSync("back inside");
+    const auto group = f.persist(f.editor->create(std::nullopt, 0, "Group", at(1))).nodeId;
+    f.persist(f.editor->create(group, 0, "Late", at(9)));
+    f.persist(f.editor->create(group, 1, "Early", at(2)));
+    const auto late = f.editor->children(group)[0];
+    const auto early = f.editor->children(group)[1];
+    // By page; one without a place stays behind the one before it.
+    f.persist(f.editor->sortBy({{late, 9.0}, {early, 2.0}}));
+    f.requireInSync("sorted");
+    require(f.editor->children(group) == std::vector<std::string>{early, late}, "By place.");
+    const auto again = f.editor->sortBy({{late, 9.0}, {early, 2.0}});
+    require(!again.ok && again.reason == "unchanged", "Sorted already.");
+    f.persist(f.editor->removeKeepingChildren(group));
+    f.requireInSync("own removed alone");
+    require(f.editor->find(group) == nullptr && f.editor->children(std::nullopt)[0] == early && f.editor->children(std::nullopt)[1] == late,
+            "My own goes, its children stay.");
+    for (int i = 0; i < 5; ++i) f.persist(f.editor->undo());
+    f.requireInSync("all of it undone");
+    require(f.editor->find(group) == nullptr && f.editor->find(early) == nullptr, "Nothing is left of it.");
+
     int steps = 0;
     while (f.editor->canUndo()) {
         f.persist(f.editor->undo());
         ++steps;
     }
-    require(steps == 7, "Each is one step to undo.");
+    require(steps == 5, "Each is one step to undo.");
     f.requireInSync("undone");
     for (const auto& node : initial.nodes) {
         const auto* now = f.editor->find(node.id);

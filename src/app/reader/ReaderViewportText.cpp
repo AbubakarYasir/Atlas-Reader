@@ -1077,13 +1077,13 @@ void ReaderViewport::requestWordCount() {
                               Qt::QueuedConnection);
 }
 
-void ReaderViewport::scanHeadings(int maxLevels) {
+void ReaderViewport::scanHeadings(int maxLevels, const QStringList& beginWith) {
     if (!textWorker_ || !textReady_) {
         emit headingsReady({}, 0, false);
         return;
     }
     const quint64 id = ++headingScan_;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels] { worker->scanHeadings(id, maxLevels); },
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, maxLevels, beginWith] { worker->scanHeadings(id, maxLevels, beginWith); },
                               Qt::QueuedConnection);
 }
 

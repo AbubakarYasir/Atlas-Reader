@@ -32,6 +32,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool ribbonCollapsed READ ribbonCollapsed WRITE setRibbonCollapsed NOTIFY ribbonCollapsedChanged)
     Q_PROPERTY(int statusBarMode READ statusBarMode WRITE setStatusBarMode NOTIFY statusBarModeChanged)
     Q_PROPERTY(int bookmarkTextSize READ bookmarkTextSize WRITE setBookmarkTextSize NOTIFY bookmarkTextSizeChanged)
+    Q_PROPERTY(bool hideBookmarksAfterUse READ hideBookmarksAfterUse WRITE setHideBookmarksAfterUse NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
     Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT) // as the window was left
@@ -130,6 +131,8 @@ public:
     [[nodiscard]] int bookmarkTextSize() const { return bookmarkTextSize_; }
     void setBookmarkTextSize(int size);
     // Foxit: Options → Wrap Long Bookmarks. Off: one line, full title on hover.
+    [[nodiscard]] bool hideBookmarksAfterUse() const { return hideBookmarksAfterUse_; }
+    void setHideBookmarksAfterUse(bool value);
     [[nodiscard]] bool wrapBookmarks() const { return wrapBookmarks_; }
     void setWrapBookmarks(bool wrap);
     static constexpr int kBookmarkTextMin = 10;
@@ -321,6 +324,7 @@ private:
     bool ribbonCollapsed_{};
     int statusBarMode_{};
     int bookmarkTextSize_{kBookmarkTextDefault};
+    bool hideBookmarksAfterUse_{};
     bool wrapBookmarks_{false};
     QStringList recentFiles_;
     QHash<QString, QString> recentDates_;

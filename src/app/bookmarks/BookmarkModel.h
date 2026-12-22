@@ -27,6 +27,7 @@
 #include <memory>
 #include <atomic>
 #include <unordered_map>
+#include <unordered_set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,6 +63,8 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(QString redoKind READ redoKind NOTIFY historyChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countsChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY countsChanged)
+    Q_PROPERTY(int chosenCount READ chosenCount NOTIFY chosenChanged)
+    Q_PROPERTY(bool hasCut READ hasCut NOTIFY chosenChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     // Which PDF bookmarks are deleted (hidden) in Atlas; empty when none. The
     // reader's answer about removing them holds for exactly this set.
@@ -90,6 +93,11 @@ public:
         NotesRole,
         TagsRole,
         FromPdfRole, // the bookmark comes from the PDF's outline
+        ColorRole,   // "#rrggbb", or "" for no colour of its own
+        BoldRole,
+        ItalicRole,
+        ChosenRole,  // one of those the next command works on
+        CutRole,     // waits to be pasted somewhere else
     };
     Q_ENUM(Role)
 
@@ -177,7 +185,8 @@ public:
     Q_INVOKABLE QVariantList findBookmarks(const QString& text, int limit = 8);
 
     // Commands return the affected row (or -1 when refused; see refused()).
-    // location: {page, fx, fy, zoom} from ReaderViewport::viewLocation().
+    // location: {page, fx, fy} from ReaderViewport::viewLocation(), with {fit: "page" | "width"} or
+    // {setZoom} to set the zoom too; {uri: "…"} for a web or mail address; {nothing: true} for a heading.
     // A new bookmark goes after `row` (as its sibling), inside it as the last
     // child when `asChild`, or at the end of the top level when row < 0.
     Q_INVOKABLE int addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location);
@@ -190,7 +199,22 @@ public:
     // leave it unchecked instead of adding a duplicate when run again.
     Q_INVOKABLE QVariantList alreadyBookmarked(const QVariantList& headings) const;
     Q_INVOKABLE int rename(int row, const QString& title);
+    Q_INVOKABLE bool isAddress(const QString& typed) const; // one that Atlas opens
     Q_INVOKABLE int setDestination(int row, const QVariantMap& location);
+    // Choosing: "only" this row, "toggle" it, or the "range" from the last one chosen.
+    // Delete, look, cut and paste work on all chosen rows when `row` is one of them.
+    Q_INVOKABLE void choose(int row, const QString& how);
+    Q_INVOKABLE void chooseAll();
+    // look: {color, bold, italic}, only what is to change.
+    Q_INVOKABLE int setLook(int row, const QVariantMap& look);
+    // {color, bold, italic, oneColor}: what all of them share.
+    Q_INVOKABLE QVariantMap lookOf(int row) const;
+    // Cut bookmarks stay where they are until they are pasted.
+    Q_INVOKABLE void cut(int row);
+    Q_INVOKABLE void cancelCut();
+    Q_INVOKABLE int paste(int row, bool under);
+    [[nodiscard]] int chosenCount() const { return static_cast<int>(chosen_.size()); }
+    [[nodiscard]] bool hasCut() const { return !cut_.empty(); }
     Q_INVOKABLE int setNotes(int row, const QString& notes, const QStringList& tags);
     Q_INVOKABLE int remove(int row);
     // What the move commands can do with this row now: {up, down, indent, outdent}.
@@ -233,6 +257,7 @@ signals:
     void statusChanged();
     void historyChanged();
     void countsChanged();
+    void chosenChanged();
     void filterChanged();
     void showHiddenChanged();
     void currentPageChanged();
@@ -264,6 +289,9 @@ private:
     void updateCurrent();
     void updateCounts();
     [[nodiscard]] const bookmarks::BookmarkNode* nodeAt(int row) const;
+    [[nodiscard]] std::vector<std::string> affected(int row) const;
+    [[nodiscard]] static bookmarks::LookChange lookFrom(const QVariantMap& look);
+    void tellChosen();
     [[nodiscard]] bool isVisibleNode(const bookmarks::BookmarkNode& node) const;
     int run(bookmarks::EditResult result, const std::string& focusId);
     void persist(const bookmarks::EditResult& result);
@@ -292,6 +320,9 @@ private:
     bool searchStale_{true};
     std::vector<Row> rows_;
     QSet<QString> expanded_;
+    std::unordered_set<std::string> chosen_;
+    std::unordered_set<std::string> cut_;
+    std::string anchor_; // where a range begins
     std::string documentId_; // set while its stored bookmarks are open
     std::string libraryId_;  // set for every book the library knows
     QString path_;

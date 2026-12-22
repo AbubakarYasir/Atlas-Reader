@@ -64,6 +64,9 @@ struct PdfSourceOutline final {
     QJsonObject preservation;              // everything a save must not change (refs normalized)
 };
 
+// How a bookmark's title looks: /C and /F of its entry. A colour that is not one is none.
+[[nodiscard]] bookmarks::TitleLook titleLookOf(const qpdfjson::Objects& objects, const QJsonObject& item);
+
 class QpdfOutlineWriter final {
 public:
     // Runs `qpdf --json=2` on the file (password through standard input).

@@ -29,8 +29,8 @@ std::string utf8(const QString& text) {
 
 int pageOf(const std::string& location) {
     if (location.empty()) return -1;
-    const auto decoded = bookmarks::decodeLocation(location);
-    return decoded.status == bookmarks::LocationDecodeStatus::ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -1;
+    const auto place = bookmarks::placeOf(location);
+    return place ? static_cast<int>(place->pageIndex) : -1;
 }
 
 QString pageText(int page, const QStringList& labels) {
@@ -84,6 +84,9 @@ QByteArray exportJson(const std::vector<ExportItem>& selection, const DocumentHi
         item.insert(QStringLiteral("id"), qs(node->id));
         item.insert(QStringLiteral("title"), qs(node->title));
         if (!node->location.empty()) item.insert(QStringLiteral("location"), qs(node->location));
+        if (node->look.color != 0) item.insert(QStringLiteral("color"), QStringLiteral("#%1").arg(node->look.color, 6, 16, QLatin1Char('0')));
+        if (node->look.bold) item.insert(QStringLiteral("bold"), true);
+        if (node->look.italic) item.insert(QStringLiteral("italic"), true);
         if (!node->description.empty()) item.insert(QStringLiteral("notes"), qs(node->description));
         if (!node->tags.empty()) {
             QJsonArray tags;
@@ -126,6 +129,7 @@ QByteArray exportMarkdown(const std::vector<ExportItem>& selection, const Docume
         QString line = indent + QStringLiteral("- ") + escape(qs(node->title).simplified());
         const QString page = pageText(pageOf(node->location), pageLabels);
         if (!page.isEmpty()) line += QStringLiteral(" — p. ") + page;
+        else if (const auto uri = bookmarks::uriOf(node->location)) line += QStringLiteral(" — ") + escape(qs(*uri));
         out += line + u'\n';
         if (!node->description.empty()) {
             for (const auto& noteLine : qs(node->description).split(u'\n'))
@@ -254,6 +258,23 @@ ImportResult importJson(const QByteArray& bytes) {
                     return;
                 }
                 imported.description = utf8(item.value(QStringLiteral("notes")).toString());
+            }
+            if (item.contains(QStringLiteral("color"))) {
+                static const QRegularExpression color{QStringLiteral("^#([0-9A-Fa-f]{6})$")};
+                const auto found = color.match(item.value(QStringLiteral("color")).toString());
+                if (!found.hasMatch()) {
+                    bad = true;
+                    return;
+                }
+                imported.look.color = found.captured(1).toUInt(nullptr, 16);
+            }
+            for (const auto& [key, on] : {std::pair{"bold", &imported.look.bold}, std::pair{"italic", &imported.look.italic}}) {
+                const QJsonValue given = item.value(QLatin1String(key));
+                if (!given.isUndefined() && !given.isBool()) {
+                    bad = true;
+                    return;
+                }
+                *on = given.toBool(false);
             }
             if (item.contains(QStringLiteral("tags"))) {
                 const QJsonValue tags = item.value(QStringLiteral("tags"));

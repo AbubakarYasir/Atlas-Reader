@@ -52,7 +52,18 @@ enum class EditKind : std::uint8_t {
     cancelEmbed,
     autoCreate,
     resolve,
+    setLook,
 };
+
+// The parts of a look to change; the rest stays as each bookmark has it.
+struct LookChange final {
+    std::optional<std::uint32_t> color;
+    std::optional<bool> bold;
+    std::optional<bool> italic;
+};
+
+// Where moved bookmarks go: next to a bookmark, or inside it as the last ones.
+enum class Placement : std::uint8_t { after, under };
 
 // One bookmark of a batch (Auto Create Bookmarks). `level` 0 is the top; a
 // level may go at most one deeper than the bookmark before it.
@@ -63,6 +74,7 @@ struct NewBookmark final {
     std::string description{};       // notes (imports keep them)
     std::vector<std::string> tags{};
     std::optional<std::string> attachTo{}; // a top item goes under this existing bookmark (merge imports)
+    TitleLook look{};
 };
 
 // Where a batch goes among the top-level bookmarks.
@@ -91,6 +103,8 @@ public:
     [[nodiscard]] std::vector<std::string> breadcrumb(std::string_view id) const;
     [[nodiscard]] bool hasPending() const noexcept { return pending_.has_value(); }
     [[nodiscard]] const std::optional<BaseSnapshot>& base() const noexcept { return base_; }
+    // The PDF's own bookmark this one mirrors or changes; nullptr for the reader's own.
+    [[nodiscard]] const BaseNode* source(const BookmarkNode& node) const;
 
     // Commands. `index` is the position among the new parent's children
     // (clamped to the end). Titles, notes and tags are kept exactly as given.
@@ -100,6 +114,11 @@ public:
     EditResult setLocation(std::string_view id, std::string location);
     EditResult setNotes(std::string_view id, std::string description, std::vector<std::string> tags);
     EditResult move(std::string_view id, const std::optional<std::string>& parent, std::size_t index);
+    // Several at once, one step to undo. What lies inside a chosen bookmark goes with
+    // it, and they keep their order. Refused as a whole when one of them cannot change.
+    EditResult moveMany(const std::vector<std::string>& ids, std::string_view target, Placement placement);
+    EditResult removeMany(const std::vector<std::string>& ids);
+    EditResult setLook(const std::vector<std::string>& ids, const LookChange& look);
     // Local node: removed with its subtree. Node from the PDF: hidden instead.
     EditResult remove(std::string_view id);
     EditResult setHidden(std::string_view id, bool hidden);
@@ -147,6 +166,11 @@ private:
     [[nodiscard]] static std::string groupKey(const std::optional<std::string>& parent);
     [[nodiscard]] bool isSource(const BookmarkNode& node) const { return node.baseKey.has_value(); }
     [[nodiscard]] bool matchesBase(const BookmarkNode& node) const;
+    // The given bookmarks in reading order, without those inside another of them.
+    [[nodiscard]] std::vector<std::string> outermost(const std::vector<std::string>& ids) const;
+    [[nodiscard]] std::size_t heightOf(const std::string& id) const;
+    // Every bookmark from here down that is the reader's own; refused when the PDF has one of them.
+    [[nodiscard]] std::optional<std::vector<std::string>> ownSubtree(const std::string& id) const;
     [[nodiscard]] bool isAncestorOrSelf(std::string_view ancestor, std::string_view node) const;
     void renumber(const std::string& group, std::unordered_map<std::string, std::optional<BookmarkNode>>& touched);
     void remember(std::unordered_map<std::string, std::optional<BookmarkNode>>& touched, const std::string& id) const;

@@ -64,7 +64,10 @@ std::optional<bookmarks::BaseSnapshot> baseFromOutline(const QVariantList& outli
                 envelope.pdf.kind = bookmarks::DestinationKind::fit;
             }
             node.location = bookmarks::encodeLocation(envelope);
+        } else if (const auto action = entry.value(QStringLiteral("action")).toMap(); action.value(QStringLiteral("kind")).toString() == QStringLiteral("uri")) {
+            node.location = bookmarks::encodeUri(toUtf8(action.value(QStringLiteral("target")).toString()));
         }
+        node.look = {entry.value(QStringLiteral("color")).toUInt(), entry.value(QStringLiteral("bold")).toBool(), entry.value(QStringLiteral("italic")).toBool()};
         base.nodes.push_back(std::move(node));
     }
     if (!bookmarks::validateBase(base).empty()) return std::nullopt;

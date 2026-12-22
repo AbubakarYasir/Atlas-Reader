@@ -344,8 +344,6 @@ void checkSearch() {
     require(index.find("ال", 1).size() == 1, "The result limit is respected.");
 }
 
-} // namespace
-
 // Auto Create Bookmarks: a whole tree in one step, three placements, one undo.
 // "Replace" clears Atlas's own bookmarks wherever they sit.
 void checkReplaceClearsNested() {
@@ -469,8 +467,70 @@ void checkBatch() {
     }
 }
 
+// Several bookmarks at once: one step each, in their own order, all or nothing.
+void checkSeveral() {
+    Fixture f;
+    const auto initial = f.store->load("doc");
+    const auto folder = f.source("0").id;
+    const auto first = f.source("0/0").id;
+    const auto second = f.source("0/1").id;
+    const auto partTwo = f.source("1").id;
+    const auto index = f.source("2").id;
+    const auto order = [&] {
+        std::vector<std::string> out;
+        for (const auto* node : f.editor->inOrder()) out.push_back(node->id);
+        return out;
+    };
+
+    f.persist(f.editor->moveMany({index, first}, partTwo, Placement::after));
+    f.requireInSync("moved after");
+    require(order() == std::vector<std::string>{folder, second, partTwo, first, index}, "They land after it, in reading order.");
+    f.persist(f.editor->moveMany({first, index}, partTwo, Placement::under));
+    f.requireInSync("moved under");
+    require(f.editor->find(first)->parentId == partTwo && f.editor->find(index)->parentId == partTwo, "They land inside it.");
+    // What is inside a chosen bookmark goes with it and stays inside.
+    f.persist(f.editor->moveMany({partTwo, first}, folder, Placement::under));
+    require(f.editor->find(partTwo)->parentId == folder && f.editor->find(first)->parentId == partTwo, "A child stays with its parent.");
+    const auto cycle = f.editor->moveMany({folder}, first, Placement::under);
+    require(!cycle.ok && cycle.reason == "cycle" && !f.editor->hasPending(), "Nothing goes inside itself.");
+
+    LookChange look;
+    look.bold = true;
+    look.color = 0xC00000;
+    f.persist(f.editor->setLook({folder, second}, look));
+    LookChange italic;
+    italic.italic = true;
+    f.persist(f.editor->setLook({second}, italic));
+    require(f.editor->find(folder)->look == TitleLook{0xC00000, true, false} && f.editor->find(second)->look == TitleLook{0xC00000, true, true},
+            "Only what was asked changes.");
+    require(f.editor->find(folder)->state == StorageState::localOverride, "A changed look waits to be saved.");
+    for (const auto& node : f.store->load("doc").nodes) require(node.look == f.editor->find(node.id)->look, "The look is stored.");
+
+    const auto own = f.persist(f.editor->create(std::nullopt, 0, "Mine", at(3))).nodeId;
+    f.persist(f.editor->removeMany({own, second}));
+    f.requireInSync("removed");
+    require(f.editor->find(own) == nullptr && f.editor->find(second)->state == StorageState::locallyHidden,
+            "My own goes, the PDF's waits for the save.");
+
+    int steps = 0;
+    while (f.editor->canUndo()) {
+        f.persist(f.editor->undo());
+        ++steps;
+    }
+    require(steps == 7, "Each is one step to undo.");
+    f.requireInSync("undone");
+    for (const auto& node : initial.nodes) {
+        const auto* now = f.editor->find(node.id);
+        require(now && now->state == StorageState::embedded && now->look == TitleLook{} && now->parentId == node.parentId && now->position == node.position,
+                "Everything is back as it was.");
+    }
+}
+
+} // namespace
+
 int main() {
     try {
+        checkSeveral();
         checkCommandsAndStates();
         checkBatch();
         checkReplaceClearsNested();

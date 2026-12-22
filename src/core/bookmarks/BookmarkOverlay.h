@@ -73,6 +73,15 @@ struct TransitionResult final {
 // The store uses this to refuse writes that would skip a step or claim Embedded.
 [[nodiscard]] bool isOrdinaryStateChange(StorageState from, StorageState to);
 
+// How a title looks. Black is the PDF's word for "no colour of its own": it is shown
+// in the interface's own ink.
+struct TitleLook final {
+    std::uint32_t color{}; // 0xRRGGBB
+    bool bold{false};
+    bool italic{false};
+    bool operator==(const TitleLook&) const = default;
+};
+
 // A node's place and content. `location` holds the encoded location envelope
 // text; it is kept as text so an envelope from a newer build is never dropped.
 // An empty location means a grouping-only node.
@@ -83,6 +92,7 @@ struct BookmarkNode final {
     std::uint32_t position{}; // order among siblings, contiguous from 0
     std::string title;        // exact UTF-8; duplicates are valid
     std::string location;     // encoded LocationEnvelope, or empty
+    TitleLook look;
     std::string description;  // exact UTF-8
     std::vector<std::string> tags; // exact UTF-8, order kept
     StorageState state{StorageState::localOnly};
@@ -98,6 +108,7 @@ struct BaseNode final {
     std::uint32_t position{};
     std::string title;
     std::string location; // encoded LocationEnvelope, or empty
+    TitleLook look;
 };
 
 struct BaseSnapshot final {
@@ -132,7 +143,7 @@ struct OverlayLimits final {
 [[nodiscard]] std::string validateBase(const BaseSnapshot& base);
 
 // "No false Embedded": every Embedded node must match its base node (title,
-// location and parent), Embedded siblings must keep the PDF's relative order
+// look, location and parent), Embedded siblings must keep the PDF's relative order
 // (local nodes may sit between them), and no two live nodes may claim the same
 // base node. Empty when consistent.
 [[nodiscard]] std::string validateAgainstBase(const std::vector<BookmarkNode>& nodes,

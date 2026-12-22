@@ -1036,9 +1036,9 @@ void ReaderViewport::fitVisible() {
                               Qt::QueuedConnection);
 }
 
-bool ReaderViewport::goToLabel(const QString& label) {
+int ReaderViewport::pageOfLabel(const QString& label) const {
     QString wanted = label.trimmed();
-    if (wanted.isEmpty()) return false;
+    if (wanted.isEmpty()) return 0;
     // Arabic and Urdu keyboards type their own digits.
     for (QChar& c : wanted) {
         if (c.unicode() > 0x7f && c.isDigit()) c = QLatin1Char(static_cast<char>('0' + c.digitValue()));
@@ -1047,16 +1047,15 @@ bool ReaderViewport::goToLabel(const QString& label) {
     const int number = wanted.toInt(&numeric);
     // A printed label wins over the physical number when both exist ("12" may be page 20).
     for (int i = 0; i < pageLabels_.size(); ++i) {
-        if (pageLabels_.at(i).compare(wanted, Qt::CaseInsensitive) == 0 && pageLabels_.at(i) != QString::number(i + 1)) {
-            goToPage(i + 1);
-            return true;
-        }
+        if (pageLabels_.at(i).compare(wanted, Qt::CaseInsensitive) == 0 && pageLabels_.at(i) != QString::number(i + 1)) return i + 1;
     }
-    if (numeric && number >= 1 && number <= pageCount()) {
-        goToPage(number);
-        return true;
-    }
-    return false;
+    return numeric && number >= 1 && number <= pageCount() ? number : 0;
+}
+
+bool ReaderViewport::goToLabel(const QString& label) {
+    const int page = pageOfLabel(label);
+    if (page > 0) goToPage(page);
+    return page > 0;
 }
 
 void ReaderViewport::toggleAutoScroll() {

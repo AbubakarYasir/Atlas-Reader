@@ -45,6 +45,7 @@ struct ImportedBookmark final {
     std::string description;
     std::vector<std::string> tags;
     std::uint32_t level{};
+    bookmarks::TitleLook look{};
 };
 
 struct ImportResult final {
@@ -59,7 +60,7 @@ struct ImportResult final {
 };
 
 inline constexpr const char* kExchangeFormat = "atlas-bookmarks";
-inline constexpr const char* kExchangeSchemaVersion = "1.0.0";
+inline constexpr const char* kExchangeSchemaVersion = "1.1.0";
 inline constexpr qsizetype kMaxImportBytes = 64LL * 1024 * 1024;
 
 // One bookmark to export, with its level in the exported tree: one below the

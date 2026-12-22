@@ -80,7 +80,7 @@ QJsonObject withStrongerCipher(QJsonObject preservation) {
 // compared with the rest of the document.
 QJsonObject objectsBehind(QJsonObject dict) {
     dict = withoutLinks(dict);
-    dict.remove(QStringLiteral("/Title"));
+    for (const auto* key : {"/Title", "/C", "/F"}) dict.remove(QLatin1String(key)); // compared by themselves
     dict.remove(QStringLiteral("/SE"));
     return dict;
 }
@@ -226,11 +226,29 @@ QString utf8(const std::string& text) { return QString::fromUtf8(text.data(), st
 
 double rounded(double value) { return std::round(value * 1000.0) / 1000.0; }
 
+// The entry that opens a web or mail address.
+QJsonObject uriAction(const std::string& uri) {
+    return {{QStringLiteral("/S"), QStringLiteral("/URI")}, {QStringLiteral("/URI"), QStringLiteral("u:") + utf8(uri)}};
+}
+
+void writeLook(QJsonObject& dict, const bookmarks::TitleLook& was, const bookmarks::TitleLook& look) {
+    if (look.color != was.color) {
+        if (look.color == 0) dict.remove(QStringLiteral("/C"));
+        else dict.insert(QStringLiteral("/C"), QJsonArray{rounded((look.color >> 16) / 255.0), rounded((look.color >> 8 & 0xFF) / 255.0),
+                                                          rounded((look.color & 0xFF) / 255.0)});
+    }
+    if (look.bold != was.bold || look.italic != was.italic) {
+        const int flags = (dict.value(QStringLiteral("/F")).toInt() & ~3) | (look.italic ? 1 : 0) | (look.bold ? 2 : 0);
+        if (flags == 0) dict.remove(QStringLiteral("/F"));
+        else dict.insert(QStringLiteral("/F"), flags);
+    }
+}
+
 // An Atlas destination as a PDF destination array on `pageRef`.
 std::optional<QJsonArray> destinationArray(const std::string& location, const PdfSourceOutline& source) {
-    const auto decoded = bookmarks::decodeLocation(location);
-    if (decoded.status != bookmarks::LocationDecodeStatus::ok) return std::nullopt;
-    const auto& dest = decoded.envelope->pdf;
+    const auto place = bookmarks::placeOf(location);
+    if (!place) return std::nullopt;
+    const auto& dest = *place;
     if (dest.pageIndex >= static_cast<std::uint32_t>(source.pageRefs.size())) return std::nullopt;
     const QString ref = source.pageRefs.at(static_cast<qsizetype>(dest.pageIndex));
     const auto& page = source.pages.at(static_cast<qsizetype>(dest.pageIndex));
@@ -266,6 +284,21 @@ std::optional<QJsonArray> destinationArray(const std::string& location, const Pd
 }
 
 } // namespace
+
+bookmarks::TitleLook titleLookOf(const Objects& objects, const QJsonObject& item) {
+    bookmarks::TitleLook look;
+    const QJsonArray color = objects.resolve(item.value(QStringLiteral("/C"))).toArray();
+    if (color.size() == 3) {
+        for (const auto& part : color) {
+            const double value = objects.resolve(part).toDouble(0.0);
+            look.color = look.color << 8 | static_cast<std::uint32_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
+        }
+    }
+    const int flags = objects.resolve(item.value(QStringLiteral("/F"))).toInt(0);
+    look.italic = (flags & 1) != 0;
+    look.bold = (flags & 2) != 0;
+    return look;
+}
 
 PdfSourceOutline QpdfOutlineWriter::parse(const QByteArray& json) {
     PdfSourceOutline out;
@@ -516,16 +549,21 @@ std::optional<QJsonObject> QpdfOutlineWriter::buildObjects(const PdfSourceOutlin
         refs.push_back(QStringLiteral("%1 0 R").arg(next++));
         QJsonObject dict;
         bool isOpen = false;
+        bookmarks::TitleLook look;
         if (item.baseKey) {
             const PdfOutlineItem* original = byKey.value(utf8(*item.baseKey));
             dict = withoutLinks(original->dict);
             isOpen = original->open;
+            look = titleLookOf(source.objects, original->dict);
         }
+        if (item.lookChanged) writeLook(dict, look, item.look);
         if (item.titleChanged) dict.insert(QStringLiteral("/Title"), QStringLiteral("u:") + utf8(item.title));
         if (item.locationChanged) {
             dict.remove(QStringLiteral("/Dest"));
             dict.remove(QStringLiteral("/A"));
-            if (!item.location.empty()) {
+            if (const auto uri = bookmarks::uriOf(item.location)) {
+                dict.insert(QStringLiteral("/A"), uriAction(*uri));
+            } else if (!item.location.empty()) {
                 const auto dest = destinationArray(item.location, source);
                 if (!dest) return fail("unreadableLocation");
                 dict.insert(QStringLiteral("/Dest"), *dest);
@@ -642,6 +680,7 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
         const auto& planned = plan.items[static_cast<std::size_t>(i)];
         const auto& written = after.items[i];
         if (written.key != keys[i] || written.title != utf8(planned.title)) return QStringLiteral("outlineDiffers");
+        if (titleLookOf(after.objects, written.dict) != planned.look) return QStringLiteral("outlineDiffers");
         const QJsonObject writtenDict = withoutLinks(written.dict);
         if (planned.baseKey && !planned.locationChanged) {
             const PdfOutlineItem* original = beforeByKey.value(utf8(*planned.baseKey));
@@ -649,7 +688,7 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
             keptBefore.addRoot(objectsBehind(original->dict));
             keptAfter.addRoot(objectsBehind(written.dict));
         }
-        if (planned.baseKey && !planned.titleChanged && !planned.locationChanged) {
+        if (planned.baseKey && !planned.titleChanged && !planned.locationChanged && !planned.lookChanged) {
             // Unchanged items keep every key exactly (references compared by page).
             const PdfOutlineItem* original = beforeByKey.value(utf8(*planned.baseKey));
             if (!original || normalized(withoutLinks(original->dict), beforePages) != normalized(writtenDict, afterPages))
@@ -658,6 +697,11 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
         if (planned.locationChanged) {
             if (planned.location.empty()) {
                 if (writtenDict.contains(QStringLiteral("/Dest")) || writtenDict.contains(QStringLiteral("/A")))
+                    return QStringLiteral("outlineDiffers");
+                continue;
+            }
+            if (const auto uri = bookmarks::uriOf(planned.location)) {
+                if (writtenDict.contains(QStringLiteral("/Dest")) || after.objects.resolve(writtenDict.value(QStringLiteral("/A"))).toObject() != uriAction(*uri))
                     return QStringLiteral("outlineDiffers");
                 continue;
             }

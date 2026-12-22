@@ -85,12 +85,12 @@ bool sameAsPlan(const QVariantList& outline, const SavePlan& plan, const std::ve
         if (entry.value(QStringLiteral("key")).toString() != utf8(keys[static_cast<std::size_t>(i)]) ||
             entry.value(QStringLiteral("title")).toString() != utf8(item.title))
             return false;
-        if (!item.location.empty()) {
-            const auto decoded = decodeLocation(item.location);
-            if (decoded.status == LocationDecodeStatus::ok &&
-                entry.value(QStringLiteral("page")).toInt() != static_cast<int>(decoded.envelope->pdf.pageIndex))
-                return false;
-        }
+        if (TitleLook{entry.value(QStringLiteral("color")).toUInt(), entry.value(QStringLiteral("bold")).toBool(), entry.value(QStringLiteral("italic")).toBool()} != item.look)
+            return false;
+        if (const auto uri = uriOf(item.location); uri && entry.value(QStringLiteral("action")).toMap().value(QStringLiteral("target")).toString() != utf8(*uri))
+            return false;
+        if (const auto place = placeOf(item.location); place && entry.value(QStringLiteral("page")).toInt() != static_cast<int>(place->pageIndex))
+            return false;
     }
     return true;
 }
@@ -602,6 +602,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
         } else {
             next.title = written->title;              // exactly what the PDF now holds
             next.location = written->location;
+            next.look = written->look;
             next.state = StorageState::embedded;
         }
         next.conflict.reset();

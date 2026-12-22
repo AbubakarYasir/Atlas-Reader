@@ -7,7 +7,9 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QUrl>
+#include <QColor>
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -42,14 +44,34 @@ struct Destination final {
 };
 
 [[nodiscard]] Destination destinationOf(const std::string& location) {
-    if (location.empty()) return {};
-    const auto decoded = bookmarks::decodeLocation(location);
-    if (decoded.status != bookmarks::LocationDecodeStatus::ok) return {};
-    return {static_cast<int>(decoded.envelope->pdf.pageIndex), decoded.envelope->pdf.top.value_or(0.0)};
+    const auto place = bookmarks::placeOf(location);
+    if (!place) return {};
+    return {static_cast<int>(place->pageIndex), place->top.value_or(0.0)};
 }
 
-// {page, fx, fy} from the viewport → an XYZ envelope that keeps the reader's zoom.
+// A web or mail address as typed, made whole; empty for one that Atlas would not open.
+[[nodiscard]] QString wholeAddress(const QString& typed) {
+    QString text = typed.trimmed();
+    static const QRegularExpression scheme{QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]*:")};
+    static const QRegularExpression mail{QStringLiteral("^[^\\s@/:]+@[^\\s@/:]+\\.[^\\s@/:]+$")};
+    static const QRegularExpression port{QStringLiteral("^[^:/]+:\\d+(/|$)")};
+    if (mail.match(text).hasMatch()) text.prepend(QStringLiteral("mailto:"));
+    else if (!scheme.match(text).hasMatch() || port.match(text).hasMatch()) text.prepend(QStringLiteral("https://"));
+    const QUrl url{text, QUrl::TolerantMode};
+    const QString kind = url.scheme().toLower();
+    const bool web = (kind == QStringLiteral("http") || kind == QStringLiteral("https")) && !url.host().isEmpty();
+    if (!url.isValid() || !(web || (kind == QStringLiteral("mailto") && !url.path().isEmpty()))) return {};
+    return QString::fromLatin1(url.toEncoded());
+}
+
+// {page, fx, fy} from the viewport → an XYZ envelope that keeps the reader's zoom. `fit` ("page",
+// "width") and `setZoom` give one; {uri} is a web or mail address, {nothing} a heading.
 [[nodiscard]] std::optional<std::string> locationFrom(const QVariantMap& location) {
+    if (location.value(QStringLiteral("nothing")).toBool()) return std::string{};
+    if (location.contains(QStringLiteral("uri"))) {
+        const auto uri = bookmarks::encodeUri(toUtf8(wholeAddress(location.value(QStringLiteral("uri")).toString())));
+        return uri.empty() ? std::nullopt : std::optional{uri};
+    }
     if (!location.contains(QStringLiteral("page"))) return std::nullopt;
     const int page = location.value(QStringLiteral("page")).toInt();
     if (page < 0) return std::nullopt;
@@ -60,6 +82,18 @@ struct Destination final {
     const double fy = location.value(QStringLiteral("fy")).toDouble();
     envelope.pdf.left = std::isfinite(fx) ? std::clamp(fx, 0.0, 1.0) : 0.0;
     envelope.pdf.top = std::isfinite(fy) ? std::clamp(fy, 0.0, 1.0) : 0.0;
+    const QString fit = location.value(QStringLiteral("fit")).toString();
+    const double zoom = location.value(QStringLiteral("setZoom")).toDouble();
+    if (fit == QStringLiteral("page")) {
+        envelope.pdf.kind = bookmarks::DestinationKind::fit;
+        envelope.pdf.left.reset();
+        envelope.pdf.top.reset();
+    } else if (fit == QStringLiteral("width")) {
+        envelope.pdf.kind = bookmarks::DestinationKind::fitH;
+        envelope.pdf.left.reset();
+    } else if (std::isfinite(zoom) && zoom > 0.0 && zoom <= 64.0) {
+        envelope.pdf.zoom = zoom;
+    }
     return bookmarks::encodeLocation(envelope);
 }
 
@@ -100,7 +134,7 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
                 keptLevel.push_back(-1);
                 continue;
             }
-            bookmarks::NewBookmark next{item.title, item.location, 0, item.description, item.tags, std::nullopt};
+            bookmarks::NewBookmark next{item.title, item.location, 0, item.description, item.tags, std::nullopt, item.look};
             if (item.level > 0 && keptLevel.back() >= 0) {
                 next.level = static_cast<std::uint32_t>(keptLevel.back() + 1);
             } else if (item.level > 0) {
@@ -115,7 +149,7 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
         }
     } else {
         for (const auto& item : pending)
-            items.push_back({item.title, item.location, item.level, item.description, item.tags, std::nullopt});
+            items.push_back({item.title, item.location, item.level, item.description, item.tags, std::nullopt, item.look});
     }
     const auto placement = mode == QStringLiteral("replace") ? bookmarks::BatchPlacement::replace
                                                              : bookmarks::BatchPlacement::after;
@@ -143,6 +177,8 @@ QHash<int, QByteArray> BookmarkModel::roleNames() const {
         {PageRole, "page"},             {FxRole, "fx"},         {FyRole, "fy"},
         {BreadcrumbRole, "breadcrumb"}, {MatchRole, "match"},   {NotesRole, "notes"},
         {TagsRole, "tags"},             {FromPdfRole, "fromPdf"},
+        {ColorRole, "titleColor"},      {BoldRole, "bold"},     {ItalicRole, "italic"},
+        {ChosenRole, "chosen"},         {CutRole, "cut"},
     };
 }
 
@@ -177,10 +213,9 @@ QVariant BookmarkModel::data(const QModelIndex& index, int role) const {
     }
     case FxRole:
     case FyRole: {
-        const auto decoded = bookmarks::decodeLocation(node->location);
-        if (decoded.status != bookmarks::LocationDecodeStatus::ok) return 0.0;
-        const auto& value = role == FxRole ? decoded.envelope->pdf.left : decoded.envelope->pdf.top;
-        return value.value_or(0.0);
+        const auto place = bookmarks::placeOf(node->location);
+        if (!place) return 0.0;
+        return (role == FxRole ? place->left : place->top).value_or(0.0);
     }
     case BreadcrumbRole: {
         if (filter_.isEmpty()) return QString{};
@@ -208,6 +243,11 @@ QVariant BookmarkModel::data(const QModelIndex& index, int role) const {
         return tags;
     }
     case FromPdfRole: return node->baseKey.has_value();
+    case ColorRole: return node->look.color == 0 ? QString{} : QColor::fromRgb(node->look.color).name();
+    case BoldRole: return node->look.bold;
+    case ItalicRole: return node->look.italic;
+    case ChosenRole: return chosen_.contains(node->id);
+    case CutRole: return cut_.contains(node->id);
     default: return {};
     }
 }
@@ -749,7 +789,10 @@ void BookmarkModel::detach() {
     hits_.clear();
     spotOf_.clear();
     expanded_.clear();
+    chosen_.clear();
+    cut_.clear();
     endResetModel();
+    emit chosenChanged();
     documentId_.clear();
     libraryId_.clear();
     path_.clear();
@@ -832,6 +875,17 @@ void BookmarkModel::rebuildRows(bool contentChanged) {
             }
         }
     }
+
+    // What is not in the list any more is not chosen, and what is gone is not cut.
+    if (!chosen_.empty()) {
+        std::unordered_set<std::string> kept;
+        for (const auto& item : next) if (chosen_.contains(item.id)) kept.insert(item.id);
+        if (kept.size() != chosen_.size()) {
+            chosen_ = std::move(kept);
+            emit chosenChanged();
+        }
+    }
+    std::erase_if(cut_, [this](const std::string& id) { return !editor_ || editor_->find(id) == nullptr; });
 
     // Keep the unchanged head and tail so the list keeps its place and focus.
     const auto same = [](const Row& a, const Row& b) { return a.id == b.id && a.depth == b.depth; };
@@ -944,13 +998,12 @@ QVariantList BookmarkModel::searchBookmarks(const QString& text, int flags) cons
             if (found = findInText(place, text, reader::searchOptions(flags)); !found.isEmpty()) break;
         }
         if (found.isEmpty()) continue;
-        const auto decoded = bookmarks::decodeLocation(node->location);
-        const bool ok = decoded.status == bookmarks::LocationDecodeStatus::ok;
+        const auto place = bookmarks::placeOf(node->location);
         found.insert(QStringLiteral("source"), QStringLiteral("bookmark"));
         found.insert(QStringLiteral("nodeId"), fromUtf8(node->id));
-        found.insert(QStringLiteral("page"), ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -1);
-        found.insert(QStringLiteral("fx"), ok ? decoded.envelope->pdf.left.value_or(0.0) : 0.0);
-        found.insert(QStringLiteral("fy"), ok ? decoded.envelope->pdf.top.value_or(0.0) : 0.0);
+        found.insert(QStringLiteral("page"), place ? static_cast<int>(place->pageIndex) : -1);
+        found.insert(QStringLiteral("fx"), place ? place->left.value_or(0.0) : 0.0);
+        found.insert(QStringLiteral("fy"), place ? place->top.value_or(0.0) : 0.0);
         result.append(found);
     }
     return result;
@@ -971,14 +1024,13 @@ QVariantList BookmarkModel::findBookmarks(const QString& text, int limit) {
         if (!titles.empty()) titles.pop_back();
         QStringList crumbs;
         for (const auto& title : titles) crumbs.push_back(fromUtf8(title));
-        const auto decoded = bookmarks::decodeLocation(node->location);
-        const bool ok = decoded.status == bookmarks::LocationDecodeStatus::ok;
+        const auto place = bookmarks::placeOf(node->location);
         result.append(QVariantMap{{QStringLiteral("nodeId"), fromUtf8(node->id)},
                                   {QStringLiteral("title"), fromUtf8(node->title)},
                                   {QStringLiteral("breadcrumb"), crumbs.join(QStringLiteral(" › "))},
-                                  {QStringLiteral("page"), ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -1},
-                                  {QStringLiteral("fx"), ok ? decoded.envelope->pdf.left.value_or(0.0) : 0.0},
-                                  {QStringLiteral("fy"), ok ? decoded.envelope->pdf.top.value_or(0.0) : 0.0}});
+                                  {QStringLiteral("page"), place ? static_cast<int>(place->pageIndex) : -1},
+                                  {QStringLiteral("fx"), place ? place->left.value_or(0.0) : 0.0},
+                                  {QStringLiteral("fy"), place ? place->top.value_or(0.0) : 0.0}});
     }
     return result;
 }
@@ -1091,11 +1143,15 @@ void BookmarkModel::setNotStored(bool failed) {
 QVariantMap BookmarkModel::actionOf(int row) const {
     const auto* node = nodeAt(row);
     if (node == nullptr) return {};
+    if (const auto uri = bookmarks::uriOf(node->location))
+        return checkedAction({{QStringLiteral("kind"), QStringLiteral("uri")}, {QStringLiteral("target"), fromUtf8(*uri)}}, path_);
     QVariantMap place;
-    if (const auto decoded = bookmarks::decodeLocation(node->location); decoded.status == bookmarks::LocationDecodeStatus::ok) {
-        const auto& to = decoded.envelope->pdf;
-        place = {{QStringLiteral("kind"), QStringLiteral("place")}, {QStringLiteral("page"), static_cast<int>(to.pageIndex)},
-                 {QStringLiteral("fx"), to.left.value_or(0.0)}, {QStringLiteral("fy"), to.top.value_or(0.0)}, {QStringLiteral("zoom"), to.zoom.value_or(0.0)}};
+    if (const auto to = bookmarks::placeOf(node->location)) {
+        using Kind = bookmarks::DestinationKind;
+        const bool width = to->kind == Kind::fitH || to->kind == Kind::fitBH;
+        place = {{QStringLiteral("kind"), QStringLiteral("place")}, {QStringLiteral("page"), static_cast<int>(to->pageIndex)},
+                 {QStringLiteral("fx"), to->left.value_or(0.0)}, {QStringLiteral("fy"), to->top.value_or(0.0)}, {QStringLiteral("zoom"), to->zoom.value_or(0.0)},
+                 {QStringLiteral("fit"), width ? QStringLiteral("width") : to->kind == Kind::fit || to->kind == Kind::fitB ? QStringLiteral("page") : QString{}}};
     }
     if (!node->baseKey) return place;
     const QString key = fromUtf8(*node->baseKey);
@@ -1103,12 +1159,14 @@ QVariantMap BookmarkModel::actionOf(int row) const {
     if (entry == lastOutline_.end()) return place;
     const QVariantMap read = entry->toMap();
     const QVariantMap action = read.value(QStringLiteral("action")).toMap();
-    if (place.isEmpty()) return checkedAction(action, path_);
+    const auto* source = editor_->source(*node);
+    const bool same = source != nullptr && source->location == node->location;
+    if (place.isEmpty()) return same ? checkedAction(action, path_) : QVariantMap{};
     // The book's own target knows more (fit the width, one part of the page), until the reader gives another.
-    const auto same = [&](const char* side) {
+    const auto close = [&](const char* side) {
         return std::abs(read.value(QLatin1String(side)).toDouble() - place.value(QLatin1String(side)).toDouble()) < 1e-4;
     };
-    const bool untouched = action.contains(QStringLiteral("fx")) && action.value(QStringLiteral("page")) == place.value(QStringLiteral("page")) && same("fx") && same("fy");
+    const bool untouched = same && action.contains(QStringLiteral("fx")) && action.value(QStringLiteral("page")) == place.value(QStringLiteral("page")) && close("fx") && close("fy");
     return untouched ? checkedAction(action, path_) : place;
 }
 
@@ -1244,9 +1302,9 @@ QVariantList BookmarkModel::alreadyBookmarked(const QVariantList& headings) cons
     if (editor_) {
         for (const auto* node : editor_->inOrder()) {
             if (node->state == bookmarks::StorageState::locallyHidden) continue;
-            const auto decoded = bookmarks::decodeLocation(node->location);
-            if (decoded.status != bookmarks::LocationDecodeStatus::ok) continue;
-            existing.insert(QString::number(decoded.envelope->pdf.pageIndex) + QLatin1Char('|')
+            const auto place = bookmarks::placeOf(node->location);
+            if (!place) continue;
+            existing.insert(QString::number(place->pageIndex) + QLatin1Char('|')
                             + fromUtf8(node->title).trimmed().toCaseFolded());
         }
     }
@@ -1275,15 +1333,135 @@ int BookmarkModel::rename(int row, const QString& title) {
     return focus;
 }
 
+bool BookmarkModel::isAddress(const QString& typed) const { return !wholeAddress(typed).isEmpty(); }
+
 int BookmarkModel::setDestination(int row, const QVariantMap& location) {
     const auto* node = nodeAt(row);
     const auto encoded = locationFrom(location);
     if (!editable() || node == nullptr || !encoded) {
-        emit refused(QStringLiteral("readOnly"));
+        emit refused(encoded ? QStringLiteral("readOnly") : QStringLiteral("badTarget"));
         return -1;
     }
     const auto id = node->id;
     return run(editor_->setLocation(id, *encoded), id);
+}
+
+bookmarks::LookChange BookmarkModel::lookFrom(const QVariantMap& look) {
+    bookmarks::LookChange change;
+    // Black is no colour of its own.
+    if (const auto color = look.find(QStringLiteral("color")); color != look.end())
+        change.color = color->value<QColor>().alpha() == 0 ? 0u : color->value<QColor>().rgb() & 0xFFFFFFu;
+    if (const auto bold = look.find(QStringLiteral("bold")); bold != look.end()) change.bold = bold->toBool();
+    if (const auto italic = look.find(QStringLiteral("italic")); italic != look.end()) change.italic = italic->toBool();
+    return change;
+}
+
+int BookmarkModel::setLook(int row, const QVariantMap& look) {
+    const auto ids = affected(row);
+    if (!editable() || ids.empty()) {
+        emit refused(QStringLiteral("readOnly"));
+        return -1;
+    }
+    const auto focus = nodeAt(row)->id;
+    return run(editor_->setLook(ids, lookFrom(look)), focus);
+}
+
+QVariantMap BookmarkModel::lookOf(int row) const {
+    const auto ids = affected(row);
+    if (ids.empty()) return {};
+    const auto first = editor_->find(ids.front())->look;
+    bool bold = true;
+    bool italic = true;
+    bool oneColor = true;
+    for (const auto& id : ids) {
+        const auto& look = editor_->find(id)->look;
+        bold = bold && look.bold;
+        italic = italic && look.italic;
+        oneColor = oneColor && look.color == first.color;
+    }
+    return {{QStringLiteral("bold"), bold}, {QStringLiteral("italic"), italic},
+            {QStringLiteral("color"), oneColor && first.color != 0 ? QColor::fromRgb(first.color).name() : QString{}}, {QStringLiteral("oneColor"), oneColor}};
+}
+
+std::vector<std::string> BookmarkModel::affected(int row) const {
+    const auto* node = nodeAt(row);
+    if (node == nullptr) return {};
+    if (!chosen_.contains(node->id)) return {node->id};
+    std::vector<std::string> ids;
+    for (const auto& item : rows_) if (chosen_.contains(item.id)) ids.push_back(item.id);
+    return ids;
+}
+
+void BookmarkModel::choose(int row, const QString& how) {
+    const auto* node = nodeAt(row);
+    if (node == nullptr) return;
+    const int anchor = rowOf(fromUtf8(anchor_));
+    if (how == QStringLiteral("toggle")) {
+        if (chosen_.erase(node->id) == 0) chosen_.insert(node->id);
+        anchor_ = node->id;
+    } else if (how == QStringLiteral("range") && anchor >= 0) {
+        chosen_.clear();
+        for (int i = std::min(anchor, row); i <= std::max(anchor, row); ++i) chosen_.insert(rows_[static_cast<std::size_t>(i)].id);
+    } else {
+        if (chosen_.size() == 1 && chosen_.contains(node->id)) { anchor_ = node->id; return; }
+        chosen_ = {node->id};
+        anchor_ = node->id;
+    }
+    tellChosen();
+}
+
+void BookmarkModel::chooseAll() {
+    for (const auto& item : rows_) chosen_.insert(item.id);
+    tellChosen();
+}
+
+void BookmarkModel::tellChosen() {
+    if (!rows_.empty()) emit dataChanged(index(0), index(static_cast<int>(rows_.size()) - 1), {ChosenRole, CutRole});
+    emit chosenChanged();
+}
+
+void BookmarkModel::cut(int row) {
+    if (!editable() || !filter_.isEmpty()) {
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
+        return;
+    }
+    const auto ids = affected(row);
+    for (const auto& id : ids) {
+        const auto state = editor_->find(id)->state;
+        if (state == StorageState::locallyHidden || state == StorageState::conflict) {
+            emit refused(state == StorageState::conflict ? QStringLiteral("resolveFirst") : QStringLiteral("unhideFirst"));
+            return;
+        }
+    }
+    cut_ = {ids.begin(), ids.end()};
+    tellChosen();
+}
+
+void BookmarkModel::cancelCut() {
+    if (cut_.empty()) return;
+    cut_.clear();
+    tellChosen();
+}
+
+int BookmarkModel::paste(int row, bool under) {
+    const auto* node = nodeAt(row);
+    if (!editable() || node == nullptr || !filter_.isEmpty()) {
+        emit refused(filter_.isEmpty() ? QStringLiteral("readOnly") : QStringLiteral("findActive"));
+        return -1;
+    }
+    if (cut_.empty()) return row;
+    const auto goal = node->id;
+    std::vector<std::string> ids;
+    for (const auto& id : cut_) if (editor_->find(id) != nullptr) ids.push_back(id);
+    auto result = editor_->moveMany(ids, goal, under ? bookmarks::Placement::under : bookmarks::Placement::after);
+    if (result.ok) {
+        chosen_ = std::exchange(cut_, {});
+        if (under) expanded_.insert(fromUtf8(goal));
+    }
+    const auto id = result.nodeId;
+    const int focus = run(std::move(result), id);
+    tellChosen();
+    return focus;
 }
 
 int BookmarkModel::setNotes(int row, const QString& notes, const QStringList& tags) {
@@ -1307,15 +1485,27 @@ int BookmarkModel::remove(int row) {
         return -1;
     }
     const auto id = node->id;
+    const auto ids = affected(row);
+    const std::unordered_set<std::string> leaving{ids.begin(), ids.end()};
     // Focus the bookmark that takes its place; those inside it go with it.
+    const auto goes = [&](std::size_t at) {
+        if (leaving.contains(rows_[at].id)) return true;
+        if (!filter_.isEmpty()) return false;
+        for (auto parent = editor_->find(rows_[at].id)->parentId; parent; parent = editor_->find(*parent)->parentId)
+            if (leaving.contains(*parent)) return true;
+        return false;
+    };
     std::string focus;
     auto next = static_cast<std::size_t>(row) + 1;
-    while (filter_.isEmpty() && next < rows_.size() && rows_[next].depth > rows_[static_cast<std::size_t>(row)].depth) ++next;
+    while (next < rows_.size() && goes(next)) ++next;
     if (next < rows_.size()) focus = rows_[next].id;
-    else if (row > 0) focus = rows_[static_cast<std::size_t>(row - 1)].id;
+    else {
+        auto before = static_cast<std::size_t>(row);
+        while (before > 0 && goes(before - 1)) --before;
+        if (before > 0) focus = rows_[before - 1].id;
+    }
     const bool fromPdf = node->baseKey.has_value();
-    const int result = run(editor_->remove(id), fromPdf && showHidden_ ? id : focus);
-    return result;
+    return run(editor_->removeMany(ids), fromPdf && showHidden_ ? id : focus);
 }
 
 QVariantMap BookmarkModel::moveOptions(int row) const {

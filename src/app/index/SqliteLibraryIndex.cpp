@@ -436,7 +436,7 @@ CREATE TABLE bookmark_node_tags (
         // `annotation_pdf_versions` keeps the PDF's own version of one that was
         // changed or deleted in Atlas, so it can be put back. The repository
         // (app/annotations/SqliteAnnotationStore) owns all access.
-        // The bookmarks' base also learns which PDF it was read from.
+        // The bookmarks' base also learns which PDF it was read from, and bookmarks how their titles look.
         // Books are found by their folded names now (core/index/BookSearch), not by this table.
         constexpr const char* migration6 = R"sql(
 DROP TRIGGER documents_fts_insert;
@@ -445,6 +445,10 @@ DROP TRIGGER documents_fts_update;
 DROP TABLE documents_fts;
 ALTER TABLE bookmark_base_snapshots ADD COLUMN file_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookmark_base_snapshots ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0 CHECK (page_count >= 0);
+ALTER TABLE bookmark_base_nodes ADD COLUMN title_color INTEGER NOT NULL DEFAULT 0 CHECK (title_color BETWEEN 0 AND 16777215);
+ALTER TABLE bookmark_base_nodes ADD COLUMN title_style INTEGER NOT NULL DEFAULT 0 CHECK (title_style BETWEEN 0 AND 3);
+ALTER TABLE bookmark_nodes ADD COLUMN title_color INTEGER NOT NULL DEFAULT 0 CHECK (title_color BETWEEN 0 AND 16777215);
+ALTER TABLE bookmark_nodes ADD COLUMN title_style INTEGER NOT NULL DEFAULT 0 CHECK (title_style BETWEEN 0 AND 3);
 CREATE TABLE annotation_sets (
     document_id TEXT PRIMARY KEY NOT NULL REFERENCES documents(document_id) ON DELETE RESTRICT,
     revision INTEGER NOT NULL CHECK (revision >= 0),

@@ -362,7 +362,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
 | Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |
-| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Properties holds the name, notes and tags |
+| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Several can be chosen with Ctrl, Shift and Ctrl+A, then deleted, restyled, or cut and pasted after or under another bookmark. Properties holds the name, bold, italic and color, where it goes (a page with its zoom, a web or email address, nothing), notes and tags |
 | Book in the Library (open, favorites, copy path, open folder) | Implemented N6 (Atlas only) |
 | Any field that can be typed in (undo, redo, cut, copy, paste, delete, select all) | Implemented N6 |
 | Zoom list (1%–6400%, fit options, Zoom To) | Done (N4.4) |

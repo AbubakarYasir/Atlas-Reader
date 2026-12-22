@@ -64,6 +64,22 @@ std::vector<const BookmarkNode*> pointers(const std::vector<BookmarkNode>& nodes
     return out;
 }
 
+void checkLooks() {
+    auto nodes = sample();
+    nodes[0].look = {0xC00000, true, true};
+    nodes[0].location = encodeUri("https://example.org/a");
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto imported = importJson(exportJson(selection, {}, ExportScope::all, QStringLiteral("2"), QStringLiteral("2026-12-22T10:00:00Z")));
+    require(imported.ok && imported.items[0].look == TitleLook{0xC00000, true, true} && imported.items[1].look == TitleLook{},
+            "color, bold and italic come back");
+    require(uriOf(imported.items[0].location) == "https://example.org/a", "an address comes back");
+    const auto bad = [](const char* member) {
+        return importJson(QByteArray{R"({"format":"atlas-bookmarks","schemaVersion":"1.1.0","bookmarks":[{"title":"a",)"} + member + "}]}").ok;
+    };
+    require(bad(R"("color":"#12aB34")") && !bad(R"("color":"red")") && !bad(R"("color":5)") && !bad(R"("bold":"yes")") && !bad(R"("italic":1)"),
+            "only a colour is a colour, only true or false a style");
+}
+
 void checkRoundTrip() {
     const auto nodes = sample();
     const auto selection = exportSelection(pointers(nodes), ExportScope::all);
@@ -73,7 +89,7 @@ void checkRoundTrip() {
     require(!json.contains("password"), "no passwords in exports");
     const auto imported = importJson(json);
     require(imported.ok, "own export imports: " + imported.error.toStdString());
-    require(imported.schemaVersion == QStringLiteral("1.0.0"), "schema version");
+    require(imported.schemaVersion == QStringLiteral("1.1.0"), "schema version");
     require(imported.hints.fileName == QStringLiteral("book.pdf") && imported.hints.pageCount == 120, "hints");
     require(imported.items.size() == 4, "all exported items come back");
     require(imported.items[0].title == nodes[0].title && imported.items[0].level == 0, "exact Unicode title");
@@ -422,6 +438,7 @@ void checkFuzz() {
 int main() {
     try {
         checkRoundTrip();
+        checkLooks();
         checkScopes();
         checkOmittedParents();
         checkExportTargets();

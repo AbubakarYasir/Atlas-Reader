@@ -19,7 +19,7 @@ using S = StorageState;
                       x->observedSourceRevision == y->observedSourceRevision);
     };
     return a.id == b.id && a.documentId == b.documentId && a.parentId == b.parentId && a.position == b.position &&
-           a.title == b.title && a.location == b.location && a.description == b.description && a.tags == b.tags &&
+           a.title == b.title && a.location == b.location && a.look == b.look && a.description == b.description && a.tags == b.tags &&
            a.state == b.state && a.baseKey == b.baseKey && sameConflict(a.conflict, b.conflict);
 }
 
@@ -52,6 +52,7 @@ std::string_view editKindName(EditKind kind) {
     case EditKind::cancelEmbed: return "cancelEmbed";
     case EditKind::autoCreate: return "autoCreate";
     case EditKind::resolve: return "resolve";
+    case EditKind::setLook: return "setLook";
     }
     return "unknown";
 }
@@ -143,7 +144,7 @@ bool BookmarkEditor::matchesBase(const BookmarkNode& node) const {
     const auto found = baseByKey_.find(*node.baseKey);
     if (found == baseByKey_.end()) return false;
     const BaseNode& source = *found->second;
-    if (node.title != source.title || node.location != source.location) return false;
+    if (node.title != source.title || node.look != source.look || node.location != source.location) return false;
     std::optional<std::string> parentBaseKey;
     if (node.parentId) {
         const auto* parent = find(*node.parentId);
@@ -169,6 +170,52 @@ bool BookmarkEditor::matchesBase(const BookmarkNode& node) const {
         else if (!after) after = base->second->position;
     }
     return (!before || *before < source.position) && (!after || source.position < *after);
+}
+
+const BaseNode* BookmarkEditor::source(const BookmarkNode& node) const {
+    if (!node.baseKey) return nullptr;
+    const auto found = baseByKey_.find(*node.baseKey);
+    return found == baseByKey_.end() ? nullptr : found->second;
+}
+
+std::vector<std::string> BookmarkEditor::outermost(const std::vector<std::string>& ids) const {
+    const std::unordered_set<std::string> chosen{ids.begin(), ids.end()};
+    std::unordered_set<std::string> covered; // chosen, or inside a chosen one
+    std::vector<std::string> out;
+    for (const auto* node : inOrder()) {
+        const bool inside = node->parentId && covered.contains(*node->parentId);
+        if (!inside && !chosen.contains(node->id)) continue;
+        covered.insert(node->id);
+        if (!inside) out.push_back(node->id);
+    }
+    return out;
+}
+
+std::size_t BookmarkEditor::heightOf(const std::string& id) const {
+    std::size_t height = 0;
+    std::vector<std::pair<std::string, std::size_t>> stack{{id, 1}};
+    while (!stack.empty()) {
+        auto [current, depth] = stack.back();
+        stack.pop_back();
+        height = std::max(height, depth);
+        const auto kids = children_.find(current);
+        if (kids == children_.end()) continue;
+        for (const auto& child : kids->second) stack.emplace_back(child, depth + 1);
+    }
+    return height;
+}
+
+std::optional<std::vector<std::string>> BookmarkEditor::ownSubtree(const std::string& id) const {
+    std::vector<std::string> subtree{id};
+    for (std::size_t i = 0; i < subtree.size(); ++i) {
+        const auto kids = children_.find(subtree[i]);
+        if (kids == children_.end()) continue;
+        for (const auto& child : kids->second) {
+            if (isSource(nodes_.at(child))) return std::nullopt;
+            subtree.push_back(child);
+        }
+    }
+    return subtree;
 }
 
 void BookmarkEditor::settleSourceState(BookmarkNode& node) const {
@@ -329,18 +376,7 @@ EditResult BookmarkEditor::move(std::string_view id, const std::optional<std::st
         if (owner == nullptr) return refuse("unknownNode");
         if (frozen(*owner)) return refuse(frozenReason(*owner));
         if (isAncestorOrSelf(found->first, *parent)) return refuse("cycle");
-        // Depth of the new parent plus the height of the moved subtree.
-        std::size_t height = 0;
-        std::vector<std::pair<std::string, std::size_t>> stack{{found->first, 1}};
-        while (!stack.empty()) {
-            auto [current, depth] = stack.back();
-            stack.pop_back();
-            height = std::max(height, depth);
-            const auto kids = children_.find(current);
-            if (kids == children_.end()) continue;
-            for (const auto& child : kids->second) stack.emplace_back(child, depth + 1);
-        }
-        if (breadcrumb(*parent).size() + height > OverlayLimits::maxDepth) return refuse("tooDeep");
+        if (breadcrumb(*parent).size() + heightOf(found->first) > OverlayLimits::maxDepth) return refuse("tooDeep");
     }
 
     std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
@@ -360,6 +396,115 @@ EditResult BookmarkEditor::move(std::string_view id, const std::optional<std::st
     return finish(EditKind::move, touched, nodeId);
 }
 
+EditResult BookmarkEditor::moveMany(const std::vector<std::string>& ids, std::string_view target, Placement placement) {
+    if (pending_) return refuse("busy");
+    const auto* goal = find(target);
+    const auto roots = outermost(ids);
+    if (goal == nullptr || roots.empty()) return refuse("unknownNode");
+    const auto parent = placement == Placement::under ? std::optional{goal->id} : goal->parentId;
+    if (parent) {
+        if (const auto* owner = find(*parent); frozen(*owner)) return refuse(frozenReason(*owner));
+    }
+    const std::size_t above = parent ? breadcrumb(*parent).size() : 0;
+    for (const auto& id : roots) {
+        if (const auto& node = nodes_.at(id); frozen(node)) return refuse(frozenReason(node));
+        if (parent && isAncestorOrSelf(id, *parent)) return refuse("cycle");
+        if (above + heightOf(id) > OverlayLimits::maxDepth) return refuse("tooDeep");
+    }
+    const std::unordered_set<std::string> moving{roots.begin(), roots.end()};
+    const auto to = groupKey(parent);
+    // After the goal, or after the nearest one before it that stays when the goal moves too.
+    std::string anchor;
+    if (placement == Placement::after) {
+        for (const auto& id : children_.at(to)) {
+            if (!moving.contains(id)) anchor = id;
+            if (id == goal->id) break;
+        }
+    }
+
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    std::unordered_set<std::string> groups{to};
+    for (const auto& id : roots) {
+        remember(touched, id);
+        groups.insert(groupKey(nodes_.at(id).parentId));
+    }
+    for (const auto& group : groups) std::erase_if(children_[group], [&](const std::string& id) { return moving.contains(id); });
+    auto& list = children_[to];
+    auto at = placement == Placement::under ? list.end() : list.begin();
+    if (!anchor.empty()) at = std::next(std::find(list.begin(), list.end(), anchor));
+    list.insert(at, roots.begin(), roots.end());
+    for (const auto& id : roots) {
+        auto& node = nodes_.at(id);
+        node.parentId = parent;
+        if (node.state == S::embedded) node.state = S::localOverride; // settled below, one after the other
+    }
+    for (const auto& group : groups) renumber(group, touched);
+    for (const auto& id : roots) settleSourceState(nodes_.at(id));
+    return finish(EditKind::move, touched, roots.front());
+}
+
+EditResult BookmarkEditor::removeMany(const std::vector<std::string>& ids) {
+    if (pending_) return refuse("busy");
+    const auto roots = outermost(ids);
+    if (roots.empty()) return refuse("unknownNode");
+    std::vector<std::string> hide;
+    std::vector<std::vector<std::string>> drop;
+    for (const auto& id : roots) {
+        const auto& node = nodes_.at(id);
+        if (node.state == S::conflict) return refuse("resolveFirst");
+        if (isSource(node)) {
+            if (node.state != S::locallyHidden) hide.push_back(id);
+            continue;
+        }
+        auto subtree = ownSubtree(id);
+        if (!subtree) return refuse("containsSourceNodes");
+        drop.push_back(std::move(*subtree));
+    }
+    if (hide.empty() && drop.empty()) return refuse("unchanged");
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    for (const auto& id : hide) {
+        remember(touched, id);
+        nodes_.at(id).state = S::locallyHidden;
+    }
+    std::unordered_set<std::string> groups;
+    std::unordered_set<std::string> gone;
+    for (const auto& subtree : drop) {
+        groups.insert(groupKey(nodes_.at(subtree.front()).parentId));
+        for (const auto& id : subtree) {
+            remember(touched, id);
+            gone.insert(id);
+        }
+    }
+    for (const auto& id : gone) {
+        children_.erase(id);
+        nodes_.erase(id);
+    }
+    for (const auto& group : groups) {
+        std::erase_if(children_[group], [&](const std::string& id) { return gone.contains(id); });
+        renumber(group, touched);
+    }
+    return finish(EditKind::remove, touched, roots.front());
+}
+
+EditResult BookmarkEditor::setLook(const std::vector<std::string>& ids, const LookChange& look) {
+    if (pending_) return refuse("busy");
+    if (ids.empty()) return refuse("unknownNode");
+    if (look.color && *look.color > 0xFFFFFF) return refuse("badColor");
+    for (const auto& id : ids) {
+        const auto* node = find(id);
+        if (node == nullptr) return refuse("unknownNode");
+        if (frozen(*node)) return refuse(frozenReason(*node));
+    }
+    std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
+    for (const auto& id : ids) {
+        remember(touched, id);
+        auto& node = nodes_.at(id);
+        node.look = {look.color.value_or(node.look.color), look.bold.value_or(node.look.bold), look.italic.value_or(node.look.italic)};
+        settleSourceState(node);
+    }
+    return finish(EditKind::setLook, touched, ids.front());
+}
+
 EditResult BookmarkEditor::remove(std::string_view id) {
     if (pending_) return refuse("busy");
     const auto found = nodes_.find(std::string{id});
@@ -367,22 +512,15 @@ EditResult BookmarkEditor::remove(std::string_view id) {
     if (isSource(found->second)) return setHidden(id, true); // the PDF keeps it; Atlas hides it
     if (frozen(found->second)) return refuse(frozenReason(found->second));
 
-    std::vector<std::string> subtree{found->first};
-    for (std::size_t i = 0; i < subtree.size(); ++i) {
-        const auto kids = children_.find(subtree[i]);
-        if (kids == children_.end()) continue;
-        for (const auto& child : kids->second) {
-            if (isSource(nodes_.at(child))) return refuse("containsSourceNodes");
-            subtree.push_back(child);
-        }
-    }
+    const auto subtree = ownSubtree(found->first);
+    if (!subtree) return refuse("containsSourceNodes");
     std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
-    for (const auto& member : subtree) remember(touched, member);
+    for (const auto& member : *subtree) remember(touched, member);
     const std::string nodeId = found->first;
     const auto group = groupKey(found->second.parentId);
     auto& list = children_[group];
     list.erase(std::find(list.begin(), list.end(), nodeId));
-    for (const auto& member : subtree) {
+    for (const auto& member : *subtree) {
         children_.erase(member);
         nodes_.erase(member);
     }
@@ -431,10 +569,7 @@ EditResult BookmarkEditor::resolveConflict(std::string_view id, bool keepMine) {
     std::unordered_map<std::string, std::optional<BookmarkNode>> touched;
     remember(touched, found->first);
     BookmarkNode& node = found->second;
-    const BaseNode* source = nullptr;
-    if (node.baseKey) {
-        if (const auto b = baseByKey_.find(*node.baseKey); b != baseByKey_.end()) source = b->second;
-    }
+    const BaseNode* source = this->source(node);
     if (keepMine || source == nullptr) {
         if (!keepMine) return refuse("notInPdf"); // nothing in the PDF to take
         node.conflict.reset();
@@ -447,10 +582,11 @@ EditResult BookmarkEditor::resolveConflict(std::string_view id, bool keepMine) {
         }
         return finish(EditKind::resolve, touched, found->first);
     }
-    // The PDF's version: its title and destination, under its PDF parent,
+    // The PDF's version: its title, look and destination, under its PDF parent,
     // after the PDF sibling that precedes it.
     node.title = source->title;
     node.location = source->location;
+    node.look = source->look;
     node.conflict.reset();
     std::optional<std::string> parent;
     if (source->parentKey) {
@@ -574,6 +710,7 @@ EditResult BookmarkEditor::createBatch(std::vector<NewBookmark> items, BatchPlac
         node.location = std::move(item.location);
         node.description = std::move(item.description);
         node.tags = std::move(item.tags);
+        node.look = item.look;
         node.state = S::localOnly;
         if (auto problem = validateNode(node); !problem.empty()) return rollBack(std::move(problem));
         remember(touched, node.id); // absent before

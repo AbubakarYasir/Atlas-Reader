@@ -86,6 +86,21 @@ QtObject {
     // Reading colours (rendering only, never written to the PDF).
     readonly property var readingPaper: ["#ffffff", "#f4ecd8", "#1b1b1d", "#000000"]
 
+    // A colour a PDF gives to words Atlas writes on its own background, such as a bookmark's
+    // title: as it is where it can be read, else nearer to the ink until it can (WCAG 4.5).
+    function readable(color, background) {
+        if (highContrast) return ink
+        const part = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        const light = c => 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        const behind = light(background)
+        const enough = c => (Math.max(light(c), behind) + 0.05) / (Math.min(light(c), behind) + 0.05) >= 4.5
+        for (let mix = 0; mix < 1; mix += 0.1) {
+            const c = Qt.rgba(color.r + (ink.r - color.r) * mix, color.g + (ink.g - color.g) * mix, color.b + (ink.b - color.b) * mix, 1)
+            if (enough(c)) return c
+        }
+        return ink
+    }
+
     // ---- spacing (§4.3, 4 px grid)
     readonly property int xs: 4
     readonly property int sm: 8

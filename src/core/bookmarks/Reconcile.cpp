@@ -7,6 +7,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -16,8 +17,9 @@ namespace {
 
 int pageOf(const std::string& location) {
     if (location.empty()) return -1;
-    const auto decoded = decodeLocation(location);
-    return decoded.status == LocationDecodeStatus::ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -2;
+    if (uriOf(location)) return -1;
+    const auto place = placeOf(location);
+    return place ? static_cast<int>(place->pageIndex) : -2;
 }
 
 // Whether both point to the same spot. A PDF rounds what Atlas wrote, and some
@@ -25,12 +27,9 @@ int pageOf(const std::string& location) {
 bool samePlace(const std::string& a, const std::string& b) {
     if (a == b) return true;
     if (a.empty() || b.empty()) return false;
-    const auto first = decodeLocation(a);
-    const auto second = decodeLocation(b);
-    if (first.status != LocationDecodeStatus::ok || second.status != LocationDecodeStatus::ok) return false;
-    const auto& x = first.envelope->pdf;
-    const auto& y = second.envelope->pdf;
-    return x.pageIndex == y.pageIndex && (!x.top || !y.top || std::abs(*x.top - *y.top) < 0.01);
+    const auto x = placeOf(a);
+    const auto y = placeOf(b);
+    return x && y && x->pageIndex == y->pageIndex && (!x->top || !y->top || std::abs(*x->top - *y->top) < 0.01);
 }
 
 // Base nodes in reading order (depth first).
@@ -55,6 +54,19 @@ std::vector<const BaseNode*> readingOrder(const BaseSnapshot& base) {
         if (const auto kids = children.find(node->key); kids != children.end()) stack.emplace_back(&kids->second, 0);
     }
     return out;
+}
+
+// The same file, read again by an Atlas that reads more of a bookmark: every one is
+// where it was, also those a title and a page do not tell apart.
+bool sameBookmarks(const BaseSnapshot& a, const BaseSnapshot& b) {
+    if (a.sourceRevision != b.sourceRevision || a.nodes.size() != b.nodes.size()) return false;
+    std::unordered_map<std::string_view, const BaseNode*> known;
+    for (const auto& node : a.nodes) known.emplace(node.key, &node);
+    return std::ranges::all_of(b.nodes, [&](const BaseNode& node) {
+        const auto found = known.find(node.key);
+        return found != known.end() && found->second->title == node.title && found->second->parentKey == node.parentKey &&
+               found->second->position == node.position;
+    });
 }
 
 // Old base key → new base key: title and page in reading order, then title.
@@ -155,7 +167,12 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
     const auto before = readingOrder(oldBase);
     const auto after = readingOrder(newBase);
     bool ambiguous = false;
-    const auto oldToNew = matchOutlines(before, after, ambiguous);
+    std::unordered_map<std::string, std::string> oldToNew;
+    if (sameBookmarks(oldBase, newBase)) {
+        for (const auto& node : oldBase.nodes) oldToNew.emplace(node.key, node.key);
+    } else {
+        oldToNew = matchOutlines(before, after, ambiguous);
+    }
     if (ambiguous) { result.refusal = "ambiguousMatch"; return result; }
     std::unordered_map<std::string, std::string> newToOld;
     for (const auto& [o, n] : oldToNew) newToOld.emplace(n, o);
@@ -222,6 +239,7 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
         const auto nowInPdf = [&](BookmarkNode node) {
             node.title = source->title;
             node.location = source->location;
+            node.look = source->look;
             node.state = StorageState::embedded;
             node.baseKey = source->key;
             node.conflict.reset();
@@ -232,7 +250,7 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
         if (mine == nullptr) {
             if (const auto same = mineByTitle.find(source->title); same != mineByTitle.end()) {
                 const auto found = std::find_if(same->second.begin(), same->second.end(), [&](const BookmarkNode* node) {
-                    return node->parentId == parentId && samePlace(node->location, source->location);
+                    return node->parentId == parentId && node->look == source->look && samePlace(node->location, source->location);
                 });
                 if (found != same->second.end()) {
                     nowInPdf(**found);
@@ -246,6 +264,7 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
             node.documentId = std::string{documentId};
             node.title = source->title;
             node.location = source->location;
+            node.look = source->look;
             node.state = StorageState::embedded;
             node.baseKey = source->key;
             idForNewKey.emplace(source->key, node.id);
@@ -257,19 +276,26 @@ ReconcileResult reconcile(std::string_view documentId, const std::vector<Bookmar
         const BaseNode* was = oldByKey.at(oldKey->second);
         const std::optional<std::string> wasParentNow =
             was->parentKey && oldToNew.contains(*was->parentKey) ? std::optional{oldToNew.at(*was->parentKey)} : std::nullopt;
-        const bool pdfChanged = was->title != source->title || was->location != source->location ||
+        // Earlier versions did not keep a bookmark's address; that is no change in the PDF.
+        const bool learned = was->location.empty() && uriOf(source->location).has_value();
+        const bool pdfChanged = was->title != source->title || (was->location != source->location && !learned) ||
                                 wasParentNow != source->parentKey || (was->parentKey.has_value() && !wasParentNow);
         BookmarkNode node = *mine;
         node.baseKey = source->key;
+        // A look the reader did not choose follows the PDF. It is never worth a question.
+        const bool lookArrived = was->look != source->look && node.look == source->look;
+        if (node.look == was->look) node.look = source->look;
+        if (learned && node.location.empty()) node.location = source->location;
         switch (mine->state) {
         case StorageState::embedded:
             if (pdfChanged) ++result.updated;
             node.title = source->title;
             node.location = source->location;
+            node.look = source->look;
             followsPdf.insert(node.id);
             break;
         case StorageState::localOverride:
-            if (pdfChanged && node.title == source->title && node.parentId == parentId && samePlace(node.location, source->location)) {
+            if ((pdfChanged || lookArrived) && node.look == source->look && node.title == source->title && node.parentId == parentId && samePlace(node.location, source->location)) {
                 nowInPdf(std::move(node)); // the PDF now says what the reader said
                 continue;
             }

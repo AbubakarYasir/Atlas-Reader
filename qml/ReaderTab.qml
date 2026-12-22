@@ -537,6 +537,17 @@ Rectangle {
         else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanel.openMenu(1, 40, 60, null) }
         else if (action === "add") bookmarksPanel.addHere(false)
         else if (action === "properties") bookmarksPanel.askProperties(0)
+        else if (action === "looks" || action === "several") {
+            bookmarkModel.expandAll()
+            bookmarksPanel.focusTree()
+            bookmarkModel.choose(0, "only")
+            bookmarkModel.setLook(0, { bold: true, color: "#c00000" })
+            bookmarkModel.setLook(1, { italic: true, color: "#ffff00" })
+            bookmarkModel.cut(2)
+            bookmarkModel.choose(1, "range")
+            if (action === "several") bookmarksPanel.openMenu(1, 40, 60, null)
+        } else if (action === "several-properties") { bookmarksQa("looks"); bookmarksPanel.askProperties(0) }
+        else if (action === "look-properties") { bookmarksQa("looks"); bookmarkModel.choose(0, "only"); bookmarksPanel.askProperties(0) }
         else if (action === "autocreate") { autoBookmarks.qaCreate = true; openAutoBookmarks() }
         else if (action === "save") save()
         else if (action === "export") exportBookmarks()

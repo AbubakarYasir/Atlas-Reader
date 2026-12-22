@@ -36,6 +36,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Books in very long folder paths can be saved in place.
 - Closing a large book no longer waits for its reading to end.
 - Bookmarks can be nested 48 levels deep, the most that can be saved. Before, deeper ones were accepted and then every save failed.
+- Bookmarks show the color, bold and italic the PDF gives them, and you can change all three. A color that would be hard to read on the panel is shown a little lighter or darker.
+- A bookmark can go to another page with a zoom of its own, to a web or email address, or nowhere, as a heading. Set it in Properties.
+- Choose several bookmarks with Ctrl, Shift or Ctrl+A, then delete them, change their look, or cut and paste them after or under another one. Each is one step to undo.
 
 **Library**
 

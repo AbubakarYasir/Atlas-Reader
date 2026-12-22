@@ -42,6 +42,9 @@
                     "pattern": "^atlas-location/[0-9]+;",
                     "description": "Atlas location envelope (ADR-0008). Omitted for a bookmark without destination."
                 },
+                "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "Since 1.1.0. The title's color." },
+                "bold": { "type": "boolean", "description": "Since 1.1.0." },
+                "italic": { "type": "boolean", "description": "Since 1.1.0." },
                 "notes": { "type": "string" },
                 "tags": { "type": "array", "items": { "type": "string" } },
                 "state": {

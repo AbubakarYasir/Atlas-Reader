@@ -330,6 +330,7 @@ public:
     Q_INVOKABLE void cancelHeadingScan();
     Q_INVOKABLE void fitVisible();
     Q_INVOKABLE bool goToLabel(const QString& label);
+    Q_INVOKABLE int pageOfLabel(const QString& label) const; // from 1; 0 for none
     // A link's or bookmark's place: {page, fx, fy, hasTop, fit, zoom, box}. It sets the zoom too, unless keepZoom.
     Q_INVOKABLE void goToPlace(const QVariantMap& place);
     // Where the reader is now, for "add a bookmark here": {page (zero-based),

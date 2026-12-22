@@ -188,6 +188,50 @@ void checkSave() {
     require(book.save().reason == QStringLiteral("nothingToSave"), "A second save has nothing to do.");
 }
 
+// Colour, bold, italic, a web address and a zoom reach the PDF and come back from it.
+void checkLookAndTarget() {
+    Book book{"A003_outlines_links.pdf"};
+    atlas::bookmarks::LookChange look;
+    look.color = 0xC00000;
+    look.bold = true;
+    book.run(book.editor->setLook({book.id("0"), book.id("1")}, look));
+    atlas::bookmarks::LookChange italic;
+    italic.italic = true;
+    book.run(book.editor->setLook({book.id("1")}, italic));
+    book.run(book.editor->create(std::nullopt, 0, "Site", atlas::bookmarks::encodeUri("https://example.org/a?b=c")));
+    LocationEnvelope wide;
+    wide.pdf.pageIndex = 1;
+    wide.pdf.kind = DestinationKind::fitH;
+    wide.pdf.top = 0.25;
+    book.run(book.editor->create(std::nullopt, 1, "Wide", encodeLocation(wide)));
+    const auto saved = book.save();
+    require(saved.ok && saved.pdfChanged, "Looks and targets are saved: " + saved.reason.toStdString());
+    const auto entries = qtOutline(book.pdf);
+    const auto entry = [&](const char* key) {
+        for (const auto& item : entries) if (item.toMap().value(QStringLiteral("key")).toString() == QLatin1String(key)) return item.toMap();
+        throw std::runtime_error("no entry");
+    };
+    require(entry("2").value(QStringLiteral("color")).toUInt() == 0xC00000 && entry("2").value(QStringLiteral("bold")).toBool() &&
+                !entry("2").value(QStringLiteral("italic")).toBool() && entry("3").value(QStringLiteral("italic")).toBool() &&
+                entry("3").value(QStringLiteral("bold")).toBool(),
+            "The PDF has the looks.");
+    require(entry("0").value(QStringLiteral("action")).toMap().value(QStringLiteral("target")).toString() == QStringLiteral("https://example.org/a?b=c"),
+            "The PDF has the address.");
+    book.open();
+    require(book.lastAdoption == BaseAdoption::unchanged, "Reopening finds nothing new.");
+    atlas::bookmarks::LookChange plain;
+    plain.color = 0;
+    plain.bold = false;
+    book.run(book.editor->setLook({book.id("2")}, plain));
+    require(book.save().ok, "A look can be taken away again.");
+    const auto after = qtOutline(book.pdf);
+    for (const auto& item : after) {
+        const auto map = item.toMap();
+        if (map.value(QStringLiteral("key")).toString() == QStringLiteral("2"))
+            require(!map.contains(QStringLiteral("color")) && !map.value(QStringLiteral("bold")).toBool(), "It is plain in the PDF.");
+    }
+}
+
 // A book deep in folders, its path longer than the 260 characters old programs take.
 void checkLongPath() {
 #ifdef Q_OS_WIN
@@ -1142,6 +1186,7 @@ int main(int argc, char** argv) {
     try {
         checkRotatedNavigation();
         checkSave();
+        checkLookAndTarget();
         checkLongPath();
         checkDeepTree();
         checkProcessRecovery();

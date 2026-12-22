@@ -10,6 +10,7 @@
 #include "app/index/SqliteLibraryIndex.h"
 #include "app/storage/SqliteProfile.h"
 
+#include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -698,6 +699,90 @@ void checkStorageFailure() {
     require(found == 2, "Both edits are stored.");
 }
 
+// Choosing several, their look, cut and paste, and other targets.
+void checkSeveral() {
+    Profile profile;
+    BookmarkService service{profile.database};
+    BookmarkModel model;
+    model.setService(&service);
+    Refusals refused{model};
+    model.attach(qpath(profile.book), outline());
+    waitFor([&] { return model.status() == QStringLiteral("editable"); }, "the overlay");
+    model.toggle(0); // الباب الأول, الفصل الأول, الفصل الثاني, Part Two, Index
+    const auto on = [&](int row, int role) { return model.data(model.index(row), role).toBool(); };
+
+    model.choose(1, QStringLiteral("only"));
+    model.choose(3, QStringLiteral("range"));
+    require(model.chosenCount() == 3 && !on(0, BookmarkModel::ChosenRole) && on(2, BookmarkModel::ChosenRole), "Shift chooses up to the row.");
+    model.choose(2, QStringLiteral("range"));
+    require(model.chosenCount() == 2, "A range starts where the first one did.");
+    model.choose(1, QStringLiteral("toggle"));
+    require(model.chosenCount() == 1 && on(2, BookmarkModel::ChosenRole), "Ctrl takes one out.");
+    model.chooseAll();
+    require(model.chosenCount() == 5, "All of them.");
+    model.toggle(0);
+    require(model.chosenCount() == 3, "What is folded away is not chosen any more.");
+    model.toggle(0);
+
+    model.choose(3, QStringLiteral("only"));
+    model.choose(4, QStringLiteral("toggle"));
+    model.setLook(3, {{QStringLiteral("bold"), true}, {QStringLiteral("color"), QColor{QStringLiteral("#c00000")}}});
+    require(on(3, BookmarkModel::BoldRole) && on(4, BookmarkModel::BoldRole) && !on(2, BookmarkModel::BoldRole) &&
+                model.data(model.index(4), BookmarkModel::ColorRole).toString() == QStringLiteral("#c00000"),
+            "The look goes to all chosen.");
+    model.setLook(0, {{QStringLiteral("italic"), true}});
+    require(on(0, BookmarkModel::ItalicRole) && !on(3, BookmarkModel::ItalicRole), "A row outside them stands alone.");
+    require(model.lookOf(3).value(QStringLiteral("bold")).toBool() && model.lookOf(3).value(QStringLiteral("oneColor")).toBool(), "What they share.");
+    model.setLook(4, {{QStringLiteral("color"), QColor{Qt::transparent}}});
+    require(model.data(model.index(3), BookmarkModel::ColorRole).toString().isEmpty(), "No colour takes it away.");
+
+    model.cut(3);
+    require(model.hasCut() && on(4, BookmarkModel::CutRole) && model.rowCount() == 5, "Cut bookmarks stay until they are pasted.");
+    model.cancelCut();
+    require(!model.hasCut() && !on(4, BookmarkModel::CutRole), "Esc leaves them.");
+    model.cut(3);
+    require(model.paste(1, false) == 2 && titleAt(model, 2) == QStringLiteral("Part Two") && titleAt(model, 3) == QStringLiteral("Index") &&
+                model.data(model.index(2), BookmarkModel::DepthRole).toInt() == 1,
+            "Pasted after the row, on its level.");
+    require(!model.hasCut() && model.chosenCount() == 2, "They stay chosen.");
+    model.cut(2);
+    require(model.paste(2, true) == -1 && refused.reasons.last() == QStringLiteral("cycle") && model.hasCut(), "Not inside itself.");
+    model.cancelCut();
+    model.undo();
+    require(titleAt(model, 3) == QStringLiteral("Part Two"), "One step back.");
+
+    // Where a bookmark goes.
+    const auto kind = [&](int row) { return model.actionOf(row).value(QStringLiteral("kind")).toString(); };
+    model.setDestination(4, {{QStringLiteral("uri"), QStringLiteral(" example.org/a b ")}});
+    require(kind(4) == QStringLiteral("uri") && model.actionOf(4).value(QStringLiteral("target")).toString() == QStringLiteral("https://example.org/a%20b") &&
+                model.data(model.index(4), BookmarkModel::PageRole).toInt() == -1,
+            "A web address is made whole.");
+    require(model.isAddress(QStringLiteral("someone@example.org")) && model.isAddress(QStringLiteral("localhost:8080/x")) &&
+                !model.isAddress(QStringLiteral("javascript:alert(1)")) && !model.isAddress(QStringLiteral("file:///c:/a.exe")) && !model.isAddress(QString{}),
+            "Only what Atlas opens is an address.");
+    require(model.setDestination(4, {{QStringLiteral("uri"), QStringLiteral("file:///c:/a.exe")}}) == -1 &&
+                refused.reasons.last() == QStringLiteral("badTarget"),
+            "Anything else is refused.");
+    auto place = at(2, 0.5);
+    place.insert(QStringLiteral("fit"), QStringLiteral("width"));
+    model.setDestination(4, place);
+    require(kind(4) == QStringLiteral("place") && model.actionOf(4).value(QStringLiteral("fit")).toString() == QStringLiteral("width") &&
+                model.actionOf(4).value(QStringLiteral("page")).toInt() == 2,
+            "A page with Fit Width.");
+    place = at(2, 0.0);
+    place.insert(QStringLiteral("setZoom"), 1.0);
+    model.setDestination(4, place);
+    require(model.actionOf(4).value(QStringLiteral("zoom")).toDouble() == 1.0, "A page at its actual size.");
+    model.setDestination(4, {{QStringLiteral("nothing"), true}});
+    require(model.actionOf(4).isEmpty(), "A heading does nothing.");
+
+    model.choose(1, QStringLiteral("only"));
+    model.choose(2, QStringLiteral("range"));
+    require(model.remove(1) >= 0, "Deleting focuses the next.");
+    waitIdle(model, service);
+    require(model.unsavedCount() > 0 && model.rowCount() == 3, "Both are gone from the list.");
+}
+
 // Bookmarks that open something else than a page.
 void checkActions() {
     Profile profile;
@@ -745,6 +830,7 @@ int main(int argc, char** argv) {
         checkEditing();
         checkStorageFailure();
         checkActions();
+        checkSeveral();
         checkAddMany();
         checkExchange();
         checkAsyncExchange();

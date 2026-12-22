@@ -10,6 +10,9 @@ Row {
 
     property color current: "transparent"
     property bool allowNone: false      // also offers no colour at all: "transparent"
+    property string noneText: I18n.t("comment.noFill")
+    property bool mixed: false          // several things of different colours: none is the current one
+    readonly property bool custom: !mixed && current.a > 0 && !CommentTools.colors.some(c => Qt.colorEqual(c.value, current))
     property int swatchFocus: Qt.StrongFocus
     signal picked(color value)
 
@@ -30,7 +33,7 @@ Row {
                 hoverEnabled: true
                 focusPolicy: swatches.swatchFocus
                 text: I18n.t(modelData.key)
-                readonly property bool on: Qt.colorEqual(modelData.value, swatches.current)
+                readonly property bool on: !swatches.mixed && Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text
                 Accessible.checked: on
@@ -68,8 +71,8 @@ Row {
         implicitHeight: swatches.side
         hoverEnabled: true
         focusPolicy: swatches.swatchFocus
-        text: I18n.t("comment.noFill")
-        readonly property bool on: swatches.current.a === 0
+        text: swatches.noneText
+        readonly property bool on: !swatches.mixed && swatches.current.a === 0
         Accessible.role: Accessible.RadioButton
         Accessible.name: text
         Accessible.checked: on
@@ -115,6 +118,16 @@ Row {
         focusPolicy: swatches.swatchFocus
         iconName: "color"
         text: I18n.t("comment.moreColors")
+        on: swatches.custom
+        Rectangle {   // the colour in use when it is none of the ten
+            visible: swatches.custom
+            anchors { bottom: parent.bottom; bottomMargin: 3; horizontalCenter: parent.horizontalCenter }
+            width: 16
+            height: 4
+            color: swatches.current
+            border.width: 1
+            border.color: Qt.alpha(Theme.ink, 0.35)
+        }
         onClicked: { dialog.selectedColor = swatches.current.a === 0 ? "#ffffff" : swatches.current; dialog.open() }
     }
     ColorDialog {

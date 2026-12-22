@@ -74,6 +74,30 @@ void checkRevisionOnly() {
             "The same outline in a new revision changes nothing.");
 }
 
+// A look or an address the PDF already had when an older Atlas read the book is learned
+// quietly; one that changed later follows the PDF unless the reader chose another.
+void checkLooks() {
+    BaseSnapshot styled = before();
+    styled.nodes[3].look = {0x0000FF, true, false};
+    styled.nodes[4].location = encodeUri("https://example.org");
+    BaseSnapshot older = before();
+    older.nodes[4].location.clear();
+    const auto learned = reconcile("doc", embeddedNodesFromBase("doc", older), older, styled);
+    require(learned.refusal.empty() && learned.conflicts == 0 && learned.updated == 0, "Learning it is no change to tell of.");
+    require(byTitle(learned, "Part Two")->look == TitleLook{0x0000FF, true, false} &&
+                byTitle(learned, "Index")->location == styled.nodes[4].location && byTitle(learned, "Index")->state == StorageState::embedded,
+            "The look and the address arrive.");
+
+    Overlay overlay;
+    LookChange mine;
+    mine.color = 0x00AA00;
+    overlay.run(overlay.editor.setLook({overlay.id("1")}, mine));
+    styled.sourceRevision = "r2";
+    const auto r = reconcile("doc", overlay.nodes(), before(), styled);
+    require(r.refusal.empty() && byTitle(r, "Part Two")->look.color == 0x00AA00 && byTitle(r, "Part Two")->state == StorageState::localOverride,
+            "The reader's own colour stays.");
+}
+
 // Notes and tags live only in Atlas: they outlast the PDF bookmark they are on.
 void checkResearchSurvives() {
     Overlay overlay;
@@ -233,6 +257,7 @@ int main() {
         const auto ambiguous = reconcile("doc", embeddedNodesFromBase("doc", duplicates), duplicates, changedDuplicates);
         require(ambiguous.refusal == "ambiguousMatch", "Indistinguishable bookmarks never acquire guessed identities.");
         checkRevisionOnly();
+        checkLooks();
         checkMerge();
         checkResearchSurvives();
         checkRemovedWithLocalWork();

@@ -132,7 +132,7 @@ std::string OverlayTreeIndex::check(const std::vector<BookmarkNode>& upserts, co
     const auto matchesSource = [&](const BookmarkNode& node) -> std::string {
         const auto source = baseByKey_.find(*node.baseKey);
         if (source == baseByKey_.end()) return "unknownBaseKey";
-        if (node.title != source->second->title || node.location != source->second->location) {
+        if (node.title != source->second->title || node.look != source->second->look || node.location != source->second->location) {
             return "embeddedDiffersFromSource";
         }
         std::optional<std::string> parentBaseKey;

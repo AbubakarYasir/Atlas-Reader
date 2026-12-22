@@ -7,6 +7,8 @@ import Atlas.Reader
 // Bookmarks panel (Foxit navigation pane → Bookmarks; N5.3). The book's own
 // outline plus the reader's bookmarks, in one tree. Click or Enter goes there;
 // everything else is on the keyboard too (DESIGN.md §6):
+//   Ctrl+click, Shift+click, Shift+arrows, Ctrl+Space, Ctrl+A choose several ·
+//   Ctrl+X cut, Ctrl+V paste after, Ctrl+Shift+V paste under, Esc leaves them where they are ·
 //   F2 rename · Delete delete (PDF bookmarks are hidden instead) ·
 //   Alt+Shift+Up/Down move · Alt+Shift+Right/Left nest/un-nest (mirrored in RTL) ·
 //   Right/Left expand/collapse (mirrored in RTL) · Ctrl+Z / Ctrl+Y undo/redo ·
@@ -101,6 +103,16 @@ Rectangle {
         if (row < 0) return
         list.currentIndex = row
         list.positionViewAtIndex(row, ListView.Contain)
+        if (!rowData(row).chosen) bookmarks.choose(row, "only")
+    }
+    // The keyboard's place moves: alone it chooses the row, with Shift the rows up to it, with Ctrl nothing.
+    function step(row, modifiers) {
+        const to = Math.max(0, Math.min(list.count - 1, row))
+        if (list.count === 0) return
+        list.currentIndex = to
+        list.positionViewAtIndex(to, ListView.Contain)
+        if (modifiers & Qt.ShiftModifier) bookmarks.choose(to, "range")
+        else if (!(modifiers & Qt.ControlModifier)) bookmarks.choose(to, "only")
     }
     function focusTree() {
         list.forceActiveFocus()
@@ -136,6 +148,7 @@ Rectangle {
     function openMenu(row, x, y, item) {
         if (row < 0) { panelMenu.popup(item || list, x, y); return }
         list.currentIndex = row
+        if (!rowData(row).chosen) bookmarks.choose(row, "only")
         rowMenu.row = -1 // read the bookmark again, also when it is the same row
         rowMenu.row = row
         rowMenu.popup(item || list, x, y)
@@ -147,7 +160,7 @@ Rectangle {
             if (reason === "busy" || reason === "unchanged" || reason === "nothingToUndo" || reason === "nothingToRedo") return
             const known = ["readOnly", "atTop", "atBottom", "atTopLevel", "nothingToIndentInto", "unhideFirst",
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
-                           "historyStale", "nothingNew", "findActive"]
+                           "historyStale", "nothingNew", "findActive", "badTarget"]
             panel.problemReported(I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other")))
         }
         function onReloaded() { panel.toastRequested(I18n.t("bookmarks.reloaded")) }
@@ -240,7 +253,7 @@ Rectangle {
                 if (text.length > 0) clear()
                 else list.forceActiveFocus()
             }
-            Keys.onDownPressed: { list.forceActiveFocus(); if (list.count > 0) list.currentIndex = 0 }
+            Keys.onDownPressed: { list.forceActiveFocus(); panel.step(0, 0) }
             Keys.onReturnPressed: if (list.count > 0) panel.go(0)
         }
 
@@ -389,7 +402,7 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             activeFocusOnTab: true
-            keyNavigationEnabled: true
+            keyNavigationEnabled: false
             highlightMoveDuration: 0
             model: panel.bookmarks
             currentIndex: -1
@@ -416,8 +429,14 @@ Rectangle {
                 onActiveScaleChanged: if (active) preferences.bookmarkTextSize = Math.round(startSize * activeScale)
             }
 
-            onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
+            onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) panel.step(0, 0)
 
+            // These keys belong to the page while it is read; here they are the list's.
+            Keys.onShortcutOverride: (event) => {
+                const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+                event.accepted = ctrl && (event.key === Qt.Key_A || event.key === Qt.Key_X || event.key === Qt.Key_V && panel.bookmarks.hasCut)
+                                 || event.key === Qt.Key_Escape && (panel.bookmarks.hasCut || panel.bookmarks.chosenCount > 1)
+            }
             Keys.onPressed: (event) => {
                 const row = currentIndex
                 const alt = event.modifiers & Qt.AltModifier   // with Shift, as in Word's outline; alone it is Previous View
@@ -430,18 +449,28 @@ Rectangle {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) panel.go(row)
                 else if (event.key === Qt.Key_F2) panel.startRename(row)
                 else if (event.key === Qt.Key_Delete) panel.removeCurrent()
+                else if (ctrl && !alt && !shift && event.key === Qt.Key_A) panel.bookmarks.chooseAll()
+                else if (ctrl && !alt && event.key === Qt.Key_Space) panel.bookmarks.choose(row, "toggle")
+                else if (ctrl && !alt && !shift && event.key === Qt.Key_X) panel.bookmarks.cut(row)
+                else if (ctrl && !alt && event.key === Qt.Key_V && panel.bookmarks.hasCut) panel.select(panel.bookmarks.paste(row, shift !== 0))
+                else if (event.key === Qt.Key_Escape && panel.bookmarks.hasCut) panel.bookmarks.cancelCut()
+                else if (event.key === Qt.Key_Escape && panel.bookmarks.chosenCount > 1) panel.bookmarks.choose(row, "only")
+                else if (!alt && event.key === Qt.Key_Up) panel.step(row - 1, event.modifiers)
+                else if (!alt && event.key === Qt.Key_Down) panel.step(row + 1, event.modifiers)
+                else if (!alt && !ctrl && event.key === Qt.Key_PageUp) panel.step(row - Math.max(1, Math.floor(height / panel.rowHeight) - 1), event.modifiers)
+                else if (!alt && !ctrl && event.key === Qt.Key_PageDown) panel.step(row + Math.max(1, Math.floor(height / panel.rowHeight) - 1), event.modifiers)
                 else if (alt && shift && event.key === Qt.Key_Up) panel.select(panel.bookmarks.moveUp(row))
                 else if (alt && shift && event.key === Qt.Key_Down) panel.select(panel.bookmarks.moveDown(row))
                 else if (alt && shift && event.key === forward) panel.select(panel.bookmarks.indent(row))
                 else if (alt && shift && event.key === back) panel.select(panel.bookmarks.outdent(row))
                 else if (!alt && event.key === forward) {
                     if (data.hasChildren && !data.expanded) panel.bookmarks.setExpanded(row, true)
-                    else if (data.hasChildren) currentIndex = row + 1
+                    else if (data.hasChildren) panel.step(row + 1, 0)
                 } else if (!alt && event.key === back) {
                     if (data.expanded) panel.bookmarks.setExpanded(row, false)
                     else {   // go to the parent row
                         for (let r = row - 1; r >= 0; --r)
-                            if (panel.rowData(r).depth < data.depth) { currentIndex = r; break }
+                            if (panel.rowData(r).depth < data.depth) { panel.step(r, 0); break }
                     }
                 }
                 // Foxit's tree keys: - collapses, * expands everything under the
@@ -450,8 +479,8 @@ Rectangle {
                 else if (!ctrl && !alt && event.key === Qt.Key_Asterisk && shift && (event.modifiers & Qt.KeypadModifier)) panel.bookmarks.expandAll()
                 else if (!ctrl && !alt && event.key === Qt.Key_Asterisk) panel.expandBranch(row)
                 else if (!ctrl && !alt && event.key === Qt.Key_Slash) panel.collapseBranch(row)
-                else if (event.key === Qt.Key_Home) currentIndex = 0
-                else if (event.key === Qt.Key_End) currentIndex = count - 1
+                else if (event.key === Qt.Key_Home) panel.step(0, event.modifiers)
+                else if (event.key === Qt.Key_End) panel.step(count - 1, event.modifiers)
                 else if (AppState.isMenuKey(event)) {
                     const item = itemAtIndex(row)
                     panel.openMenu(row, item ? item.width / 2 : 0, item ? item.height : 0, item)
@@ -473,6 +502,11 @@ Rectangle {
                 required property var breadcrumb
                 required property string match
                 required property bool fromPdf
+                required property string titleColor
+                required property bool bold
+                required property bool italic
+                required property bool chosen
+                required property bool cut
 
                 readonly property bool current: nodeId === panel.bookmarks.currentId
                 readonly property bool editing: nodeId === panel.editingId
@@ -499,29 +533,39 @@ Rectangle {
                 readonly property string a11yDescription: [
                     I18n.t("bookmarks.levelA11y", depth + 1),
                     page >= 0 ? I18n.t("panel.pageA11y", AppState.pageLabel(panel.view, page + 1)) : "",
-                    marked ? I18n.t("bookmarks.state." + storage) : ""
+                    marked ? I18n.t("bookmarks.state." + storage) : "",
+                    cut ? I18n.t("bookmarks.isCut") : ""
                 ].filter(s => s.length > 0).join(", ")
                 Accessible.role: Accessible.TreeItem
                 Accessible.name: title
                 Accessible.description: a11yDescription
                 Accessible.selectable: true
-                Accessible.selected: ListView.isCurrentItem
+                Accessible.selected: chosen
                 Accessible.focusable: true
                 Accessible.focused: ListView.isCurrentItem && list.activeFocus
-                Accessible.onPressAction: { list.currentIndex = index; panel.go(index) }
+                Accessible.onPressAction: { panel.step(index, 0); panel.go(index) }
 
-                onClicked: { list.currentIndex = index; list.forceActiveFocus(); panel.go(index) }
-                onDoubleClicked: if (hasChildren) panel.bookmarks.toggle(index)
+                property int held: Qt.NoModifier // the keys held while clicking
+                onPressed: held = Application.keyboardModifiers & (Qt.ControlModifier | Qt.ShiftModifier)
+                onClicked: {
+                    list.forceActiveFocus()
+                    list.currentIndex = index
+                    if (held !== Qt.NoModifier) { panel.bookmarks.choose(index, held & Qt.ShiftModifier ? "range" : "toggle"); return }
+                    panel.step(index, 0)
+                    panel.go(index)
+                }
+                onDoubleClicked: if (hasChildren && held === Qt.NoModifier) panel.bookmarks.toggle(index)
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: (point) => panel.openMenu(row.index, point.position.x, point.position.y, row)
                 }
 
                 background: Rectangle {
-                    readonly property bool chosen: list.activeFocus && row.ListView.isCurrentItem
-                    color: chosen || row.current ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
+                    readonly property bool focused: list.activeFocus && row.ListView.isCurrentItem
+                    readonly property bool marked: row.chosen && (list.activeFocus || panel.bookmarks.chosenCount > 1)
+                    color: marked || row.current ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
                     // The ring shows where the keyboard is, never after a click.
-                    border.width: chosen && (atlasAccessibility.keyboardInUse || Theme.highContrast) ? 1 : 0
+                    border.width: focused && (atlasAccessibility.keyboardInUse || Theme.highContrast) ? 1 : 0
                     border.color: Theme.focusRing
                     Rectangle {   // current-page marker: shape, not colour alone
                         visible: row.current
@@ -532,6 +576,7 @@ Rectangle {
                     }
                 }
 
+                opacity: cut ? 0.5 : 1 // as Windows shows what was cut
                 contentItem: Item {
                     AtlasIconButton {
                         id: arrow
@@ -586,8 +631,10 @@ Rectangle {
                             font.pixelSize: panel.titleSize(row.title)
                             // The Arabic and Urdu fonts have no italic face, and asking for a
                             // face a font lacks makes Qt read every installed font on Windows.
-                            font.italic: row.storage === "locally_hidden" && font.family === I18n.systemFamily
-                            color: row.storage === "locally_hidden" ? Theme.muted : Theme.ink
+                            font.italic: (row.italic || row.storage === "locally_hidden") && font.family === I18n.systemFamily
+                            font.weight: row.bold ? Font.DemiBold : Font.Normal
+                            color: row.storage === "locally_hidden" ? Theme.muted
+                                 : row.titleColor.length > 0 ? Theme.readable(Qt.color(row.titleColor), Theme.panel) : Theme.ink
                             // Foxit's Wrap Long Bookmarks: the whole title on as many lines as it needs.
                             wrapMode: preferences.wrapBookmarks ? Text.Wrap : Text.NoWrap
                             maximumLineCount: preferences.wrapBookmarks ? 1000 : 1
@@ -705,32 +752,37 @@ Rectangle {
         readonly property var moves: row >= 0 ? panel.bookmarks.moveOptions(row) : ({})
         readonly property bool frozen: data.storage === "locally_hidden" || data.storage === "conflict"
         readonly property bool changeable: panel.canEdit && hasRow && !frozen
+        readonly property bool several: data.chosen === true && panel.bookmarks.chosenCount > 1
         AtlasMenuItem {
-            applies: rowMenu.hasRow && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined)
+            applies: rowMenu.hasRow && !rowMenu.several && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined)
             text: I18n.t("bookmarks.goTo") + "\tEnter"
             onTriggered: panel.go(rowMenu.row)
         }
         AtlasMenuSeparator {}
         // N5.4 conflicts: the reader decides.
         AtlasMenuItem {
-            applies: panel.canEdit && rowMenu.data.storage === "conflict"
+            applies: panel.canEdit && !rowMenu.several && rowMenu.data.storage === "conflict"
             text: I18n.t("reconcile.keepMine")
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, true))
         }
         AtlasMenuItem {
-            applies: panel.canEdit && rowMenu.data.storage === "conflict" && rowMenu.data.fromPdf === true
+            applies: panel.canEdit && !rowMenu.several && rowMenu.data.storage === "conflict" && rowMenu.data.fromPdf === true
             text: I18n.t("reconcile.takePdf")
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, false))
         }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: panel.canEdit; iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: panel.addHere(false) }
-        AtlasMenuItem { applies: rowMenu.changeable; text: I18n.t("bookmarks.addChild"); onTriggered: panel.addHere(true) }
+        AtlasMenuItem { applies: rowMenu.changeable && !rowMenu.several; text: I18n.t("bookmarks.addChild"); onTriggered: panel.addHere(true) }
         AtlasMenuSeparator {}
-        AtlasMenuItem { applies: rowMenu.changeable; iconName: "edit"; text: I18n.t("bookmarks.rename") + "\tF2"; onTriggered: panel.startRename(rowMenu.row) }
-        AtlasMenuItem { applies: rowMenu.changeable; text: I18n.t("bookmarks.setDestination"); onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
+        AtlasMenuItem { applies: rowMenu.changeable; iconName: "cut"; text: I18n.t("action.cut") + "\tCtrl+X"; onTriggered: panel.bookmarks.cut(rowMenu.row) }
+        AtlasMenuItem { applies: rowMenu.changeable && panel.bookmarks.hasCut; iconName: "clipboard"; text: I18n.t("bookmarks.pasteAfter") + "\tCtrl+V"; onTriggered: panel.select(panel.bookmarks.paste(rowMenu.row, false)) }
+        AtlasMenuItem { applies: rowMenu.changeable && panel.bookmarks.hasCut; text: I18n.t("bookmarks.pasteUnder") + "\tCtrl+Shift+V"; onTriggered: panel.select(panel.bookmarks.paste(rowMenu.row, true)) }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: rowMenu.changeable && !rowMenu.several; iconName: "edit"; text: I18n.t("bookmarks.rename") + "\tF2"; onTriggered: panel.startRename(rowMenu.row) }
+        AtlasMenuItem { applies: rowMenu.changeable && !rowMenu.several; text: I18n.t("bookmarks.setDestination"); onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
         AtlasMenu {
             title: I18n.t("bookmarks.move")
-            applies: panel.canEdit && (rowMenu.moves.up === true || rowMenu.moves.down === true || rowMenu.moves.indent === true || rowMenu.moves.outdent === true)
+            applies: panel.canEdit && !rowMenu.several && (rowMenu.moves.up === true || rowMenu.moves.down === true || rowMenu.moves.indent === true || rowMenu.moves.outdent === true)
             AtlasMenuItem { iconName: "arrow_up"; text: I18n.t("bookmarks.moveUp") + "\tAlt+Shift+Up"; enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
             AtlasMenuItem { iconName: "arrow_down"; text: I18n.t("bookmarks.moveDown") + "\tAlt+Shift+Down"; enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
             AtlasMenuSeparator {}
@@ -740,12 +792,12 @@ Rectangle {
         AtlasMenuSeparator {}
         AtlasMenuItem {
             applies: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen
-            iconName: rowMenu.data.fromPdf ? "eye_off" : "delete"
-            text: (rowMenu.data.fromPdf ? I18n.t("bookmarks.hide") : I18n.t("bookmarks.delete")) + "\tDel"
+            iconName: rowMenu.data.fromPdf && !rowMenu.several ? "eye_off" : "delete"
+            text: (rowMenu.data.fromPdf && !rowMenu.several ? I18n.t("bookmarks.hide") : I18n.t("bookmarks.delete")) + "\tDel"
             onTriggered: panel.select(panel.bookmarks.remove(rowMenu.row))
         }
         AtlasMenuItem {
-            applies: panel.canEdit && rowMenu.data.storage === "locally_hidden"
+            applies: panel.canEdit && !rowMenu.several && rowMenu.data.storage === "locally_hidden"
             iconName: "eye"
             text: I18n.t("bookmarks.unhide")
             onTriggered: panel.select(panel.bookmarks.setHidden(rowMenu.row, false))
@@ -757,7 +809,7 @@ Rectangle {
         AtlasMenuItem { applies: rowMenu.data.hasChildren === true && rowMenu.data.expanded === true; text: I18n.t("bookmarks.collapseBranch") + "\t/"; onTriggered: panel.collapseBranch(rowMenu.row) }
     }
 
-    BookmarkPropertiesDialog { id: properties; bookmarks: panel.bookmarks; transientParent: panel.Window.window }
+    BookmarkPropertiesDialog { id: properties; bookmarks: panel.bookmarks; view: panel.view; transientParent: panel.Window.window }
 
     // The panel's own commands: the options button and the empty space under the list.
     AtlasMenu {
@@ -768,6 +820,7 @@ Rectangle {
         AtlasMenuItem { applies: panel.canEdit; iconName: "arrow_import"; text: I18n.t("exchange.import"); onTriggered: panel.importRequested() }
         AtlasMenuItem { applies: panel.bookmarks.totalCount > 0; iconName: "arrow_export"; text: I18n.t("exchange.export"); onTriggered: panel.exportRequested() }
         AtlasMenuSeparator {}
+        AtlasMenuItem { applies: list.count > 0; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: { list.forceActiveFocus(); panel.bookmarks.chooseAll() } }
         AtlasMenuItem { applies: panel.bookmarks.totalCount > 0 && !panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.bookmarks.expandAll() }
         AtlasMenuItem { applies: panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.bookmarks.collapseAll() }
         AtlasMenuItem {

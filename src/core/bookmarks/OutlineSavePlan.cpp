@@ -47,18 +47,21 @@ SavePlan planOutlineSave(const std::vector<const BookmarkNode*>& inOrder, const 
         item.baseKey = node->baseKey;
         item.title = node->title;
         item.location = node->location;
+        item.look = node->look;
         item.parent = parentSlot;
         item.hidden = node->state == StorageState::locallyHidden;
         if (source != nullptr && item.hidden) {
             // A hidden item is written as the PDF has it (Atlas may not touch it).
             item.title = source->title;
             item.location = source->location;
+            item.look = source->look;
         }
         item.titleChanged = source == nullptr || item.title != source->title;
         item.locationChanged = source == nullptr || item.location != source->location;
+        item.lookChanged = source == nullptr ? item.look != TitleLook{} : item.look != source->look;
         if (item.locationChanged && !item.location.empty()) {
             const auto decoded = decodeLocation(item.location);
-            if (decoded.status != LocationDecodeStatus::ok || decoded.envelope->scheme != LocationScheme::pdf) {
+            if (decoded.status != LocationDecodeStatus::ok) {
                 plan.refusal = "unreadableLocation";
                 return plan;
             }
@@ -77,7 +80,7 @@ SavePlan planOutlineSave(const std::vector<const BookmarkNode*>& inOrder, const 
         }
     }
     // Counts for the preview. A PDF item is "changed" when its title,
-    // destination, parent or order among the PDF's items differs.
+    // look, destination, parent or order among the PDF's items differs.
     std::unordered_map<std::string, std::uint32_t> lastPosition; // parent base key → last seen position
     for (const auto& item : plan.items) {
         if (!item.baseKey) {
@@ -96,7 +99,7 @@ SavePlan planOutlineSave(const std::vector<const BookmarkNode*>& inOrder, const 
         const bool reordered = previous != lastPosition.end() && source->position < previous->second;
         lastPosition[group] = source->position;
         const bool moved = group != sourceGroup || reordered;
-        if (item.titleChanged || item.locationChanged || moved) ++plan.changed;
+        if (item.titleChanged || item.locationChanged || item.lookChanged || moved) ++plan.changed;
         else ++plan.kept;
     }
     return plan;

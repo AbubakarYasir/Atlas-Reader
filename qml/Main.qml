@@ -63,6 +63,7 @@ ApplicationWindow {
         if (!readerController.held) return
         close.accepted = false
         closeAfterSave = true
+        readerController.announceHeld()
     }
     Connections {
         target: readerController
@@ -254,7 +255,7 @@ ApplicationWindow {
             item.openPage(requestedPage)
         }
     }
-    ReaderDialogs { id: readerDialogs; z: 50 }
+    ReaderDialogs { id: readerDialogs; z: 50; onCloseCancelled: root.closeAfterSave = false }
 
     // Visual QA (--show): open one surface after startup.
     Timer {
@@ -311,6 +312,7 @@ ApplicationWindow {
             else if (qaShow === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
             else if (qaShow === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
+            else if (qaShow === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
             else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
             else if (qaShow.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, comment: 3, view: 4, accessibility: 5, help: 6 })[qaShow.slice(7)] || 1
@@ -463,6 +465,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: root.inReader
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
+                        onUnstoredCloseRequested: (tab) => readerDialogs.askUnstored(tab)
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onPreferencesRequested: preferencesDialog.openPage("general")
                         onPreferencesPageRequested: (page) => preferencesDialog.openPage(page)

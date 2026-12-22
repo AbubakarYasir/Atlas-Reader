@@ -161,18 +161,25 @@ Rectangle {
     // was given for; deleting another PDF bookmark asks again.
     property string answeredHidden: ""
     readonly property bool hiddenToAnswer: bookmarkModel.hiddenKey.length > 0 && bookmarkModel.hiddenKey !== answeredHidden
-    readonly property bool canSave: !bookmarkModel.saving && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer || hub.annotations.unsavedCount > 0)
+    readonly property bool canSave: !saveRunning && (bookmarkModel.unsavedCount > 0 || hiddenToAnswer || hub.annotations.unsavedCount > 0)
     // Closing the tab or Atlas waits for a running save; after a failed one it stays.
     property bool saveOk: true
-    readonly property bool saveRunning: bookmarkModel.saving
-    onSaveRunningChanged: {
+    readonly property bool saveRunning: bookmarkModel.saving || hub.annotations.status === "saving"
+    // The last changes could not be stored on this PC; they are only in memory.
+    readonly property bool unstored: hub.annotations.notStored || bookmarkModel.notStored
+    readonly property bool heldOpen: saveRunning || unstored
+    onSaveRunningChanged: if (saveRunning) saveOk = false
+    onUnstoredChanged: if (unstored && !saveRunning) saveOk = true
+    onHeldOpenChanged: {
         const id = tab.sessionId
-        if (saveRunning) {
-            saveOk = false
-            readerController.holdOpen(id)
-        } else {
-            Qt.callLater(() => readerController.letClose(id, tab.saveOk))
-        }
+        if (heldOpen) readerController.holdOpen(id)
+        else Qt.callLater(() => readerController.letClose(id, tab.saveOk))
+    }
+    function retryStore() { hub.annotations.retryStore(); bookmarkModel.retryStore() }
+    signal unstoredCloseRequested(var tab)
+    Connections {
+        target: readerController
+        function onCloseWaiting(id) { if (id === tab.sessionId && tab.unstored && !tab.saveRunning) tab.unstoredCloseRequested(tab) }
     }
     property string qaSave: ""              // visual QA: save after Auto Create ("ask" or "confirm")
     SaveBookmarksDialog {
@@ -216,11 +223,12 @@ Rectangle {
         return messages[reason] || I18n.t("save.reason.unsafe")
     }
     function save() {
-        if (!tab.ready || bookmarkModel.saving) return
+        if (!tab.ready || tab.saveRunning) return
         if (!bookmarkModel.editable) {
             tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
+        hub.annotations.finishDrawing()
         overlay.finishWriting()
         const preview = bookmarkModel.savePreview(tab.saveRemovesHidden && !tab.hiddenToAnswer)
         const counts = hub.annotations.saveCounts()
@@ -260,11 +268,12 @@ Rectangle {
         onAccepted: bookmarkModel.saveCopy(selectedFile, tab.copyRemovesHidden, hub.annotations, flatten)
     }
     function saveCopy(flatten) {
-        if (!tab.ready || bookmarkModel.saving) return
+        if (!tab.ready || tab.saveRunning) return
         if (bookmarkModel.status !== "editable") {
             tab.toastRequested(bookmarksPanel.readOnlyMessage())
             return
         }
+        hub.annotations.finishDrawing()
         overlay.finishWriting()
         if (flatten && hub.annotations.count === 0) tab.toastRequested(tab.saveMessage("nothingToFlatten"))
         else if (flatten) saveDialog.ask("flatten")
@@ -676,6 +685,7 @@ Rectangle {
                 view: view
                 bookmarks: bookmarkModel
                 onToastRequested: (text) => tab.toastRequested(text)
+                onLinkRequested: (url) => tab.linkConfirmRequested(url)
                 onAutoCreateRequested: tab.openAutoBookmarks()
                 onExportRequested: tab.exportBookmarks()
                 onImportRequested: tab.importBookmarks()

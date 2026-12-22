@@ -21,6 +21,7 @@
 #include "core/bookmarks/OutlineSavePlan.h"
 
 #include <QString>
+#include <QVariantList>
 
 #include <cstdint>
 #include <filesystem>
@@ -93,6 +94,7 @@ struct SafeSaveOutcome final {
     QString backupPath;
     std::int64_t overlayRevision{};
     std::string sourceRevision;   // the PDF's revision after the save
+    QVariantList outline;         // and its bookmarks, as readOutline gives them
 };
 
 // Test hook: return false at a named step to make it fail there

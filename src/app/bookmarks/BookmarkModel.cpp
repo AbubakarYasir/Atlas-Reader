@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 
@@ -122,7 +123,11 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
 
 } // namespace
 
-BookmarkModel::BookmarkModel(QObject* parent) : QAbstractListModel(parent) {}
+BookmarkModel::BookmarkModel(QObject* parent) : QAbstractListModel(parent) {
+    retry_.setSingleShot(true);
+    retry_.setInterval(5000);
+    connect(&retry_, &QTimer::timeout, this, &BookmarkModel::writeNext);
+}
 
 BookmarkModel::~BookmarkModel() { cancelExchange(); flushWrites(); }
 
@@ -470,7 +475,7 @@ void BookmarkModel::saveCopy(const QUrl& target, bool removeHidden, AnnotationDo
     }
     comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = attached_, comments = QPointer<AnnotationDocument>{comments},
                          input = std::move(input), path, finish](std::optional<annotations::SaveSnapshot> work) {
-        if (comments) comments->endSave(false); // the copy has its own list: editing goes on
+        if (comments && work && work->refusal.empty()) comments->endSave(false); // the copy has its own list: editing goes on
         if (!self || asked != self->attached_ || !self->service_) return;
         if (work && !work->refusal.empty()) {
             finish(false, QString::fromStdString(work->refusal));
@@ -498,7 +503,7 @@ void BookmarkModel::save(bool removeHidden, AnnotationDocument* comments) {
     comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = generation_,
                          comments = QPointer<AnnotationDocument>{comments}](std::optional<annotations::SaveSnapshot> work) {
         if (!self || asked != self->generation_ || !self->queuedSave_) {
-            if (comments) comments->endSave(false);
+            if (comments && work && work->refusal.empty()) comments->endSave(false);
             return;
         }
         self->queuedSave_->work = std::move(work);
@@ -523,7 +528,8 @@ void BookmarkModel::dropSave(const QueuedSave& save, const QString& reason) {
     emit statusChanged();
     emit historyChanged();
     emit saveFinished(false, reason, false, 0, 0, 0);
-    if (save.comments) save.comments->endSave(false);
+    // Only what this save held: a refused one may have met another save at work.
+    if (save.comments && save.work && save.work->refusal.empty()) save.comments->endSave(false);
 }
 
 void BookmarkModel::startSave(QueuedSave save) {
@@ -559,13 +565,19 @@ void BookmarkModel::startSave(QueuedSave save) {
             finish();
             return;
         }
+        if (outcome.ok) lastOutline_ = outcome.outline;
         // The PDF changed: show exactly what is stored now (undo history starts over).
         service_->reload(documentId_, this, [this, generation, finish, comments](std::optional<bookmarks::OverlaySnapshot> snapshot) {
             if (generation != generation_) {
                 if (comments) comments->endSave(true);
                 return;
             }
-            if (snapshot) adoptSnapshot(std::move(snapshot->nodes), std::move(snapshot->base), snapshot->revision);
+            if (snapshot) {
+                adoptSnapshot(std::move(snapshot->nodes), std::move(snapshot->base), snapshot->revision);
+            } else {
+                // Saved, but the list here is the one from before: nothing may build on it.
+                setStatus(QStringLiteral("readOnly"), QStringLiteral("storageError"));
+            }
             finish();
         });
     });
@@ -603,7 +615,7 @@ void BookmarkModel::attach(const QString& path, const QVariantList& outline) {
 }
 
 void BookmarkModel::followPdf() {
-    if (path_.isEmpty() || !service_) return;
+    if (path_.isEmpty() || !service_ || busy() || saving() || recovering_) return;
     ++generation_;
     setStatus(QStringLiteral("loading"), {});
     open(true);
@@ -729,7 +741,10 @@ void BookmarkModel::detach() {
     libraryId_.clear();
     path_.clear();
     writes_.clear();
-    if (const auto dropped = std::exchange(queuedSave_, std::nullopt); dropped && dropped->comments) dropped->comments->endSave(false);
+    if (const auto dropped = std::exchange(queuedSave_, std::nullopt); dropped && dropped->comments && dropped->work && dropped->work->refusal.empty())
+        dropped->comments->endSave(false);
+    retry_.stop();
+    setNotStored(false);
     saving_ = false;
     writing_ = false;
     recovering_ = false;
@@ -1030,23 +1045,70 @@ void BookmarkModel::persist(const bookmarks::EditResult& result) {
     writeNext();
 }
 
+void BookmarkModel::setNotStored(bool failed) {
+    if (notStored_ == failed) return;
+    notStored_ = failed;
+    emit storedChanged();
+}
+
+QVariantMap BookmarkModel::actionOf(int row) const {
+    const auto* node = nodeAt(row);
+    if (node == nullptr || !node->baseKey || !node->location.empty()) return {};
+    const QString key = fromUtf8(*node->baseKey);
+    const auto entry = std::ranges::find_if(lastOutline_, [&key](const QVariant& item) { return item.toMap().value(QStringLiteral("key")).toString() == key; });
+    if (entry == lastOutline_.end()) return {};
+    const QVariantMap action = entry->toMap().value(QStringLiteral("action")).toMap();
+    const QString kind = action.value(QStringLiteral("kind")).toString();
+    const QString target = action.value(QStringLiteral("target")).toString();
+    const auto made = [](const char* what, const QString& where) {
+        return QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(what)}, {QStringLiteral("target"), where}};
+    };
+    if (kind.isEmpty()) return {};
+    if (kind == QStringLiteral("uri")) {
+        const QString scheme = QUrl{target}.scheme().toLower();
+        const bool open = scheme == QStringLiteral("http") || scheme == QStringLiteral("https") || scheme == QStringLiteral("mailto");
+        return open ? action : made("blocked", target);
+    }
+    if (kind == QStringLiteral("named")) {
+        static const QStringList known{QStringLiteral("NextPage"), QStringLiteral("PrevPage"), QStringLiteral("FirstPage"), QStringLiteral("LastPage")};
+        return known.contains(target) ? action : made("blocked", target);
+    }
+    if (kind != QStringLiteral("file")) return made("blocked", {});
+    // Only a PDF, opened by Atlas itself and never run. A server named by the PDF
+    // is not contacted: that alone would tell it who is reading.
+    QString name = QDir::fromNativeSeparators(target);
+    if (name.startsWith(QStringLiteral("//")) || !name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return made("blocked", name);
+    static const QRegularExpression drive{QStringLiteral("^/([A-Za-z])/")}; // the PDF way to write C:/
+    name.replace(drive, QStringLiteral("\\1:/"));
+    const QString file = QDir::cleanPath(QFileInfo{path_}.absoluteDir().absoluteFilePath(name));
+    return QFileInfo{file}.isFile() ? made("pdf", file) : made("missing", QFileInfo{name}.fileName());
+}
+
 void BookmarkModel::writeNext() {
     if (writing_ || writes_.empty() || !service_) return;
     writing_ = true;
     emit historyChanged();
-    auto next = std::move(writes_.front());
-    writes_.erase(writes_.begin());
     const auto generation = generation_;
-    const auto expected = next.expectedRevision;
-    service_->write(documentId_, expected, std::move(next.change), this,
+    const auto expected = writes_.front().expectedRevision;
+    service_->write(documentId_, expected, writes_.front().change, this,
                     [this, generation, expected](BookmarkWriteResult written) {
                         if (generation != generation_ || !editor_) return;
                         writing_ = false;
+                        if (!written.ok && written.reason == "storageError") {
+                            // The disk may be full for a while: the edits stay, and are tried again.
+                            setNotStored(true);
+                            retry_.start();
+                            emit historyChanged();
+                            if (const auto dropped = std::exchange(queuedSave_, std::nullopt)) dropSave(*dropped, QStringLiteral("notStored"));
+                            return;
+                        }
                         if (!written.ok || written.revision != expected + 1) {
                             recoverFromFailedWrite(QString::fromStdString(
                                 written.ok ? std::string{"revisionConflict"} : written.reason));
                             return;
                         }
+                        writes_.erase(writes_.begin());
+                        setNotStored(false);
                         writeNext();
                         emit historyChanged();
                         startQueuedSave();
@@ -1056,6 +1118,7 @@ void BookmarkModel::writeNext() {
 void BookmarkModel::recoverFromFailedWrite(const QString& reason) {
     // Drop the queued changes and show exactly what is stored.
     writes_.clear();
+    setNotStored(false);
     if (const auto dropped = std::exchange(queuedSave_, std::nullopt)) dropSave(*dropped, QStringLiteral("overlayChanged"));
     const auto generation = ++generation_;
     recovering_ = true; // an edit made now would be lost when the stored list arrives

@@ -169,21 +169,32 @@ void ReaderController::closeAt(int index) {
     const auto id = model_.sessions().at(static_cast<std::size_t>(index)).id;
     if (const auto held = held_.find(id); held != held_.end()) {
         held->second = true;
+        emit closeWaiting(id);
         return;
     }
     cancelPending(id);
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
-    beginResetModel();
+    beginRemoveRows({}, index, index);
     const bool closed = model_.close(id);
     Q_ASSERT(closed);
-    endResetModel();
+    endRemoveRows();
     if (model_.sessions().empty()) libraryVisible_ = true;
     refreshModel(previousActive, previousCount);
     saveSessions();
 }
 
 void ReaderController::holdOpen(quint64 sessionId) { held_.try_emplace(sessionId, false); }
+
+void ReaderController::announceHeld() {
+    std::vector<std::uint64_t> ids;
+    for (const auto& [id, asked] : held_) ids.push_back(id);
+    for (const auto id : ids) emit closeWaiting(id);
+}
+
+void ReaderController::cancelClose() {
+    for (auto& [id, asked] : held_) asked = false;
+}
 
 void ReaderController::letClose(quint64 sessionId, bool saved) {
     const auto held = held_.find(sessionId);
@@ -316,11 +327,13 @@ void ReaderController::beginOpen(const QString& sourcePath) {
     const QFileInfo fileInfo{sourcePath};
     const int previousActive = activeIndex();
     const int previousCount = rowCount();
-    beginResetModel();
-    const auto result = model_.beginOpen(
-        toPath(sourcePath), toUtf8(normalizedSourceKey(sourcePath)), toUtf8(fileInfo.completeBaseName()));
+    const std::string key = toUtf8(normalizedSourceKey(sourcePath));
+    // The other tabs keep their views, comments and running saves.
+    const bool isNew = std::ranges::find(model_.sessions(), key, &atlas::reader::Session::sourceKey) == model_.sessions().end();
+    if (isNew) beginInsertRows({}, previousCount, previousCount);
+    const auto result = model_.beginOpen(toPath(sourcePath), key, toUtf8(fileInfo.completeBaseName()));
     libraryVisible_ = false;
-    endResetModel();
+    if (isNew) endInsertRows();
     if (result.needsOpen) launchOpen(result.sessionId, result.revision, sourcePath);
     refreshModel(previousActive, previousCount);
     saveSessions();

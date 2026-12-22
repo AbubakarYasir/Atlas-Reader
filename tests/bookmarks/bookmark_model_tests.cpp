@@ -8,6 +8,7 @@
 #include "app/bookmarks/BookmarkService.h"
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "app/storage/SqliteProfile.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -15,6 +16,8 @@
 #include <QUrl>
 #include <QVariantMap>
 #include <QTimer>
+#include <QFileInfo>
+#include <QDir>
 #include <QSemaphore>
 
 #include <atomic>
@@ -629,6 +632,76 @@ void checkQueuedWritesAndRecovery() {
     require(check.load("doc").nodes.size() == 40, "Saves queued when the tab closed are not lost.");
 }
 
+void runSql(const Profile& profile, const char* sql) {
+    sqlite3* db = nullptr;
+    require(sqlite3_open(atlas::storage::pathToUtf8(profile.database).c_str(), &db) == SQLITE_OK, "open");
+    atlas::storage::execute(db, sql);
+    sqlite3_close(db);
+}
+
+// A full disk: edits stay on screen and are stored when it has room again.
+void checkStorageFailure() {
+    Profile profile;
+    BookmarkService service{profile.database};
+    BookmarkModel model;
+    model.setService(&service);
+    model.attach(qpath(profile.book), outline());
+    waitFor([&] { return model.status() == QStringLiteral("editable"); }, "the overlay");
+    runSql(profile, "CREATE TRIGGER full BEFORE UPDATE ON bookmark_overlays BEGIN SELECT RAISE(ABORT, 'full'); END");
+    QString saveAnswer;
+    QObject::connect(&model, &BookmarkModel::saveFinished, [&](bool, const QString& reason, bool, int, int, int) { saveAnswer = reason; });
+    model.rename(0, QStringLiteral("Kept"));
+    model.addBookmark(-1, false, QStringLiteral("And this"), at(1, 0.2));
+    model.save(false);
+    waitFor([&] { return model.notStored(); }, "the failed write");
+    require(saveAnswer == QStringLiteral("notStored") && !model.saving(), "The save says why it did not run.");
+    require(titleAt(model, 0) == QStringLiteral("Kept") && model.canUndo() && model.editable(), "Nothing is taken back.");
+    runSql(profile, "DROP TRIGGER full");
+    model.retryStore();
+    waitFor([&] { return !model.notStored() && !model.busy(); }, "the second try");
+    atlas::bookmarks::SqliteBookmarkOverlay check{profile.database};
+    const auto stored = check.load("doc");
+    int found = 0;
+    for (const auto& node : stored.nodes) found += node.title == "Kept" || node.title == "And this";
+    require(found == 2, "Both edits are stored.");
+}
+
+// Bookmarks that open something else than a page.
+void checkActions() {
+    Profile profile;
+    BookmarkService service{profile.database};
+    BookmarkModel model;
+    model.setService(&service);
+    QFile other{QFileInfo{qpath(profile.book)}.absoluteDir().filePath(QStringLiteral("other.pdf"))};
+    require(other.open(QIODevice::WriteOnly) && other.write("x") == 1, "another file");
+    other.close();
+    const std::pair<const char*, std::pair<const char*, const char*>> cases[] = {
+        {"uri", {"https://example.org/a", "uri"}}, {"uri", {"javascript:alert(1)", "blocked"}}, {"uri", {"file:///c:/x.exe", "blocked"}},
+        {"named", {"NextPage", "named"}}, {"named", {"Print", "blocked"}}, {"file", {"other.pdf", "pdf"}}, {"file", {"gone.pdf", "missing"}},
+        {"file", {"run.exe", "blocked"}}, {"file", {"\\\\server\\share\\a.pdf", "blocked"}}, {"file", {"//server/share/a.pdf", "blocked"}},
+        {"other", {"", "blocked"}}};
+    QVariantList list;
+    for (const auto& [kind, rest] : cases) {
+        list.push_back(QVariantMap{{QStringLiteral("title"), QStringLiteral("b%1").arg(list.size())}, {QStringLiteral("page"), -1},
+                                   {QStringLiteral("key"), QString::number(list.size())}, {QStringLiteral("parentKey"), QString{}},
+                                   {QStringLiteral("position"), static_cast<int>(list.size())},
+                                   {QStringLiteral("action"), QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(kind)},
+                                                                          {QStringLiteral("target"), QString::fromLatin1(rest.first)}}}});
+    }
+    list.push_back(QVariantMap{{QStringLiteral("title"), QStringLiteral("heading")}, {QStringLiteral("page"), -1},
+                               {QStringLiteral("key"), QString::number(list.size())}, {QStringLiteral("parentKey"), QString{}},
+                               {QStringLiteral("position"), static_cast<int>(list.size())}});
+    model.attach(qpath(profile.book), list);
+    waitFor([&] { return model.status() == QStringLiteral("editable"); }, "the overlay");
+    int row = 0;
+    for (const auto& [kind, rest] : cases) {
+        require(model.actionOf(row).value(QStringLiteral("kind")).toString() == QLatin1String(rest.second),
+                std::string{kind} + " " + rest.first + " gives " + model.actionOf(row).value(QStringLiteral("kind")).toString().toStdString());
+        ++row;
+    }
+    require(model.actionOf(row).isEmpty(), "A heading does nothing.");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -636,6 +709,8 @@ int main(int argc, char** argv) {
     try {
         checkOutlineConversion();
         checkEditing();
+        checkStorageFailure();
+        checkActions();
         checkAddMany();
         checkExchange();
         checkAsyncExchange();

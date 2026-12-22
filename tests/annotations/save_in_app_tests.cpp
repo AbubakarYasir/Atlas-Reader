@@ -5,6 +5,7 @@
 
 #include "app/bookmarks/BookmarkModel.h"
 #include "app/document/QpdfAnnotationReader.h"
+#include "app/storage/SqliteProfile.h"
 
 #include <QCryptographicHash>
 #include <QFontDatabase>
@@ -158,7 +159,7 @@ void checkRepliesAndCopies() {
         const QString copy = r.folder.filePath(flatten ? QStringLiteral("flat.pdf") : QStringLiteral("copy.pdf"));
         const int had = s.copies;
         s.bookmarks.saveCopy(QUrl::fromLocalFile(copy), false, r.notes.get(), flatten);
-        require(r.notes->editable() || r.notes->status() == QStringLiteral("saving"), "A copy does not hold up the book for long.");
+        require(r.notes->canEdit(), "A copy does not hold up the book for long.");
         waitFor([&] { return s.copies > had; }, "the copy");
         require(s.ok, "Copied: " + s.reason.toStdString());
         require(s.read(copy).annotations.size() == (flatten ? 0U : 2U), "The copy has the comments, or has them in its pages.");
@@ -201,6 +202,67 @@ void checkClosedDuringSave() {
     require(r.controller->rowCount() == 0, "Saved, it closes.");
 }
 
+// Another save or a copy asked for while the saved comments are still being read,
+// and words typed in that time.
+void checkAskedAgainTooSoon() {
+    SavingReader s;
+    Reader& r = s.r;
+    r.pen(View::PencilTool, Qt::blue, 8);
+    r.drag({r.at(0.2, 0.4), r.at(0.6, 0.4)});
+    const QString id = QString::fromStdString(r.notes->editor().all().front()->id);
+    const QString copy = r.folder.filePath(QStringLiteral("copy.pdf"));
+    bool held = true;
+    QObject::connect(&s.bookmarks, &BookmarkModel::saveFinished, r.view, [&, asked = false](bool, const QString&, bool, int, int, int) mutable {
+        if (std::exchange(asked, true)) return;
+        s.bookmarks.saveCopy(QUrl::fromLocalFile(copy), false, r.notes.get(), false);
+        held = held && r.notes->status() == QStringLiteral("saving");
+        s.bookmarks.save(false, r.notes.get());
+        held = held && r.notes->status() == QStringLiteral("saving") && !r.notes->editable();
+        require(r.notes->setContents(id, QStringLiteral("كتب أثناء الحفظ")), "Words are taken during a save.");
+        r.notes->reply(id, QStringLiteral("and a reply"));
+        r.view->addText(0, 0.3, 0.7, QStringLiteral("typed"), 12);
+    });
+    s.bookmarks.save(false, r.notes.get());
+    waitFor([&] { return s.finished > 0 && !r.notes->isSaving() && !s.bookmarks.saving() && r.notes->count() == 3; }, "the words");
+    require(held, "Neither lets go of the running save.");
+    require(r.notes->info(id).value(QStringLiteral("contents")).toString() == QStringLiteral("كتب أثناء الحفظ"), "The note has the words.");
+    s.save();
+    require(s.ok && s.read(s.pdf).annotations.size() == 3, "And the next save writes them: " + s.reason.toStdString());
+}
+
+// The first line of a book, still being drawn when Save is pressed, counts.
+void checkOnlyAnUnfinishedLine() {
+    SavingReader s;
+    Reader& r = s.r;
+    r.pen(View::PencilTool, Qt::blue, 8);
+    r.mouse(QEvent::MouseButtonPress, r.at(0.2, 0.6));
+    for (int i = 1; i <= 8; ++i) r.mouse(QEvent::MouseMove, r.at(0.2 + 0.05 * i, 0.6));
+    require(r.notes->saveCounts().value(QStringLiteral("added")).toInt() == 0, "Nothing yet.");
+    r.notes->finishDrawing();
+    require(r.notes->saveCounts().value(QStringLiteral("added")).toInt() == 1, "Now it is a comment.");
+    s.save();
+    require(s.ok && s.read(s.pdf).annotations.size() == 1, "It is in the PDF.");
+}
+
+// The comments cannot be read back after a save: the page shows them once.
+void checkUnreadableAfterSave() {
+    SavingReader s;
+    Reader& r = s.r;
+    r.pen(View::MarkerTool, Qt::yellow, 12);
+    r.drag({r.at(0.2, 0.4), r.at(0.6, 0.4)});
+    QObject::connect(&s.bookmarks, &BookmarkModel::saveFinished, r.view, [&] {
+        sqlite3* db = nullptr;
+        require(sqlite3_open(r.folder.filePath(QStringLiteral("library.sqlite3")).toUtf8().constData(), &db) == SQLITE_OK, "open");
+        atlas::storage::execute(db, "ALTER TABLE annotation_pdf_versions RENAME TO gone");
+        sqlite3_close(db);
+    });
+    s.bookmarks.save(false, r.notes.get());
+    waitFor([&] { return s.finished > 0 && !r.notes->isSaving(); }, "the save");
+    require(s.ok && r.notes->status() == QStringLiteral("storageError") && r.notes->editor().all(true).empty(),
+            "Atlas draws nothing over the page.");
+    require(s.read(s.pdf).annotations.size() == 1, "The line is in the PDF.");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -211,7 +273,8 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"while drawing", checkSaveWhileDrawing}, {"failed", checkFailedSave},
                                                          {"copies", checkRepliesAndCopies}, {"reopened", checkReopenedDuringSave},
-                                                         {"closed", checkClosedDuringSave}};
+                                                         {"closed", checkClosedDuringSave}, {"asked again", checkAskedAgainTooSoon},
+                                                         {"first line", checkOnlyAnUnfinishedLine}, {"unreadable", checkUnreadableAfterSave}};
     for (const auto& [name, check] : checks) {
         try {
             check();

@@ -110,6 +110,7 @@ void AnnotationDocument::detach() {
     ++generation_;
     writing_ = false;
     saveReady_ = {};
+    later_.clear();
     afterSave_ = false;
     retry_.stop();
     const QSet<int> pages = pagesOf([this] {
@@ -134,14 +135,23 @@ void AnnotationDocument::detach() {
 void AnnotationDocument::opened(AnnotationOpenResult result) {
     using Status = AnnotationOpenResult::Status;
     const bool ownSave = std::exchange(afterSave_, false);
-    if (result.status == Status::storageError) {
-        setStatus(QStringLiteral("storageError"));
-        continueSave();
-        return;
-    }
     AnnotationEditor editor{documentId_};
-    if (!editor.load(std::move(result.stored)).ok) {
-        setStatus(QStringLiteral("storageError"), QStringLiteral("damaged"));
+    const bool unread = result.status == Status::storageError;
+    if (unread || !editor.load(std::move(result.stored)).ok) {
+        if (ownSave) {
+            // They are in the PDF now, and its pages show them. Drawing the old list
+            // over those pages would show every comment twice.
+            QSet<int> pages;
+            for (const auto& [id, page] : pageOf_) pages.insert(page);
+            editor_ = AnnotationEditor{documentId_};
+            pageOf_.clear();
+            select({});
+            emit pagesChanged(pages);
+            emit historyChanged();
+            emit changed();
+        }
+        setStatus(QStringLiteral("storageError"), unread ? QString{} : QStringLiteral("damaged"));
+        doLater();
         continueSave();
         return;
     }
@@ -169,6 +179,7 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
         emit pdfFollowed(static_cast<int>(result.added), static_cast<int>(result.updated + result.returned),
                          static_cast<int>(result.removed), static_cast<int>(result.conflicts));
     }
+    doLater();
     continueSave();
 }
 
@@ -230,7 +241,7 @@ void AnnotationDocument::flush() {
 }
 
 bool AnnotationDocument::allowed() {
-    if (status_ == QStringLiteral("saving")) emit refused(status_);
+    if (isSaving()) emit refused(QStringLiteral("saving"));
     return editable();
 }
 
@@ -294,14 +305,27 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
 }
 
 bool AnnotationDocument::setContents(const QString& id, const QString& text) {
+    if (afterSave([this, id, text] { setContents(id, text); })) return true;
     return allowed() && finish(editor_.setContents(utf8(id), utf8(text)));
 }
 
 bool AnnotationDocument::setText(const std::string& id, const QString& text, const Rect& box, float fontSize) {
+    if (afterSave([this, id, text, box, fontSize] { setText(id, text, box, fontSize); })) return true;
     return allowed() && finish(editor_.setText(id, utf8(text), box, fontSize));
 }
 
+bool AnnotationDocument::afterSave(std::function<void()> edit) {
+    if (!isSaving()) return false;
+    later_.push_back(std::move(edit));
+    return true;
+}
+
+void AnnotationDocument::doLater() {
+    for (const auto& edit : std::exchange(later_, {})) edit();
+}
+
 QString AnnotationDocument::reply(const QString& id, const QString& text) {
+    if (afterSave([this, id, text] { reply(id, text); })) return {};
     const Annotation* parent = editor_.find(utf8(id));
     if (parent == nullptr || text.trimmed().isEmpty()) return {};
     Annotation answer;
@@ -528,7 +552,7 @@ QVariantMap AnnotationDocument::saveCounts() const {
 }
 
 void AnnotationDocument::beginSave(SaveReady ready) {
-    if (saveReady_ || status_ == QStringLiteral("saving")) {
+    if (isSaving()) {
         SaveSnapshot busy;
         busy.refusal = "busy";
         ready(std::move(busy));
@@ -536,6 +560,7 @@ void AnnotationDocument::beginSave(SaveReady ready) {
     }
     emit aboutToSave();
     saveReady_ = std::move(ready);
+    emit statusChanged(); // nothing new is drawn while the last changes are stored
     store(); // also tries again what could not be stored earlier
     continueSave();
 }
@@ -544,7 +569,10 @@ void AnnotationDocument::continueSave() {
     if (!saveReady_ || writing_ || dragging_ || editor_.isErasing() || status_ == QStringLiteral("loading")) return;
     const auto answer = [this](std::optional<SaveSnapshot> work) {
         const SaveReady ready = std::exchange(saveReady_, {});
+        emit statusChanged();
+        const QPointer<AnnotationDocument> self{this};
         ready(std::move(work));
+        if (self && !isSaving()) doLater();
     };
     if (status_ != QStringLiteral("ready")) {
         if (unsavedCount() == 0) return answer(std::nullopt);
@@ -561,6 +589,7 @@ void AnnotationDocument::endSave(bool pdfChanged) {
     const bool saving = status_ == QStringLiteral("saving");
     if (!pdfChanged) {
         if (saving) setStatus(QStringLiteral("ready"));
+        if (!isSaving()) doLater();
         return;
     }
     if (!service_ || (!saving && status_ != QStringLiteral("pdfUnread"))) return;

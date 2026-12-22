@@ -8,6 +8,7 @@ Item {
     readonly property var currentTab: tabStack.currentTab
 
     signal linkConfirmRequested(string url)
+    signal unstoredCloseRequested(var tab)
     signal toastRequested(string text)
     signal preferencesRequested()
     signal preferencesPageRequested(string page)
@@ -37,6 +38,7 @@ Item {
                 }
                 onReadyChanged: if (ready) preferences.addRecentFile(sourcePath)
                 onLinkConfirmRequested: (url) => reader.linkConfirmRequested(url)
+                onUnstoredCloseRequested: (tab) => reader.unstoredCloseRequested(tab)
                 onToastRequested: (text) => reader.toastRequested(text)
                 onPreferencesRequested: reader.preferencesRequested()
                 onPreferencesPageRequested: (page) => reader.preferencesPageRequested(page)

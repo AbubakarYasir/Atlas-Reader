@@ -59,6 +59,10 @@ public:
     // A book being saved closes when its save is done, or stays when that failed.
     Q_INVOKABLE void holdOpen(quint64 sessionId);
     Q_INVOKABLE void letClose(quint64 sessionId, bool saved);
+    // Atlas is asked to close: closeWaiting says which books hold it open.
+    Q_INVOKABLE void announceHeld();
+    // The reader changed their mind: held books stay open once they are free.
+    Q_INVOKABLE void cancelClose();
     [[nodiscard]] bool held() const { return !held_.empty(); }
     // Foxit tab context menu.
     Q_INVOKABLE void closeOthers(int index);
@@ -92,6 +96,7 @@ public:
 
 signals:
     void released(bool saved);
+    void closeWaiting(quint64 sessionId); // closing it was asked for while it is held
     void activeIndexChanged();
     void countChanged();
     void restoreEnabledChanged();

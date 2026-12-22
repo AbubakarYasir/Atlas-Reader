@@ -19,6 +19,7 @@ Rectangle {
     required property var view          // ReaderViewport
     required property var bookmarks     // BookmarkModel
     signal toastRequested(string text)
+    signal linkRequested(string url)
     signal autoCreateRequested()
     signal exportRequested()
     signal importRequested()
@@ -72,8 +73,20 @@ Rectangle {
     }
     function go(row) {
         const data = rowData(row)
-        if (data.page === undefined || data.page < 0) return
+        if (data.page === undefined) return
+        if (data.page < 0) { act(bookmarks.actionOf(row)); return }
         view.goToNormalized(data.page, data.fx, data.fy)
+    }
+    // A bookmark that opens something else than a page of this book.
+    function act(action) {
+        if (action.kind === "uri") linkRequested(action.target)
+        else if (action.kind === "pdf") readerController.openLocalPath(action.target)
+        else if (action.kind === "missing") toastRequested(I18n.t("bookmarks.action.missing", action.target))
+        else if (action.kind === "blocked") toastRequested(I18n.t("bookmarks.action.blocked"))
+        else if (action.target === "NextPage") view.nextPage()
+        else if (action.target === "PrevPage") view.previousPage()
+        else if (action.target === "FirstPage") view.firstPage()
+        else if (action.target === "LastPage") view.lastPage()
     }
     function startRename(row) {
         if (!canEdit || row < 0) return
@@ -337,6 +350,7 @@ Rectangle {
                 AtlasButton {
                     visible: reconcileNotice.info.held === "largeRemoval"
                     text: I18n.t("reconcile.follow")
+                    enabled: panel.bookmarks.editable && !panel.bookmarks.busy
                     onClicked: panel.bookmarks.followPdf()
                 }
             }
@@ -686,7 +700,7 @@ Rectangle {
         readonly property bool hasRow: row >= 0 && data.nodeId !== undefined
         readonly property var moves: row >= 0 ? panel.bookmarks.moveOptions(row) : ({})
         readonly property bool frozen: data.storage === "locally_hidden" || data.storage === "conflict"
-        AtlasMenuItem { text: I18n.t("bookmarks.goTo"); enabled: rowMenu.hasRow && rowMenu.data.page >= 0; onTriggered: panel.go(rowMenu.row) }
+        AtlasMenuItem { text: I18n.t("bookmarks.goTo"); enabled: rowMenu.hasRow && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined); onTriggered: panel.go(rowMenu.row) }
         // N5.4 conflicts: the reader decides.
         AtlasMenuItem {
             text: I18n.t("reconcile.keepMine")

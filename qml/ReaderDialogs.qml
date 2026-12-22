@@ -27,6 +27,12 @@ Item {
         linkDialog.url = url
         linkDialog.open()
     }
+    // Closing was asked for while changes could not be stored on this PC.
+    signal closeCancelled()
+    function askUnstored(tab) {
+        if (unstoredDialog.tabs.indexOf(tab) < 0) unstoredDialog.tabs = unstoredDialog.tabs.concat([tab])
+        unstoredDialog.open()
+    }
     function showToast(text) {
         toast.text = text
         toast.open()
@@ -203,6 +209,58 @@ Item {
                             dialogs.showToast(I18n.t("link.blocked"))
                         linkDialog.close()
                     }
+                }
+            }
+        }
+    }
+
+    // ---- changes that could not be stored (a full disk, a locked profile)
+    DialogFrame {
+        id: unstoredDialog
+        property var tabs: []
+        property bool answered: false
+        // Stored after all: closing goes on by itself.
+        readonly property bool settled: tabs.every(tab => !tab || !tab.unstored)
+        onSettledChanged: if (settled && opened) { answered = true; close() }
+        width: Math.min(480, dialogs.width - 40)
+        closePolicy: Popup.CloseOnEscape
+        onOpened: { answered = false; tryAgain.forceActiveFocus() }
+        onClosed: {
+            tabs = []
+            if (answered) return
+            readerController.cancelClose()
+            dialogs.closeCancelled()
+        }
+        contentItem: ColumnLayout {
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: I18n.t("unstored.title")
+            Accessible.description: I18n.t("unstored.body")
+            spacing: Theme.md
+            Title { text: I18n.t("unstored.title") }
+            Label {
+                Layout.fillWidth: true
+                text: I18n.t("unstored.body")
+                color: Theme.ink
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                AtlasButton {
+                    text: I18n.t("unstored.close")
+                    onClicked: {
+                        const ids = unstoredDialog.tabs.filter(tab => tab).map(tab => tab.sessionId)
+                        unstoredDialog.answered = true
+                        unstoredDialog.close()
+                        for (const id of ids) readerController.letClose(id, true)
+                    }
+                }
+                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
+                AtlasButton {
+                    id: tryAgain
+                    kind: "primary"
+                    text: I18n.t("unstored.tryAgain")
+                    onClicked: { for (const tab of unstoredDialog.tabs) if (tab) tab.retryStore() }
                 }
             }
         }

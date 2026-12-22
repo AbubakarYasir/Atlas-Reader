@@ -22,6 +22,8 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <QTimer>
+
 #include <memory>
 #include <atomic>
 #include <unordered_map>
@@ -52,6 +54,7 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     // N5.4: Save into the PDF (ADR-0009).
     Q_PROPERTY(bool saving READ saving NOTIFY statusChanged)
+    Q_PROPERTY(bool notStored READ notStored NOTIFY storedChanged) // the last write failed; it is tried again
     Q_PROPERTY(bool exchanging READ exchanging NOTIFY statusChanged)
     Q_PROPERTY(int unsavedCount READ unsavedCount NOTIFY countsChanged)
     Q_PROPERTY(QString undoKind READ undoKind NOTIFY historyChanged)
@@ -108,6 +111,12 @@ public:
     [[nodiscard]] bool exchanging() const { return exchanging_; }
     [[nodiscard]] bool busy() const;
     [[nodiscard]] bool saving() const { return saving_ || queuedSave_.has_value(); }
+    [[nodiscard]] bool notStored() const { return notStored_; }
+    Q_INVOKABLE void retryStore() { writeNext(); }
+    // What a bookmark that goes to no page does: {} for nothing, or {kind, target}:
+    // "uri" (a web or email address), "named" (NextPage, PrevPage, FirstPage, LastPage),
+    // "pdf" (a file that is there), "missing" (its name), "blocked".
+    Q_INVOKABLE QVariantMap actionOf(int row) const;
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] QString documentId() const { return QString::fromStdString(libraryId_); }
     [[nodiscard]] bool canUndo() const;
@@ -226,6 +235,7 @@ signals:
     // A write failed and the panel now shows what is stored.
     void reloaded(const QString& reason);
     // ok, or a stable reason (SafeSaveOutcome); pdfChanged when the file was replaced.
+    void storedChanged();
     void saveFinished(bool ok, const QString& reason, bool pdfChanged, int added, int changed, int removed);
     void copySaved(bool ok, const QString& reason, const QString& path);
     void recoveryResolved(const QString& result);
@@ -295,6 +305,9 @@ private:
         bookmarks::OverlayChangeSet change;
     };
     std::vector<PendingWrite> writes_;
+    void setNotStored(bool failed);
+    bool notStored_{false};
+    QTimer retry_;
     bool saving_{false};
     bool recovering_{false}; // reading back what is stored after a failed write
     quint64 attached_{0};    // counts books, so a copy still answers after a failed write

@@ -654,6 +654,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     QDir backups{recoveryFolder};
     const auto copies = backups.entryList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name | QDir::Reversed);
     for (qsizetype i = 3; i < copies.size(); ++i) backups.remove(copies.at(i));
+    out.outline = *finalOutline;
     out.disposition = SaveDisposition::saved;
     out.ok = true;
     return out;

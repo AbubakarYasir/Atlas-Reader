@@ -16,6 +16,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Export can no longer write over the PDF that is open, and keeps each bookmark under the right parent. Import keeps the shape of deep trees. "Replace existing bookmarks" removes all the old ones.
 - Notes and tags on a bookmark are kept when another program removes that bookmark from the PDF.
 - Text in PDFs that forbid copying can no longer be copied.
+- Saving works in books whose objects are packed together, as most programs write them, and in books with a line break inside a bookmark title. Large tagged books show their bookmarks again.
+- A bookmark that opens a web page, an email address or another PDF now does so when clicked. Programs, scripts and files on other computers are never opened.
+- When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
 **Reading**
 

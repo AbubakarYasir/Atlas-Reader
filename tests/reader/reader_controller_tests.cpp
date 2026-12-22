@@ -186,6 +186,33 @@ int main(int argc, char* argv[]) {
             require(disabled.rowCount() == 1, "Reader open must not accept network URLs.");
         }
 
+        {
+            // Opening or closing one book leaves the other tabs alone: a reset would
+            // rebuild them all, and a save running in one would never be answered.
+            atlas::app::ReaderController tabs{toPath(temp.filePath(QStringLiteral("tabs")))};
+            int resets = 0, inserted = 0;
+            QList<int> removed;
+            QObject::connect(&tabs, &QAbstractItemModel::modelReset, [&] { ++resets; });
+            QObject::connect(&tabs, &QAbstractItemModel::rowsInserted, [&] { ++inserted; });
+            QObject::connect(&tabs, &QAbstractItemModel::rowsRemoved, [&](const QModelIndex&, int first, int) { removed << first; });
+            tabs.openLocalFile(QUrl::fromLocalFile(simplePdf));
+            tabs.openLocalFile(QUrl::fromLocalFile(passwordPdf));
+            tabs.openLocalFile(QUrl::fromLocalFile(simplePdf)); // already open: only comes to the front
+            require(tabs.rowCount() == 2 && tabs.activeIndex() == 0 && inserted == 2, "Two books, two new tabs.");
+            const auto id = tabs.data(tabs.index(1), atlas::app::ReaderController::SessionIdRole).toULongLong();
+            QList<qulonglong> waiting;
+            QObject::connect(&tabs, &atlas::app::ReaderController::closeWaiting, [&](quint64 which) { waiting << which; });
+            tabs.holdOpen(id);
+            tabs.closeAt(1);
+            tabs.announceHeld();
+            require(tabs.rowCount() == 2 && waiting == QList<qulonglong>{id, id}, "A held book says it is waiting.");
+            tabs.cancelClose();
+            tabs.letClose(id, true);
+            require(tabs.rowCount() == 2, "Changing one's mind keeps it open.");
+            tabs.closeAt(0);
+            require(tabs.rowCount() == 1 && removed == QList<int>{0} && resets == 0, "Only the closed tab goes.");
+        }
+
         for (int iteration = 0; iteration < 12; ++iteration) {
             const QString cancellationProfile = temp.filePath(QStringLiteral("cancel-%1").arg(iteration));
             {

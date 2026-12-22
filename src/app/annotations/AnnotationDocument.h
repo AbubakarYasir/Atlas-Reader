@@ -57,8 +57,10 @@ public:
     [[nodiscard]] QString path() const { return path_; }
     [[nodiscard]] QString status() const { return status_; }
     [[nodiscard]] QString statusReason() const { return statusReason_; }
-    [[nodiscard]] bool editable() const { return status_ == QStringLiteral("ready") || status_ == QStringLiteral("pdfUnread"); }
-    [[nodiscard]] bool canEdit() const { return editable() || status_ == QStringLiteral("saving"); }
+    [[nodiscard]] bool editable() const { return !saveReady_ && (status_ == QStringLiteral("ready") || status_ == QStringLiteral("pdfUnread")); }
+    // From the moment Save is asked for until the saved comments are here.
+    [[nodiscard]] bool isSaving() const { return saveReady_ || status_ == QStringLiteral("saving"); }
+    [[nodiscard]] bool canEdit() const { return editable() || isSaving(); }
     [[nodiscard]] bool notStored() const { return notStored_; }
     [[nodiscard]] bool canUndo() const { return editable() && editor_.canUndo(); }
     [[nodiscard]] bool canRedo() const { return editable() && editor_.canRedo(); }
@@ -118,6 +120,12 @@ public:
     void dragBy(double dx, double dy);
     void dragTo(const annotations::Rect& from, const annotations::Rect& to);
     void endDrag(bool keep);
+    // Words finished during a save are not lost: they are added when it is done.
+    // False when there is no save to wait for.
+    bool afterSave(std::function<void()> edit);
+    // What is being drawn becomes a comment now (before counting what to save).
+    Q_INVOKABLE void finishDrawing() { emit aboutToSave(); }
+    Q_INVOKABLE void retryStore() { store(); }
     [[nodiscard]] bool isDragging() const { return dragging_; }
     bool beginErase(int page, double radius, annotations::PageSize size, bool partial);
     void extendErase(std::span<const annotations::Point> path);
@@ -169,6 +177,8 @@ private:
     bool notStored_{false};
     bool showAll_{true};
     QTimer retry_;
+    std::vector<std::function<void()>> later_; // see afterSave
+    void doLater();
     SaveReady saveReady_; // waits for the last changes to be stored
     bool afterSave_{false}; // the PDF changed because Atlas saved it
 };

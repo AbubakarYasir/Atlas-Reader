@@ -514,7 +514,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
     annotations_->clearSelection();
     if (!page) return true;
     if (!annotations_->editable()) {
-        emit annotations_->refused(annotations_->status());
+        emit annotations_->refused(annotations_->isSaving() ? QStringLiteral("saving") : annotations_->status());
         return true;
     }
     gesturePage_ = *page;
@@ -825,7 +825,7 @@ void ReaderViewport::markWhenSelected() {
     const int tool = markupPending_ >= 0 ? markupPending_ : tool_;
     markupPending_ = -1;
     if (!annotations_) return;
-    if (!annotations_->editable()) emit annotations_->refused(annotations_->status());
+    if (!annotations_->editable()) emit annotations_->refused(annotations_->isSaving() ? QStringLiteral("saving") : annotations_->status());
     else if (selectionRects_.isEmpty()) emit annotations_->refused(QStringLiteral("noText"));
     else if (markSelection(tool)) toolDone();
 }
@@ -893,6 +893,9 @@ Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text
 
 QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize) {
     if (!annotations_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount() || text.trimmed().isEmpty()) return {};
+    if (annotations_->afterSave([self = QPointer<ReaderViewport>{this}, page, fx, fy, text, fontSize] {
+            if (self) self->addText(page, fx, fy, text, fontSize);
+        })) return {};
     Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
     typed.opacity = 1;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));

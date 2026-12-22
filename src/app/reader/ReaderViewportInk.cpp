@@ -74,7 +74,8 @@ QCursor textPointer(const QUrl& tool, double dpr) {
         QPixmap icon{iconSide, iconSide};
         icon.fill(Qt::transparent);
         QPainter painter{&icon};
-        QSvgRenderer{QQmlFile::urlToLocalFileOrQrc(tool)}.render(&painter, QRectF{0, 0, double(iconSide), double(iconSide)});
+        if (!tool.isEmpty()) // the picture comes right after the tool
+            QSvgRenderer{QQmlFile::urlToLocalFileOrQrc(tool)}.render(&painter, QRectF{0, 0, double(iconSide), double(iconSide)});
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
         painter.fillRect(icon.rect(), color);
         return icon;
@@ -986,20 +987,10 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
             annotations_->extendErase(path);
         }
         break;
-    case NoteTool: {
-        const PageSize size = pageSize(*page);
-        Annotation note = styled(Kind::note, *page);
-        const double left = std::clamp(gestureStart_.x, 0.0, std::max(0.0, 1 - noteSide / size.width));
-        const double top = std::clamp(gestureStart_.y, 0.0, std::max(0.0, 1 - noteSide / size.height));
-        note.rect = {left, top, left + noteSide / size.width, top + noteSide / size.height};
-        const std::string id = annotations_->add(std::move(note));
-        if (!id.empty()) {
-            annotations_->select({id});
-            emit noteRequested(QString::fromStdString(id));
-        }
+    case NoteTool:
+        addNote(static_cast<int>(*page), gestureStart_.x, gestureStart_.y);
         toolDone();
         break;
-    }
     case TypewriterTool:
         emit typingRequested(static_cast<int>(*page), gestureStart_.x, gestureStart_.y, at.x(), at.y());
         break;
@@ -1639,6 +1630,19 @@ QVariantMap ReaderViewport::pasteSpot(qreal x, qreal y) const {
     const Point p = toFraction(*page, at);
     // Room for a few words before the edge.
     return {{QStringLiteral("page"), static_cast<int>(*page)}, {QStringLiteral("fx"), std::clamp(p.x, 0.02, 0.8)}, {QStringLiteral("fy"), std::clamp(p.y, 0.02, 0.95)}};
+}
+
+void ReaderViewport::addNote(int page, qreal fx, qreal fy) {
+    if (!annotations_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return;
+    const PageSize size = pageSize(static_cast<std::size_t>(page));
+    Annotation note = styled(Kind::note, static_cast<std::size_t>(page));
+    const double left = std::clamp(fx, 0.0, std::max(0.0, 1 - noteSide / size.width));
+    const double top = std::clamp(fy, 0.0, std::max(0.0, 1 - noteSide / size.height));
+    note.rect = {left, top, left + noteSide / size.width, top + noteSide / size.height};
+    const std::string id = annotations_->add(std::move(note));
+    if (id.empty()) return;
+    annotations_->select({id});
+    emit noteRequested(QString::fromStdString(id));
 }
 
 void ReaderViewport::markSearchHits(const QVariantList& leftOut) {

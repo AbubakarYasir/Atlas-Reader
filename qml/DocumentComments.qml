@@ -150,6 +150,13 @@ Item {
         addTyped("typewriter", spot.page, Qt.rect(spot.fx, spot.fy, 0, 0), Qt.point(0, 0), text, preferences.toolStyles.typewriter.fontSize)
         return true
     }
+    function addNote(x, y) {
+        const spot = view.pasteSpot(x, y)
+        if (spot.page === undefined) return
+        useStyle("note")
+        view.addNote(spot.page, spot.fx, spot.fy)
+        useStyle(CommentTools.styleOf(view.tool))
+    }
     // tool: "typewriter", "textbox" or "callout", which points at `tip`.
     function addTyped(tool, page, box, tip, text, points) {
         useStyle(tool)

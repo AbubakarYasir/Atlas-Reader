@@ -1173,7 +1173,7 @@ Rectangle {
                     PagePinch { view: view }
                     glides: !Theme.reducedMotion
                     handSelectsText: preferences.handSelectsText
-                    toolPicture: CommentTools.marksText(view.tool) ? Theme.icon(CommentTools.entry(view.tool).icon) : ""
+                    toolPicture: CommentTools.marksText(view.tool) || view.tool === ReaderViewport.InsertTextTool ? Theme.icon(CommentTools.entry(view.tool).icon) : ""
                     webAddresses: preferences.webAddresses
                     printedNumbers: preferences.printedNumbers
                     lockSideways: preferences.scrollLock && AppState.lockSideways
@@ -1950,7 +1950,7 @@ Rectangle {
                 onTriggered: hub.mark(modelData.tool)
             }
         }
-        AtlasMenuItem { applies: hub.annotations.canEdit && !pageMenu.marked; iconName: "note"; text: I18n.t("comment.addNoteHere"); onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
+        AtlasMenuItem { applies: hub.annotations.canEdit && !pageMenu.marked; iconName: "note"; text: I18n.t("comment.addNoteHere"); onTriggered: hub.addNote(pageMenu.at.x, pageMenu.at.y) }
         AtlasMenuItem { iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }

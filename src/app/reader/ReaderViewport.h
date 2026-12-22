@@ -339,6 +339,7 @@ public:
     Q_INVOKABLE QVariantMap pasteSpot() const;
     Q_INVOKABLE QVariantMap pasteSpot(qreal x, qreal y) const;
     // Typed text at a place on a page, sized to fit what was typed.
+    Q_INVOKABLE void addNote(int page, qreal fx, qreal fy); // a place on the page, 0 to 1
     Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
     // Words inside a box drawn with the tool's line. The box grows down when they need more room.
     Q_INVOKABLE QString addTextbox(int page, const QRectF& box, const QString& text, qreal fontSize);

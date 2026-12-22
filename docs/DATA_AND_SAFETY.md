@@ -106,6 +106,7 @@ tracked in the [closure ledger](baselines/N1_N5_CLOSURE.md).
 - A comment another program wrote goes when the PDF drops it, unless the reader changed it. A reply to it becomes a note.
 - Words older than the ones Atlas knows never replace them; that is a conflict.
 - When pages were added or removed, comments are found again on their new pages, and the reader's unsaved ones move with their neighbours. Where nothing shows how far the pages moved, Atlas says how many comments to check.
+- Closing a book, or Atlas, with comments or bookmarks that are not in the PDF yet asks whether to save them, and names the books. Every answer keeps them in Atlas. The question can be turned off, and Preferences brings it back. Ending the Windows session asks nothing and loses nothing.
 - While Atlas waits to hear which book or which file this is (another book in its place, an interrupted save), no comment can be added or changed.
 - A comment that two pages share is changed or deleted only on the page where the reader did it.
 

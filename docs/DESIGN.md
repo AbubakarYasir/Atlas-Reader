@@ -254,7 +254,7 @@ Every interactive element has an accessible **role, name and state**; a logical 
 - UI text scaling and PDF zoom are independent.
 - Text wraps instead of clipping at 200%; check 125% and 150% as well.
 - Never use color alone; honor reduced motion; support Windows contrast themes.
-- **Reading colours** (Foxit's "replace document colours" concept, rendering only, never written to the PDF): Paper (default), Sepia, Night (light text on dark), High contrast (black/white or white/black) and *Follow Windows contrast theme*; a custom page/text colour pair arrives with Settings (N7).
+- **Reading colours** (Foxit's "replace document colours" concept, rendering only, never written to the PDF): Paper (default), Sepia, Green, Night, High Contrast (white on black, or black on white), Invert Colors, and a page and text colour of the reader's own. Pages can take the colours of a Windows contrast theme. The list is `Theme.pageColors`.
 - **Touch mode:** one switch enlarges every target to 40 px and spacing to match.
 - **Caret browsing and system selection colour** options for keyboard and magnifier users (N7).
 - Tools: Accessibility Insights for diagnostics. **Narrator by hand is still required**, because automated checks don't prove a usable flow.
@@ -266,7 +266,7 @@ Every interactive element has an accessible **role, name and state**; a logical 
 - Arabic and Urdu mirror the structure with `LayoutMirroring.enabled` and `childrenInherit` at the window root.
 - **User content is any language.** Every input accepts any script via Windows keyboards/IMEs; text direction of each field follows its content (first strong character), not the UI language.
 - User content is never force-reversed. Filenames, paths and mixed segments get bidi isolation.
-- Directional icons (back, forward, next page in an LTR book) mirror with UI direction. Universal icons (search, close, play) do not. Page progression follows the **book's** reading direction, not the UI language.
+- Directional icons (back, forward, next page in an LTR book) mirror with UI direction. Universal icons (search, close, play) do not. The ones that turn round are listed once, in `Theme.turningIcons`. Page progression follows the **book's** reading direction, not the UI language.
 - Tree indentation, breadcrumbs and chevrons read naturally in RTL.
 - Arabic, English, Urdu, punctuation, brackets, Arabic-Indic and Western digits, and diacritics are always tested together.
 - Search normalization (alef forms, taa marbuta, diacritics, tatweel) is a documented policy. Stored text is never altered to make search easier.

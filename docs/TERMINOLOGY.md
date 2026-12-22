@@ -58,6 +58,7 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Arrow keys go through the text (F7) | Text Cursor | مؤشر النص | متن کا کرسر |
 | The file format | PDF | PDF · ملف PDF | پی ڈی ایف |
 | Pen settings | Pressure sensitivity · Stroke smoothing | حساسية الضغط · تنعيم خطوط القلم | دباؤ کی حساسیت · لکیروں کی ہمواری |
+| A question that can be turned off | Don't show this again | عدم إظهار هذا مرة أخرى | یہ دوبارہ نہ دکھائیں |
 | Updates | Check for Updates | التحقق من التحديثات | اپ ڈیٹس چیک کریں |
 | Default reader | Default PDF Reader | قارئ PDF الافتراضي | ڈیفالٹ پی ڈی ایف ریڈر |
 | Protection | Security | الأمان | سیکیورٹی |

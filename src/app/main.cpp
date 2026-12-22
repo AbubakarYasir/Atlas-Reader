@@ -257,7 +257,13 @@ int main(int argc, char* argv[]) {
     QDir{}.mkpath(profileDirectory);
     QLockFile profileLock{QDir{profileDirectory}.filePath(QStringLiteral("atlas.lock"))};
     profileLock.setStaleLockTime(0);
-    if (!qaRun) {
+    if (qaRun) {
+        // A test run never shares a profile with an open Atlas.
+        if (!profileLock.tryLock(0) && profileLock.error() == QLockFile::LockFailedError) {
+            qCCritical(atlas::logging::startup) << "Another Atlas is using this profile";
+            return EXIT_FAILURE;
+        }
+    } else {
         if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
         if (!profileLock.tryLock(0) && profileLock.error() == QLockFile::LockFailedError) {
             for (int attempt = 0; attempt < 12; ++attempt) {

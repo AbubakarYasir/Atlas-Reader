@@ -225,6 +225,22 @@ RevisionStamp FileFactsProbe::stamp(const QString& path) {
     return {info.size(), info.lastModified().toUTC()};
 }
 
+namespace {
+// A PDF that never names /Encrypt has no permissions to respect.
+bool mentionsEncryption(const QString& path) {
+    QFile file{path};
+    if (!file.open(QIODevice::ReadOnly)) return true;
+    const QByteArray name = "/Encrypt";
+    QByteArray tail;
+    while (!file.atEnd()) {
+        const QByteArray part = tail + file.read(1 << 20);
+        if (part.contains(name) || file.error() != QFileDevice::NoError) return true;
+        tail = part.right(name.size() - 1);
+    }
+    return false;
+}
+} // namespace
+
 CapabilityCheckResult checkDocumentCapabilities(const QString& path, const QString& password,
                                                 const RevisionStamp& baseline) {
     CapabilityCheckResult result;
@@ -233,6 +249,7 @@ CapabilityCheckResult checkDocumentCapabilities(const QString& path, const QStri
     document::PdfFacts pdf;
     if (file.exists && !file.cloudPlaceholder && !file.offline) {
         pdf = QpdfInspector::inspect(QpdfInspector::locate(), path, password);
+        if (!pdf.inspected || !pdf.readable) pdf.encryptionUnknown = mentionsEncryption(path);
     }
     document::RevisionFacts revision;
     revision.changedExternally = baseline.valid() && result.stamp.valid() && !(baseline == result.stamp);

@@ -57,6 +57,15 @@ QJsonObject withoutLinks(QJsonObject dict) {
     return dict;
 }
 
+// What a bookmark points to besides other bookmarks. The structure tree (/SE) is
+// compared with the rest of the document.
+QJsonObject objectsBehind(QJsonObject dict) {
+    dict = withoutLinks(dict);
+    dict.remove(QStringLiteral("/Title"));
+    dict.remove(QStringLiteral("/SE"));
+    return dict;
+}
+
 // A fingerprint of everything reachable from the roots it is given, whatever
 // numbers the objects have: each object is numbered in the order it is met, so
 // two files give the same fingerprint only when the same objects refer to each
@@ -543,6 +552,10 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
     QVector<QString> keys;
     QVector<int> childCount(static_cast<qsizetype>(plan.items.size()), 0);
     int topCount = 0;
+    // The comparison below sees one level; these follow each kept bookmark's action too.
+    const QHash<QString, QByteArray> none;
+    GraphFingerprint keptBefore{before.objects, beforePages, none};
+    GraphFingerprint keptAfter{after.objects, afterPages, none};
     for (const auto& item : plan.items) {
         const int position = item.parent >= 0 ? childCount[item.parent]++ : topCount++;
         keys.push_back(item.parent >= 0 ? keys[item.parent] + u'/' + QString::number(position) : QString::number(position));
@@ -552,6 +565,12 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
         const auto& written = after.items[i];
         if (written.key != keys[i] || written.title != utf8(planned.title)) return QStringLiteral("outlineDiffers");
         const QJsonObject writtenDict = withoutLinks(written.dict);
+        if (planned.baseKey && !planned.locationChanged) {
+            const PdfOutlineItem* original = beforeByKey.value(utf8(*planned.baseKey));
+            if (!original) return QStringLiteral("outlineDiffers");
+            keptBefore.addRoot(objectsBehind(original->dict));
+            keptAfter.addRoot(objectsBehind(written.dict));
+        }
         if (planned.baseKey && !planned.titleChanged && !planned.locationChanged) {
             // Unchanged items keep every key exactly (references compared by page).
             const PdfOutlineItem* original = beforeByKey.value(utf8(*planned.baseKey));
@@ -570,6 +589,7 @@ QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourc
                 return QStringLiteral("outlineDiffers");
         }
     }
+    if (keptBefore.result() != keptAfter.result()) return QStringLiteral("outlineDiffers");
     return {};
 }
 

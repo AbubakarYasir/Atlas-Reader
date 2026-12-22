@@ -55,6 +55,7 @@ struct PdfFacts final {
     bool readable{true};
     bool malformed{false}; // readable only after repair
     Encryption encryption{Encryption::none};
+    bool encryptionUnknown{false}; // qpdf could not read it, and the file does mention encryption
     PdfPermissions permissions;
     bool hasSignatures{false}; // signed signature fields present
     bool certified{false};     // DocMDP certification signature

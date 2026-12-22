@@ -286,6 +286,26 @@ void checkFailures() {
                     sha(book.pdf) == original,
                 "A newer edit stops the save before the PDF is replaced.");
     }
+    {
+        // The checked copy disappears before its fingerprint is taken.
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto original = sha(book.pdf);
+        const QFileInfo pdf{book.pdf};
+        int removed = 0;
+        bool replaced = false;
+        const auto outcome = book.save({}, [&](std::string_view step) {
+            if (step == "beforeReplace") {
+                for (const auto& file : pdf.dir().entryInfoList({QStringLiteral(".*.atlas-save-*.pdf")}, QDir::Files | QDir::Hidden))
+                    removed += QFile::remove(file.absoluteFilePath()) ? 1 : 0;
+            }
+            if (step == "replace") replaced = true;
+            return true;
+        });
+        require(removed > 0 && !replaced && !outcome.ok && outcome.reason == QStringLiteral("validation") && !outcome.pdfChanged
+                    && sha(book.pdf) == original,
+                "Without a fingerprint nothing is replaced.");
+    }
     for (const char* failing : {"replacementHash", "reindex", "commitOverlay"}) {
         Book book{"A003_outlines_links.pdf"};
         editA003(book);
@@ -965,6 +985,50 @@ void checkCopyAudit() {
     }
 }
 
+// The backup of an interrupted save is gone: keeping the current PDF still ends the hold.
+void checkKeepWithoutBackup() {
+    Book book{"A003_outlines_links.pdf"};
+    editA003(book);
+    const auto outcome = book.save({}, [](std::string_view step) { return step != "afterReplace" && step != "restore"; });
+    require(outcome.reason == QStringLiteral("recoveryRequired") && QFile::remove(outcome.backupPath), "An interrupted save.");
+    const auto current = sha(book.pdf);
+    const auto backups = fsPath(book.dir.filePath(QStringLiteral("backups")));
+    using atlas::app::RecoveryChoice;
+    require(atlas::app::resolveSaveRecovery(*book.store, book.pdf, "doc", backups, RecoveryChoice::restoreOriginal)
+                == QStringLiteral("backupMissing"), "There is nothing to put back.");
+    require(atlas::app::resolveSaveRecovery(*book.store, book.pdf, "doc", backups, RecoveryChoice::keepCurrent)
+                == QStringLiteral("kept") && sha(book.pdf) == current, "The current PDF is kept, unchanged.");
+    require(atlas::app::recoverOutlineSave(*book.store, book.pdf, "doc", backups) == atlas::app::SaveRecovery::none,
+            "Saving works again.");
+}
+
+// An unchanged bookmark whose link lives in another object: a changed address is noticed.
+void checkActionBehindReference() {
+    const auto document = [](const char* address) {
+        return QByteArray{R"({"version":2,"pages":[{"object":"3 0 R"}],"outlines":[{"object":"5 0 R","title":"Site","dest":null,"kids":[]}],
+            "qpdf":[{"jsonversion":2,"maxobjectid":6},{"trailer":{"value":{"/Root":"1 0 R"}},
+            "obj:1 0 R":{"value":{"/Type":"/Catalog","/Pages":"2 0 R","/Outlines":"4 0 R"}},
+            "obj:2 0 R":{"value":{"/Type":"/Pages","/Kids":["3 0 R"],"/Count":1}},
+            "obj:3 0 R":{"value":{"/Type":"/Page","/Parent":"2 0 R","/MediaBox":[0,0,600,800]}},
+            "obj:4 0 R":{"value":{"/First":"5 0 R","/Last":"5 0 R","/Count":1}},
+            "obj:5 0 R":{"value":{"/Title":"u:Site","/Parent":"4 0 R","/A":"6 0 R"}},
+            "obj:6 0 R":{"value":{"/S":"/URI","/URI":"u:)"} + address + R"("}}}]})";
+    };
+    using atlas::app::QpdfOutlineWriter;
+    const auto before = QpdfOutlineWriter::parse(document("https://a.example"));
+    require(before.ok && before.items.size() == 1, "The outline is read: " + before.error.toStdString());
+    atlas::bookmarks::SavePlan plan;
+    atlas::bookmarks::PlannedItem item;
+    item.title = before.items.front().title.toStdString();
+    item.baseKey = before.items.front().key.toStdString();
+    item.parent = -1;
+    plan.items.push_back(item);
+    require(QpdfOutlineWriter::verify(before, QpdfOutlineWriter::parse(document("https://a.example")), plan).isEmpty(),
+            "The same link passes.");
+    require(QpdfOutlineWriter::verify(before, QpdfOutlineWriter::parse(document("https://b.example")), plan)
+                == QStringLiteral("outlineDiffers"), "Another address does not.");
+}
+
 // The app's path: BookmarkModel → BookmarkService worker → safe save → reload.
 void checkThroughModel() {
     Book book{"A003_outlines_links.pdf"};
@@ -1036,6 +1100,8 @@ int main(int argc, char** argv) {
         checkProcessRecovery();
         checkHidden();
         checkFailures();
+        checkKeepWithoutBackup();
+        checkActionBehindReference();
         checkProtected();
         checkCopy();
         checkCopyAudit();

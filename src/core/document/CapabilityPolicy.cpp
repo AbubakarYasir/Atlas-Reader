@@ -32,6 +32,7 @@ CapabilityAssessment assessCapabilities(const FileFacts& file, const PdfFacts& p
     }
     if (!pdf.readable) {
         caps = {Availability::unreadable, MutationSafety::unsupported, false, false, false, false, false};
+        caps.canCopyText = !pdf.encryptionUnknown; // the reader may still open it, and nothing forbids copying
         reasons.push_back(CapabilityReason::unreadable);
         return result;
     }
@@ -39,7 +40,8 @@ CapabilityAssessment assessCapabilities(const FileFacts& file, const PdfFacts& p
     caps.availability = Availability::available;
     caps.canRead = true;
     caps.canRender = true;
-    caps.canCopyText = pdf.permissions.extract || pdf.encryption != Encryption::openedWithUserPassword;
+    caps.canCopyText = !pdf.encryptionUnknown
+        && (pdf.permissions.extract || pdf.encryption != Encryption::openedWithUserPassword);
 
     // ---- may the PDF itself be changed?
     // Owner password (or no encryption) means the PDF's permission flags do not apply.

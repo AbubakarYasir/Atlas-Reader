@@ -13,8 +13,15 @@ bool isPdfTarget(const QString& target, const QString& sourcePdf) {
         std::filesystem::equivalent(std::filesystem::path{target.toStdU16String()},
                                     std::filesystem::path{sourcePdf.toStdU16String()}, error))
         return true;
-    QFile existing{target}; // a PDF under another name
-    return existing.open(QIODevice::ReadOnly) && existing.read(1024).contains("%PDF-");
+    // A PDF under another name: its header starts the file or a line. Text that only
+    // mentions one, such as an earlier export of a book about PDFs, is not a PDF.
+    QFile existing{target};
+    if (!existing.open(QIODevice::ReadOnly)) return false;
+    const QByteArray head = existing.read(1024);
+    for (qsizetype at = head.indexOf("%PDF-"); at >= 0; at = head.indexOf("%PDF-", at + 1)) {
+        if (at == 0 || head.at(at - 1) < ' ') return true;
+    }
+    return false;
 }
 
 QString writeExportFile(const QString& target, const QString& sourcePdf, const QByteArray& bytes,

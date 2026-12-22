@@ -317,8 +317,10 @@ bool keepCurrentAfterRecovery(const QString& path, const QString& password,
     const QByteArray original = QByteArray::fromHex(record.value("original").toString().toLatin1());
     if (record.value("schema").toInt() != 1 || record.value("document").toString() != utf8(documentId) ||
         record.value("path").toString() != QFileInfo{path}.absoluteFilePath() || original.size() != 32 ||
-        name.isEmpty() || QFileInfo{name}.fileName() != name || sha256(folder.filePath(name)) != original)
+        name.isEmpty() || QFileInfo{name}.fileName() != name)
         return false;
+    // A lost or damaged backup can't be put back, but it must not block saving for ever.
+    const bool backupIntact = sha256(folder.filePath(name)) == original;
     const QByteArray current = sha256(path);
     if (current.size() != 32 || !reopen(path, password)) return false;
     // Subdirectories are deliberately outside ordinary successful-save retention.
@@ -327,10 +329,11 @@ bool keepCurrentAfterRecovery(const QString& path, const QString& password,
     if (!QDir{}.mkpath(archive.path())) return false;
     const QString originalCopy = archive.filePath(QStringLiteral("before-save.pdf"));
     const QString currentCopy = archive.filePath(QStringLiteral("kept-current.pdf"));
-    if (!QFile::copy(folder.filePath(name), originalCopy) || sha256(originalCopy) != original ||
+    if ((backupIntact && (!QFile::copy(folder.filePath(name), originalCopy) || sha256(originalCopy) != original)) ||
         !QFile::copy(path, currentCopy) || sha256(currentCopy) != current) return false;
     QJsonObject resolution = record;
     resolution.insert(QStringLiteral("resolution"), QStringLiteral("owner-kept-current"));
+    resolution.insert(QStringLiteral("backupIntact"), backupIntact);
     resolution.insert(QStringLiteral("keptHash"), QString::fromLatin1(current.toHex()));
     QSaveFile receipt{archive.filePath(QStringLiteral("resolution.json"))};
     const QByteArray receiptBytes = QJsonDocument{resolution}.toJson();

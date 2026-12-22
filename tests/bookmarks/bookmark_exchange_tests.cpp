@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -147,6 +148,17 @@ void checkExportTargets() {
                 to(odd) == QStringLiteral("isPdf"),
             "bookmarks never replace a PDF");
     require(read(book) == "%PDF-1.7 book" && read(odd) == "%PDF-1.4 other", "both PDFs untouched");
+    const QString titled = folder.filePath(QStringLiteral("titled.json"));
+    write(titled, R"({"format":"atlas-bookmarks","title":"What %PDF- means"})");
+    require(to(titled).isEmpty(), "an export that mentions a PDF header can be written over");
+    // The book itself, reached by another name and without a readable header.
+    const QString plain = folder.filePath(QStringLiteral("plain.pdf"));
+    const QString alias = folder.filePath(QStringLiteral("alias.json"));
+    write(plain, "no header");
+    std::filesystem::create_hard_link(std::filesystem::path{plain.toStdU16String()}, std::filesystem::path{alias.toStdU16String()});
+    require(writeExport(selection, QStringLiteral("json"), ExportScope::all, {}, {}, plain, alias) == QStringLiteral("isPdf"),
+            "the open book is known by what it is, not by its name");
+    require(read(plain) == "no header", "and stays as it was");
     const QString good = folder.filePath(QStringLiteral("كتاب.atlas-bookmarks.json"));
     require(to(good).isEmpty() && importJson(read(good)).ok, "an ordinary export is written");
 }

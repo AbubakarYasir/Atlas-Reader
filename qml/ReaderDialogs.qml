@@ -160,15 +160,16 @@ Item {
     DialogFrame {
         id: linkDialog
         property string url: ""
+        readonly property bool email: /^mailto:/i.test(url)
         width: Math.min(480, dialogs.width - 40)
         contentItem: ColumnLayout {
             Accessible.role: Accessible.Dialog
-            Accessible.name: I18n.t("link.title")
+            Accessible.name: I18n.t(linkDialog.email ? "link.emailTitle" : "link.title")
             spacing: Theme.md
-            Title { text: I18n.t("link.title") }
+            Title { text: I18n.t(linkDialog.email ? "link.emailTitle" : "link.title") }
             Label {
                 Layout.fillWidth: true
-                text: I18n.t("link.body")
+                text: I18n.t(linkDialog.email ? "link.emailBody" : "link.body")
                 color: Theme.ink
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
@@ -182,7 +183,7 @@ Item {
                     id: urlText
                     anchors.fill: parent
                     anchors.margins: Theme.sm
-                    text: I18n.ltr(linkDialog.url)
+                    text: I18n.ltr(linkDialog.url.replace(/^mailto:/i, ""))
                     color: Theme.ink
                     font.pixelSize: Theme.fontCaption
                     wrapMode: Text.WrapAnywhere
@@ -203,7 +204,7 @@ Item {
                 AtlasButton {
                     kind: "primary"
                     iconName: "open"
-                    text: I18n.t("link.open")
+                    text: I18n.t(linkDialog.email ? "link.emailOpen" : "link.open")
                     onClicked: {
                         if (!readerController.openExternalLink(linkDialog.url))
                             dialogs.showToast(I18n.t("link.blocked"))

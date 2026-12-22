@@ -18,10 +18,10 @@ Rectangle {
     readonly property bool eraser: !selected && view.tool === ReaderViewport.EraserTool
     readonly property var style: selected ? info : (preferences.toolStyles[tool] || null)
     readonly property bool changeable: selected ? info.editable === true : style !== null || eraser
-    readonly property bool hasWidth: ["pencil", "marker", "line", "arrow", "rectangle", "ellipse"].indexOf(tool) >= 0
+    readonly property bool hasWidth: ["pencil", "marker", "line", "arrow", "rectangle", "ellipse", "textbox"].indexOf(tool) >= 0
                                      || selected && info.kind === ""
-    readonly property bool hasText: tool === "typewriter"
-    readonly property bool hasOpacity: tool !== "note" && tool !== "typewriter"
+    readonly property bool hasText: tool === "typewriter" || tool === "textbox"
+    readonly property bool hasOpacity: tool !== "note" && !hasText
     // While the slider moves, only the preview follows; the page changes once.
     property real previewOpacity: opacitySlider.pressed ? opacitySlider.value : (style ? style.opacity : 1)
 
@@ -147,8 +147,17 @@ Rectangle {
                     font.family: "Segoe UI"
                     font.pixelSize: panel.hasText && panel.style ? Math.min(40, panel.style.fontSize * 96 / 72) : 20
                 }
+                Rectangle {   // a text box's frame, around the sample
+                    visible: panel.hasWidth && panel.hasText
+                    anchors.centerIn: parent
+                    width: sample.width + 16
+                    height: Math.min(parent.height - 4, sample.height + 4)
+                    color: "transparent"
+                    border.width: Math.min(8, Math.max(1, (panel.style ? panel.style.width : 1) * 96 / 72))
+                    border.color: panel.style ? panel.style.color : "transparent"
+                }
                 Rectangle {   // a line as thick as it will be at 100 %
-                    visible: panel.hasWidth
+                    visible: panel.hasWidth && !panel.hasText
                     anchors.centerIn: parent
                     width: parent.width - Theme.xxl * 2
                     height: Math.min(40, Math.max(1, (panel.style ? panel.style.width : 1) * 96 / 72))
@@ -159,7 +168,7 @@ Rectangle {
                 Rectangle {
                     visible: panel.tool === "note"
                     anchors.centerIn: parent
-                    width: 24; height: 24; radius: 2
+                    width: 24; height: 24; radius: Theme.radiusSmall
                     color: panel.style ? panel.style.color : "transparent"
                     border.width: 1
                     border.color: "#515151"
@@ -196,7 +205,7 @@ Rectangle {
                         ToolTip.text: text
                         onClicked: panel.eraser ? preferences.eraserSize = modelData : panel.apply({ width: modelData })
                         background: Rectangle {
-                            radius: 2
+                            radius: Theme.radiusSmall
                             color: preset.checked ? Theme.pressed : preset.hovered ? Theme.hover : "transparent"
                             border.width: preset.visualFocus ? 2 : preset.checked ? 1 : 0
                             border.color: preset.visualFocus ? Theme.focusRing : Theme.controlBorder

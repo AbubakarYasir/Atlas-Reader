@@ -120,7 +120,7 @@ Rectangle {
                     checked: preferences.searchMatchCase
                     onTriggered: preferences.searchMatchCase = !preferences.searchMatchCase
                 }
-                MenuSeparator {}
+                AtlasMenuSeparator {}
                 AtlasMenuItem { text: I18n.t("find.advanced") + "\tCtrl+Shift+F"; onTriggered: bar.advancedRequested() }
             }
         }

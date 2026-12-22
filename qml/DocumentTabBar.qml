@@ -126,14 +126,14 @@ Rectangle {
                 // Left and right as the reader sees them: tabs run from right to left in Arabic and Urdu.
                 property int tabIndex: -1
                 readonly property bool hasLater: tabIndex < tabList.count - 1
-                AtlasMenuItem { text: I18n.t("tab.closeThis"); onTriggered: readerController.closeAt(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeOthers"); enabled: tabList.count > 1; onTriggered: readerController.closeOthers(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeLeft"); enabled: I18n.rtl ? tabMenu.hasLater : tabMenu.tabIndex > 0; onTriggered: I18n.rtl ? readerController.closeRight(tabMenu.tabIndex) : readerController.closeLeft(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeRight"); enabled: I18n.rtl ? tabMenu.tabIndex > 0 : tabMenu.hasLater; onTriggered: I18n.rtl ? readerController.closeLeft(tabMenu.tabIndex) : readerController.closeRight(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.closeAll"); onTriggered: readerController.closeAll() }
-                MenuSeparator {}
-                AtlasMenuItem { text: I18n.t("tab.copyPath"); onTriggered: readerController.copyPathAt(tabMenu.tabIndex) }
-                AtlasMenuItem { text: I18n.t("tab.showInFolder"); onTriggered: readerController.showInFolderAt(tabMenu.tabIndex) }
+                AtlasMenuItem { iconName: "dismiss"; text: I18n.t("tab.closeThis") + "\tCtrl+W"; onTriggered: readerController.closeAt(tabMenu.tabIndex) }
+                AtlasMenuItem { text: I18n.t("tab.closeOthers"); applies: tabList.count > 1; onTriggered: readerController.closeOthers(tabMenu.tabIndex) }
+                AtlasMenuItem { text: I18n.t("tab.closeLeft"); applies: I18n.rtl ? tabMenu.hasLater : tabMenu.tabIndex > 0; onTriggered: I18n.rtl ? readerController.closeRight(tabMenu.tabIndex) : readerController.closeLeft(tabMenu.tabIndex) }
+                AtlasMenuItem { text: I18n.t("tab.closeRight"); applies: I18n.rtl ? tabMenu.tabIndex > 0 : tabMenu.hasLater; onTriggered: I18n.rtl ? readerController.closeLeft(tabMenu.tabIndex) : readerController.closeRight(tabMenu.tabIndex) }
+                AtlasMenuItem { applies: tabList.count > 1; text: I18n.t("tab.closeAll"); onTriggered: readerController.closeAll() }
+                AtlasMenuSeparator {}
+                AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyPathAt(tabMenu.tabIndex) }
+                AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showInFolderAt(tabMenu.tabIndex) }
             }
             WheelHandler {
                 onWheel: (event) => {

@@ -10,6 +10,9 @@ Button {
     property string iconName: ""
     property bool mirrorIcon: false
     property string shortcutHint: ""
+    property string help: "" // for the help card of the title bar and the ribbon
+    readonly property string helpText: help
+    readonly property string helpKeys: shortcutHint
     property int iconSize: Theme.iconSize
     property color iconColor: Theme.ink
     property color hoverColor: Theme.hover
@@ -22,9 +25,9 @@ Button {
     focusPolicy: Qt.StrongFocus
     display: AbstractButton.IconOnly
     Accessible.name: text
-    Accessible.description: shortcutHint
+    Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
-    ToolTip.visible: (hovered || visualFocus) && text.length > 0
+    ToolTip.visible: (hovered || visualFocus) && text.length > 0 && help.length === 0
     ToolTip.delay: 500
     ToolTip.text: shortcutHint.length > 0 ? text + "  (" + shortcutHint + ")" : text
 

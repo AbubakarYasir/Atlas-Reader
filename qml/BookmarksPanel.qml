@@ -142,7 +142,8 @@ Rectangle {
     }
 
     function openMenu(row, x, y, item) {
-        if (row >= 0) list.currentIndex = row
+        if (row < 0) { panelMenu.popup(item || list, x, y); return }
+        list.currentIndex = row
         rowMenu.row = -1 // read the bookmark again, also when it is the same row
         rowMenu.row = row
         rowMenu.popup(item || list, x, y)
@@ -229,7 +230,7 @@ Rectangle {
                 iconName: "more_horizontal"
                 text: I18n.t("bookmarks.options")
                 enabled: panel.bookmarks.status !== "none"
-                onClicked: panel.openMenu(list.currentIndex, 0, height, optionsButton)
+                onClicked: panelMenu.popup(optionsButton, 0, height)
             }
             Item { Layout.fillWidth: true }
         }
@@ -403,6 +404,10 @@ Rectangle {
             ScrollBar.vertical: ScrollBar {}
             Accessible.role: Accessible.Tree
             Accessible.name: I18n.t("panel.bookmarks")
+            TapHandler {   // the empty space under the bookmarks
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => { if (list.itemAt(point.position.x, point.position.y + list.contentY) === null) panel.openMenu(-1, point.position.x, point.position.y, list) }
+            }
             // Ctrl+wheel and touchpad pinch change the text size, as in Foxit.
             WheelHandler {
                 acceptedModifiers: Qt.ControlModifier
@@ -625,6 +630,7 @@ Rectangle {
                         }
                         TextField {
                             id: titleEdit
+                            ContextMenu.menu: AtlasTextMenu { id: titleMenu; editor: titleEdit }
                             width: parent.width
                             visible: row.editing
                             height: panel.rowHeight - 2
@@ -637,7 +643,7 @@ Rectangle {
                             font.family: I18n.listFamily(text)
                             font.pixelSize: panel.titleSize(text)
                             Accessible.name: I18n.t("bookmarks.renameField")
-                            background: Rectangle { color: Theme.raised; border.width: Theme.fieldFocusLine; border.color: Theme.focusRing; radius: 2 }
+                            background: Rectangle { color: Theme.raised; border.width: Theme.fieldFocusLine; border.color: Theme.focusRing; radius: Theme.radiusSmall }
                             // When it closes it must give focus up: it stayed the list's
                             // focused item while hidden, so Delete, Ctrl+Z and the arrow
                             // keys did nothing after naming a bookmark.
@@ -648,7 +654,7 @@ Rectangle {
                             Keys.onReturnPressed: panel.finishRename(row.nodeId, text, true)
                             Keys.onEnterPressed: panel.finishRename(row.nodeId, text, true)
                             Keys.onEscapePressed: panel.finishRename(row.nodeId, text, false)
-                            onActiveFocusChanged: if (!activeFocus && row.editing) panel.finishRename(row.nodeId, text, true)
+                            onActiveFocusChanged: if (!activeFocus && row.editing && !titleMenu.visible) panel.finishRename(row.nodeId, text, true)
                         }
                     }
                 }
@@ -700,54 +706,68 @@ Rectangle {
         readonly property bool hasRow: row >= 0 && data.nodeId !== undefined
         readonly property var moves: row >= 0 ? panel.bookmarks.moveOptions(row) : ({})
         readonly property bool frozen: data.storage === "locally_hidden" || data.storage === "conflict"
-        AtlasMenuItem { text: I18n.t("bookmarks.goTo"); enabled: rowMenu.hasRow && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined); onTriggered: panel.go(rowMenu.row) }
+        readonly property bool changeable: panel.canEdit && hasRow && !frozen
+        AtlasMenuItem {
+            applies: rowMenu.hasRow && (rowMenu.data.page >= 0 || panel.bookmarks.actionOf(rowMenu.row).kind !== undefined)
+            text: I18n.t("bookmarks.goTo") + "\tEnter"
+            onTriggered: panel.go(rowMenu.row)
+        }
+        AtlasMenuSeparator {}
         // N5.4 conflicts: the reader decides.
         AtlasMenuItem {
+            applies: panel.canEdit && rowMenu.data.storage === "conflict"
             text: I18n.t("reconcile.keepMine")
-            visible: rowMenu.data.storage === "conflict"
-            height: visible ? implicitHeight : 0
-            enabled: panel.canEdit
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, true))
         }
         AtlasMenuItem {
+            applies: panel.canEdit && rowMenu.data.storage === "conflict" && rowMenu.data.fromPdf === true
             text: I18n.t("reconcile.takePdf")
-            visible: rowMenu.data.storage === "conflict" && rowMenu.data.fromPdf === true
-            height: visible ? implicitHeight : 0
-            enabled: panel.canEdit
             onTriggered: panel.select(panel.bookmarks.resolveConflict(rowMenu.row, false))
         }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("bookmarks.add"); enabled: panel.canEdit; onTriggered: panel.addHere(false) }
-        AtlasMenuItem { text: I18n.t("bookmarks.addChild"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.addHere(true) }
-        AtlasMenuItem { text: I18n.t("bookmarks.rename"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.startRename(rowMenu.row) }
-        AtlasMenuItem { text: I18n.t("bookmarks.setDestination"); enabled: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen; onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: panel.canEdit; iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: panel.addHere(false) }
+        AtlasMenuItem { applies: rowMenu.changeable; text: I18n.t("bookmarks.addChild"); onTriggered: panel.addHere(true) }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: rowMenu.changeable; iconName: "edit"; text: I18n.t("bookmarks.rename") + "\tF2"; onTriggered: panel.startRename(rowMenu.row) }
+        AtlasMenuItem { applies: rowMenu.changeable; text: I18n.t("bookmarks.setDestination"); onTriggered: panel.select(panel.bookmarks.setDestination(rowMenu.row, panel.view.viewLocation())) }
+        AtlasMenu {
+            title: I18n.t("bookmarks.move")
+            applies: panel.canEdit && (rowMenu.moves.up === true || rowMenu.moves.down === true || rowMenu.moves.indent === true || rowMenu.moves.outdent === true)
+            AtlasMenuItem { iconName: "arrow_up"; text: I18n.t("bookmarks.moveUp") + "\tAlt+Up"; enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
+            AtlasMenuItem { iconName: "arrow_down"; text: I18n.t("bookmarks.moveDown") + "\tAlt+Down"; enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { text: I18n.t("bookmarks.indent") + "\t" + (panel.mirrored ? "Alt+Left" : "Alt+Right"); enabled: rowMenu.moves.indent === true; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
+            AtlasMenuItem { text: I18n.t("bookmarks.outdent") + "\t" + (panel.mirrored ? "Alt+Right" : "Alt+Left"); enabled: rowMenu.moves.outdent === true; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
+        }
+        AtlasMenuSeparator {}
         AtlasMenuItem {
-            text: rowMenu.data.fromPdf ? I18n.t("bookmarks.hide") : I18n.t("bookmarks.delete")
-            visible: !(rowMenu.data.storage === "locally_hidden")
-            height: visible ? implicitHeight : 0
-            enabled: panel.canEdit && rowMenu.hasRow && rowMenu.data.storage !== "conflict"
+            applies: panel.canEdit && rowMenu.hasRow && !rowMenu.frozen
+            iconName: rowMenu.data.fromPdf ? "eye_off" : "delete"
+            text: (rowMenu.data.fromPdf ? I18n.t("bookmarks.hide") : I18n.t("bookmarks.delete")) + "\tDel"
             onTriggered: panel.select(panel.bookmarks.remove(rowMenu.row))
         }
         AtlasMenuItem {
+            applies: panel.canEdit && rowMenu.data.storage === "locally_hidden"
+            iconName: "eye"
             text: I18n.t("bookmarks.unhide")
-            visible: rowMenu.data.storage === "locally_hidden"
-            height: visible ? implicitHeight : 0
-            enabled: panel.canEdit
             onTriggered: panel.select(panel.bookmarks.setHidden(rowMenu.row, false))
         }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("bookmarks.moveUp"); enabled: rowMenu.moves.up === true; onTriggered: panel.select(panel.bookmarks.moveUp(rowMenu.row)) }
-        AtlasMenuItem { text: I18n.t("bookmarks.moveDown"); enabled: rowMenu.moves.down === true; onTriggered: panel.select(panel.bookmarks.moveDown(rowMenu.row)) }
-        AtlasMenuItem { text: I18n.t("bookmarks.indent"); enabled: rowMenu.moves.indent === true; onTriggered: panel.select(panel.bookmarks.indent(rowMenu.row)) }
-        AtlasMenuItem { text: I18n.t("bookmarks.outdent"); enabled: rowMenu.moves.outdent === true; onTriggered: panel.select(panel.bookmarks.outdent(rowMenu.row)) }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("bookmarks.undo"); enabled: panel.bookmarks.canUndo; onTriggered: panel.bookmarks.undo() }
-        AtlasMenuItem { text: I18n.t("bookmarks.redo"); enabled: panel.bookmarks.canRedo; onTriggered: panel.bookmarks.redo() }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("autoBookmarks.menu"); enabled: panel.canEdit; onTriggered: panel.autoCreateRequested() }
-        AtlasMenuItem { text: I18n.t("exchange.import"); enabled: panel.canEdit; onTriggered: panel.importRequested() }
-        AtlasMenuItem { text: I18n.t("exchange.export"); enabled: panel.bookmarks.totalCount > 0; onTriggered: panel.exportRequested() }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: rowMenu.data.hasChildren === true; text: I18n.t("bookmarks.expandBranch") + "\t*"; onTriggered: panel.expandBranch(rowMenu.row) }
+        AtlasMenuItem { applies: rowMenu.data.hasChildren === true && rowMenu.data.expanded === true; text: I18n.t("bookmarks.collapseBranch") + "\t/"; onTriggered: panel.collapseBranch(rowMenu.row) }
+    }
+
+    // The panel's own commands: the options button and the empty space under the list.
+    AtlasMenu {
+        id: panelMenu
+        AtlasMenuItem { applies: panel.canEdit; iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: panel.addHere(false) }
+        AtlasMenuItem { applies: panel.canEdit; iconName: "text_bullet_list_tree"; text: I18n.t("autoBookmarks.menu"); onTriggered: panel.autoCreateRequested() }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: panel.canEdit; iconName: "arrow_import"; text: I18n.t("exchange.import"); onTriggered: panel.importRequested() }
+        AtlasMenuItem { applies: panel.bookmarks.totalCount > 0; iconName: "arrow_export"; text: I18n.t("exchange.export"); onTriggered: panel.exportRequested() }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: panel.bookmarks.totalCount > 0 && !panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.expandAll"); onTriggered: panel.bookmarks.expandAll() }
+        AtlasMenuItem { applies: panel.bookmarks.anyExpanded; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.bookmarks.collapseAll() }
         AtlasMenuItem {
             text: I18n.t("bookmarks.wrapLong")
             checkable: true
@@ -755,10 +775,10 @@ Rectangle {
             onTriggered: preferences.wrapBookmarks = checked
         }
         AtlasMenuItem {
+            applies: panel.bookmarks.hiddenCount > 0 || panel.bookmarks.showHidden
             text: I18n.t("bookmarks.showHidden")
             checkable: true
             checked: panel.bookmarks.showHidden
-            enabled: panel.bookmarks.hiddenCount > 0 || panel.bookmarks.showHidden
             onTriggered: panel.bookmarks.showHidden = checked
         }
     }

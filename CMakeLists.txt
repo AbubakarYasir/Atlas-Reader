@@ -17,7 +17,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Concurrent Gui Network Quick QuickPrivate Qml QuickControls2 Pdf Svg)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Concurrent Gui Network Quick QuickPrivate Qml QuickControls2 Pdf Svg Test)
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 qt_standard_project_setup(REQUIRES 6.10)
 
@@ -330,9 +330,15 @@ set(ATLAS_QML_FILES
     qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/HelpCard.qml qml/TipSurface.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
+# A QML file left out of the list builds, and then the app does not start.
+file(GLOB ATLAS_QML_ON_DISK RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml)
+list(REMOVE_ITEM ATLAS_QML_ON_DISK ${ATLAS_QML_FILES})
+if(ATLAS_QML_ON_DISK)
+    message(FATAL_ERROR "Add to ATLAS_QML_FILES: ${ATLAS_QML_ON_DISK}")
+endif()
 # Place every QML file at the module root so the module's qmldir (and its
 # singletons) is the implicit import of each file.
 foreach(qml_file IN LISTS ATLAS_QML_FILES)
@@ -473,6 +479,26 @@ add_executable(atlas_core_smoke tests/core_smoke.cpp)
 target_link_libraries(atlas_core_smoke PRIVATE atlas_core)
 atlas_enable_warnings(atlas_core_smoke)
 add_test(NAME atlas_core_smoke COMMAND atlas_core_smoke)
+
+# The real app opens each of these screens and closes again. Any interface error fails the test.
+foreach(screen IN ITEMS library reader menu:page bookmarks-menu comments-menu comments-textbox
+        search:a preferences bookmarks-export)
+    string(MAKE_C_IDENTIFIER ${screen} screen_name)
+    set(screen_arguments --language en --quit-after-ms 3000
+        --profile-directory ${CMAKE_CURRENT_BINARY_DIR}/app-start/${screen_name})
+    if(NOT screen STREQUAL "reader")
+        list(APPEND screen_arguments --show ${screen})
+    endif()
+    if(screen MATCHES "comments")
+        list(APPEND screen_arguments ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated/A020_annotations.pdf)
+    elseif(NOT screen STREQUAL "library")
+        list(APPEND screen_arguments ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated/A003_outlines_links.pdf)
+    endif()
+    add_test(NAME atlas_app_opens_${screen_name} COMMAND atlas_reader ${screen_arguments})
+    set_tests_properties(atlas_app_opens_${screen_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
+        FAIL_REGULAR_EXPRESSION "qrc:/qt/qml/AtlasReader" TIMEOUT 60)
+endforeach()
 
 add_executable(atlas_reader_session_tests tests/reader/reader_session_model_tests.cpp)
 target_link_libraries(atlas_reader_session_tests PRIVATE atlas_reader_session)
@@ -656,6 +682,13 @@ target_compile_definitions(atlas_button_layout_tests PRIVATE ATLAS_QML_DIR="${CM
 atlas_enable_warnings(atlas_button_layout_tests)
 add_test(NAME atlas_button_layout COMMAND atlas_button_layout_tests)
 set_tests_properties(atlas_button_layout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(atlas_menu_tests tests/app/menu_tests.cpp)
+target_link_libraries(atlas_menu_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+target_compile_definitions(atlas_menu_tests PRIVATE ATLAS_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+atlas_enable_warnings(atlas_menu_tests)
+add_test(NAME atlas_menu COMMAND atlas_menu_tests)
+set_tests_properties(atlas_menu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_executable(atlas_tree_item_accessible_tests tests/app/tree_item_accessible_tests.cpp)
 target_link_libraries(atlas_tree_item_accessible_tests PRIVATE atlas_app_support Qt6::Qml Qt6::Quick)

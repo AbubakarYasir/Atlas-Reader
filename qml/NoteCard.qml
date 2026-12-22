@@ -147,6 +147,7 @@ Item {
             clip: true
             TextArea {
                 id: area
+                ContextMenu.menu: AtlasTextMenu { id: areaMenu; editor: area }
                 leftPadding: Theme.sm
                 rightPadding: Theme.sm
                 topPadding: Theme.xs

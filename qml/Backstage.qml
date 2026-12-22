@@ -43,7 +43,7 @@ Rectangle {
         Accessible.role: Accessible.MenuItem
         Accessible.name: text
         background: Rectangle {
-            radius: 2
+            radius: Theme.radiusSmall
             color: stageItem.selected ? Theme.brand : stageItem.hovered ? Theme.hover : "transparent"
             border.width: stageItem.visualFocus ? 2 : 0
             border.color: Theme.focusRing
@@ -131,7 +131,7 @@ Rectangle {
                     Layout.rightMargin: 14
                     text: I18n.t("backstage.recent")
                     Accessible.selected: true
-                    background: Rectangle { radius: 2; color: Theme.hover; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.focusRing }
+                    background: Rectangle { radius: Theme.radiusSmall; color: Theme.hover; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.focusRing }
                     onClicked: if (recentList.count > 0) { recentList.currentIndex = 0; recentList.itemAtIndex(0).forceActiveFocus(Qt.TabFocusReason) }
                 }
                 StageItem {
@@ -194,16 +194,17 @@ Rectangle {
                         Keys.onMenuPressed: recentMenu.popup(row, 0, row.height)
                         AtlasMenu {
                             id: recentMenu
-                            AtlasMenuItem { text: I18n.t("action.open"); onTriggered: { readerController.openLocalPath(row.modelData); stage.closeRequested() } }
+                            AtlasMenuItem { iconName: "open"; text: I18n.t("action.open"); onTriggered: { readerController.openLocalPath(row.modelData); stage.closeRequested() } }
                             AtlasMenuItem {
+                                iconName: "pin"
                                 text: row.pinned ? I18n.t("backstage.unpin") : I18n.t("backstage.pin")
                                 onTriggered: preferences.setPinned(row.modelData, !row.pinned)
                             }
-                            MenuSeparator {}
-                            AtlasMenuItem { text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(row.modelData) }
-                            AtlasMenuItem { text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(row.modelData) }
-                            MenuSeparator {}
-                            AtlasMenuItem { text: I18n.t("backstage.removeRecent"); onTriggered: preferences.removeRecentFile(row.modelData) }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(row.modelData) }
+                            AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(row.modelData) }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { iconName: "dismiss"; text: I18n.t("backstage.removeRecent"); onTriggered: preferences.removeRecentFile(row.modelData) }
                         }
                         background: Rectangle {
                             color: row.hovered ? Theme.hover : "transparent"

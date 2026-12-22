@@ -28,6 +28,9 @@ DYNAMIC = {
     "bookmarks.refused.": ["readOnly", "atTop", "atBottom", "atTopLevel", "nothingToIndentInto", "unhideFirst",
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
                            "historyStale", "other"],
+    "help.": ["comment." + tool for tool in ("highlight", "underline", "strikeout", "areaHighlight", "note", "typewriter",
+              "textbox", "pencil", "marker", "eraser", "rectangle", "oval", "arrow", "line", "select", "lasso")]
+             + ["cmd." + layout for layout in ("singlePage", "continuous", "facing", "continuousFacing")],
     "comment.refused.": ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading",
                          "differentDocument", "storageError", "other"],
     "comments.exportError.": ["nothing", "noHighlights", "isPdf", "writeFailed"],

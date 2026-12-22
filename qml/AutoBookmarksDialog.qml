@@ -273,7 +273,7 @@ DialogWindow {
                     Item { Layout.preferredWidth: row.heading.level * 18 }
                     Rectangle {   // check box drawn like AtlasCheckBox
                         implicitWidth: 16; implicitHeight: 16
-                        radius: 2
+                        radius: Theme.radiusSmall
                         readonly property bool on: dialog.checks[row.modelData] === true
                         color: on ? Theme.accent : Theme.raised
                         border.color: on ? Theme.accent : Theme.controlBorder

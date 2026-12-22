@@ -29,7 +29,7 @@ CheckBox {
         implicitHeight: 16
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
-        radius: 2
+        radius: Theme.radiusSmall
         color: control.checked ? Theme.accent : Theme.raised
         border.width: control.visualFocus ? 2 : 1
         border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent : Theme.controlBorder

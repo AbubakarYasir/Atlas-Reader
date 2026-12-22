@@ -127,8 +127,8 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 ### 4.3 Space, shape, depth, motion
 
 - **Spacing (4 px grid):** `xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32 · xxxl 48`.
-- **Radii:** `small 4` (chips, badges) · `control 8` (buttons, fields, rows) · `surface 12` (sheets, menus, dialogs). The page itself has a 0–2 px radius.
-- **Depth:** level 0 is flat with `line`; level 1 (menus, popovers) uses a border and a 0 2 8 shadow at 12% black; the page uses a 0 1 3 shadow at 15% black. No other shadows.
+- **Radii**, measured in Foxit on 22 December 2026: `small 2` (ribbon tools, fields, rows, chips, badges) · `control 4` (buttons, menus, cards on the page) · `surface 8` (dialogs, as Windows 11). All four corners, also when a menu hangs under a button. The page itself has a 0–2 px radius.
+- **Depth:** level 0 is flat with `line`; level 1 (menus, popovers) uses a border and a 0 2 8 shadow at 16% black (40% in the dark theme, none in high contrast); the page uses a 0 1 3 shadow at 15% black. No other shadows.
 - **Sizes (Foxit-measured):** title bar 48, ribbon tab row 28, ribbon command area 72, document tab bar 28 (tabs 124 wide), rail 40, status bar 32; large ribbon button min 42 wide with a 24 px icon, small ribbon button 24 × 24 with a 16 px icon, Quick Access buttons 32 wide with 16 px icons. Minimum pointer target 24 px (WCAG 2.2); Touch mode adds 8 px to every target and bar. Library controls 32 px high.
 - **Motion:** `fast 120 ms` (hover, press), `normal 180 ms` (panels, menus), `slow 240 ms` (sheets). Ease-out to enter, ease-in to exit; always interruptible. With reduced motion, durations are 0 and nothing scales or slides. Large page surfaces never animate in a way that costs frame time.
 
@@ -140,6 +140,8 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 |---|---|
 | `AtlasButton` | Primary (accent fill), Secondary (border), Quiet (text), Danger. One primary per view. |
 | `AtlasIconButton` | Always has a tooltip and an accessible name; 32 px target. |
+| `RibbonButton`, `RibbonSmallButton` | Every one has a `help` sentence, shown in the `HelpCard` and read by screen readers. `split` gives the picture its own command. |
+| `HelpCard` | One for a whole bar. Name, shortcut and one sentence saying what the command does, never the name again. Opens after 600 ms, at once when the mouse goes along the bar, closes on a press. |
 | `AtlasTextField` | Label above, never placeholder-as-label; `controlBorder`; inline error with icon and text. |
 | `AtlasTabStrip` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
 | `AtlasSidePanel` | Collapsible, resizable, remembers width; drawer when narrow. |
@@ -161,7 +163,7 @@ Choose the container before building a feature; they are not interchangeable. Fo
 | **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Auto Create Bookmarks |
 | **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Zoom To, link confirmation, rename |
 | **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
-| **Menu / context menu** | Commands, no state of their own | Ribbon dropdowns, right-click |
+| **Menu / context menu** | Commands, no state of their own. **Right-click:** only what can be done to the thing clicked; the rest is left out, not greyed. **Drop-down from a button:** always the same rows; what cannot run now is grey. Rows carry the icon the command has on the ribbon and its keys at the far edge; a check mark takes the icon's place on a tinted square; separators start at the words and appear only between groups that have rows. Rarely used families go in a submenu | [`AtlasMenu`](../qml/AtlasMenu.qml), [`AtlasTextMenu`](../qml/AtlasTextMenu.qml) for every field that can be typed in |
 | **Inline banner or toast** | Results and states | Saved, read-only, protected |
 
 Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings groups are separated by a heading and space ([`SettingsHeading`](../qml/SettingsHeading.qml)), not by a box around each one. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).

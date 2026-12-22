@@ -3,12 +3,15 @@ import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 
 // Small ribbon command (Foxit: a drawing of about 17 px, stacked two to a
-// column). The label is the tooltip and the accessible name.
+// column). The label shows in the help card and is the accessible name.
 AbstractButton {
     id: control
 
     property string iconName: ""
     property string shortcutHint: ""
+    property string help: "" // for the help card
+    readonly property string helpText: help
+    readonly property string helpKeys: shortcutHint
 
     implicitWidth: 30 + (Theme.touch ? 8 : 0)
     implicitHeight: 30 + (Theme.touch ? 8 : 0)
@@ -17,14 +20,10 @@ AbstractButton {
     Accessible.role: checkable ? Accessible.CheckBox : Accessible.Button
     Accessible.name: text
     Accessible.checked: checked
-    Accessible.description: shortcutHint
-
-    ToolTip.visible: hovered || visualFocus
-    ToolTip.delay: 500
-    ToolTip.text: shortcutHint.length > 0 ? text + "  (" + shortcutHint + ")" : text
+    Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
     background: Rectangle {
-        radius: 2
+        radius: Theme.radiusSmall
         color: !control.enabled ? "transparent"
             : control.down || control.checked ? Theme.pressed
             : control.hovered ? Theme.hover : "transparent"

@@ -88,9 +88,10 @@ Item {
         useStyle(CommentTools.styleOf(view.tool))
         view.forceActiveFocus()
     }
-    function addTyped(page, fx, fy, text, points) {
-        useStyle("typewriter")
-        view.addText(page, fx, fy, text, points)
+    function addTyped(page, box, framed, text, points) {
+        useStyle(framed ? "textbox" : "typewriter")
+        if (framed) view.addTextbox(page, box, text, points)
+        else view.addText(page, box.x, box.y, text, points)
         useStyle(CommentTools.styleOf(view.tool))
     }
     function markHits() {
@@ -170,10 +171,9 @@ Item {
         readonly property bool isMark: CommentTools.kinds[about.kind] !== undefined
                                        && ["highlight", "underline", "strikeout", "squiggly"].indexOf(about.kind) >= 0
         AtlasMenuItem {
-            visible: menu.about.kind === "freeText" || (menu.about.replyTo || "").length > 0
-            height: visible ? implicitHeight : 0
+            applies: menu.about.editable === true && (CommentTools.isTyped(menu.about.kind) || (menu.about.replyTo || "").length > 0)
+            iconName: "edit"
             text: I18n.t("comment.editText")
-            enabled: menu.about.editable === true
             onTriggered: {
                 if ((menu.about.replyTo || "").length === 0) { hub.overlay.openNote(menu.about.id); return }
                 preferences.navPanel = "comments"
@@ -181,47 +181,51 @@ Item {
             }
         }
         AtlasMenuItem {
+            applies: annotations.canEdit
+            iconName: "arrow_reply"
             text: I18n.t("comment.reply")
-            enabled: annotations.canEdit
             onTriggered: { preferences.navPanel = "comments"; hub.panel.reply(menu.about.id) }
         }
         AtlasMenuItem {
+            applies: menu.about.editable === true
+            iconName: "delete"
             text: I18n.t("action.delete") + "\tDel"
-            enabled: menu.about.editable === true
             onTriggered: { annotations.remove(menu.about.id); hub.view.forceActiveFocus() }
         }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         AtlasMenuItem {
-            visible: menu.isMark
-            height: visible ? implicitHeight : 0
+            applies: menu.isMark
+            iconName: "copy"
             text: I18n.t("comment.copyText")
             onTriggered: hub.copyMarkedText(menu.about.id)
         }
         AtlasMenuItem {
+            iconName: "comment"
             text: I18n.t("comment.openNote")
-            enabled: (menu.about.replyTo || "").length === 0 && menu.about.kind !== "freeText"
+            applies: (menu.about.replyTo || "").length === 0 && !CommentTools.isTyped(menu.about.kind)
             onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
         }
         AtlasMenuItem {
             text: I18n.t("comment.resetNote")
-            enabled: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
+            applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
             onTriggered: hub.overlay.resetNote(menu.about.id)
         }
         AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: hub.overlay.openAllNotes(annotations.idsWithText()) }
         AtlasMenuItem {
             text: I18n.t("comments.closeNotes")
-            enabled: hub.overlay !== null && hub.overlay.openCount > 0
+            applies: hub.overlay !== null && hub.overlay.openCount > 0
             onTriggered: hub.overlay.closeAllNotes()
         }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         AtlasMenuItem {
+            iconName: "options"
             text: I18n.t("comment.properties")
-            enabled: (menu.about.replyTo || "").length === 0
+            applies: (menu.about.replyTo || "").length === 0
             onTriggered: { hub.view.selectAnnotation(menu.about.id, true); preferences.rightPanel = "format" }
         }
         AtlasMenuItem {
             text: I18n.t("comment.setDefault")
-            enabled: (menu.about.replyTo || "").length === 0 && CommentTools.kind(menu.about.kind).style.length > 0
+            applies: (menu.about.replyTo || "").length === 0 && CommentTools.kind(menu.about.kind).style.length > 0
             onTriggered: { hub.view.selectAnnotation(menu.about.id, false); hub.setAsDefault(menu.about) }
         }
     }

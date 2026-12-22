@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 TextField {
     id: control
 
+    ContextMenu.menu: AtlasTextMenu { editor: control }
     implicitHeight: Theme.controlHeight
     leftPadding: Theme.md
     rightPadding: Theme.md
@@ -20,7 +21,7 @@ TextField {
     font.pixelSize: Theme.fontBody
 
     background: Rectangle {
-        radius: Theme.radiusControl
+        radius: Theme.radiusSmall
         color: Theme.raised
         border.width: control.activeFocus ? Theme.fieldFocusLine : 1
         border.color: control.activeFocus ? Theme.focusRing

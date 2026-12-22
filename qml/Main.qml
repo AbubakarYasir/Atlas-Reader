@@ -163,6 +163,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+S"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.StrikeoutTool) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.NoteTool) }
     Shortcut { sequence: "Shift+T"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TypewriterTool) }
+    Shortcut { sequence: "Shift+E"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TextboxTool) }
     Shortcut { sequence: "Shift+P"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.PencilTool) }
     Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
     Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
@@ -309,10 +310,12 @@ ApplicationWindow {
                 if (name === "page" || name === "percent") { if (reader.currentTab) reader.currentTab.menuQa(name) }
                 else ribbon.menuQa(name)
             }
+            else if (qaShow.indexOf("help:") === 0) ribbon.helpQa(...qaShow.slice(5).split(",").map(Number))
             else if (qaShow === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
             else if (qaShow === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
             else if (qaShow === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
+            else if (qaShow === "email") readerDialogs.confirmLink("mailto:reader@example.org")
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
             else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
             else if (qaShow.indexOf("ribbon-") === 0) ribbon.currentTab = ({ home: 1, edit: 2, comment: 3, view: 4, accessibility: 5, help: 6 })[qaShow.slice(7)] || 1

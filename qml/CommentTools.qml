@@ -15,6 +15,7 @@ QtObject {
         { tool: ReaderViewport.AreaHighlightTool, style: "areaHighlight", key: "comment.areaHighlight", icon: "color_fill", keys: "" },
         { tool: ReaderViewport.NoteTool, style: "note", key: "comment.note", icon: "note", keys: "Ctrl+Shift+N" },
         { tool: ReaderViewport.TypewriterTool, style: "typewriter", key: "comment.typewriter", icon: "text_t", keys: "Shift+T" },
+        { tool: ReaderViewport.TextboxTool, style: "textbox", key: "comment.textbox", icon: "textbox", keys: "Shift+E" },
         { tool: ReaderViewport.PencilTool, style: "pencil", key: "comment.pencil", icon: "pen", keys: "Shift+P" },
         { tool: ReaderViewport.MarkerTool, style: "marker", key: "comment.marker", icon: "inking_tool", keys: "" },
         { tool: ReaderViewport.EraserTool, style: "", key: "comment.eraser", icon: "eraser", keys: "" },
@@ -41,6 +42,7 @@ QtObject {
         squiggly: { key: "comment.kind.squiggly", icon: "text_underline", style: "squiggly" },
         note: { key: "comment.kind.note", icon: "note", style: "note" },
         freeText: { key: "comment.kind.freeText", icon: "text_t", style: "typewriter" },
+        textbox: { key: "comment.textbox", icon: "textbox", style: "textbox" },
         line: { key: "comment.kind.line", icon: "line", style: "line" },
         arrow: { key: "comment.kind.arrow", icon: "arrow_up_right", style: "arrow" },
         rectangle: { key: "comment.kind.rectangle", icon: "rectangle_landscape", style: "rectangle" },
@@ -48,6 +50,8 @@ QtObject {
         other: { key: "comment.kind.other", icon: "comment", style: "" }
     })
     function kind(name) { return kinds[name] || kinds.other }
+    // Its words are on the page itself, not in a pop-up note.
+    function isTyped(name) { return name === "freeText" || name === "textbox" }
 
     readonly property var colors: [
         { value: "#ff0000", key: "comment.color.red" }, { value: "#ff8000", key: "comment.color.orange" },

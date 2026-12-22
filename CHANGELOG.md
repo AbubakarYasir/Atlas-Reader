@@ -31,7 +31,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The Library comes back in front if it was in front when you closed Atlas. New files appear in the recent list even with twenty pinned ones.
 - Clear History in Preferences waits for OK or Apply, like every other setting.
 - In Arabic and Urdu: Close Left and Close Right close the side you see, arrows point the right way, and the Command Center also finds commands by their English names.
-- Every menu has one layout: shortcuts line up in their own column, commands that cannot run now are grey, and a long menu scrolls. Move Up, Move Down and Nest are grey when there is nowhere to move.
+- Menus are redesigned. A right-click shows only what you can do there, with icons and shortcuts, instead of a long list that was mostly grey. Marked words offer Copy and the text markup tools; the page offers zoom, page fit and Read Mode; a bookmark and the Bookmarks panel each have their own menu. Books in the Library and every box you type in have a right-click menu in your language.
+- Menu text and corners are smaller, measured against Foxit, and buttons, boxes and windows have tighter corners to match. The arrow keys go round a menu; Home and End reach its ends.
+- Hold the mouse on a button of the ribbon or the title bar and a card says what it does and its shortcut. Buttons that are off explain themselves too.
+- Zoom, Page Fit Option, Rotate View and Drawing are two buttons in one: the picture zooms in, fits the page, turns it or draws the last shape; the words open the menu.
+- A long menu scrolls. Move Up, Move Down and Nest are grey when there is nowhere to move.
 - Dialogs taller than the screen scroll, so their buttons are always reachable at 200% scaling. Buttons have a visible border in dark mode. English command names use one style of capitals.
 - Books that need a password open from the Library and ask for it.
 - Arabic and Urdu wording and number forms corrected. More controls have names for screen readers. Touch mode has larger targets.

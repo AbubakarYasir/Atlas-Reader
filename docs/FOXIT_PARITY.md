@@ -45,6 +45,8 @@ y 190 ├──┬──┬─────────────────�
 | Ribbon tab row | 28 px; labels 14 px; 16 px padding each side; selected = accent text + 3 px underline the width of the text, 2 px below the text | `Theme.ribbonTabHeight` 28 |
 | Ribbon command area | 72 px; large button: 24 to 27 px of drawing with 6 px above it (Atlas: 30 px Fluent icon, which has 3 px free on each side), label 12 px one or two lines, ▾ for menus; min width 42; 8 px side padding; pressed/hover fill, radius 2 | `Theme.ribbonHeight` 72 |
 | Small ribbon button | About 18 px of drawing, two to a column (Comment markup, View page layouts) | 30 × 30 with a 20 px Fluent icon |
+| Split ribbon button | Zoom, Page Fit Option, Rotate View and Drawing: the picture runs the command, the words open the menu. A thin border shows round the button and only the half under the mouse is tinted. Clipboard, Export, Visual Mode and View Setting are whole buttons | The same. Down opens the menu from the keyboard. While its menu is open the whole button stays tinted |
+| Help card | After a short wait a card hangs under a ribbon or title bar button: name and shortcut in semibold, then one sentence. Buttons that are off have one too; the words half of a split button has none | The same, in our own words. Atlas also shows it for the button the keyboard is on |
 | Group separator | 1 px line, full command-area height, 4 px margin each side | |
 | Ribbon bottom | 4 px padding, 1 px line; collapse ⌃ at right (Ctrl+F11) | |
 | Gap above tab bar | 7 px | |
@@ -353,12 +355,16 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 
 | Foxit menu | Atlas |
 |---|---|
-| Page background (paste, add bookmark, read mode, zoom, fit, rotate, reverse view, print, rulers, navigation panels, look up, preferences) | Done for current features (N4.4/N4.5); more items appear as their features land |
+| Page background (paste, add bookmark, read mode, full screen, zoom, fit, rotate, reverse view, print, rulers, navigation panels) | Implemented, rebuilt in N6 against live Foxit · print N7 · rulers Track A |
 | Document tab (close, others, left, right, copy path, open folder, print, tab groups) | Done (N4.4) · print N7 · tab groups Track A |
-| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | copy and search Done (N4.5) · bookmark implemented N5.3: Ctrl+B uses selected text up to 200 characters · markup N6 |
+| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: copy, find, select all, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
 | Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · open PDF links in a tab N7 |
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
+| Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |
+| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space |
+| Book in the Library (open, favorites, copy path, open folder) | Implemented N6 (Atlas only) |
+| Any field that can be typed in (undo, redo, cut, copy, paste, delete, select all) | Implemented N6 |
 | Zoom list (1%–6400%, fit options, Zoom To) | Done (N4.4) |
 | Ribbon (customize QAT, customize ribbon, minimize the ribbon) | N7 / Track H |
 | Navigation pane (show panels, reset all panels) | Done (N4.4/N4.5) |

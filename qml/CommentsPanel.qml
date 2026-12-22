@@ -316,7 +316,7 @@ Rectangle {
                     }
                     Rectangle {
                         visible: card.isHeader && panel.comments.sortBy === CommentsModel.ByColor
-                        implicitWidth: 14; implicitHeight: 14; radius: 2
+                        implicitWidth: 14; implicitHeight: 14; radius: Theme.radiusSmall
                         color: visible ? card.group : "transparent"
                         border.width: 1
                         border.color: Theme.controlBorder
@@ -409,7 +409,7 @@ Rectangle {
                                 hint: I18n.t("comment.writeHere")
                                 onDone: (text) => {
                                     if (text !== card.contents) {
-                                        if (card.kind === "freeText") { if (text.trim().length > 0) panel.view.retype(card.annotationId, text, 0) }
+                                        if (CommentTools.isTyped(card.kind)) { if (text.trim().length > 0) panel.view.retype(card.annotationId, text, 0) }
                                         else panel.annotations.setContents(card.annotationId, text)
                                     }
                                     if (panel.editingId === card.annotationId) panel.editingId = ""
@@ -475,6 +475,7 @@ Rectangle {
     // Writing inside a card. Kept when it loses the keyboard; Ctrl+Enter also keeps it.
     component CardEditor: TextArea {
         id: editor
+        ContextMenu.menu: AtlasTextMenu { id: editorMenu; editor: editor }
         property string start: ""
         property string hint: ""
         property bool over: false
@@ -500,7 +501,7 @@ Rectangle {
         }
         Component.onCompleted: { forceActiveFocus(); cursorPosition = length }
         Component.onDestruction: end()
-        onActiveFocusChanged: if (!activeFocus) end()
+        onActiveFocusChanged: if (!activeFocus && !editorMenu.visible) end()
         Keys.onEscapePressed: { end(); list.forceActiveFocus() }
         Keys.onPressed: (event) => {
             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {

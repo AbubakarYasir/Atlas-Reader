@@ -16,6 +16,7 @@ Rectangle {
     property var hub: null                // the open book's DocumentComments or null
     readonly property bool canComment: hub !== null && hub.annotations.canEdit
     property bool backstageOpen: false
+    property int shapeTool: ReaderViewport.RectangleTool // what the picture of Drawing draws: the last one chosen
     property bool peek: false            // collapsed ribbon shown temporarily
     readonly property bool hasDocument: viewport !== null
     readonly property bool collapsed: preferences.ribbonCollapsed
@@ -130,6 +131,7 @@ Rectangle {
             RibbonButton {
                 iconName: "hand_left"
                 text: I18n.t("cmd.hand")
+                help: I18n.t("help.hand")
                 shortcutHint: "Alt+3"
                 checkable: true
                 checked: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
@@ -139,6 +141,7 @@ Rectangle {
             RibbonButton {
                 iconName: "cursor"
                 text: I18n.t("cmd.selectText")
+                help: I18n.t("help.selectText")
                 shortcutHint: "Alt+6"
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
@@ -148,6 +151,7 @@ Rectangle {
             RibbonButton {
                 iconName: "screenshot"
                 text: I18n.t("cmd.snapshot")
+                help: I18n.t("help.snapshot")
                 shortcutHint: "Alt+7"
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SnapshotTool
@@ -157,12 +161,14 @@ Rectangle {
             RibbonButton {
                 iconName: "clipboard"
                 text: I18n.t("cmd.clipboard")
+                help: I18n.t("help.clipboard")
                 enabled: ribbon.hasDocument
                 menu: clipboardMenu
             }
             RibbonButton {
                 iconName: "bookmark"
                 text: I18n.t("cmd.bookmark")
+                help: I18n.t("help.bookmark")
                 shortcutHint: "Ctrl+B"
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.bookmarkRequested()
@@ -173,23 +179,39 @@ Rectangle {
                 text: I18n.t("cmd.zoom")
                 enabled: ribbon.hasDocument
                 menu: zoomMenu
+                split: true
+                help: I18n.t("help.zoomIn")
+                helpTitle: I18n.t("zoom.in")
+                helpKeys: "Ctrl++"
+                onRun: ribbon.viewport.zoomBy(1.25)
             }
             RibbonButton {
                 iconName: "page_fit"
                 text: I18n.t("cmd.pageFit")
                 enabled: ribbon.hasDocument
                 menu: fitMenu
+                split: true
+                help: I18n.t("help.fitPage")
+                helpTitle: I18n.t("zoom.fitPage")
+                helpKeys: "Ctrl+0"
+                onRun: ribbon.viewport.fitMode = ReaderViewport.Page
             }
             RibbonButton {
                 iconName: "arrow_rotate_clockwise"
                 text: I18n.t("cmd.rotateView")
                 enabled: ribbon.hasDocument
                 menu: rotateMenu
+                split: true
+                help: I18n.t("help.rotateClockwise")
+                helpTitle: I18n.t("cmd.rotateClockwise")
+                helpKeys: "Ctrl+Shift++"
+                onRun: ribbon.viewport.rotateView(1)
             }
             Separator {}
             RibbonButton {
                 iconName: "search"
                 text: I18n.t("find.title")
+                help: I18n.t("help.find")
                 shortcutHint: "Ctrl+F"
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.findRequested()
@@ -197,6 +219,7 @@ Rectangle {
             RibbonButton {
                 iconName: "search_square"
                 text: I18n.t("panel.search")
+                help: I18n.t("help.search")
                 shortcutHint: "Ctrl+Shift+F"
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.searchRequested()
@@ -210,6 +233,7 @@ Rectangle {
                     visible: ribbon.width >= 960
                     iconName: entry.icon
                     text: I18n.t(entry.key)
+                    help: I18n.t("help." + entry.key)
                     shortcutHint: entry.keys
                     enabled: ribbon.canComment
                     checkable: true
@@ -230,6 +254,7 @@ Rectangle {
             RibbonButton {
                 iconName: "hand_left"
                 text: I18n.t("cmd.hand")
+                help: I18n.t("help.hand")
                 shortcutHint: "Alt+3"
                 checkable: true
                 checked: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
@@ -239,6 +264,7 @@ Rectangle {
             RibbonButton {
                 iconName: "cursor"
                 text: I18n.t("cmd.selectText")
+                help: I18n.t("help.selectText")
                 shortcutHint: "Alt+6"
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
@@ -249,6 +275,7 @@ Rectangle {
             RibbonButton {
                 iconName: "bookmark"
                 text: I18n.t("cmd.bookmark")
+                help: I18n.t("help.bookmark")
                 shortcutHint: "Ctrl+B"
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.bookmarkRequested()
@@ -256,6 +283,7 @@ Rectangle {
             RibbonButton {
                 iconName: "text_bullet_list_tree"
                 text: I18n.t("cmd.autoBookmarks")
+                help: I18n.t("help.autoBookmarks")
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.autoBookmarksRequested()
             }
@@ -274,6 +302,7 @@ Rectangle {
                 readonly property var entry: CommentTools.entry(tool)
                 iconName: entry.icon
                 text: I18n.t(entry.key)
+                help: I18n.t("help." + entry.key)
                 shortcutHint: entry.keys
                 enabled: ribbon.canComment
                 checkable: true
@@ -285,6 +314,7 @@ Rectangle {
                 readonly property var entry: CommentTools.entry(tool)
                 iconName: entry.icon
                 text: I18n.t(entry.key)
+                help: I18n.t("help." + entry.key)
                 shortcutHint: entry.keys
                 enabled: ribbon.canComment
                 checkable: true
@@ -297,6 +327,7 @@ Rectangle {
                 visible: ribbon.width >= 960
                 iconName: "hand_left"
                 text: I18n.t("cmd.hand")
+                help: I18n.t("help.hand")
                 shortcutHint: "Alt+3"
                 checkable: true
                 checked: !ribbon.hasDocument || ribbon.viewport.tool === ReaderViewport.HandTool
@@ -307,6 +338,7 @@ Rectangle {
                 visible: ribbon.width >= 960
                 iconName: "cursor"
                 text: I18n.t("cmd.selectText")
+                help: I18n.t("help.selectText")
                 shortcutHint: "Alt+6"
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.SelectTool
@@ -326,22 +358,36 @@ Rectangle {
                 RibbonSmallButton {
                     iconName: "search_square"
                     text: I18n.t("comments.searchHighlight")
+                    help: I18n.t("help.searchHighlight")
                     enabled: ribbon.canComment
                     onClicked: ribbon.searchRequested()
                 }
             }
             Separator {}
             ToolButton { tool: ReaderViewport.NoteTool }
-            ToolButton { tool: ReaderViewport.TypewriterTool }
+            Grid {
+                Layout.alignment: Qt.AlignVCenter
+                rows: 2
+                flow: Grid.TopToBottom
+                spacing: 4
+                SmallToolButton { tool: ReaderViewport.TypewriterTool }
+                SmallToolButton { tool: ReaderViewport.TextboxTool }
+            }
             Separator {}
             ToolButton { tool: ReaderViewport.PencilTool; swatch: preferences.toolStyles.pencil.color }
             ToolButton { tool: ReaderViewport.MarkerTool; swatch: preferences.toolStyles.marker.color }
             ToolButton { tool: ReaderViewport.EraserTool }
             RibbonButton {
-                iconName: "shapes"
+                readonly property var entry: CommentTools.entry(ribbon.shapeTool)
+                iconName: entry.icon
                 text: I18n.t("comment.drawing")
                 enabled: ribbon.canComment
+                checked: ribbon.hasDocument && ribbon.viewport.tool === ribbon.shapeTool
                 menu: shapesMenu
+                split: true
+                help: I18n.t("help." + entry.key)
+                helpTitle: I18n.t(entry.key)
+                onRun: ribbon.hub.useTool(ribbon.shapeTool)
             }
             Grid {
                 Layout.alignment: Qt.AlignVCenter
@@ -355,12 +401,14 @@ Rectangle {
             RibbonButton {
                 iconName: "comment_multiple"
                 text: I18n.t("comments.manage")
+                help: I18n.t("help.manage")
                 enabled: ribbon.hub !== null
                 menu: manageMenu
             }
             RibbonButton {
                 iconName: "arrow_export"
                 text: I18n.t("comments.exportShort")
+                help: I18n.t("help.export")
                 enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
                 menu: exportMenu
             }
@@ -376,6 +424,7 @@ Rectangle {
             RibbonButton {
                 iconName: "book_open"
                 text: I18n.t("cmd.readMode")
+                help: I18n.t("help.readMode")
                 shortcutHint: "Ctrl+H"
                 enabled: ribbon.hasDocument
                 checkable: true
@@ -385,6 +434,7 @@ Rectangle {
             RibbonButton {
                 iconName: "full_screen_maximize"
                 text: I18n.t("cmd.fullScreen")
+                help: I18n.t("help.fullScreen")
                 shortcutHint: "F11"
                 checkable: true
                 checked: AppState.fullScreen
@@ -393,6 +443,7 @@ Rectangle {
             RibbonButton {
                 iconName: "arrow_bidirectional_left_right"
                 text: I18n.t("cmd.reverseView")
+                help: I18n.t("help.reverseView")
                 enabled: ribbon.hasDocument
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.rightToLeft
@@ -401,6 +452,7 @@ Rectangle {
             RibbonButton {
                 iconName: "color"
                 text: I18n.t("cmd.visualMode")
+                help: I18n.t("help.visualMode")
                 menu: colorsMenu
             }
             Separator {}
@@ -421,6 +473,7 @@ Rectangle {
                         required property var modelData
                         iconName: modelData.icon
                         text: I18n.t(modelData.key)
+                        help: I18n.t("help." + modelData.key)
                         enabled: ribbon.hasDocument
                         checkable: true
                         checked: ribbon.hasDocument && ribbon.viewport.pageDisplay === modelData.mode
@@ -430,6 +483,7 @@ Rectangle {
                 RibbonSmallButton {
                     iconName: "book_open"
                     text: I18n.t("cmd.coverPage")
+                    help: I18n.t("help.coverPage")
                     enabled: ribbon.hasDocument && ribbon.viewport.pageDisplay >= 2
                     checkable: true
                     checked: ribbon.hasDocument && ribbon.viewport.coverPage
@@ -442,11 +496,17 @@ Rectangle {
                 text: I18n.t("cmd.rotateView")
                 enabled: ribbon.hasDocument
                 menu: rotateMenu
+                split: true
+                help: I18n.t("help.rotateClockwise")
+                helpTitle: I18n.t("cmd.rotateClockwise")
+                helpKeys: "Ctrl+Shift++"
+                onRun: ribbon.viewport.rotateView(1)
             }
             Separator {}
             RibbonButton {
                 iconName: "arrow_autofit_down"
                 text: I18n.t("cmd.autoScroll")
+                help: I18n.t("help.autoScroll")
                 shortcutHint: "Ctrl+Shift+H"
                 enabled: ribbon.hasDocument
                 checkable: true
@@ -456,6 +516,7 @@ Rectangle {
             RibbonButton {
                 iconName: "text_word_count"
                 text: I18n.t("wordCount.title")
+                help: I18n.t("help.wordCount")
                 enabled: ribbon.hasDocument
                 onClicked: ribbon.wordCountRequested()
             }
@@ -463,6 +524,7 @@ Rectangle {
             RibbonButton {
                 iconName: "settings"
                 text: I18n.t("cmd.viewSetting")
+                help: I18n.t("help.viewSetting")
                 menu: viewSettingMenu
             }
         }
@@ -477,11 +539,13 @@ Rectangle {
             RibbonButton {
                 iconName: "accessibility"
                 text: I18n.t("cmd.readingOption")
+                help: I18n.t("help.readingOption")
                 onClicked: ribbon.preferencesRequested("accessibility")
             }
             RibbonButton {
                 iconName: "tablet"
                 text: I18n.t("cmd.touchMode")
+                help: I18n.t("help.touchMode")
                 checkable: true
                 checked: preferences.touchMode
                 onClicked: preferences.touchMode = !preferences.touchMode
@@ -498,16 +562,19 @@ Rectangle {
             RibbonButton {
                 iconName: "info"
                 text: I18n.t("cmd.about")
+                help: I18n.t("help.about")
                 onClicked: ribbon.aboutRequested()
             }
             RibbonButton {
                 iconName: "arrow_sync"
                 text: I18n.t("updates.check")
+                help: I18n.t("help.checkUpdates")
                 onClicked: ribbon.checkUpdatesRequested()
             }
             RibbonButton {
                 iconName: "open"
                 text: I18n.t("cmd.dereksol")
+                help: I18n.t("help.dereksol")
                 onClicked: readerController.openExternalLink("https://dereksol.com")
             }
         }
@@ -521,6 +588,7 @@ Rectangle {
             iconSize: 14
             iconName: ribbon.collapsed ? "pin" : "chevron_up"
             text: ribbon.collapsed ? I18n.t("ribbon.pin") : I18n.t("ribbon.collapse")
+            help: ribbon.collapsed ? I18n.t("help.ribbonPin") : I18n.t("help.ribbonCollapse")
             shortcutHint: "Ctrl+F11"
             onClicked: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false }
         }
@@ -536,16 +604,21 @@ Rectangle {
                         shapes: shapesMenu, manage: manageMenu, export: exportMenu }
         if (menus[name]) menus[name].popup(ribbon, ribbon.width / 3, ribbon.height)
     }
+    // Visual QA (--show help:<x>,<y>)
+    function helpQa(x, y) { helpCard.target = helpCard.buttonAt(x, y) }
+    HelpCard { id: helpCard; bar: ribbon }
     AtlasMenu {
         id: clipboardMenu
         property bool canPaste: false
         onAboutToShow: canPaste = ribbon.canComment && ribbon.hub.annotations.canPaste()
         AtlasMenuItem {
+            iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
             enabled: ribbon.hasDocument && ribbon.viewport.selectedText.length > 0
             onTriggered: ribbon.viewport.copySelection()
         }
         AtlasMenuItem {
+            iconName: "clipboard"
             text: I18n.t("comment.paste") + "\tCtrl+V"
             enabled: ribbon.canComment && clipboardMenu.canPaste
             onTriggered: ribbon.hub.annotations.paste(ribbon.viewport.currentPage - 1)
@@ -567,53 +640,58 @@ Rectangle {
             model: CommentTools.shapes
             delegate: AtlasMenuItem {
                 required property int modelData
+                iconName: CommentTools.entry(modelData).icon
                 text: I18n.t(CommentTools.entry(modelData).key)
                 checkable: true
                 checked: ribbon.hasDocument && ribbon.viewport.tool === modelData
-                onTriggered: ribbon.hub.useTool(modelData)
+                onTriggered: { ribbon.shapeTool = modelData; ribbon.hub.useTool(modelData) }
             }
         }
     }
     AtlasMenu {
         id: manageMenu
         AtlasMenuItem {
-            text: I18n.t("panel.comments")
+            iconName: "comment_multiple"
+            text: I18n.t("comments.panel")
             checkable: true
             checked: preferences.navPanel === "comments"
             onTriggered: preferences.navPanel = checked ? "comments" : ""
         }
         AtlasMenuItem {
-            text: I18n.t("comment.format")
+            iconName: "options"
+            text: I18n.t("format.panel")
             checkable: true
             checked: preferences.rightPanel === "format"
             onTriggered: preferences.rightPanel = checked ? "format" : ""
         }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         AtlasMenuItem {
+            iconName: "eye"
             text: I18n.t("comments.showAll") + "\tCtrl+8"
             enabled: ribbon.hub !== null && !ribbon.hub.annotations.showAll
             onTriggered: ribbon.hub.annotations.showAll = true
         }
         AtlasMenuItem {
+            iconName: "eye_off"
             text: I18n.t("comments.hideAll") + "\tCtrl+Shift+8"
             enabled: ribbon.hub !== null && ribbon.hub.annotations.showAll
             onTriggered: ribbon.hub.annotations.showAll = false
         }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: ribbon.hub.overlay.openAllNotes(ribbon.hub.annotations.idsWithText()) }
         AtlasMenuItem {
             text: I18n.t("comments.closeNotes")
             enabled: ribbon.hub !== null && ribbon.hub.overlay.openCount > 0
             onTriggered: ribbon.hub.overlay.closeAllNotes()
         }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         AtlasMenuItem {
             text: I18n.t("comments.keepTool")
             checkable: true
             checked: preferences.keepTool
             onTriggered: preferences.keepTool = checked
         }
-        AtlasMenuItem { text: I18n.t("comments.preferences"); onTriggered: ribbon.preferencesRequested("commenting") }
+        AtlasMenuItem { iconName: "settings"; text: I18n.t("comments.preferences"); onTriggered: ribbon.preferencesRequested("commenting") }
     }
     AtlasMenu {
         id: exportMenu
@@ -627,8 +705,8 @@ Rectangle {
     }
     AtlasMenu {
         id: zoomMenu
-        AtlasMenuItem { text: I18n.t("zoom.in") + "\tCtrl+="; onTriggered: ribbon.viewport.zoomBy(1.25) }
-        AtlasMenuItem { text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomBy(0.8) }
+        AtlasMenuItem { iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: ribbon.viewport.zoomBy(1.25) }
+        AtlasMenuItem { iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomBy(0.8) }
         AtlasMenuItem {
             text: I18n.t("cmd.marqueeZoom")
             checkable: true
@@ -636,7 +714,7 @@ Rectangle {
             onTriggered: ribbon.setTool(ReaderViewport.MarqueeTool)
         }
         AtlasMenuItem { text: I18n.t("zoom.zoomTo") + "\tCtrl+M"; onTriggered: ribbon.zoomToRequested() }
-        MenuSeparator {}
+        AtlasMenuSeparator {}
         Repeater {
             model: AppState.zoomLevels
             delegate: AtlasMenuItem {
@@ -673,8 +751,8 @@ Rectangle {
     }
     AtlasMenu {
         id: rotateMenu
-        AtlasMenuItem { text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: ribbon.viewport.rotateView(1) }
-        AtlasMenuItem { text: I18n.t("cmd.rotateCounterclockwise") + "\tCtrl+Shift+-"; onTriggered: ribbon.viewport.rotateView(-1) }
+        AtlasMenuItem { iconName: "arrow_rotate_clockwise"; text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: ribbon.viewport.rotateView(1) }
+        AtlasMenuItem { iconName: "arrow_rotate_counterclockwise"; text: I18n.t("cmd.rotateCounterclockwise") + "\tCtrl+Shift+-"; onTriggered: ribbon.viewport.rotateView(-1) }
     }
     AtlasMenu {
         id: colorsMenu
@@ -698,7 +776,7 @@ Rectangle {
             AtlasMenuItem { text: I18n.t("cmd.statusHide"); checkable: true; checked: preferences.statusBarMode === 2; onTriggered: preferences.statusBarMode = 2 }
         }
         PanelsMenu {}
-        AtlasMenuItem { text: I18n.t("nav.library"); onTriggered: readerController.showLibrary() }
+        AtlasMenuItem { iconName: "library"; text: I18n.t("nav.library"); onTriggered: readerController.showLibrary() }
         AtlasMenuItem {
             text: I18n.t("cmd.fullScreen") + "\tF11"
             checkable: true

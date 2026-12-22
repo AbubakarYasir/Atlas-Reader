@@ -38,6 +38,8 @@ QtObject {
     readonly property color inkStrong: highContrast ? contrastPalette.windowText : dark ? "#f7f7f7" : "#333333"     // titles
     readonly property color muted: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#a7afb4" : "#bdbdbd") : "#515151"         // introductory text
     readonly property color line: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#212a31" : "#242424") : "#d8dbe5"          // tab and panel borders
+    // The edge and separators of a menu, which can lie over any surface.
+    readonly property color menuLine: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#3a464f" : "#5a5a5a") : "#d8dbe5"
     readonly property color spacing: highContrast ? contrastPalette.window : dark ? "#242424" : "#e6e9f0"       // ribbon and menu separators
     readonly property color controlBorder: highContrast ? contrastPalette.windowText : dark ? (dereksol ? "#6f787e" : "#7a7a7a") : "#9197a8" // inputs, check and radio
     readonly property color buttonBorder: highContrast ? contrastPalette.windowText : dark ? "#999999" : "#bcc1d1"
@@ -97,16 +99,19 @@ QtObject {
     readonly property int fontHeading: 16
     readonly property int fontBody: 14
     readonly property int fontCaption: 12
+    readonly property int fontMenu: 12 // as Foxit; Arabic and Urdu one pixel more
 
     // ---- shape
-    readonly property int radiusSmall: 4
-    readonly property int radiusControl: 8
-    readonly property int radiusSurface: 12
+    // Foxit's corners, measured: tools, rows and fields 2, buttons and menus 4. Windows 11 dialogs 8.
+    readonly property int radiusSmall: 2
+    readonly property int radiusControl: 4
+    readonly property int radiusSurface: 8
 
     // Desktop menus retain shaped text height; touch mode keeps larger targets.
     readonly property int libraryCoverHeight: 108
     readonly property int menuRowMinimum: touch ? 40 : 24 // Foxit 23 px, WCAG 2.2 target 24 px
-    readonly property int menuMinimumWidth: 200
+    readonly property int menuMinimumWidth: 180
+    readonly property int menuGutter: 28 // the icon and check mark column
     readonly property int menuMaximumWidth: 480
 
     // ---- sizes

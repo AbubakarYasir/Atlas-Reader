@@ -27,27 +27,65 @@ AbstractButton {
         return [words.slice(0, best).join(" "), words.slice(best).join(" ")]
     }
 
+    // A split button (Foxit's Zoom, Page Fit, Rotate View, Drawing): the picture runs the
+    // command, the words open the menu. The keyboard presses in the middle, which is the picture.
+    property bool split: false
+    readonly property real splitY: Math.max(36, height / 2 + 1)
+    readonly property bool overWords: split && mouse.hovered && mouse.point.position.y >= splitY
+    readonly property bool open: hasMenu && menu.visible && menu.parent === control
+    signal run()
+
+    // For the help card. The words half of a split button only opens its menu.
+    property string help: ""
+    property string helpTitle: ""
+    property string helpKeys: shortcutHint
+    readonly property string helpText: open || overWords ? "" : help
+
+    function openMenu() {
+        if (open) { menu.close(); return }
+        // Pressing the button again must close the menu, not close it and open it anew.
+        menu.closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        menu.popup(control, mirrored ? width - menu.width : 0, height)
+    }
+
     implicitHeight: Theme.ribbonHeight
     implicitWidth: Math.max(42, Math.max(line1.implicitWidth, line2.visible ? line2.implicitWidth : 0) + 16)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    Accessible.role: hasMenu ? Accessible.ButtonMenu : Accessible.Button
+    Accessible.role: split ? Accessible.ButtonDropDown : hasMenu ? Accessible.ButtonMenu : Accessible.Button
     Accessible.name: text
-    Accessible.description: shortcutHint
+    Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
-    ToolTip.visible: hovered && !pressed && (shortcutHint.length > 0)
-    ToolTip.delay: 600
-    ToolTip.text: text + "  (" + shortcutHint + ")"
+    HoverHandler { id: mouse }
+    Keys.onDownPressed: event => { if (hasMenu) openMenu(); else event.accepted = false }
 
-    onClicked: if (hasMenu) menu.popup(control, 0, control.height)
+    onClicked: {
+        if (hasMenu && (!split || pressY >= splitY)) openMenu()
+        else if (split) run()
+    }
 
-    background: Rectangle {
-        radius: 2
-        color: !control.enabled ? "transparent"
-            : control.down || control.checked || (control.hasMenu && control.menu.visible) ? Theme.pressed
-            : control.hovered ? Theme.hover : "transparent"
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.focusRing
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusControl
+            color: !control.enabled ? "transparent"
+                : control.checked || control.open || (control.down && !control.split) ? Theme.pressed
+                : control.hovered && !control.split ? Theme.hover : "transparent"
+            border.width: control.visualFocus ? 2 : control.split && control.hovered && !control.open ? 1 : 0
+            border.color: control.visualFocus ? Theme.focusRing : Theme.line
+        }
+        Rectangle { // the half under the mouse
+            visible: control.enabled && control.split && control.hovered && !control.open && !control.visualFocus
+            x: 1
+            y: control.overWords ? control.splitY : 1
+            width: parent.width - 2
+            height: control.overWords ? parent.height - control.splitY - 1 : control.splitY - 1
+            topLeftRadius: control.overWords ? 0 : Theme.radiusControl - 1
+            topRightRadius: topLeftRadius
+            bottomLeftRadius: control.overWords ? Theme.radiusControl - 1 : 0
+            bottomRightRadius: bottomLeftRadius
+            color: control.down || control.checked ? Theme.pressed : Theme.hover
+        }
     }
 
     contentItem: Item {

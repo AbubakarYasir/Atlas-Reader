@@ -23,8 +23,9 @@ Item {
     Connections {
         target: overlay.view
         function onSelectionFrameChanged() { ++overlay.tick }
-        function onToolChanged() { if (typing.active && overlay.view.tool !== ReaderViewport.TypewriterTool) typing.finish() }
+        function onToolChanged() { if (typing.active && [ReaderViewport.TypewriterTool, ReaderViewport.TextboxTool].indexOf(overlay.view.tool) < 0) typing.finish() }
         function onTypingRequested(page, fx, fy, x, y) { overlay.typeAt(page, fx, fy) }
+        function onTextboxRequested(page, box) { overlay.typeInBox(page, box) }
     }
 
     clip: true
@@ -42,7 +43,7 @@ Item {
     function openNote(id) {
         const about = annotations.info(id)
         if (about.id === undefined) return
-        if (about.kind === "freeText" && about.editable) { retype(id, about); return }
+        if (CommentTools.isTyped(about.kind) && about.editable) { retype(id, about); return }
         if (noteAt(id) < 0) openNotes.append({ annotationId: id })
         const loader = noteItems.itemAt(noteAt(id))
         if (loader && loader.item) Qt.callLater(loader.item.focusText)
@@ -164,8 +165,8 @@ Item {
         }
         BarButton {
             visible: !selectionBar.showColors && overlay.info.count === 1
-            iconName: overlay.info.kind === "freeText" ? "edit" : "comment"
-            text: overlay.info.kind === "freeText" ? I18n.t("comment.editText") : I18n.t("comment.openNote")
+            iconName: CommentTools.isTyped(overlay.info.kind) ? "edit" : "comment"
+            text: CommentTools.isTyped(overlay.info.kind) ? I18n.t("comment.editText") : I18n.t("comment.openNote")
             onClicked: overlay.openNote(overlay.annotations.selection[0])
         }
         BarButton {
@@ -221,27 +222,36 @@ Item {
     function typeAt(page, fx, fy) {
         typing.finish()
         const style = preferences.toolStyles.typewriter
-        typing.start("", page, fx, fy, "", style.fontSize, style.color)
+        typing.start("", page, Qt.rect(fx, fy, 0, 0), 0, "", style.fontSize, style.color)
+    }
+    function typeInBox(page, box) {
+        typing.finish()
+        const style = preferences.toolStyles.textbox
+        typing.start("", page, box, style.width, "", style.fontSize, style.color)
     }
     function retype(id, about) {
         typing.finish()
-        const place = view.frameOf(id)
-        const page = view.pageFrame(about.page)
-        typing.start(id, about.page, (place.x - page.x) / page.width, (place.y - page.y) / page.height, about.contents, about.fontSize, about.color)
+        typing.start(id, about.page, about.box, about.kind === "textbox" ? about.width : 0, about.contents, about.fontSize, about.color)
     }
     TextArea {
         id: typing
+        ContextMenu.menu: AtlasTextMenu { id: typingMenu; editor: typing }
         property bool active: false
         property string target: ""      // the text being changed, or "" for new text
         property int page: 0
-        property real fx: 0
-        property real fy: 0
+        property rect box               // page fractions; only its corner for new typewriter text
+        property real line: 0           // of a text box, in points; 0 for the typewriter
         property real points: 9
+        readonly property real scale100: overlay.view.zoom * 96 / 72   // pixels for one point
+        readonly property rect place: { overlay.tick; return overlay.view.placeOf(page, box) }
+        readonly property bool turned: overlay.view.rotation % 180 !== 0
+        readonly property real boxWidth: turned ? place.height : place.width
+        readonly property real boxHeight: turned ? place.width : place.height
         readonly property rect pageFrame: { overlay.tick; return overlay.view.pageFrame(page) }
         readonly property bool rtl: /^[^A-Za-z\u00C0-\u024F]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(text)
 
-        function start(id, onPage, atX, atY, words, size, ink) {
-            target = id; page = onPage; fx = atX; fy = atY; points = size; color = ink
+        function start(id, onPage, at, lineWidth, words, size, ink) {
+            target = id; page = onPage; box = at; line = lineWidth; points = size; color = ink
             text = words
             active = true
             forceActiveFocus()
@@ -251,18 +261,20 @@ Item {
             if (!active) return
             active = false
             if (target.length > 0) { if (text.trim().length > 0) overlay.view.retype(target, text, 0) }
-            else if (text.trim().length > 0) overlay.typed(page, fx, fy, text, points)
+            else if (text.trim().length > 0) overlay.typed(page, box, line > 0, text, points)
             text = ""
         }
         visible: active
         // The words, not the box, start where the page was clicked, so they stay put when typing ends.
-        x: pageFrame.x + fx * pageFrame.width - (rtl && target.length === 0 ? width - rightPadding : leftPadding)
-        y: pageFrame.y + fy * pageFrame.height
+        x: line > 0 ? place.x : place.x - (rtl && target.length === 0 ? width - rightPadding : leftPadding)
+        y: place.y
         // The longest line sets the width; the box wraps only at the page's edge.
         // Its own implicitWidth is the wrapped width, which broke pasted words.
-        width: Math.max(font.pixelSize * 3, Math.min(ruler.implicitWidth + leftPadding + rightPadding + font.pixelSize, rtl && target.length === 0
-                        ? fx * pageFrame.width : (1 - fx) * pageFrame.width))
-        padding: Math.max(1, overlay.view.zoom * 96 / 72)
+        width: line > 0 ? Math.max(font.pixelSize, boxWidth)
+             : Math.max(font.pixelSize * 3, Math.min(ruler.implicitWidth + leftPadding + rightPadding + font.pixelSize, rtl && target.length === 0
+                        ? place.x - pageFrame.x : pageFrame.x + pageFrame.width - place.x))
+        height: line > 0 ? Math.max(implicitHeight, boxHeight) : implicitHeight
+        padding: line > 0 ? (line + 2) * scale100 : Math.max(1, scale100)
         wrapMode: TextEdit.Wrap
         Text {
             id: ruler
@@ -274,20 +286,20 @@ Item {
         selectByMouse: true
         horizontalAlignment: rtl ? TextEdit.AlignRight : TextEdit.AlignLeft
         font.family: "Segoe UI"
-        font.pixelSize: Math.max(1, Math.round(points * overlay.view.zoom * 96 / 72))
+        font.pixelSize: Math.max(1, Math.round(points * scale100))
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
-        Accessible.name: I18n.t("comment.typedText")
+        Accessible.name: I18n.t(line > 0 ? "comment.textbox" : "comment.typedText")
         // White under words that are being changed: the old ones are still on the page.
         background: Rectangle {
             color: typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
             border.width: 1
             border.color: "#0b4fae"
         }
-        onActiveFocusChanged: if (!activeFocus) finish()
+        onActiveFocusChanged: if (!activeFocus && !typingMenu.visible) finish()
         Keys.onEscapePressed: { finish(); overlay.view.tool = ReaderViewport.HandTool; overlay.view.forceActiveFocus() }
     }
-    signal typed(int page, real fx, real fy, string text, real points)
+    signal typed(int page, rect box, bool framed, string text, real points)
 
     // ------------------------------------------------- who wrote it, on hover
     Item {
@@ -297,7 +309,7 @@ Item {
         readonly property rect mark: { overlay.tick; return overlay.view.frameOf(id) }
         onIdChanged: about = id.length > 0 ? overlay.annotations.info(id) : ({})
         x: mark.x; y: mark.y; width: mark.width; height: mark.height
-        readonly property string words: [about.author || "", about.kind === "freeText" ? "" : (about.contents || "")].filter(s => s.length > 0).join("\n")
+        readonly property string words: [about.author || "", CommentTools.isTyped(about.kind) ? "" : (about.contents || "")].filter(s => s.length > 0).join("\n")
         ToolTip {
             visible: hover.words.length > 0 && hover.id.length > 0 && !overlay.view.drawing && !overlay.chosen && !overlay.isNoteOpen(hover.id)
             delay: 600

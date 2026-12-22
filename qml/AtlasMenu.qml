@@ -1,35 +1,83 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Every Atlas menu: as wide as its longest command, never taller than the
-// window (it scrolls instead), with one text column for all rows.
+// Every Atlas menu, right-click or drop-down. As in Foxit: icons and check marks in
+// one column, separators that start at the words, keys at the far edge, a thin border
+// and a soft shadow. Never taller than the window (it scrolls instead).
 Menu {
     id: menu
-    readonly property bool hasChecks: {
+    property bool applies: true // false leaves the row of a submenu out
+    property string iconName: ""
+    // Room for icons and check marks, only when a row has one.
+    readonly property bool hasGutter: rows().some(row => row.checkable === true || (row.iconName || "").length > 0)
+
+    function rows() {
+        const found = []
         for (let i = 0; i < count; ++i) {
             const item = itemAt(i)
-            if (item && item.checkable === true) return true
+            if (item && item.applies !== false && item.separatorOf === undefined) found.push(item)
+        }
+        return found
+    }
+    // A separator shows only between two groups that both have rows.
+    function separates(line) {
+        let before = false
+        let reached = false
+        for (let i = 0; i < count; ++i) {
+            const item = itemAt(i)
+            if (!item) continue
+            if (item === line) { reached = true; continue }
+            if (item.separatorOf !== undefined) { if (reached) return false; continue }
+            if (item.applies === false) continue
+            if (reached) return before
+            before = true
         }
         return false
     }
+    onCountChanged: {
+        for (let i = 0; i < count; ++i) {
+            const item = itemAt(i)
+            if (item && item.separatorOf !== undefined) item.separatorOf = menu
+        }
+    }
+
+    // As in every Windows menu, the arrow keys go round and Home and End reach the ends.
+    function step(from, by) {
+        for (let n = 0, i = from; n < count; ++n) {
+            i = (i + by + count) % count
+            const item = itemAt(i)
+            if (item && item.applies !== false && item.separatorOf === undefined && item.enabled) { currentIndex = i; return }
+        }
+    }
+
     margins: Theme.sm
+    padding: Theme.xs
+    overlap: Theme.xs
     height: Math.min(implicitHeight, Math.max(Theme.menuRowMinimum,
         (list.Window.window ? list.Window.window.height : implicitHeight) - 2 * margins))
     width: {
         let widest = 0
-        for (let i = 0; i < count; ++i) {
-            const item = itemAt(i)
-            if (item && item.visible) widest = Math.max(widest, item.implicitWidth)
-        }
-        return Math.min(Math.max(Theme.menuMinimumWidth, widest + leftPadding + rightPadding + Theme.sm), Theme.menuMaximumWidth)
+        for (const row of rows()) widest = Math.max(widest, row.implicitWidth)
+        return Math.min(Math.max(Theme.menuMinimumWidth, widest + leftPadding + rightPadding), Theme.menuMaximumWidth)
     }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast; easing.type: Easing.OutCubic } }
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.fast; easing.type: Easing.InCubic } }
     delegate: AtlasMenuItem {} // rows that open a submenu
+    background: TipSurface {}
     contentItem: ListView {
         id: list
         implicitHeight: contentHeight
         model: menu.contentModel
         currentIndex: menu.currentIndex
         clip: true
+        Keys.onDownPressed: menu.step(menu.currentIndex, 1)
+        Keys.onUpPressed: menu.step(menu.currentIndex < 0 ? 0 : menu.currentIndex, -1)
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Home) menu.step(-1, 1)
+            else if (event.key === Qt.Key_End) menu.step(0, -1)
+            else return
+            event.accepted = true
+        }
         interactive: contentHeight > height
         ScrollBar.vertical: ScrollBar {
             policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff

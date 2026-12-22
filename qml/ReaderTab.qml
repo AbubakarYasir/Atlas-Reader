@@ -77,6 +77,7 @@ Rectangle {
         else if (action === "filter") commentsPanel.openFilter()
         else if (action === "reply") commentsPanel.reply(first)
         else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeAt(0, 0.4, 0.3) }
+        else if (action === "textbox") { view.tool = ReaderViewport.TextboxTool; overlay.typeInBox(0, Qt.rect(0.3, 0.3, 0.3, 0.08)) }
         else if (action.indexOf("tool:") === 0) { view.tool = parseInt(action.slice(5)); preferences.rightPanel = "format" }
     }
     Popup {
@@ -787,7 +788,7 @@ Rectangle {
                     annotations: hub.annotations
                     onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                     onMarkRequested: (tool) => hub.mark(tool)
-                    onTyped: (page, fx, fy, text, points) => hub.addTyped(page, fx, fy, text, points)
+                    onTyped: (page, box, framed, text, points) => hub.addTyped(page, box, framed, text, points)
                     onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
                     onFormatRequested: preferences.rightPanel = "format"
                 }
@@ -883,7 +884,7 @@ Rectangle {
                     visible: view.autoScrolling
                     width: autoLabel.implicitWidth + Theme.lg
                     height: 26
-                    radius: 13
+                    radius: Theme.radiusControl
                     color: Theme.inkStrong
                     opacity: 0.85
                     Label {
@@ -1006,7 +1007,7 @@ Rectangle {
                     Layout.rightMargin: 4
                     implicitWidth: pageRow.implicitWidth + 12
                     implicitHeight: Math.min(24 + Theme.scriptExtra, statusArea.height - 6)
-                    radius: 2
+                    radius: Theme.radiusSmall
                     color: Theme.raised
                     border.width: pageBox.activeFocus ? Theme.fieldFocusLine : 1
                     border.color: pageBox.activeFocus ? Theme.focusRing : Theme.controlBorder
@@ -1073,7 +1074,7 @@ Rectangle {
                     Accessible.name: I18n.t("capability.title") + ": " + chipLabel.text
                     onClicked: capabilityPopup.open()
                     background: Rectangle {
-                        radius: 11
+                        radius: Theme.radiusControl
                         color: capabilityChip.hovered ? Theme.hover : Theme.warningSoft
                         border.width: capabilityChip.visualFocus ? 2 : 1
                         border.color: capabilityChip.visualFocus ? Theme.focusRing : Theme.line
@@ -1189,13 +1190,13 @@ Rectangle {
                         y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
                         implicitWidth: 8
                         implicitHeight: 14
-                        radius: 2
+                        radius: Theme.radiusSmall
                         color: zoomSlider.pressed ? Theme.accent : Theme.raised
                         border.width: zoomSlider.visualFocus ? 2 : 1
                         border.color: zoomSlider.visualFocus ? Theme.focusRing : Theme.ink
                     }
                 }
-                StatusButton { iconName: "zoom_in"; mirrorIcon: false; text: I18n.t("zoom.in"); shortcutHint: "Ctrl+="; onClicked: view.zoomBy(1.25) }
+                StatusButton { iconName: "zoom_in"; mirrorIcon: false; text: I18n.t("zoom.in"); shortcutHint: "Ctrl++"; onClicked: view.zoomBy(1.25) }
                 AbstractButton {
                     id: percentButton
                     implicitWidth: 52
@@ -1204,7 +1205,7 @@ Rectangle {
                     Accessible.role: Accessible.ButtonMenu
                     Accessible.name: I18n.t("zoom.percent", Math.round(view.zoom * 100))
                     onClicked: percentMenu.popup(percentButton, 0, -percentMenu.implicitHeight)
-                    background: Rectangle { radius: 2; color: percentButton.hovered ? Theme.hover : "transparent" }
+                    background: Rectangle { radius: Theme.radiusSmall; color: percentButton.hovered ? Theme.hover : "transparent" }
                     contentItem: Text {
                         text: I18n.isolate(Math.round(view.zoom * 100) + "%")
                         color: Theme.ink
@@ -1222,7 +1223,7 @@ Rectangle {
                                 onTriggered: view.zoom = modelData
                             }
                         }
-                        MenuSeparator {}
+                        AtlasMenuSeparator {}
                         AtlasMenuItem { text: I18n.t("zoom.actualSize"); onTriggered: view.actualSize() }
                         AtlasMenuItem { text: I18n.t("zoom.fitPage"); onTriggered: view.fitMode = ReaderViewport.Page }
                         AtlasMenuItem { text: I18n.t("zoom.fitWidth"); onTriggered: view.fitMode = ReaderViewport.Width }
@@ -1356,76 +1357,61 @@ Rectangle {
         property point at
         property bool canPaste: false
         onAboutToShow: canPaste = hub.annotations.canPaste()
+        readonly property bool marked: view.selectedText.length > 0
         AtlasMenuItem {
-            visible: pageMenu.linkPage > 0
-            height: visible ? implicitHeight : 0
+            applies: pageMenu.linkPage > 0
+            iconName: "document_one_page"
             text: I18n.t("link.goTo", tab.pageLabel(pageMenu.linkPage))
             onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
         }
         AtlasMenuItem {
-            visible: pageMenu.link.length > 0
-            height: visible ? implicitHeight : 0
+            applies: pageMenu.link.length > 0
+            iconName: "open"
+            text: I18n.t(/^mailto:/i.test(pageMenu.link) ? "link.emailOpen" : "link.open")
+            onTriggered: tab.linkConfirmRequested(pageMenu.link)
+        }
+        AtlasMenuItem {
+            applies: pageMenu.link.length > 0
             text: I18n.t("link.copy")
             onTriggered: readerController.copyText(pageMenu.link)
         }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: pageMenu.marked; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
         AtlasMenuItem {
-            visible: pageMenu.link.length > 0
-            height: visible ? implicitHeight : 0
-            text: I18n.t("link.open")
-            onTriggered: tab.linkConfirmRequested(pageMenu.link)
-        }
-        MenuSeparator { visible: pageMenu.link.length > 0 || pageMenu.linkPage > 0; height: visible ? implicitHeight : 0 }
-        AtlasMenuItem {
-            text: I18n.t("action.copy") + "\tCtrl+C"
-            enabled: view.selectedText.length > 0
-            onTriggered: view.copySelection()
-        }
-        AtlasMenuItem {
+            applies: hub.annotations.canEdit && pageMenu.canPaste
+            iconName: "clipboard"
             text: I18n.t("comment.paste") + "\tCtrl+V"
-            enabled: hub.annotations.canEdit && pageMenu.canPaste
             onTriggered: hub.annotations.paste(view.currentPage - 1)
         }
-        AtlasMenuItem { text: I18n.t("action.selectAll") + "\tCtrl+A"; enabled: view.hasText; onTriggered: view.selectAllOnPage() }
-        AtlasMenu {
-            title: I18n.t("comment.mark")
-            enabled: view.selectedText.length > 0 && hub.annotations.canEdit
-            Repeater {
-                model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
-                delegate: AtlasMenuItem {
-                    required property var modelData
-                    text: I18n.t(modelData.key) + "\t" + modelData.keys
-                    onTriggered: hub.mark(modelData.tool)
-                }
+        AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
+        AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAllOnPage() }
+        AtlasMenuSeparator {}
+        Repeater {
+            model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
+            delegate: AtlasMenuItem {
+                required property var modelData
+                applies: pageMenu.marked && hub.annotations.canEdit
+                iconName: modelData.icon
+                text: I18n.t(modelData.key) + (modelData.keys.length > 0 ? "\t" + modelData.keys : "")
+                onTriggered: hub.mark(modelData.tool)
             }
         }
-        AtlasMenuItem { text: I18n.t("comment.addNoteHere"); enabled: hub.annotations.canEdit; onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
-        AtlasMenuItem { text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("cmd.hand") + "\tAlt+3"; checkable: true; checked: view.tool === ReaderViewport.HandTool; onTriggered: view.tool = ReaderViewport.HandTool }
-        AtlasMenuItem { text: I18n.t("cmd.selectText") + "\tAlt+6"; checkable: true; checked: view.tool === ReaderViewport.SelectTool; onTriggered: view.tool = ReaderViewport.SelectTool }
-        AtlasMenuItem { text: I18n.t("cmd.marqueeZoom"); checkable: true; checked: view.tool === ReaderViewport.MarqueeTool; onTriggered: view.tool = ReaderViewport.MarqueeTool }
-        AtlasMenuItem { text: I18n.t("cmd.snapshot") + "\tAlt+7"; checkable: true; checked: view.tool === ReaderViewport.SnapshotTool; onTriggered: view.tool = ReaderViewport.SnapshotTool }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("nav.previousPage"); enabled: view.hasPreviousPage; onTriggered: view.previousPage() }
-        AtlasMenuItem { text: I18n.t("nav.nextPage"); enabled: view.hasNextPage; onTriggered: view.nextPage() }
-        AtlasMenuItem { text: I18n.t("nav.previousView") + "\tAlt+Left"; enabled: view.canGoBack; onTriggered: view.goBack() }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
-        AtlasMenuItem { text: I18n.t("panel.search") + "\tCtrl+Shift+F"; onTriggered: tab.openSearch() }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("cmd.rotateClockwise"); onTriggered: view.rotateView(1) }
-        AtlasMenuItem { text: I18n.t("cmd.rotateCounterclockwise"); onTriggered: view.rotateView(-1) }
-        AtlasMenuItem { text: I18n.t("cmd.reverseView"); checkable: true; checked: view.rightToLeft; onTriggered: view.rightToLeft = !view.rightToLeft }
-        AtlasMenu {
-            title: I18n.t("cmd.pageFit")
-            AtlasMenuItem { text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
-            AtlasMenuItem { text: I18n.t("zoom.fitPage") + "\tCtrl+0"; checkable: true; checked: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
-            AtlasMenuItem { text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; checkable: true; checked: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
-            AtlasMenuItem { text: I18n.t("zoom.fitVisible") + "\tCtrl+3"; onTriggered: view.fitVisible() }
-        }
-        MenuSeparator {}
-        AtlasMenuItem { text: I18n.t("cmd.readMode") + "\tCtrl+H"; checkable: true; checked: AppState.readMode; onTriggered: AppState.readMode = !AppState.readMode }
-        PanelsMenu {}
-        AtlasMenuItem { text: I18n.t("prefs.title") + "\tCtrl+K"; onTriggered: tab.preferencesRequested() }
+        AtlasMenuItem { applies: hub.annotations.canEdit && !pageMenu.marked; iconName: "note"; text: I18n.t("comment.addNoteHere"); onTriggered: view.addNote(pageMenu.at.x, pageMenu.at.y) }
+        AtlasMenuItem { iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomBy(1.25) }
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomBy(0.8) }
+        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
+        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitPage") + "\tCtrl+0"; checkable: true; checked: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
+        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; checkable: true; checked: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "arrow_rotate_clockwise"; text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: view.rotateView(1) }
+        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("cmd.reverseView"); checkable: true; checked: view.rightToLeft; onTriggered: view.rightToLeft = !view.rightToLeft }
+        AtlasMenuSeparator {}
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "book_open"; text: I18n.t("cmd.readMode") + "\tCtrl+H"; checkable: true; checked: AppState.readMode; onTriggered: AppState.readMode = !AppState.readMode }
+        AtlasMenuItem { applies: !pageMenu.marked; iconName: "full_screen_maximize"; text: I18n.t("cmd.fullScreen") + "\tF11"; checkable: true; checked: AppState.fullScreen; onTriggered: AppState.fullScreen = !AppState.fullScreen }
+        PanelsMenu { applies: !pageMenu.marked && !AppState.chromeHidden; iconName: "panel_left" }
     }
 }

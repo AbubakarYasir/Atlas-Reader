@@ -260,6 +260,31 @@ Item {
                 readonly property bool showFocus: activeFocus && atlasAccessibility.keyboardInUse
                 activeFocusOnTab: true
                 ScrollBar.vertical: ScrollBar {}
+                function openMenu(cell, from, x, y) {
+                    currentIndex = cell.index
+                    bookMenu.book = cell
+                    bookMenu.popup(from, x, y)
+                }
+                Keys.onEnterPressed: if (currentItem && currentItem.canOpen) libraryController.openInReader(currentItem.documentId)
+                Keys.onMenuPressed: if (currentItem) openMenu(currentItem, currentItem, currentItem.width / 2, currentItem.height / 2)
+                AtlasMenu {
+                    id: bookMenu
+                    property var book: null
+                    AtlasMenuItem {
+                        applies: bookMenu.book !== null && bookMenu.book.canOpen
+                        iconName: "open"
+                        text: I18n.t("action.open") + "\tEnter"
+                        onTriggered: libraryController.openInReader(bookMenu.book.documentId)
+                    }
+                    AtlasMenuItem {
+                        iconName: bookMenu.book !== null && bookMenu.book.favorite ? "star_filled" : "star"
+                        text: I18n.t(bookMenu.book !== null && bookMenu.book.favorite ? "library.unfavorite" : "library.favorite")
+                        onTriggered: libraryController.setFavorite(bookMenu.book.documentId, !bookMenu.book.favorite)
+                    }
+                    AtlasMenuSeparator {}
+                    AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(bookMenu.book.sourcePath) }
+                    AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(bookMenu.book.sourcePath) }
+                }
 
                 delegate: Item {
                     id: bookCell
@@ -299,6 +324,10 @@ Item {
                         TapHandler {
                             onTapped: bookView.currentIndex = bookCell.index
                             onDoubleTapped: if (bookCell.canOpen) libraryController.openInReader(bookCell.documentId)
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (point) => bookView.openMenu(bookCell, card, point.position.x, point.position.y)
                         }
 
                         // ---- list row: cover · text · actions, vertically centred

@@ -26,6 +26,7 @@ Rectangle {
     signal bookmarkRequested(var found)
     // Command Center (Alt+Q), parked right of the file name like Foxit's search.
     readonly property alias commandCenter: center
+    HelpCard { bar: bar }
     function openSearch() { center.open() }
     property bool customFrame: true
     readonly property var win: Window.window
@@ -79,6 +80,7 @@ Rectangle {
                 hoverColor: Theme.titleBarHover
                 cornerRadius: 2
                 text: I18n.t("backstage.open")
+                help: I18n.t("help.open")
                 shortcutHint: "Ctrl+O"
                 onClicked: bar.openPdfRequested()
             }
@@ -94,6 +96,7 @@ Rectangle {
                 cornerRadius: 2
                 enabled: bar.canSave
                 text: I18n.t("save.qat")
+                help: I18n.t("help.save")
                 shortcutHint: "Ctrl+S"
                 onClicked: bar.saveRequested()
             }
@@ -106,7 +109,8 @@ Rectangle {
                 hoverColor: Theme.titleBarHover
                 cornerRadius: 2
                 enabled: bar.canUndo
-                text: I18n.t("bookmarks.undo")
+                text: I18n.t("action.undo")
+                help: I18n.t("help.undo")
                 shortcutHint: "Ctrl+Z"
                 onClicked: bar.undoRequested()
             }
@@ -119,7 +123,8 @@ Rectangle {
                 hoverColor: Theme.titleBarHover
                 cornerRadius: 2
                 enabled: bar.canRedo
-                text: I18n.t("bookmarks.redo")
+                text: I18n.t("action.redo")
+                help: I18n.t("help.redo")
                 shortcutHint: "Ctrl+Y"
                 onClicked: bar.redoRequested()
             }
@@ -132,6 +137,7 @@ Rectangle {
                 hoverColor: Theme.titleBarHover
                 cornerRadius: 2
                 text: I18n.t("cmd.mouseTouch")
+                help: I18n.t("help.touchMode")
                 onClicked: preferences.touchMode = !preferences.touchMode
             }
         }

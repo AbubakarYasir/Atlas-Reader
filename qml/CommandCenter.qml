@@ -39,7 +39,7 @@ Item {
         { id: "autoBookmarks", key: "autoBookmarks.title", keys: "", icon: "text_bullet_list_tree", doc: true },
         { id: "bookmarksPanel", key: "panel.bookmarks", keys: "", icon: "bookmark", doc: true },
         { id: "commentsPanel", key: "panel.comments", keys: "", icon: "comment_multiple", doc: true },
-        { id: "formatPanel", key: "comment.format", keys: "", icon: "color", doc: true },
+        { id: "formatPanel", key: "format.panel", keys: "", icon: "options", doc: true },
         { id: "exportComments", key: "comments.export", keys: "Ctrl+L", icon: "arrow_export", doc: true },
         { id: "exportHighlights", key: "comments.exportHighlights", keys: "Ctrl+I", icon: "arrow_export", doc: true },
         { id: "showComments", key: "comments.showAll", keys: "Ctrl+8", icon: "comment_multiple", doc: true },
@@ -54,13 +54,13 @@ Item {
         { id: "saveFlat", key: "save.flat", keys: "", icon: "document_copy", doc: true },
         { id: "exportBookmarks", key: "exchange.export", keys: "", icon: "arrow_export", doc: true },
         { id: "importBookmarks", key: "exchange.import", keys: "", icon: "arrow_import", doc: true },
-        { id: "undo", key: "bookmarks.undo", keys: "Ctrl+Z", icon: "arrow_undo", doc: true },
-        { id: "redo", key: "bookmarks.redo", keys: "Ctrl+Y", icon: "arrow_redo", doc: true },
+        { id: "undo", key: "action.undo", keys: "Ctrl+Z", icon: "arrow_undo", doc: true },
+        { id: "redo", key: "action.redo", keys: "Ctrl+Y", icon: "arrow_redo", doc: true },
         { id: "goToPage", key: "nav.goToPage", keys: "Ctrl+G", icon: "document", doc: true },
         { id: "firstPage", key: "nav.firstPage", keys: "Ctrl+Home", icon: "arrow_previous", doc: true },
         { id: "lastPage", key: "nav.lastPage", keys: "End", icon: "arrow_next", doc: true },
         { id: "previousView", key: "nav.previousView", keys: "Alt+Left", icon: "arrow_left", doc: true },
-        { id: "zoomIn", key: "zoom.in", keys: "Ctrl+=", icon: "zoom_in", doc: true },
+        { id: "zoomIn", key: "zoom.in", keys: "Ctrl++", icon: "zoom_in", doc: true },
         { id: "zoomOut", key: "zoom.out", keys: "Ctrl+-", icon: "zoom_out", doc: true },
         { id: "zoomTo", key: "zoom.zoomTo", keys: "Ctrl+M", icon: "zoom_in", doc: true },
         { id: "actualSize", key: "zoom.actualSize", keys: "Ctrl+1", icon: "ratio_one_to_one", doc: true },
@@ -208,6 +208,7 @@ Item {
 
     TextField {
         id: field
+        ContextMenu.menu: AtlasTextMenu { id: fieldMenu; editor: field }
         visible: false
         anchors.fill: parent
         anchors.topMargin: 2
@@ -244,7 +245,7 @@ Item {
         Keys.onReturnPressed: center.run(center.current)
         Keys.onEnterPressed: center.run(center.current)
         Keys.onEscapePressed: center.close()
-        onActiveFocusChanged: if (!activeFocus && popup.opened) closeTimer.start()
+        onActiveFocusChanged: if (!activeFocus && !fieldMenu.visible && popup.opened) closeTimer.start()
     }
     Timer { id: closeTimer; interval: 150; onTriggered: if (!field.activeFocus) center.close() }
 

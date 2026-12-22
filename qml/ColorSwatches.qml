@@ -38,7 +38,7 @@ Row {
                 ToolTip.text: text
                 onClicked: swatches.picked(modelData.value)
                 background: Rectangle {
-                    radius: 2
+                    radius: Theme.radiusSmall
                     color: swatch.checked ? Theme.controlBorder : swatch.hovered ? Theme.hover : "transparent"
                     border.width: swatch.visualFocus ? 2 : 0
                     border.color: Theme.focusRing
@@ -48,7 +48,7 @@ Row {
                         anchors.centerIn: parent
                         width: 16
                         height: 16
-                        radius: 2
+                        radius: Theme.radiusSmall
                         color: swatch.modelData.value
                         border.width: 1
                         border.color: Qt.alpha(Theme.ink, 0.35)

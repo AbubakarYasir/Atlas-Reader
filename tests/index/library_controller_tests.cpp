@@ -83,6 +83,61 @@ int main(int argc, char** argv) {
         require(library.scanning(), "A scan runs.");
         library.addRoot(QUrl::fromLocalFile(folder.filePath(QStringLiteral("more"))));
         require(waitFor([&] { return !library.scanning() && library.rootCount() == 2; }), "The folder is there.");
+        // Stopped by the reader.
+        library.rescan();
+        library.stopScan();
+        require(waitFor([&] { return !library.scanning(); }) && library.statusKey() == QStringLiteral("stopped"), "It says so.");
+
+        // Files that come and go are noticed without a word, also in a folder inside.
+        const auto listed = [&](const QString& name) {
+            for (int row = 0; row < library.rowCount(); ++row)
+                if (library.data(library.index(row), LibraryController::FileStemRole).toString() == name)
+                    return library.data(library.index(row), LibraryController::AvailabilityRole).toString();
+            return QString{};
+        };
+        const auto put = [&](const QString& path) {
+            QFile made{folder.filePath(path)};
+            require(made.open(QIODevice::WriteOnly) && made.write("%PDF-1.4\n") > 0, "A file.");
+        };
+        const auto patiently = [](const std::function<bool()>& done) {
+            for (int i = 0; i < 6; ++i) if (waitFor(done)) return true;
+            return false;
+        };
+        put(QStringLiteral("more/before.pdf"));
+        library.watchFolders();
+        require(patiently([&] { return !listed(QStringLiteral("before")).isEmpty(); }), "What came while Atlas was closed is found at the start.");
+        bool shown = false;
+        QObject::connect(&library, &LibraryController::scanningChanged, [&] { shown = shown || library.scanning(); });
+        std::filesystem::create_directories(root / "more" / "Vol. 1");
+        put(QStringLiteral("more/Vol. 1/new book.PDF"));
+        require(patiently([&] { return !listed(QStringLiteral("new book")).isEmpty(); }), "A new file in a new folder.");
+        std::filesystem::rename(root / "more" / "Vol. 1", root / "away");
+        require(patiently([&] { return listed(QStringLiteral("new book")) == QStringLiteral("missing"); }), "A folder that left.");
+        require(!shown, "Nothing is said about it.");
+
+        // The whole folder moved: chosen again, its books are there again.
+        std::filesystem::rename(root / "away", root / "more" / "Vol. 1");
+        require(patiently([&] { return !listed(QStringLiteral("new book")).isEmpty() && listed(QStringLiteral("new book")) != QStringLiteral("missing"); }), "Back again.");
+        std::filesystem::create_directories(root / "moved");
+        std::filesystem::copy(root / "more", root / "moved", std::filesystem::copy_options::recursive);
+        std::filesystem::create_directories(root / "wrong");
+        QString more;
+        for (const auto& value : library.roots()) if (value.toMap().value(QStringLiteral("name")) == QStringLiteral("more")) more = value.toMap().value(QStringLiteral("id")).toString();
+        QString problem;
+        QObject::connect(&library, &LibraryController::operationError, [&](const QString& key) { problem = key; });
+        library.locateRoot(more, QUrl::fromLocalFile(folder.filePath(QStringLiteral("wrong"))));
+        require(patiently([&] { return problem == QStringLiteral("error.folderOther"); }), "Not a folder without any of its books.");
+        const int books = library.rowCount();
+        QString moved;
+        QObject::connect(&library, &LibraryController::rootMoved, [&](const QString&, const QString& to) { moved = to; });
+        library.locateRoot(more, QUrl::fromLocalFile(folder.filePath(QStringLiteral("moved"))));
+        require(patiently([&] { return !moved.isEmpty() && !library.scanning(); }), "It moves.");
+        require(patiently([&] {
+            for (int row = 0; row < library.rowCount(); ++row)
+                if (library.data(library.index(row), LibraryController::SourceRole).toString().endsWith(QStringLiteral("moved/Vol. 1/new book.PDF"))) return true;
+            return false;
+        }), "The same book in its new place.");
+        require(library.rowCount() == books && library.pendingCount() == 0, "No second copy, and nothing to review.");
         std::cout << "library controller tests passed\n";
         return 0;
     } catch (const std::exception& error) {

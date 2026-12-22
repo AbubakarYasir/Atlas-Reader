@@ -137,6 +137,8 @@ The original local overlay is retained when reconciliation cannot prove a unique
 
 Multiple and overlapping folders without duplicate rows · Unicode and long paths · permission-denied subfolders don't abort a folder · junction/symlink cycle protection · files may change mid-scan · cancel or restart never deletes unseen records · watcher event storms are coalesced · **only a successfully enumerated folder may reconcile deletions.**
 
+Atlas watches the folders of the Library and scans one again a moment after a PDF in it changes. A removable drive is not held open: it is looked at every 30 seconds. A folder that cannot be reached is marked so, and its books stay. **Locate Folder** moves the paths of its books to the new place in one step and refuses a folder that holds none of them.
+
 ## Backup and migration (N8)
 
 **Backup package** (versioned, Atlas-owned, documented, testable without a live install): manifest and schema version · overlays, tombstones and conflicts · notes, tags and collections · favorites and progress · folders and settings · identity and relink data · migration metadata · integrity checksums. Source PDFs are excluded by default. Restore validates the package and schema first, previews unresolved books, and never relinks by filename. The container format (ZIP or similar) is chosen in N8; inner records stay versioned.

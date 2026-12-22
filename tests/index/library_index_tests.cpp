@@ -586,11 +586,47 @@ void checkFolderRemoval() {
     }
 }
 
+void checkFolderMoved() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto before = temporary.path() / "old drive";
+    const auto now = temporary.path() / "كتب جديدة";
+    SqliteLibraryIndex index{temporary.path() / "profile.sqlite3"};
+    index.registerRoot({"shelf", before, LibraryRootAvailability::offline});
+    index.registerRoot({"other", temporary.path() / "old drive two", LibraryRootAvailability::available});
+    const auto add = [&](const char* id, const std::filesystem::path& file, const char* root) {
+        index.upsertRecord({id, file, id, "", atlas::document::Availability::available}, root);
+    };
+    add("read", before / "part" / "read.pdf", "shelf");
+    add("plain", before / "plain.pdf", "shelf");
+    add("taken", before / "taken.pdf", "shelf");
+    add("neighbour", temporary.path() / "old drive two" / "neighbour.pdf", "other");
+    index.recordOpened("read", 1000);
+    index.registerOpenedFile("own", now / "taken.pdf", ""); // opened there already, a book of its own
+
+    const auto opened = index.moveRoot("shelf", now);
+    require(opened.size() == 1 && opened[0].first == before / "part" / "read.pdf" && opened[0].second == now / "part" / "read.pdf", "The opened book, before and now.");
+    require(index.documentsAtPath(now / "plain.pdf") == std::vector<std::string>{"plain"}, "The books go with their folder.");
+    require(index.documentsAtPath(now / "taken.pdf") == std::vector<std::string>{"own"} && index.documentsAtPath(before / "taken.pdf") == std::vector<std::string>{"taken"},
+            "A book of its own there stays one.");
+    require(index.documentsAtPath(temporary.path() / "old drive two" / "neighbour.pdf").size() == 1, "A folder with a like name is left alone.");
+    require(index.roots().size() == 2 && index.filesOfRoot("shelf").size() == 3, "The same folder, elsewhere.");
+    for (const auto& root : index.roots()) require(root.id != "shelf" || root.source == now, "Its new place.");
+    bool refused = false;
+    try {
+        (void)index.moveRoot("shelf", temporary.path() / "old drive two");
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    require(refused && index.documentsAtPath(now / "plain.pdf").size() == 1, "Not onto another folder of the library, and nothing is half done.");
+}
+
 int main() {
     try {
         checkSchema();
         checkBookSearch();
         checkFolderRemoval();
+        checkFolderMoved();
         checkFilenameOrdering();
         checkScanGenerationSafety();
         checkBooksInUnreachableFoldersAreNotShownAsAvailable();

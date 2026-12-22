@@ -404,6 +404,7 @@ int main(int argc, char* argv[]) {
     for (const auto& rootPath : parser.values(addLibraryRootOption)) {
         libraryController.addRoot(QUrl::fromLocalFile(QDir::cleanPath(rootPath)));
     }
+    libraryController.watchFolders();
 
     engine.rootContext()->setContextProperty(
         QStringLiteral("atlasVersion"), QGuiApplication::applicationVersion());

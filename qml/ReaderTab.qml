@@ -848,7 +848,7 @@ Rectangle {
         if (!restored || pendingPage >= 0 || view.pageCount <= 0) return
         const fit = [ReaderViewport.None, ReaderViewport.Width, ReaderViewport.Page, ReaderViewport.Height].indexOf(view.fitMode)
         const at = view.placeInPage()
-        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage, at.down, at.across, view.rotation / 90)
+        preferences.savePosition(tab.sourcePath, view.currentPage, view.zoom, fit, view.pageDisplay, view.rightToLeft, view.coverPage, at.down, at.across, view.rotation / 90, view.pageCount)
     }
     Timer { id: saveTimer; interval: 1200; onTriggered: tab.savePosition() }
     Connections {

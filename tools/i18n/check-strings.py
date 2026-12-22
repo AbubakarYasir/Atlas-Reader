@@ -18,7 +18,7 @@ LANGUAGES = ("en", "ar", "ur")
 # Keys built at runtime from a prefix plus a known suffix set.
 DYNAMIC = {
     "availability.": ["available", "locked", "offline", "missing", "unreadable",
-                      "unsupported", "readOnly", "unavailable"],
+                      "unsupported", "readOnly", "unavailable", "cloud"],
     "prefs.": ["ownPaper", "ownInk"],
     "autoBookmarks.": ["firstPage", "lastPage"],
     "view.colors.": ["0", "1", "2", "3", "4", "5"],

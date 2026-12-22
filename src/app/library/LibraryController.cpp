@@ -81,8 +81,10 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
     connect(&scanWatcher_, &QFutureWatcherBase::finished, this, [this] {
         try {
             const auto summary = scanWatcher_.result();
-            lastAddedCount_ = static_cast<int>(summary.documentsAdded);
-            statusKey_ = summary.inspectionFailures == 0 && summary.rootFailures == 0
+            if (!quiet_ || summary.documentsAdded > 0) lastAddedCount_ = static_cast<int>(summary.documentsAdded);
+            if (stopped_) statusKey_ = QStringLiteral("stopped");
+            else if (quiet_) statusKey_ = summary.documentsAdded > 0 ? QStringLiteral("complete") : statusKey_;
+            else statusKey_ = summary.inspectionFailures == 0 && summary.rootFailures == 0
                 ? QStringLiteral("complete")
                 : QStringLiteral("completeWithErrors");
             for (const auto& root : summary.scan.roots) {
@@ -94,20 +96,29 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
         } catch (const std::exception& error) {
             statusKey_ = QStringLiteral("error");
             logProblem(QStringLiteral("Scan: %1").arg(QString::fromUtf8(error.what())));
-            emit operationError(QString::fromUtf8(error.what()));
+            if (!quiet_) emit operationError(QStringLiteral("error.scan"));
         }
+        quiet_ = false;
+        stopped_ = false;
+        lastScanMs_ = scanTime_.elapsed();
         requestRefresh();
         emit scanningChanged();
         emit statusChanged();
         if (!removals_.empty()) takeOutFolders(true); // the scan was cut short for them
         else if (scanAgain_) startScan();             // a folder came while it ran
+        else if (!changed_.empty()) changedTimer_.start();
     });
+    // A folder that keeps changing (a long copy) is not read over and over.
+    changedTimer_.setSingleShot(true);
+    changedTimer_.setInterval(3000);
+    connect(&changedTimer_, &QTimer::timeout, this, &LibraryController::scanChanged);
     fileCheck_->owner = this;
     requestRefresh();
     runOnWorker([this] { checkOpenedFiles(); });
 }
 
 LibraryController::~LibraryController() {
+    folderWatch_.reset();
     {
         const std::scoped_lock lock{fileCheck_->mutex};
         fileCheck_->owner = nullptr;
@@ -183,7 +194,7 @@ void LibraryController::setViewMode(int mode) {
     requestRefresh();
 }
 
-bool LibraryController::scanning() const { return scanPreparationPending_ || scanWatcher_.isRunning(); }
+bool LibraryController::scanning() const { return busy() && !quiet_; }
 QString LibraryController::statusKey() const { return statusKey_; }
 int LibraryController::lastAddedCount() const { return lastAddedCount_; }
 int LibraryController::rootCount() const { return rootCount_; }
@@ -284,7 +295,7 @@ void LibraryController::addRoot(const QUrl& folder) {
         return;
     }
     // During a scan the folder is taken in at once, and its books after the scan.
-    const bool later = scanning();
+    const bool later = busy();
     if (later) {
         scanAgain_ = true;
     } else {
@@ -324,13 +335,114 @@ void LibraryController::addRoot(const QUrl& folder) {
     });
 }
 
-void LibraryController::rescan() { startScan(); }
+void LibraryController::rescan() {
+    if (busy() && quiet_) { // now it was asked for: everything, once this one ends
+        scanAgain_ = true;
+        cancelled_.store(true);
+        return;
+    }
+    startScan();
+}
+
+void LibraryController::stopScan() {
+    if (!scanning()) return;
+    stopped_ = true;
+    scanAgain_ = false;
+    changed_.clear();
+    cancelled_.store(true);
+}
+
+void LibraryController::watchFolders() {
+    folderWatch_ = std::make_unique<FolderWatch>();
+    connect(folderWatch_.get(), &FolderWatch::changed, this, [this](const QString& folder) {
+        changed_.insert(toUtf8(folder));
+        if (!busy() && !changedTimer_.isActive()) changedTimer_.start(static_cast<int>(std::clamp<qint64>(lastScanMs_ * 5, 3000, 60'000)));
+    });
+    connect(folderWatch_.get(), &FolderWatch::unreachable, this, &LibraryController::folderUnreachable);
+    requestRefresh();
+}
+
+void LibraryController::scanChanged() {
+    if (busy() || changed_.empty()) return; // the scan that runs starts this again when it ends
+    quiet_ = true;
+    scanPreparationPending_ = true;
+    runOnWorker([this, folders = std::exchange(changed_, {})] {
+        std::vector<atlas::index::LibraryScanRoot> roots;
+        try {
+            for (const auto& root : index_.roots())
+                if (folders.contains(root.id)) roots.push_back({root.id, root.source});
+        } catch (const std::exception& error) {
+            logProblem(QStringLiteral("Looking at changed folders: %1").arg(QString::fromUtf8(error.what())));
+        }
+        QMetaObject::invokeMethod(this, [this, roots = std::move(roots)]() mutable {
+            if (!roots.empty() || !removals_.empty()) {
+                beginScan(std::move(roots));
+                return;
+            }
+            scanPreparationPending_ = false;
+            quiet_ = false;
+            if (scanAgain_) startScan();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void LibraryController::folderUnreachable(const QString& folderId) {
+    runOnWorker([this, id = toUtf8(folderId)] {
+        try {
+            index_.setRootAvailability(id, atlas::index::LibraryRootAvailability::offline);
+        } catch (const std::exception& error) { // taken out of the library meanwhile
+            logProblem(QStringLiteral("A folder that cannot be reached: %1").arg(QString::fromUtf8(error.what())));
+            return;
+        }
+        QMetaObject::invokeMethod(this, [this] { requestRefresh(); }, Qt::QueuedConnection);
+    });
+}
+
+void LibraryController::locateRoot(const QString& rootId, const QUrl& to) {
+    const auto place = QDir::cleanPath(to.toLocalFile());
+    if (busy()) cancelled_.store(true); // it reads the old place
+    runOnWorker([this, id = toUtf8(rootId), place] {
+        try {
+            const auto source = toPath(place);
+            std::filesystem::path old;
+            for (const auto& root : index_.roots()) {
+                if (root.id == id) old = root.source;
+                else if (pathToQString(root.source).compare(place, Qt::CaseInsensitive) == 0) {
+                    reportWorkerError(QStringLiteral("error.folderInLibrary"), place);
+                    return;
+                }
+            }
+            // One of its books must be there, or the wrong folder was chosen.
+            const auto files = index_.filesOfRoot(id);
+            const bool right = files.empty() || std::ranges::any_of(files, [&](const auto& file) {
+                std::error_code error;
+                return std::filesystem::is_regular_file(source / file.lexically_relative(old), error);
+            });
+            if (old.empty() || !right) {
+                reportWorkerError(QStringLiteral("error.folderOther"), place);
+                return;
+            }
+            QStringList before;
+            QStringList after;
+            for (const auto& [from, now] : index_.moveRoot(id, source)) {
+                before.append(pathToQString(from));
+                after.append(pathToQString(now));
+            }
+            QMetaObject::invokeMethod(this, [this, from = pathToQString(old), place, before, after] {
+                emit rootMoved(from, place, before, after);
+                requestRefresh();
+                if (busy()) scanAgain_ = true;
+                else startScan();
+            }, Qt::QueuedConnection);
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
+    });
+}
 
 void LibraryController::removeRoot(const QString& rootId) {
     if (rootId.isEmpty()) return;
     if (rootId == selectedRootId_) setSelectedRootId({});
     removals_.push_back(toUtf8(rootId));
-    if (scanning()) cancelled_.store(true);
+    if (busy()) cancelled_.store(true);
     else takeOutFolders(false);
 }
 
@@ -495,6 +607,12 @@ void LibraryController::requestRefresh() {
                 selectedRootName_ = std::move(snapshot.selectedRootName);
                 emit selectedRootChanged();
             }
+            if (folderWatch_) {
+                std::map<std::string, std::filesystem::path> folders;
+                for (const auto& root : std::as_const(roots_))
+                    folders.emplace(toUtf8(root.toMap().value(QStringLiteral("id")).toString()), toPath(root.toMap().value(QStringLiteral("path")).toString()));
+                folderWatch_->watch(folders);
+            }
             emit rootsChanged();
             emit rootCountChanged();
             emit pendingProposalsChanged();
@@ -513,8 +631,10 @@ void LibraryController::reportWorkerError(const QString& key, const QString& det
 }
 
 void LibraryController::startScan() {
-    if (scanning()) return;
+    if (busy()) return;
     scanAgain_ = false;
+    quiet_ = false;
+    stopped_ = false;
     scanPreparationPending_ = true;
     lastAddedCount_ = 0;
     statusKey_ = QStringLiteral("scanning");
@@ -549,7 +669,8 @@ void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roo
         if (scanAgain_) startScan();
         return;
     }
-    cancelled_.store(false);
+    cancelled_.store(stopped_);
+    scanTime_.start();
     scanWatcher_.setFuture(QtConcurrent::run([this, roots = std::move(roots)] {
         QElapsedTimer sinceShown;
         sinceShown.start();

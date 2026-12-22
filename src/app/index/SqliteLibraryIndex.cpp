@@ -699,6 +699,60 @@ void SqliteLibraryIndex::removeRoot(const std::string& rootId) {
     });
 }
 
+std::vector<std::filesystem::path> SqliteLibraryIndex::filesOfRoot(const std::string& rootId) const {
+    std::scoped_lock lock{impl_->mutex};
+    Statement statement{impl_->db, "SELECT source_path FROM document_locations WHERE root_id = ?1"};
+    statement.bindText(1, rootId);
+    std::vector<std::filesystem::path> files;
+    for (int step = sqlite3_step(statement.get()); step != SQLITE_DONE; step = sqlite3_step(statement.get())) {
+        if (step != SQLITE_ROW) fail(impl_->db, "Reading a folder's files", step);
+        files.push_back(pathFromUtf8(sqlite3_column_text(statement.get(), 0)));
+    }
+    return files;
+}
+
+std::vector<std::pair<std::filesystem::path, std::filesystem::path>> SqliteLibraryIndex::moveRoot(
+    const std::string& rootId, const std::filesystem::path& to) {
+    if (rootId.empty() || rootId.starts_with("atlas:") || to.empty()) throw std::invalid_argument("This is not a library folder.");
+    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> opened;
+    std::scoped_lock lock{impl_->mutex};
+    transaction(impl_->db, [&] {
+        // ?2 the new place; the old one is read from the folder itself.
+        const std::string place = "rtrim(?2, '/') || substr(l.source_path, 1 + length((SELECT rtrim(source_path, '/') FROM library_roots WHERE root_id = ?1)))";
+        const std::string free = "l.root_id = ?1 AND NOT EXISTS (SELECT 1 FROM document_locations o WHERE o.source_path = " + place
+            + " COLLATE NOCASE AND o.root_id <> ?1)";
+        const auto bind = [&](Statement& statement) {
+            statement.bindText(1, rootId);
+            statement.bindText(2, pathToUtf8(to));
+        };
+        const auto run = [&](const std::string& sql) {
+            Statement statement{impl_->db, sql.c_str()};
+            bind(statement);
+            statement.run();
+        };
+        {
+            const std::string sql = "SELECT l.source_path, " + place + " FROM document_locations l JOIN documents d USING (document_id) "
+                                   "WHERE d.last_opened_utc_ms IS NOT NULL AND " + free;
+            Statement statement{impl_->db, sql.c_str()};
+            bind(statement);
+            for (int step = sqlite3_step(statement.get()); step != SQLITE_DONE; step = sqlite3_step(statement.get())) {
+                if (step != SQLITE_ROW) fail(impl_->db, "Reading the opened books of a folder", step);
+                const auto path = [&](int column) { return pathFromUtf8(sqlite3_column_text(statement.get(), column)); };
+                opened.emplace_back(path(0), path(1));
+            }
+        }
+        run("UPDATE document_locations AS l SET source_path = " + place + " WHERE " + free);
+        {
+            Statement statement{impl_->db, "DELETE FROM reconciliation_proposals WHERE previous_root_id = ?1 OR candidate_root_id = ?1"};
+            statement.bindText(1, rootId);
+            statement.run();
+        }
+        run("UPDATE library_roots SET source_path = ?2 WHERE root_id = ?1");
+        if (sqlite3_changes(impl_->db) != 1) throw std::invalid_argument("The requested library folder does not exist.");
+    });
+    return opened;
+}
+
 std::int64_t SqliteLibraryIndex::beginRootScan(std::string rootId) {
     if (rootId.empty()) throw std::invalid_argument("A library root ID is required to begin a scan.");
     std::scoped_lock lock{impl_->mutex};

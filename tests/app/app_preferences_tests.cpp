@@ -44,6 +44,20 @@ int main(int argc, char** argv) {
             prefs.savePosition(moved, 7, 1.0, 0, 1);
             prefs.movePosition(book, moved);
             require(prefs.positionFor(moved).value(QStringLiteral("page")).toInt() == 7, "A place of its own is not replaced.");
+            {
+                atlas::app::AppPreferences shelf{dir.filePath(QStringLiteral("shelf.ini"))};
+                const QString was = QStringLiteral("D:/Books/a/one.pdf");
+                const QString now = QStringLiteral("E:/Library/Books/a/one.pdf");
+                shelf.addRecentFile(QStringLiteral("D:/Books two/two.pdf"));
+                shelf.addRecentFile(was);
+                shelf.setPinned(was, true);
+                shelf.savePosition(was, 12, 1.0, 1, 1, false, false, 0.0, 0.0, 0, 300);
+                shelf.moveFolder(QStringLiteral("D:/Books"), QStringLiteral("E:/Library/Books"), {was}, {now});
+                require(shelf.recentFiles() == QStringList{now, QStringLiteral("D:/Books two/two.pdf")} && shelf.pinnedFiles() == QStringList{now},
+                        "Recent and pinned files go with their folder, and no other.");
+                require(shelf.positionFor(now).value(QStringLiteral("page")).toInt() == 12 && shelf.positionFor(now).value(QStringLiteral("pages")).toInt() == 300,
+                        "And the place in the book.");
+            }
             require(prefs.bookView(), "A book is shown as it asks to be, unless the reader says otherwise.");
             prefs.setBookView(false);
 

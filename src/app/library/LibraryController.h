@@ -5,10 +5,13 @@
 #include "app/index/NativeLibraryEnumerator.h"
 #include "app/index/QtPdfDocumentInspector.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "app/library/FolderWatch.h"
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 
@@ -80,6 +83,12 @@ public:
     // The lists again from the database (a book was just opened on its own).
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void rescan();
+    // Ends the scan that runs. What it found so far stays.
+    Q_INVOKABLE void stopScan();
+    // From now on files that come, go or change are noticed without a word.
+    void watchFolders();
+    // The folder was moved or its drive has another letter: its books are looked for in `to`.
+    Q_INVOKABLE void locateRoot(const QString& rootId, const QUrl& to);
     // Stops looking at this folder (SqliteLibraryIndex::removeRoot); a scan that runs is ended first.
     Q_INVOKABLE void removeRoot(const QString& rootId);
     Q_INVOKABLE void setFavorite(const QString& documentId, bool favorite);
@@ -104,6 +113,8 @@ signals:
     void pendingProposalsChanged();
     void operationError(const QString& key); // of a sentence in Strings.js
     void openDocumentRequested(const QUrl& source);
+    // The opened books of a folder found elsewhere: their old and new paths, one by one.
+    void rootMoved(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
     void booksFound(int requestId, const QVariantList& books);
 
 private:
@@ -113,7 +124,10 @@ private:
     void logProblem(const QString& message) const;
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& key, const QString& detail);
+    [[nodiscard]] bool busy() const { return scanPreparationPending_ || scanWatcher_.isRunning(); }
     void startScan();
+    void scanChanged();
+    void folderUnreachable(const QString& folderId);
     void takeOutFolders(bool scanAgain);
     void beginScan(std::vector<atlas::index::LibraryScanRoot> roots);
     void setScanPreparationFailed(const QString& message);
@@ -155,6 +169,13 @@ private:
     int rootCount_{};
     std::atomic_uint64_t refreshRevision_{};
     bool scanPreparationPending_{};
+    bool quiet_{};                   // the scan that runs was not asked for: nothing is said about it
+    bool stopped_{};                 // the reader ended the scan
+    std::unique_ptr<FolderWatch> folderWatch_;
+    std::set<std::string> changed_;  // folders to look at again
+    QTimer changedTimer_;
+    qint64 lastScanMs_{};
+    QElapsedTimer scanTime_;
 };
 
 } // namespace atlas::app

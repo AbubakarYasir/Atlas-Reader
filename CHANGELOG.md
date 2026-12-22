@@ -48,6 +48,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Books that change are read again at the next scan, so titles stay right and a half-finished download becomes readable.
 - Files kept only in the cloud are listed without being downloaded.
 - A library folder may be a link to another folder. Searching inside a folder finds every match.
+- New and removed books in your folders appear by themselves, without a rescan. A drive that can be pulled out is looked at every half minute, so it can still be removed.
+- A scan can be stopped. Stopping never takes a book out of the Library.
+- A folder that was moved can be pointed to with Locate Folder, and its books keep their place, bookmarks and comments.
+- Each opened book shows the page you are on, and the choice of list or cards is kept.
+- Books that OneDrive keeps online can be opened from the Library.
 
 **Reading**
 

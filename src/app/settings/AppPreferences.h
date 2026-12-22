@@ -32,6 +32,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool ribbonCollapsed READ ribbonCollapsed WRITE setRibbonCollapsed NOTIFY ribbonCollapsedChanged)
     Q_PROPERTY(int statusBarMode READ statusBarMode WRITE setStatusBarMode NOTIFY statusBarModeChanged)
     Q_PROPERTY(int bookmarkTextSize READ bookmarkTextSize WRITE setBookmarkTextSize NOTIFY bookmarkTextSizeChanged)
+    Q_PROPERTY(bool libraryCards READ libraryCards WRITE setLibraryCards NOTIFY libraryCardsChanged)
     Q_PROPERTY(bool hideBookmarksAfterUse READ hideBookmarksAfterUse WRITE setHideBookmarksAfterUse NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(bool wrapBookmarks READ wrapBookmarks WRITE setWrapBookmarks NOTIFY wrapBookmarksChanged)
     Q_PROPERTY(QString navPanel READ navPanel WRITE setNavPanel NOTIFY navPanelChanged)
@@ -131,6 +132,8 @@ public:
     [[nodiscard]] int bookmarkTextSize() const { return bookmarkTextSize_; }
     void setBookmarkTextSize(int size);
     // Foxit: Options → Wrap Long Bookmarks. Off: one line, full title on hover.
+    [[nodiscard]] bool libraryCards() const { return libraryCards_; }
+    void setLibraryCards(bool cards);
     [[nodiscard]] bool hideBookmarksAfterUse() const { return hideBookmarksAfterUse_; }
     void setHideBookmarksAfterUse(bool value);
     [[nodiscard]] bool wrapBookmarks() const { return wrapBookmarks_; }
@@ -248,7 +251,9 @@ public:
     // The file was found again elsewhere: its place, unless there is one already.
     Q_INVOKABLE void movePosition(const QString& from, const QString& to);
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0);
+                                  bool rightToLeft = false, bool coverPage = false, double down = 0.0, double across = 0.0, int turns = 0, int pages = 0);
+    // A folder was found elsewhere: recent and pinned files in it, and the places of the given books.
+    Q_INVOKABLE void moveFolder(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
     // Most recent first, at most recentLimit paths besides the pinned ones.
     [[nodiscard]] QStringList recentFiles() const { return recentFiles_; }
     Q_INVOKABLE void addRecentFile(const QString& path);
@@ -288,6 +293,7 @@ signals:
     void ribbonCollapsedChanged();
     void statusBarModeChanged();
     void bookmarkTextSizeChanged();
+    void libraryCardsChanged();
     void wrapBookmarksChanged();
     void recentFilesChanged();
     void navPanelChanged();
@@ -324,6 +330,7 @@ private:
     bool ribbonCollapsed_{};
     int statusBarMode_{};
     int bookmarkTextSize_{kBookmarkTextDefault};
+    bool libraryCards_{};
     bool hideBookmarksAfterUse_{};
     bool wrapBookmarks_{false};
     QStringList recentFiles_;

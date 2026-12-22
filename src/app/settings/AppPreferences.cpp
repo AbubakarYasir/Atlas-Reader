@@ -114,6 +114,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     statusBarMode_ = numberIn(settings, QStringLiteral("statusBarMode"), 0, 0, 2);
     bookmarkTextSize_ = std::clamp(settings.value(QStringLiteral("bookmarkTextSize"), kBookmarkTextDefault).toInt(),
                                    kBookmarkTextMin, kBookmarkTextMax);
+    libraryCards_ = settings.value(QStringLiteral("libraryCards"), false).toBool();
     hideBookmarksAfterUse_ = settings.value(QStringLiteral("hideBookmarksAfterUse"), false).toBool();
     wrapBookmarks_ = settings.value(QStringLiteral("wrapBookmarks"), false).toBool();
     recentFiles_ = settings.value(QStringLiteral("recentFiles")).toStringList();
@@ -288,6 +289,13 @@ void AppPreferences::setRibbonCollapsed(bool collapsed) {
     ribbonCollapsed_ = collapsed;
     save();
     emit ribbonCollapsedChanged();
+}
+
+void AppPreferences::setLibraryCards(bool cards) {
+    if (cards == libraryCards_) return;
+    libraryCards_ = cards;
+    save();
+    emit libraryCardsChanged();
 }
 
 void AppPreferences::setHideBookmarksAfterUse(bool value) {
@@ -605,7 +613,7 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
     const QString key = positionKey(path);
     const QVariantList values = settings.value(key).toList();
     // Four values, then the reading direction (beta.3), then the cover page and the
-    // part of the page that was at the top and the left, and how it was turned (beta.4).
+    // part of the page that was at the top and the left, how it was turned and how many pages there are (beta.4).
     if (values.size() < 4) return {};
     // An INI file gives strings back: convert, or QML's === never matches the
     // saved fit mode and every book reopened at a fixed zoom instead.
@@ -628,6 +636,7 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
         position.insert(QStringLiteral("across"), values.at(7).toDouble());
     }
     if (values.size() >= 9) position.insert(QStringLiteral("turns"), std::clamp(values.at(8).toInt(), 0, 3));
+    if (values.size() >= 10) position.insert(QStringLiteral("pages"), values.at(9).toInt());
     return position;
 }
 
@@ -639,10 +648,33 @@ void AppPreferences::movePosition(const QString& from, const QString& to) {
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
-                                  bool rightToLeft, bool coverPage, double down, double across, int turns) {
+                                  bool rightToLeft, bool coverPage, double down, double across, int turns, int pages) {
     if (!rememberPosition_ || !persist_ || path.isEmpty()) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
-    settings.setValue(positionKey(path), QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns});
+    settings.setValue(positionKey(path), QVariantList{page, zoom, fitMode, display, rightToLeft ? 1 : 0, coverPage ? 1 : 0, down, across, turns, pages});
+}
+
+void AppPreferences::moveFolder(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths) {
+    const QString before = from.endsWith(QLatin1Char('/')) ? from : from + QLatin1Char('/');
+    const QString after = to.endsWith(QLatin1Char('/')) ? to : to + QLatin1Char('/');
+    const auto moved = [&](const QString& path) { return path.startsWith(before, Qt::CaseInsensitive) ? after + path.mid(before.size()) : path; };
+    for (QStringList* list : {&recentFiles_, &pinnedFiles_}) {
+        for (QString& path : *list) {
+            const QString now = moved(path);
+            if (const auto date = recentDates_.value(path); !date.isEmpty()) recentDates_.insert(now, date);
+            path = now;
+        }
+        list->removeDuplicates();
+    }
+    if (rememberPosition_ && persist_) {
+        QSettings settings{settingsFile_, QSettings::IniFormat};
+        for (qsizetype i = 0; i < std::min(oldPaths.size(), newPaths.size()); ++i) {
+            const QVariant place = settings.value(positionKey(oldPaths.at(i)));
+            if (place.isValid() && !settings.contains(positionKey(newPaths.at(i)))) settings.setValue(positionKey(newPaths.at(i)), place);
+        }
+    }
+    save();
+    emit recentFilesChanged();
 }
 
 void AppPreferences::addRecentFile(const QString& path) {
@@ -758,6 +790,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("ribbonCollapsed"), ribbonCollapsed_);
     settings.setValue(QStringLiteral("statusBarMode"), statusBarMode_);
     settings.setValue(QStringLiteral("bookmarkTextSize"), bookmarkTextSize_);
+    settings.setValue(QStringLiteral("libraryCards"), libraryCards_);
     settings.setValue(QStringLiteral("hideBookmarksAfterUse"), hideBookmarksAfterUse_);
     settings.setValue(QStringLiteral("wrapBookmarks"), wrapBookmarks_);
     settings.setValue(QStringLiteral("recentFiles"), recentFiles_);

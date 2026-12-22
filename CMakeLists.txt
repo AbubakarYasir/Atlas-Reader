@@ -258,6 +258,8 @@ endif()
 atlas_enable_warnings(atlas_app_support)
 
 add_library(atlas_library_ui STATIC
+    src/app/library/FolderWatch.cpp
+    src/app/library/FolderWatch.h
     src/app/library/LibraryController.cpp
     src/app/library/LibraryController.h
 )

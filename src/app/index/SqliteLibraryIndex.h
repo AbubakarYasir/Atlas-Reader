@@ -11,6 +11,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace atlas::index {
@@ -99,6 +100,11 @@ public:
     // library folder go with it; books the reader opened, marked or wrote in stay as opened
     // files, with all their work; the rest leave the library.
     void removeRoot(const std::string& rootId);
+    // The reader says this folder is somewhere else now: its books go with it, by their names
+    // inside it. A file there that is a book of its own already stays one. Gives the books that
+    // were opened before, by their old and new places.
+    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> moveRoot(const std::string& rootId, const std::filesystem::path& to);
+    [[nodiscard]] std::vector<std::filesystem::path> filesOfRoot(const std::string& rootId) const;
 
     // Scan generations prevent an older/cancelled scan from overwriting the
     // outcome of a newer scan. Only a complete scan may provide a completion

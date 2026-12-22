@@ -110,35 +110,50 @@ Rectangle {
             Layout.preferredWidth: Theme.backstageListWidth - 1
             Layout.fillHeight: true
             color: Theme.rail
-            ColumnLayout {
+            Flickable { // a short window scrolls to the last commands
+                id: commands
                 anchors.fill: parent
-                anchors.topMargin: 12
-                spacing: 7   // Foxit: 31 px items on a 38 px pitch
-                StageItem { id: openItem; text: I18n.t("backstage.open"); selected: stage.page === "open"; onClicked: stage.page = "open" }
-                StageDivider {}
-                StageItem { text: I18n.t("save.qat"); enabled: stage.book !== null && stage.book.canSave; onClicked: stage.commandRequested("save") }
-                StageItem { text: I18n.t("save.copyNext"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveAs") }
-                StageItem { text: I18n.t("save.copy"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveCopy") }
-                StageItem { text: I18n.t("save.revert"); enabled: stage.book !== null && stage.book.canRevert; onClicked: stage.commandRequested("revert") }
-                StageDivider {}
-                StageItem {
-                    text: I18n.t("backstage.close")
-                    enabled: readerController.activeIndex >= 0
-                    onClicked: { readerController.closeActive(); stage.closeRequested() }
+                contentHeight: commandList.implicitHeight + 24
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                interactive: contentHeight > height
+                ScrollBar.vertical: AtlasScrollBar {}
+                readonly property Item focused: stage.Window.activeFocusItem // the arrow keys and Tab take the list along
+                onFocusedChanged: {
+                    if (!focused || focused.parent !== commandList) return
+                    const top = focused.y + commandList.y
+                    contentY = Math.max(0, Math.min(Math.max(contentY, top + focused.height + 12 - height), top - 12))
                 }
-                StageItem {
-                    text: I18n.t("backstage.closeAll")
-                    enabled: readerController.hasSessions
-                    onClicked: { stage.closeRequested(); stage.closeAllRequested() }
+                ColumnLayout {
+                    id: commandList
+                    y: 12
+                    width: parent.width - (commands.interactive ? Theme.scrollBar - Theme.sm : 0)
+                    spacing: 7   // Foxit: 31 px items on a 38 px pitch
+                    StageItem { id: openItem; text: I18n.t("backstage.open"); selected: stage.page === "open"; onClicked: stage.page = "open" }
+                    StageDivider {}
+                    StageItem { text: I18n.t("save.qat"); enabled: stage.book !== null && stage.book.canSave; onClicked: stage.commandRequested("save") }
+                    StageItem { text: I18n.t("save.copyNext"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveAs") }
+                    StageItem { text: I18n.t("save.copy"); enabled: stage.book !== null && stage.book.ready; onClicked: stage.commandRequested("saveCopy") }
+                    StageItem { text: I18n.t("save.revert"); enabled: stage.book !== null && stage.book.canRevert; onClicked: stage.commandRequested("revert") }
+                    StageDivider {}
+                    StageItem {
+                        text: I18n.t("backstage.close")
+                        enabled: readerController.activeIndex >= 0
+                        onClicked: { readerController.closeActive(); stage.closeRequested() }
+                    }
+                    StageItem {
+                        text: I18n.t("backstage.closeAll")
+                        enabled: readerController.hasSessions
+                        onClicked: { stage.closeRequested(); stage.closeAllRequested() }
+                    }
+                    StageDivider {}
+                    StageItem { text: I18n.t("backstage.skins"); selected: stage.page === "skins"; onClicked: stage.page = "skins" }
+                    StageItem { text: I18n.t("backstage.preferences"); onClicked: stage.preferencesRequested() }
+                    StageDivider {}
+                    StageItem { text: I18n.t("cmd.about"); onClicked: stage.commandRequested("about") }
+                    StageDivider {}
+                    StageItem { text: I18n.t("backstage.exit"); onClicked: stage.exitRequested() }
                 }
-                StageDivider {}
-                StageItem { text: I18n.t("backstage.skins"); selected: stage.page === "skins"; onClicked: stage.page = "skins" }
-                StageItem { text: I18n.t("backstage.preferences"); onClicked: stage.preferencesRequested() }
-                StageDivider {}
-                StageItem { text: I18n.t("cmd.about"); onClicked: stage.commandRequested("about") }
-                StageDivider {}
-                StageItem { text: I18n.t("backstage.exit"); onClicked: stage.exitRequested() }
-                Item { Layout.fillHeight: true }
             }
         }
         Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: Theme.chromeLine }
@@ -151,8 +166,8 @@ Rectangle {
             spacing: 0
 
             ColumnLayout {
-                Layout.preferredWidth: 299
-                Layout.maximumWidth: 299
+                Layout.preferredWidth: stage.width < 900 ? 200 : 299 // the documents get the room
+                Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillWidth: false
                 Layout.fillHeight: true
                 spacing: 4
@@ -256,8 +271,10 @@ Rectangle {
                 AtlasSearchField {
                     id: recentSearch
                     Layout.leftMargin: 28
+                    Layout.rightMargin: 28
                     Layout.bottomMargin: 12
-                    Layout.preferredWidth: 320
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 320
                     visible: preferences.recentFiles.length > 0
                     placeholderText: I18n.t("backstage.findRecent")
                     Accessible.name: placeholderText

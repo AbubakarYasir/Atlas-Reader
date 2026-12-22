@@ -114,72 +114,80 @@ Rectangle {
         spacing: 0
 
         PanelTitle { text: I18n.t("panel.comments") }
-        RowLayout {
+        Flow { // on two lines where the panel is narrow, as in touch mode
+            id: tools
             Layout.fillWidth: true
             Layout.leftMargin: Theme.sm
             Layout.rightMargin: Theme.xs
             Layout.bottomMargin: 2
-            spacing: 0
-            Tool {
-                id: sortButton
-                iconName: "arrow_sort"
-                text: I18n.t("comments.sort")
-                enabled: panel.comments.total > 0
-                onClicked: sortMenu.popup(sortButton, 0, height)
+            Row {
+                id: listTools
+                Tool {
+                    id: sortButton
+                    iconName: "arrow_sort"
+                    text: I18n.t("comments.sort")
+                    enabled: panel.comments.total > 0
+                    onClicked: sortMenu.popup(sortButton, 0, height)
+                }
+                Tool {
+                    id: filterButton
+                    iconName: "filter"
+                    text: I18n.t("comments.filter")
+                    choice: true
+                    on: panel.filtered
+                    enabled: panel.comments.total > 0
+                    onClicked: filterPopup.open()
+                }
+                Tool {
+                    iconName: panel.annotations.showAll ? "eye" : "eye_off"
+                    text: panel.annotations.showAll ? I18n.t("comments.hideAll") : I18n.t("comments.showAll")
+                    shortcutHint: panel.annotations.showAll ? "Ctrl+Shift+8" : "Ctrl+8"
+                    enabled: panel.comments.total > 0
+                    onClicked: panel.annotations.showAll = !panel.annotations.showAll
+                }
+                Tool {
+                    id: exportButton
+                    iconName: "arrow_export"
+                    text: I18n.t("comments.export")
+                    shortcutHint: "Ctrl+L"
+                    enabled: panel.comments.total > 0
+                    onClicked: exportMenu.popup(exportButton, 0, height)
+                }
+                Tool {
+                    iconName: panel.comments.anyClosed ? "arrow_expand_all" : "arrow_collapse_all"
+                    text: I18n.t(panel.comments.anyClosed ? "bookmarks.expandAll" : "bookmarks.collapseAll")
+                    enabled: panel.comments.shown > 0
+                    onClicked: panel.comments.collapseAll(!panel.comments.anyClosed)
+                }
             }
-            Tool {
-                id: filterButton
-                iconName: "filter"
-                text: I18n.t("comments.filter")
-                choice: true
-                on: panel.filtered
-                enabled: panel.comments.total > 0
-                onClicked: filterPopup.open()
-            }
-            Tool {
-                iconName: panel.annotations.showAll ? "eye" : "eye_off"
-                text: panel.annotations.showAll ? I18n.t("comments.hideAll") : I18n.t("comments.showAll")
-                shortcutHint: panel.annotations.showAll ? "Ctrl+Shift+8" : "Ctrl+8"
-                enabled: panel.comments.total > 0
-                onClicked: panel.annotations.showAll = !panel.annotations.showAll
-            }
-            Tool {
-                id: exportButton
-                iconName: "arrow_export"
-                text: I18n.t("comments.export")
-                shortcutHint: "Ctrl+L"
-                enabled: panel.comments.total > 0
-                onClicked: exportMenu.popup(exportButton, 0, height)
-            }
-            Tool {
-                iconName: panel.comments.anyClosed ? "arrow_expand_all" : "arrow_collapse_all"
-                text: I18n.t(panel.comments.anyClosed ? "bookmarks.expandAll" : "bookmarks.collapseAll")
-                enabled: panel.comments.shown > 0
-                onClicked: panel.comments.collapseAll(!panel.comments.anyClosed)
-            }
-            Item { Layout.fillWidth: true }
-            Tool {
-                iconName: "chevron_up"
-                text: I18n.t("comments.previous")
-                shortcutHint: "Shift+F8"
-                enabled: panel.comments.shown > 0
-                onClicked: panel.step(-1)
-            }
-            Tool {
-                iconName: "chevron_down"
-                text: I18n.t("comments.next")
-                shortcutHint: "F8"
-                enabled: panel.comments.shown > 0
-                onClicked: panel.step(1)
-            }
-            Label {
-                visible: panel.comments.total > 0
-                text: panel.comments.shown === panel.comments.total ? I18n.isolate(panel.comments.total)
-                    : I18n.t("comments.shownOf", panel.comments.shown, panel.comments.total)
-                color: Theme.muted
-                font.pixelSize: Theme.fontCaption
-                Layout.rightMargin: Theme.sm
-                Accessible.name: I18n.t("comments.countA11y", panel.comments.shown, panel.comments.total)
+            Item { width: Math.max(0, Math.floor(tools.width - listTools.width - stepTools.width)); height: 1 }
+            Row {
+                id: stepTools
+                Tool {
+                    iconName: "chevron_up"
+                    text: I18n.t("comments.previous")
+                    shortcutHint: "Shift+F8"
+                    enabled: panel.comments.shown > 0
+                    onClicked: panel.step(-1)
+                }
+                Tool {
+                    iconName: "chevron_down"
+                    text: I18n.t("comments.next")
+                    shortcutHint: "F8"
+                    enabled: panel.comments.shown > 0
+                    onClicked: panel.step(1)
+                }
+                Label {
+                    visible: panel.comments.total > 0
+                    text: panel.comments.shown === panel.comments.total ? I18n.isolate(panel.comments.total)
+                        : I18n.t("comments.shownOf", panel.comments.shown, panel.comments.total)
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontCaption
+                    anchors.verticalCenter: parent.verticalCenter
+                    rightPadding: panel.mirrored ? 0 : Theme.xs
+                    leftPadding: panel.mirrored ? Theme.xs : 0
+                    Accessible.name: I18n.t("comments.countA11y", panel.comments.shown, panel.comments.total)
+                }
             }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
@@ -424,7 +432,7 @@ Rectangle {
                 RowLayout {   // a group
                     anchors.fill: parent
                     anchors.leftMargin: Theme.sm
-                    anchors.rightMargin: Theme.md
+                    anchors.rightMargin: Math.max(Theme.md, Theme.scrollBar)
                     visible: card.isHeader
                     spacing: Theme.xs
                     IconImage {
@@ -456,7 +464,7 @@ Rectangle {
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     anchors.topMargin: Theme.sm
                     anchors.leftMargin: card.isReply ? Theme.xxl + Math.min(card.depth, 3) * Theme.lg : Theme.md
-                    anchors.rightMargin: Theme.xs
+                    anchors.rightMargin: Theme.scrollBar // the bar never covers the buttons
                     visible: !card.isHeader
                     spacing: Theme.sm
                     Item {   // the icon stays readable; the mark's colour is the bar under it
@@ -492,7 +500,8 @@ Rectangle {
                                 font.weight: Font.DemiBold
                             }
                             AtlasCheckBox { // ticked with one click, as from the menu
-                                implicitHeight: Theme.touch ? 40 : 20
+                                topPadding: 2; bottomPadding: 2
+                                implicitHeight: Theme.touch ? 28 : 20
                                 focusPolicy: Qt.NoFocus
                                 opacity: card.isChecked || hoverCard.hovered || card.isSelected ? 1 : 0
                                 enabled: panel.annotations.editable
@@ -502,7 +511,7 @@ Rectangle {
                             }
                             Tool {
                                 id: more
-                                implicitWidth: 22; implicitHeight: 20
+                                implicitWidth: Theme.touch ? 32 : 22; implicitHeight: Theme.touch ? 28 : 20
                                 opacity: hoverCard.hovered || visualFocus || card.isSelected ? 1 : 0
                                 focusPolicy: Qt.NoFocus
                                 iconName: "more_horizontal"

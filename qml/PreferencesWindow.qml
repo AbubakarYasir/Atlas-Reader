@@ -382,7 +382,7 @@ ApplicationWindow {
                         StackLayout {
                             id: pages
                             Layout.fillWidth: true
-                            Layout.margins: Theme.md
+                            Layout.margins: Math.max(Theme.md, Theme.scrollBar)
                             Layout.preferredHeight: itemAt(currentIndex)?.implicitHeight ?? 0 // of this page, not of the longest one
                             Accessible.role: Accessible.PageTab
                             Accessible.name: win.pageTitle

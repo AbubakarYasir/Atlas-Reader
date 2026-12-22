@@ -157,8 +157,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: panel.changeable
-            leftPadding: Theme.md
-            rightPadding: Theme.md
+            leftPadding: Math.max(Theme.md, Theme.scrollBar)
+            rightPadding: leftPadding // the bar never covers a control
             topPadding: Theme.md
             bottomPadding: Theme.md
             ColumnLayout {

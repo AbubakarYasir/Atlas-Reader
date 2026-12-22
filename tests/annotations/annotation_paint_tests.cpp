@@ -104,6 +104,7 @@ void checkText() {
     text.rect = {0.1, 0.1, 0.9, 0.2};
     text.fontSize = 20;
     text.color = 0x000000FFu;
+    text.width = 0;
     const auto inked = [&](const std::string& contents) {
         text.contents = contents;
         QImage image = paper();
@@ -121,6 +122,13 @@ void checkText() {
     require(englishLeft > 20 && englishRight == 0, "English starts at the left: " + std::to_string(englishLeft) + "/" + std::to_string(englishRight));
     const auto [urduLeft, urduRight] = inked("نوٹ");
     require(urduRight > 20 && urduLeft == 0, "Urdu starts at the right: " + std::to_string(urduLeft) + "/" + std::to_string(urduRight));
+    // A text box draws its line inside its own edges, and the words inside the line.
+    text.width = 3;
+    text.contents = "Note";
+    QImage boxed = paper();
+    paintAnnotations(boxed, {}, {text}, {boxed.size(), 0, page});
+    require(boxed.pixelColor(300, 81).lightness() < 128 && boxed.pixelColor(300, 78).lightness() > 200, "The line is inside the edge.");
+    require(boxed.pixelColor(300, 120).lightness() > 200, "The box is not filled.");
 }
 
 void checkPlanAndEngine(const QString& qpdf) {
@@ -135,7 +143,9 @@ void checkPlanAndEngine(const QString& qpdf) {
     }
     AnnotationEditor editor{"doc"};
     require(editor.load(stored).ok, "The fixture opens.");
-    require(planPagePaint(editor, 0, page).empty(), "The PDF engine draws a PDF nobody changed.");
+    // The PDF engine draws a PDF nobody changed, but for what it cannot draw.
+    const auto rest = planPagePaint(editor, 0, page);
+    require(rest.mask.empty() && rest.keep.empty(), "Nothing of an unchanged PDF is masked.");
 
     PdfRenderWorker worker{std::make_shared<RenderCancellation>()};
     QImage image;
@@ -152,6 +162,19 @@ void checkPlanAndEngine(const QString& qpdf) {
     };
     const auto planned = [&] { return std::make_shared<const PagePaint>(planPagePaint(editor, 0, page)); };
 
+    // The strikeout lists its corners in the standard's order: no line from the engine, one from Atlas.
+    render(nullptr);
+    const QPoint strike{200, 170}; // PDF 200, 630 on a page 800 high
+    require(like(image.pixelColor(strike), Qt::white), "The engine leaves the strikeout out: " + hex(image.pixelColor(strike)));
+    render(planned());
+    bool struck = false;
+    for (int y = 160; y < 180; ++y) struck = struck || like(image.pixelColor(200, y), Qt::red, 40);
+    require(struck, "Atlas draws the strikeout.");
+    const auto has = [&](Kind kind) {
+        return std::any_of(rest.draw.begin(), rest.draw.end(), [&](const Annotation& a) { return a.kind == kind; });
+    };
+    require(has(Kind::strikeout) && !has(Kind::highlight) && !has(Kind::ellipse), "Atlas draws only what the engine cannot.");
+
     // Move the highlight down to an empty place.
     require(editor.translate(std::vector{highlight}, 0.35, 0.55).ok, "Move.");
     render(planned());
@@ -163,12 +186,12 @@ void checkPlanAndEngine(const QString& qpdf) {
     render(planned(), 1);
     require(like(image.pixelColor(799 - 530, 400), QColor{255, 230, 128}, 12), "Also on a turned page.");
 
-    require(editor.undo().ok && planPagePaint(editor, 0, page).empty(), "Undo gives the page back to the PDF engine.");
+    require(editor.undo().ok && planPagePaint(editor, 0, page).samePage(rest) && planPagePaint(editor, 0, page).draw.size() == rest.draw.size(), "Undo gives the page back to the PDF engine.");
 
     // An unchanged neighbour the mask cuts into moves to Atlas with it.
     require(editor.remove(std::vector{highlight}).ok, "Delete.");
     const auto plan = planPagePaint(editor, 0, page);
-    require(plan.draw.empty() && plan.mask.size() == 1, "A deleted one is only masked.");
+    require(plan.draw.size() == rest.draw.size() && plan.mask.size() == 1, "A deleted one is only masked.");
     require(!planPagePaint(editor, 0, page).samePage(PagePaint{}), "The page under it changed.");
     require(editor.setHidden(std::vector{stamp}, true).ok && planPagePaint(editor, 0, page).mask.size() == 2,
             "A hidden stamp is masked.");
@@ -179,7 +202,7 @@ void checkPlanAndEngine(const QString& qpdf) {
     const auto masks = planPagePaint(editor, 0, page).mask.size();
     require(editor.setHidden(std::vector{invisible}, false).ok, "Show one the PDF hides.");
     const auto shown = planPagePaint(editor, 0, page);
-    require(shown.mask.size() == masks && !shown.draw.empty(), "Atlas draws it, and there is nothing to mask.");
+    require(shown.mask.size() == masks && shown.draw.size() > rest.draw.size(), "Atlas draws it, and there is nothing to mask.");
     require(planPagePaint(editor, 9, page).empty(), "Other pages have nothing.");
 }
 

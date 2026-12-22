@@ -132,6 +132,25 @@ void checkText() {
     const QString typed = r.view->addText(0, 0.9, 0.5, QStringLiteral("ایک نوٹ"), 14);
     const Rect box = r.notes->editor().find(typed.toStdString())->rect;
     require(box.right <= 0.905 && box.left > 0.6, "Urdu is typed towards the left.");
+    // A text box: drawn, or an ordinary size where it was clicked. Nothing is stored before the words.
+    int boxPage = -1;
+    QRectF drawn;
+    QObject::connect(r.view, &View::textboxRequested, [&](int page, const QRectF& where) { boxPage = page; drawn = where; });
+    const int before = r.notes->count();
+    r.pen(View::TextboxTool, Qt::black, 2);
+    r.drag({r.at(0.2, 0.6), r.at(0.5, 0.65)});
+    require(boxPage == 0 && std::abs(drawn.width() - 0.3) < 0.02 && r.notes->count() == before, "The drawn box asks for its words.");
+    const QString boxed = r.view->addTextbox(0, drawn, QStringLiteral("one two three four five six seven eight nine ten eleven twelve"), 24);
+    const Annotation* framed = r.notes->editor().find(boxed.toStdString());
+    require(framed != nullptr && isTextBox(*framed) && framed->width == 2.0F, "The box keeps the tool's line.");
+    require(std::abs(framed->rect.width() - drawn.width()) < 0.001 && framed->rect.height() > drawn.height() + 0.02,
+            "Long words make the box taller, never wider.");
+    require(r.notes->info(boxed).value(QStringLiteral("kind")).toString() == QStringLiteral("textbox"), "Shown as a text box.");
+    const double tall = framed->rect.height();
+    require(r.view->retype(boxed, QStringLiteral("short"), 0) && r.notes->editor().find(boxed.toStdString())->rect.height() == tall,
+            "Fewer words leave the box as it is.");
+    require(!isTextBox(*r.notes->editor().find(typed.toStdString())), "The typewriter draws no box.");
+    require(r.view->addTextbox(0, drawn, QStringLiteral("  "), 12).isEmpty(), "Empty words leave nothing.");
     QString asked;
     QObject::connect(r.view, &View::noteRequested, [&](const QString& id) { asked = id; });
     require(!r.notes->selection().isEmpty(), "Something is selected before the next tool is picked.");

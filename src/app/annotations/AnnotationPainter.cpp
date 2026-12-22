@@ -97,7 +97,15 @@ constexpr double textUnit = 20.0;
 
 // In its box, however long it is, letters as shapes: the saved PDF needs no font.
 void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColor& color, PageSize page) {
-    const QRectF r = rectOf(a.rect, page);
+    const QRectF frame = rectOf(a.rect, page);
+    if (isTextBox(a)) {
+        const double half = std::min<double>(a.width, std::min(frame.width(), frame.height())) / 2; // the line stays inside
+        QPainterPath box;
+        box.addRect(frame.adjusted(half, half, -half, -half));
+        shapes.push_back({box, color, a.width, Qt::SquareCap, Qt::MiterJoin});
+    }
+    const double inset = std::min(textInset(a), frame.width() / 4);
+    const QRectF r = frame.adjusted(inset, inset, -inset, -inset);
     QPainterPath letters;
     letters.setFillRule(Qt::WindingFill);
     QFont font{QStringLiteral("Segoe UI")};
@@ -197,6 +205,8 @@ QPainterPath pressureOutline(const Stroke& stroke, double width, PageSize page) 
     }
     return outline;
 }
+
+double textInset(const Annotation& a) { return isTextBox(a) ? a.width + 2.0 : 0.0; }
 
 bool darkensPaper(const Annotation& a) {
     return a.kind == Kind::highlight || (a.kind == Kind::ink && a.opacity < 1.0f);

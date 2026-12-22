@@ -102,7 +102,10 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
                                                .arg(c.at(0).toDouble()).arg(c.at(1).toDouble()).arg(c.at(2).toDouble())
                                                .arg(rounded(a.fontSize)));
         dict.insert(QStringLiteral("/Q"), qs(a.contents).isRightToLeft() ? 2 : 0);
-        dict.insert(QStringLiteral("/BS"), QJsonObject{{QStringLiteral("/W"), 0}, {QStringLiteral("/S"), QStringLiteral("/S")}});
+        dict.insert(QStringLiteral("/BS"), QJsonObject{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}});
+        // Other programs pass over this; it tells Atlas that the box is its own.
+        if (isTextBox(a)) dict.insert(QStringLiteral("/AtlasTextBox"), true);
+        else dict.remove(QStringLiteral("/AtlasTextBox"));
         for (const auto* key : {"/RC", "/DS", "/RD", "/Border"}) dict.remove(QLatin1String(key));
         return;
     }
@@ -313,7 +316,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
                 dict.insert(QStringLiteral("/F"), 4); // printed with the page
                 if (const QString created = pdfDate(a.created); !created.isEmpty()) dict.insert(QStringLiteral("/CreationDate"), created);
                 if (a.kind == Kind::note) dict.insert(QStringLiteral("/Name"), QStringLiteral("/Comment"));
-                if (a.kind == Kind::freeText) dict.insert(QStringLiteral("/IT"), QStringLiteral("/FreeTextTypewriter"));
+                if (a.kind == Kind::freeText && !isTextBox(a)) dict.insert(QStringLiteral("/IT"), QStringLiteral("/FreeTextTypewriter"));
                 if (a.kind == Kind::arrow) dict.insert(QStringLiteral("/IT"), QStringLiteral("/LineArrow"));
                 if (!a.replyTo.empty()) {
                     const auto& [parentPage, parentPlace] = plan.places.at(a.replyTo);

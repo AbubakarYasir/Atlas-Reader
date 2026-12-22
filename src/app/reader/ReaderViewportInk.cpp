@@ -40,6 +40,7 @@ constexpr int restingHandMs = 1000;
 constexpr double steadyShare = 0.45;      // of the way to the pointer, when steadying
 constexpr double noteSide = 20.0;         // points
 constexpr double textPadding = 2.0;       // points
+constexpr PageSize clickedBox{150, 36};   // points: a text box that was clicked, not drawn
 
 bool isPlaced(int tool) { return tool >= ReaderViewport::SelectAnnotationTool; }
 bool isTextMarkupTool(int tool) { return tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool; }
@@ -625,7 +626,7 @@ void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifier
     } else if (tool == AreaHighlightTool) {
         shape = styled(Kind::highlight, gesturePage_);
         shape.quads = {quadFromRect(rectBetween(a, b))};
-    } else {
+    } else { // a text box shows its frame until the words are typed
         shape = styled(tool == EllipseTool ? Kind::ellipse : Kind::rectangle, gesturePage_);
         shape.rect = rectBetween(a, b);
     }
@@ -718,6 +719,20 @@ void ReaderViewport::finishStroke() {
 }
 
 void ReaderViewport::finishShape() {
+    if (activeTool() == TextboxTool) { // a click alone makes a box of an ordinary size
+        const PageSize size = pageSize(gesturePage_);
+        Rect box = dragged_ && live_ ? live_->rect : Rect{gestureStart_.x, gestureStart_.y, 0, 0};
+        if (!dragged_ || box.empty()) {
+            const double wide = std::min(1.0, clickedBox.width / size.width);
+            const double tall = std::min(1.0, clickedBox.height / size.height);
+            box.left = std::clamp(gestureStart_.x, 0.0, 1 - wide);
+            box.top = std::clamp(gestureStart_.y, 0.0, 1 - tall);
+            box.right = box.left + wide;
+            box.bottom = box.top + tall;
+        }
+        emit textboxRequested(static_cast<int>(gesturePage_), {QPointF{box.left, box.top}, QPointF{box.right, box.bottom}});
+        return;
+    }
     if (!live_ || !dragged_) return;
     const std::string id = annotations_->add(*live_);
     if (!id.empty()) annotations_->select({id});
@@ -891,6 +906,36 @@ Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text
     return {left, top, std::min(1.0, left + wide / size.width), std::min(1.0, top + tall / size.height)};
 }
 
+// The box keeps its width; it is only made taller, when the words need it.
+Rect ReaderViewport::boxFor(std::size_t page, Rect box, const QString& text, double fontSize, double inset) const {
+    const PageSize size = pageSize(page);
+    QFont font{QStringLiteral("Segoe UI")};
+    font.setPixelSize(100);
+    const double unit = fontSize / 100.0;
+    const double wide = std::max(1.0, box.width() * size.width - 2 * inset);
+    const double tall = QFontMetricsF{font}.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit
+                        + 2 * inset;
+    box.bottom = std::max(box.bottom, box.top + tall / size.height);
+    if (box.bottom > 1) box = {box.left, std::max(0.0, box.top - (box.bottom - 1)), box.right, 1};
+    return box;
+}
+
+QString ReaderViewport::addTextbox(int page, const QRectF& box, const QString& text, qreal fontSize) {
+    if (!annotations_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount() || text.trimmed().isEmpty() || box.isEmpty()) return {};
+    if (annotations_->afterSave([self = QPointer<ReaderViewport>{this}, page, box, text, fontSize] {
+            if (self) self->addTextbox(page, box, text, fontSize);
+        })) return {};
+    Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
+    typed.opacity = 1;
+    typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
+    typed.contents = text.toStdString();
+    typed.rect = boxFor(typed.page, rectBetween(onPage({box.left(), box.top()}), onPage({box.right(), box.bottom()})), text, typed.fontSize,
+                        textInset(typed));
+    const std::string id = annotations_->add(std::move(typed));
+    if (!id.empty()) annotations_->select({id});
+    return QString::fromStdString(id);
+}
+
 QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize) {
     if (!annotations_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount() || text.trimmed().isEmpty()) return {};
     if (annotations_->afterSave([self = QPointer<ReaderViewport>{this}, page, fx, fy, text, fontSize] {
@@ -898,6 +943,7 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
         })) return {};
     Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
     typed.opacity = 1;
+    typed.width = 0;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
     typed.rect = textBox(static_cast<std::size_t>(page), {fx, fy}, text, typed.fontSize);
@@ -911,13 +957,14 @@ bool ReaderViewport::retype(const QString& id, const QString& text, qreal fontSi
     const Annotation* a = annotations_->editor().find(id.toStdString());
     if (a == nullptr || a->kind != Kind::freeText || a->page >= layout_.pageCount()) return false;
     const double size = std::clamp<qreal>(fontSize > 0 ? fontSize : a->fontSize, 1.0, 400.0);
+    if (isTextBox(*a)) return annotations_->setText(a->id, text, boxFor(a->page, a->rect, text, size, textInset(*a)), static_cast<float>(size));
     const Point corner{text.isRightToLeft() ? a->rect.right : a->rect.left, a->rect.top};
     return annotations_->setText(a->id, text, textBox(a->page, corner, text, size), static_cast<float>(size));
 }
 
-QPointF ReaderViewport::placeOf(int page, qreal fx, qreal fy) const {
+QRectF ReaderViewport::placeOf(int page, const QRectF& box) const {
     if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return {};
-    return toItem(static_cast<std::size_t>(page), Rect{fx, fy, fx, fy}).topLeft();
+    return toItem(static_cast<std::size_t>(page), Rect{box.left(), box.top(), box.right(), box.bottom()});
 }
 
 void ReaderViewport::requestMarkedText(const QStringList& ids) {

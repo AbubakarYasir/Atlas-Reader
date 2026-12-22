@@ -43,6 +43,8 @@ struct PaintedShape final {
 };
 // In drawing order. Letters come as shapes, so a PDF needs no font to show them.
 [[nodiscard]] std::vector<PaintedShape> shapesOf(const annotations::Annotation& annotation, annotations::PageSize page);
+// From a text box's edge to its words, in points; 0 for the typewriter.
+[[nodiscard]] double textInset(const annotations::Annotation& annotation);
 // A marker darkens the paper and leaves the letters under it black.
 [[nodiscard]] bool darkensPaper(const annotations::Annotation& annotation);
 

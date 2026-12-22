@@ -187,11 +187,17 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     typed.rect = {0.1, 0.5, 0.5, 0.56};
     typed.fontSize = 14;
     typed.contents = "Typed words (a) \\ 100%";
+    typed.width = 0;
     list.push_back(typed);
     Annotation arabic = typed;
     arabic.rect = {0.55, 0.5, 0.95, 0.56};
     arabic.contents = "كُتب بالعربية ٣٤";
     list.push_back(arabic);
+    Annotation boxed = typed; // words in a drawn box
+    boxed.rect = {0.65, 0.28, 0.95, 0.4};
+    boxed.width = 1.5F;
+    boxed.contents = "A text box keeps its line and wraps its words";
+    list.push_back(boxed);
     Annotation line = basic(Kind::line, page, 0x8E24AAFF);
     line.width = 2;
     line.from = {0.1, 0.65};

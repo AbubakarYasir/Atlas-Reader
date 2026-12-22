@@ -414,7 +414,7 @@ QPointF ReaderViewport::contentToPoints(std::size_t page, QPointF content) const
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
-    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(TypewriterTool));
+    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(TextboxTool));
     if (tool == tool_) return;
     endGesture(true);
     tool_ = tool;

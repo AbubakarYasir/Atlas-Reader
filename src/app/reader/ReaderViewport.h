@@ -193,6 +193,7 @@ public:
         EllipseTool = 17,
         NoteTool = 18,
         TypewriterTool = 19,
+        TextboxTool = 20,
     };
     Q_ENUM(Tool)
 
@@ -229,10 +230,12 @@ public:
     Q_INVOKABLE bool markSelection(int tool);
     // Typed text at a place on a page, sized to fit what was typed.
     Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
+    // Words inside a box drawn with the tool's line. The box grows down when they need more room.
+    Q_INVOKABLE QString addTextbox(int page, const QRectF& box, const QString& text, qreal fontSize);
     // New words, size or both for typed text, with its box made to fit again.
     Q_INVOKABLE bool retype(const QString& id, const QString& text, qreal fontSize);
     // Where a point of a page (fractions) is in the view, and the size of a page point there.
-    Q_INVOKABLE QPointF placeOf(int page, qreal fx, qreal fy) const;
+    Q_INVOKABLE QRectF placeOf(int page, const QRectF& box) const; // of a part of the page, as shown now
     // The words under text marks, by annotation ID; answered once by markedTextReady.
     Q_INVOKABLE void requestMarkedText(const QStringList& ids);
     Q_INVOKABLE void selectAnnotation(const QString& id, bool show); // show: bring it into view
@@ -324,6 +327,7 @@ signals:
     void noteRequested(const QString& id);
     void markedTextReady(const QVariantMap& texts);
     void typingRequested(int page, qreal fx, qreal fy, qreal x, qreal y);
+    void textboxRequested(int page, const QRectF& box); // page fractions
     void annotationMenuRequested(const QString& id, qreal x, qreal y);
 
 protected:
@@ -372,6 +376,8 @@ private:
     void endGesture(bool keep);
     void setGesture(Gesture gesture);
     void addPoint(QPointF itemPos, qreal pressure, bool lifting = false);
+    [[nodiscard]] atlas::annotations::Rect boxFor(std::size_t page, atlas::annotations::Rect box, const QString& text, double fontSize,
+                                                  double inset) const;
     [[nodiscard]] atlas::annotations::Rect textBox(std::size_t page, atlas::annotations::Point corner, const QString& text,
                                                    double fontSize) const;
     void finishStroke();

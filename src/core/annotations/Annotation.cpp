@@ -96,6 +96,10 @@ bool isTextMarkup(Kind kind) noexcept {
     return kind == Kind::highlight || kind == Kind::underline || kind == Kind::strikeout || kind == Kind::squiggly;
 }
 
+bool isTextBox(const Annotation& a) noexcept { return a.kind == Kind::freeText && a.width > 0.0f; }
+
+const char* shownKindName(const Annotation& a) noexcept { return isTextBox(a) ? "textbox" : kindName(a.kind); }
+
 const char* kindName(Kind kind) noexcept {
     for (const auto& [value, name] : kNames) {
         if (value == kind) return name;

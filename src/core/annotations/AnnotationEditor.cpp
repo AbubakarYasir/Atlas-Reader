@@ -436,6 +436,7 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         a.pdfName.clear(); // a name belongs to one annotation in the PDF
         a.replyTo.clear();
         a.hiddenInPdf = false;
+        a.notDrawn = false;
         a.editable = true;
         a.hidden = false;
         a.order = nextOrder_++;
@@ -571,7 +572,8 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         Annotation changed = *a;
         if (style.color) changed.color = *style.color;
         if (style.opacity) changed.opacity = *style.opacity;
-        if (style.width) changed.width = *style.width;
+        // The typewriter's words have no line, and a box keeps its own.
+        if (style.width && (a->kind != Kind::freeText || (isTextBox(*a) && *style.width > 0.0f))) changed.width = *style.width;
         edit(entry, *a, std::move(changed));
     }
     return commit(std::move(entry));

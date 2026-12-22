@@ -141,6 +141,9 @@ public:
         a.color = color.value_or(0x000000FFu);
 
         bool complete = shape(dict, subtype, a);
+        // PDFium also makes no drawing for lines and typed words that come without one.
+        if (a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::freeText) a.notDrawn = true;
+        if (!value(dict, "/AP").toObject().isEmpty()) a.notDrawn = false;
         // Without a colour there is nothing for Atlas to draw; notes and text have defaults.
         if (!color && a.kind != Kind::note && a.kind != Kind::freeText) complete = false;
         // A reply, unless /RT says the two are one group.
@@ -157,6 +160,7 @@ public:
         if (a.kind == Kind::other || !validate(a).empty()) {
             // Not a shape Atlas can hold: a read-only place on the page.
             a.kind = Kind::other;
+            a.notDrawn = false; // Atlas has nothing to draw it with
             a.editable = false;
             a.replyTo.clear();
             a.strokes.clear();
@@ -254,9 +258,11 @@ private:
             if (!style) return false;
             a.color = style->color;
             a.fontSize = style->size;
-            // A coloured background or a frame round the text is not something Atlas draws.
-            const QJsonObject border = value(dict, "/BS").toObject();
-            return value(dict, "/C").toArray().isEmpty() && !(border.contains(QStringLiteral("/W")) && borderWidth(dict) > 0);
+            // A coloured background is not something Atlas draws, and only the box of
+            // Atlas's own text boxes is known to have the colour of the words.
+            const bool framed = value(dict, "/BS").toObject().contains(QStringLiteral("/W")) && borderWidth(dict) > 0;
+            if (!framed) a.width = 0;
+            return value(dict, "/C").toArray().isEmpty() && (!framed || value(dict, "/AtlasTextBox").toBool());
         }
         a.kind = Kind::other;
         return false;
@@ -294,8 +300,10 @@ private:
             const double dy1 = (*q)[i + 3] - (*q)[i + 1];
             const double dx2 = (*q)[i + 6] - (*q)[i + 4];
             const double dy2 = (*q)[i + 7] - (*q)[i + 5];
-            if (dx1 * dx2 + dy1 * dy2 < 0) a.quads.push_back({corner(3), corner(2), corner(1), corner(0)});
-            else a.quads.push_back({corner(0), corner(1), corner(3), corner(2)});
+            if (dx1 * dx2 + dy1 * dy2 < 0) {
+                a.quads.push_back({corner(3), corner(2), corner(1), corner(0)});
+                a.notDrawn = true; // PDFium reads the corners in the usual order only and draws nothing
+            } else a.quads.push_back({corner(0), corner(1), corner(3), corner(2)});
         }
         return true;
     }

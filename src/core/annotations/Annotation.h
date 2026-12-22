@@ -26,7 +26,7 @@ enum class Kind : std::uint8_t {
     strikeout,
     squiggly,
     note,      // sticky note at a point (rect is its icon)
-    freeText,  // typewriter / text box
+    freeText,  // typed words; with a line width, inside a drawn box
     line,
     arrow,     // a line with an arrow head at `to`
     rectangle,
@@ -108,6 +108,8 @@ struct Annotation final {
     std::optional<std::uint32_t> pdfIndex;
     std::string pdfName;      // its /NM, which other programs keep; Atlas writes the ID there
     bool hiddenInPdf{false};  // the PDF itself says not to show it
+    // The PDF has only its data, and the PDF engine makes no drawing from that: Atlas draws it.
+    bool notDrawn{false};
     bool editable{true};      // false for PDF types Atlas shows read-only
     friend bool operator==(const Annotation&, const Annotation&) = default;
 };
@@ -122,8 +124,12 @@ struct Annotation final {
 [[nodiscard]] Rect bounds(const Annotation& annotation);
 [[nodiscard]] Rect unite(const Rect& a, const Rect& b);
 [[nodiscard]] bool isTextMarkup(Kind kind) noexcept;
+// Typed words inside a drawn box, not the typewriter's bare words.
+[[nodiscard]] bool isTextBox(const Annotation& annotation) noexcept;
 // Stable machine names ("ink", "highlight", …) for storage and export.
 [[nodiscard]] const char* kindName(Kind kind) noexcept;
+// The kind as the reader knows it: kindName(), but "textbox" for a text box.
+[[nodiscard]] const char* shownKindName(const Annotation& annotation) noexcept;
 [[nodiscard]] bool kindFromName(const std::string& name, Kind& kind) noexcept;
 
 } // namespace atlas::annotations

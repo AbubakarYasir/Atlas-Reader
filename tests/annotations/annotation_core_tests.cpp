@@ -786,9 +786,15 @@ void checkTakeBackAndCopies() {
 }
 
 void checkTypedText() {
+    Annotation boxed = box("tb", Kind::freeText, {0.5, 0.1, 0.8, 0.2});
+    boxed.contents = "in a box";
+    boxed.width = 1;
     Annotation typed = box("t", Kind::freeText, {0.1, 0.1, 0.3, 0.15});
+    typed.width = 0;
     typed.contents = "one";
     AnnotationEditor editor("doc-1");
+    require(editor.add(boxed).ok && editor.setText("tb", "more words", boxed.rect, 18).ok && isTextBox(*editor.find("tb")), "A box stays a box when its words change.");
+    require(editor.undo().ok && editor.find("tb")->contents == "in a box", "Its old words come back.");
     require(editor.add(typed).ok && editor.setText("t", "one two", {0.1, 0.1, 0.5, 0.15}, 18).ok, "New words.");
     require(near(editor.find("t")->rect.right, 0.5) && editor.find("t")->fontSize == 18, "The box and size follow.");
     require(editor.undo().ok && editor.find("t")->contents == "one" && near(editor.find("t")->rect.right, 0.3), "One step.");

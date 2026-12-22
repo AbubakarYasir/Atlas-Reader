@@ -1,5 +1,6 @@
 #include "app/annotations/AnnotationDocument.h"
 
+#include <QRectF>
 #include <QDateTime>
 #include <QUuid>
 
@@ -294,10 +295,11 @@ QVariantMap AnnotationDocument::selectionInfo() const {
     }
     if (found.empty()) return {};
     const Annotation& first = *found.front();
+    const std::string_view shown = shownKindName(first);
     const auto all = [&found](auto&& test) { return std::all_of(found.begin(), found.end(), [&](const Annotation* a) { return test(*a); }); };
     return {
         {QStringLiteral("count"), static_cast<int>(found.size())},
-        {QStringLiteral("kind"), all([&](const Annotation& a) { return a.kind == first.kind; }) ? QString::fromLatin1(kindName(first.kind)) : QString{}},
+        {QStringLiteral("kind"), all([&](const Annotation& a) { return shownKindName(a) == shown; }) ? QString::fromLatin1(shown.data(), static_cast<qsizetype>(shown.size())) : QString{}},
         {QStringLiteral("page"), all([&](const Annotation& a) { return a.page == first.page; }) ? static_cast<int>(first.page) : -1},
         {QStringLiteral("color"), qColor(first.color)},
         {QStringLiteral("opacity"), first.opacity},
@@ -316,7 +318,7 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
     if (a == nullptr) return {};
     return {
         {QStringLiteral("id"), id},
-        {QStringLiteral("kind"), QString::fromLatin1(kindName(a->kind))},
+        {QStringLiteral("kind"), QString::fromLatin1(shownKindName(*a))},
         {QStringLiteral("page"), static_cast<int>(a->page)},
         {QStringLiteral("author"), qs(a->author)},
         {QStringLiteral("created"), qs(a->created)},
@@ -324,6 +326,8 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("contents"), qs(a->contents)},
         {QStringLiteral("color"), qColor(a->color)},
         {QStringLiteral("fontSize"), a->fontSize},
+        {QStringLiteral("width"), a->width},
+        {QStringLiteral("box"), QRectF{QPointF{a->rect.left, a->rect.top}, QPointF{a->rect.right, a->rect.bottom}}},
         {QStringLiteral("replyTo"), qs(a->replyTo)},
         {QStringLiteral("conflict"), a->state == StorageState::conflict},
         {QStringLiteral("editable"), canEdit() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict},

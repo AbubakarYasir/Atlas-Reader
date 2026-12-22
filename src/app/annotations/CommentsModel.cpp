@@ -168,7 +168,7 @@ void CommentsModel::askForText() {
 
 QString CommentsModel::groupOf(const Annotation& a) const {
     switch (sort_) {
-    case ByType: return QString::fromLatin1(kindName(a.kind));
+    case ByType: return QString::fromLatin1(shownKindName(a));
     case ByAuthor: return qs(a.author);
     case ByDate: {
         const QDateTime at = QDateTime::fromString(qs(dateOf(a)), Qt::ISODate);
@@ -198,7 +198,7 @@ void CommentsModel::rebuild() {
             }
             if (a->hiddenInPdf) continue;
             comments.push_back(a);
-            kindsHere.insert(QString::fromLatin1(kindName(a->kind)));
+            kindsHere.insert(QString::fromLatin1(shownKindName(*a)));
             authorsHere.insert(qs(a->author));
         }
     }
@@ -222,7 +222,7 @@ void CommentsModel::rebuild() {
 
     const std::u16string needle = folded(query_.trimmed());
     std::erase_if(comments, [&](const Annotation* a) {
-        if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(kindName(a->kind)))) return true;
+        if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(shownKindName(*a)))) return true;
         if (!authors_.isEmpty() && !authors_.contains(qs(a->author))) return true;
         if (needle.empty() || matches(*a, needle)) return false;
         const auto thread = threadOf(*a);
@@ -313,7 +313,7 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
     }
     const Annotation* a = row.type == HeaderRow ? nullptr : document_->editor().find(row.id);
     switch (role) {
-    case KindRole: return a ? QString::fromLatin1(kindName(a->kind)) : QString{};
+    case KindRole: return a ? QString::fromLatin1(shownKindName(*a)) : QString{};
     case AuthorRole: return a ? qs(a->author) : QString{};
     case ContentsRole: return a ? qs(a->contents) : QString{};
     case MarkedTextRole: return markedText(qs(row.id));

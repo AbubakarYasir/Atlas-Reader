@@ -104,7 +104,7 @@ private:
 
 bool sameLook(const Annotation& a, const Annotation& b) {
     const bool drawnWithLine = a.kind == Kind::ink || a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::rectangle
-                               || a.kind == Kind::ellipse;
+                               || a.kind == Kind::ellipse || a.kind == Kind::freeText;
     return sameShape(a, b) && nearColor(a.color, b.color) && near(a.opacity, b.opacity, 0.01)
            && (!drawnWithLine || near(a.width, b.width, 0.01))
            && (a.kind != Kind::freeText || near(a.fontSize, b.fontSize, 0.01)) && a.contents == b.contents
@@ -181,6 +181,7 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
             current.pdfIndex = pdf->pdfIndex;
             current.pdfName = pdf->pdfName;
             current.hiddenInPdf = pdf->hiddenInPdf;
+            current.notDrawn = pdf->notDrawn;
             result.pdfVersions.push_back(*pdf);
         }
         result.annotations.push_back(std::move(current));
@@ -223,6 +224,7 @@ ReconcileResult reconcile(const StoredAnnotations& stored, const std::vector<Ann
                 changed.pdfIndex = pdf.pdfIndex;
                 changed.pdfName = pdf.pdfName;
                 changed.hiddenInPdf = pdf.hiddenInPdf;
+                changed.notDrawn = pdf.notDrawn;
                 result.annotations.push_back(std::move(changed));
                 result.pdfVersions.push_back(std::move(pdf));
             } else {

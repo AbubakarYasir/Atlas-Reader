@@ -133,6 +133,7 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         case Kind::other:
             item.insert(QStringLiteral("rect"), numbers({a.rect.left, a.rect.top, a.rect.right, a.rect.bottom}));
             if (a.kind == Kind::freeText) item.insert(QStringLiteral("fontSize"), static_cast<double>(a.fontSize));
+            if (isTextBox(a)) item.insert(QStringLiteral("width"), static_cast<double>(a.width));
             break;
         }
         list.append(item);
@@ -160,7 +161,7 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
             out += QStringLiteral("\n## ") + escaped(info.pageHeading.arg(pageName(a.page, info.pageLabels))) + QStringLiteral("\n\n");
         }
         const QString indent = a.replyTo.empty() ? QString{} : QStringLiteral("  ");
-        const QString kind = QString::fromLatin1(kindName(a.kind));
+        const QString kind = QString::fromLatin1(shownKindName(a));
         QStringList head{QStringLiteral("**") + escaped(info.kindNames.value(kind, kind)) + QStringLiteral("**")};
         if (!a.author.empty()) head << escaped(qs(a.author).simplified());
         const QDateTime when = QDateTime::fromString(qs(a.modified.empty() ? a.created : a.modified), Qt::ISODate);

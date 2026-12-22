@@ -39,7 +39,7 @@ PagePaint planPagePaint(const AnnotationEditor& editor, std::uint32_t page, Page
         const bool shown = showAll && !a->hidden && a->state != StorageState::locallyHidden;
         const Annotation* pdf = editor.pdfVersion(a->id);
         if (pdf == nullptr) pdf = a;
-        const bool engineDraws = isFromPdf(*a) && !pdf->hiddenInPdf;
+        const bool engineDraws = isFromPdf(*a) && !pdf->hiddenInPdf && !pdf->notDrawn;
         if (engineDraws && shown && a->state == StorageState::embedded) {
             untouched.push_back(a);
             continue;

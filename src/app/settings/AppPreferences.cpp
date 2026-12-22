@@ -52,6 +52,7 @@ constexpr ToolDefault toolDefaults[] = {
     {"ellipse", "#ff0000", 1.5, 1.0, 0.0},
     {"note", "#ffed00", 1.0, 1.0, 0.0},
     {"typewriter", "#0000ff", 1.0, 1.0, 9.0},
+    {"textbox", "#000000", 1.0, 1.0, 12.0},
 };
 
 // `changes` over `style`; what is missing or makes no sense is left as it was.
@@ -65,7 +66,7 @@ QVariantMap changedStyle(const QString& tool, QVariantMap style, const QVariantM
     };
     number(QStringLiteral("width"), 0.25, 72.0);
     number(QStringLiteral("opacity"), 0.1, tool == QStringLiteral("marker") ? 0.9 : 1.0);
-    if (tool == QStringLiteral("typewriter")) number(QStringLiteral("fontSize"), 4.0, 144.0);
+    if (tool == QStringLiteral("typewriter") || tool == QStringLiteral("textbox")) number(QStringLiteral("fontSize"), 4.0, 144.0);
     return style;
 }
 } // namespace

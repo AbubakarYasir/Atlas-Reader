@@ -34,6 +34,8 @@ struct Run final {
 [[nodiscard]] bool startQpdf(QProcess& process, const QString& qpdf, QStringList arguments, const QStringList& files,
                              const QString& password);
 [[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
+// The same for a PDF on standard output: its bytes as they are.
+[[nodiscard]] Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
 
 // "12 0 R"
 [[nodiscard]] bool isRef(const QJsonValue& value);

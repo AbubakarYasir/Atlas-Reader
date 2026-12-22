@@ -49,6 +49,12 @@ bool startQpdf(QProcess& process, const QString& qpdf, QStringList arguments, co
 }
 
 Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
+    Run result = runQpdfForBytes(qpdf, std::move(arguments), files, password);
+    result.output = validUtf8(std::move(result.output));
+    return result;
+}
+
+Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
     Run result;
     QProcess process;
     if (!startQpdf(process, qpdf, std::move(arguments), files, password)) return result;
@@ -66,7 +72,7 @@ Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files
         }
     }
     result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
-    result.output = validUtf8(std::move(output));
+    result.output = std::move(output);
     result.errors = process.readAllStandardError();
     return result;
 }

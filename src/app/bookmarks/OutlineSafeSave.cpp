@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <unordered_map>
 
 #ifdef Q_OS_WIN
@@ -133,6 +134,54 @@ QString nameForWriting(const QFileInfo& target) {
     return folder.filePath(QStringLiteral("%1.atlas-save-%2.tmp").arg(start).arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0')));
 }
 
+// A file being written beside the reader's book. Its name is noted in the profile, so that
+// when Atlas is ended in the middle the next opening of the book takes away that very file.
+class WritingFile final {
+public:
+    WritingFile(const QFileInfo& target, const QString& notes) : path{nameForWriting(target)} {
+        if (notes.isEmpty()) return;
+        const QString note = QDir{notes}.filePath(QStringLiteral("writing-") + QUuid::createUuid().toString(QUuid::Id128));
+        lock_ = std::make_unique<QLockFile>(note + QStringLiteral(".lock")); // held as long as this Atlas is there
+        if (!lock_->tryLock(0)) return;
+        note_ = note + QStringLiteral(".txt");
+        QSaveFile file{note_};
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(path.toUtf8());
+            file.commit();
+        }
+    }
+    WritingFile(const WritingFile&) = delete;
+    WritingFile& operator=(const WritingFile&) = delete;
+    ~WritingFile() {
+        if (!path.isEmpty()) QFile::remove(path);
+        if (!note_.isEmpty()) QFile::remove(note_);
+    }
+
+    QString path; // empty once it is the book
+
+private:
+    std::unique_ptr<QLockFile> lock_;
+    QString note_;
+};
+
+void dropUnfinished(const QString& notes) {
+    static const QRegularExpression ours{QStringLiteral("^\\..*\\.atlas-save-[0-9a-f]{8}\\.tmp$"), QRegularExpression::DotMatchesEverythingOption};
+    for (const auto& note : QDir{notes}.entryInfoList({QStringLiteral("writing-*.txt")}, QDir::Files)) {
+        QLockFile lock{QDir{notes}.filePath(note.completeBaseName() + QStringLiteral(".lock"))};
+        if (!lock.tryLock(0)) continue; // it is being written now
+        QFile file{note.filePath()};
+        if (!file.open(QIODevice::ReadOnly) || note.size() > 65536) continue;
+        const QString path = QString::fromUtf8(file.readAll());
+        file.close();
+        if (ours.match(QFileInfo{path}.fileName()).hasMatch()) {
+            QFile::remove(path + QStringLiteral(".flat.tmp"));
+            QFile::remove(path);
+            if (QFileInfo::exists(path)) continue; // in use, or the drive is read-only: next time
+        }
+        QFile::remove(note.filePath());
+    }
+}
+
 // Writes the bookmarks and comments into `target` and proves the result by reading
 // it back. Empty, or the reason; `written` is every comment the new file has.
 QString writeChecked(const SafeSaveInput& input, const BaseSnapshot& base, const QString& qpdf, const QString& target,
@@ -208,6 +257,7 @@ SaveRecovery recoverOutlineSave(SqliteBookmarkOverlay& store, const QString& pat
                                const std::string& documentId, const std::filesystem::path& backupRoot) {
     const QString folder = qpath(backupRoot / documentId);
     const QString journal = QDir{folder}.filePath(QStringLiteral("pending-save.json"));
+    dropUnfinished(folder);
     if (!QFileInfo::exists(journal)) return SaveRecovery::none;
     QLockFile lock{QDir{folder}.filePath(QStringLiteral("save.lock"))};
     if (!lock.tryLock(0)) return SaveRecovery::required;
@@ -241,7 +291,7 @@ SaveRecovery recoverOutlineSave(SqliteBookmarkOverlay& store, const QString& pat
     if (name.isEmpty() || QFileInfo{name}.fileName() != name) return SaveRecovery::required;
     const QString source = QDir{folder}.filePath(name);
     if (sha256(source) != original) return SaveRecovery::required;
-    TempFile restored{path + QStringLiteral(".atlas-recover-") + QUuid::createUuid().toString(QUuid::Id128)};
+    WritingFile restored{QFileInfo{path}, folder};
     if (!QFile::copy(source, restored.path) || sha256(restored.path) != original ||
         sha256(path) != replacement || !replaceFile(path, restored.path) || sha256(path) != original)
         return SaveRecovery::required;
@@ -293,7 +343,7 @@ QString resolveSaveRecovery(SqliteBookmarkOverlay& store, const QString& path, c
         !QFile::copy(source, archive.filePath(QStringLiteral("before-save.pdf"))) ||
         sha256(archive.filePath(QStringLiteral("before-save.pdf"))) != original ||
         !QFile::copy(journal, archive.filePath(QStringLiteral("resolution-source.json")))) return QStringLiteral("copyFailed");
-    TempFile restored{path + QStringLiteral(".atlas-recover-") + QUuid::createUuid().toString(QUuid::Id128)};
+    WritingFile restored{QFileInfo{path}, folder};
     if (!QFile::copy(source, restored.path) || sha256(restored.path) != original) return QStringLiteral("copyFailed");
     if (sha256(path) != current || !replaceFile(path, restored.path) || sha256(path) != original)
         return QStringLiteral("replaceFailed");
@@ -403,8 +453,13 @@ SafeSaveOutcome saveOutlineCopy(const SafeSaveInput& input, const QString& targe
         (volume.bytesAvailable() >= 0 && volume.bytesAvailable() < 2 * QFileInfo{input.path}.size() + (4 << 20)))
         return fail(QStringLiteral("diskFull"));
 
-    TempFile temp;
-    temp.path = nameForWriting(targetInfo);
+    QString notes;
+    if (!input.backupRoot.empty()) {
+        notes = qpath(input.backupRoot / input.documentId);
+        if (!QDir{}.mkpath(notes)) notes.clear();
+        else dropUnfinished(notes);
+    }
+    WritingFile temp{targetInfo, notes};
     {
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
@@ -494,8 +549,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
 
     // 3. Write a temporary file beside the original (same volume, so the
     //    replace is one rename) and check it.
-    TempFile temp;
-    temp.path = nameForWriting(info);
+    WritingFile temp{info, recoveryFolder};
     {
         QFile probe{temp.path};
         if (!probe.open(QIODevice::WriteOnly)) {
@@ -559,9 +613,7 @@ SafeSaveOutcome saveOutlineSafely(SqliteBookmarkOverlay& store, const SafeSaveIn
     // Never remove the current PDF before a verified recovery copy is ready.
     // If another writer changed it, preserve that version for explicit recovery.
     const auto restore = [&](const QString& reason) {
-        TempFile recovery;
-        recovery.path = input.path + QStringLiteral(".atlas-restore-%1")
-                                        .arg(QRandomGenerator::global()->generate());
+        WritingFile recovery{QFileInfo{input.path}, recoveryFolder};
         if (sha256(input.path) != verifiedHash || !step("restore") ||
             !QFile::copy(out.backupPath, recovery.path) || sha256(recovery.path) != originalHash ||
             sha256(input.path) != verifiedHash ||

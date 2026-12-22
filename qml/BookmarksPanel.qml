@@ -34,6 +34,7 @@ Rectangle {
 
     readonly property bool mirrored: I18n.rtl
     readonly property bool canEdit: bookmarks.editable
+    readonly property bool pagesFailed: !!view && view.errorKey.length > 0 // the page area says why
     // Text size follows the user's zoom of the panel (Foxit: A+ / A-, pinch,
     // Ctrl+wheel). Every script at the same size, as in Foxit.
     readonly property int textSize: preferences.bookmarkTextSize
@@ -355,7 +356,7 @@ Rectangle {
             color: Theme.muted
             font.family: I18n.uiFamily
             font.pixelSize: Theme.fontCaption
-            text: panel.bookmarks.status === "loading" ? ""
+            text: panel.bookmarks.status === "loading" || panel.pagesFailed ? ""
                   : panel.bookmarks.totalCount === 0
                     ? (panel.canEdit ? I18n.t("bookmarks.empty")
                        : panel.bookmarks.statusReason === "outlineUnsupported" ? "" : I18n.t("bookmarks.none"))
@@ -364,7 +365,7 @@ Rectangle {
         AtlasSpinner {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Theme.md
-            busy: panel.bookmarks.status === "loading" || (panel.view && !panel.view.textReady)
+            busy: panel.bookmarks.status === "loading" || (panel.view && !panel.view.textReady && !panel.pagesFailed)
             Accessible.name: I18n.t("panel.loadingBookmarks")
         }
 

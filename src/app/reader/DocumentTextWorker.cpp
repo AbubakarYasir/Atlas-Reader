@@ -111,9 +111,11 @@ QRectF withRoom(QRectF line, std::u16string_view text) {
 // qpdf only emits raw objects here: it is not asked to traverse outlines.
 // `source` is the file the bytes came from. It is read again where it is, so that no
 // second copy of a book is left on the disk; without it, or when it changed, a copy is made.
+// `repaired`: a damaged file as qpdf understands it. Another reader can see other links in the
+// damaged part than those looked at here, a circle too, so its bookmarks are read from this.
 bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
                           QHash<QString, bookmarks::TitleLook>& looks, QSet<QString>& unfolded,
-                          std::unique_ptr<PdfPlaces>& places) {
+                          std::unique_ptr<PdfPlaces>& places, QByteArray& repaired) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
     std::optional<QTemporaryDir> directory;
@@ -187,6 +189,12 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const 
         if (table.resolve(node.value("/Count")).toInt() > 0) unfolded.insert(key);
         pending.append({node.value("/Next"), link.depth, link.parent, link.row + 1});
         pending.append({node.value("/First"), link.depth + 1, key, 0});
+    }
+    if (process.exitCode() == 3 && !visited.isEmpty()) {
+        auto whole = qpdfjson::runQpdfForBytes(executable, {QStringLiteral("--stream-data=preserve"), QStringLiteral("--object-streams=disable")},
+                                               {path, QStringLiteral("-")}, password);
+        if (!whole.readable() || whole.output.isEmpty()) return false;
+        repaired = std::move(whole.output);
     }
     return true;
 }
@@ -406,13 +414,22 @@ QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceB
     QHash<QString, bookmarks::TitleLook> looks;
     QSet<QString> unfolded; // bookmarks the file shows with what is under them
     std::unique_ptr<PdfPlaces> places;
-    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places);
+    QByteArray repaired;
+    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places, repaired);
     if (placesOut) *placesOut = std::move(places);
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
     QVariantList outline;
+    QBuffer bytes{&repaired};
+    QPdfDocument whole;
+    if (!repaired.isEmpty()) {
+        whole.setPassword(password);
+        if (bytes.open(QIODevice::ReadOnly)) whole.load(&bytes);
+        if (whole.status() != QPdfDocument::Status::Ready || whole.pageCount() != document.pageCount())
+            return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
+    }
     QPdfBookmarkModel model;
-    model.setDocument(const_cast<QPdfDocument*>(&document));
+    model.setDocument(repaired.isEmpty() ? const_cast<QPdfDocument*>(&document) : &whole);
     collectOutline(document, model, {}, 0, {}, outline, rotations, actions, looks, unfolded);
     return outline;
 }
@@ -454,6 +471,8 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     }
     if (document_->status() != QPdfDocument::Status::Ready) {
         close();
+        // The pages may still be shown: whoever waits for the text and the bookmarks is told there are none.
+        emit info(revision, {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}}, {}, false, {});
         return;
     }
 

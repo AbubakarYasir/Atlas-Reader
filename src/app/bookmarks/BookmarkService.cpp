@@ -346,9 +346,10 @@ void BookmarkService::saveCopy(SafeSaveInput input, QString target, QObject* rec
     QPointer<QObject> target_{receiver};
     QPointer<BookmarkService> self{this};
     if (passwordSource_) input.password = passwordSource_(input.path);
-    post([request = std::move(input), target, target_, self, callback = std::move(done)](Storage&) mutable {
+    post([request = std::move(input), target, target_, self, callback = std::move(done)](Storage& storage) mutable {
         SafeSaveOutcome outcome;
         try {
+            request.backupRoot = storage.databasePath.parent_path() / "backups"; // unfinished files are noted there
             outcome = saveOutlineCopy(request, target);
         } catch (const std::exception&) {
             outcome.reason = QStringLiteral("writeFailed");

@@ -55,6 +55,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <thread>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -134,6 +135,20 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
             QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے اور اس کی کوئی کاپی نہیں ہے۔\n\nکیا خالی لائبریری سے شروع کریں؟ آپ کی پی ڈی ایف فائلوں کو نہیں چھیڑا جائے گا۔ خراب فائل بھی رکھی جائے گی۔"), Ask::yes);
     return wanted && atlas::index::replaceDamaged(database, copy,
         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss")).toStdString());
+}
+
+// The windows are closed. What is still being stored or drawn has this long to finish: a damaged
+// PDF can keep the engine busy without end, and Atlas would stay in the memory, unseen.
+void endForCertain(int result, std::chrono::seconds after) {
+#ifdef Q_OS_WIN
+    std::thread{[result, after] {
+        std::this_thread::sleep_for(after);
+        TerminateProcess(GetCurrentProcess(), static_cast<UINT>(result));
+    }}.detach();
+#else
+    (void)result;
+    (void)after;
+#endif
 }
 
 // `setup` gets the update to install once everything of Atlas has ended.
@@ -561,6 +576,7 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
     }
 
     const int result = app.exec();
+    endForCertain(result, std::chrono::seconds{30});
     if (!qaRun) setup = updates.setupAtExit();
     return result;
 }

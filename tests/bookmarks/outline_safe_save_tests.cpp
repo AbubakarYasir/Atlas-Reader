@@ -214,6 +214,35 @@ void checkLeftovers() {
     require(left == expected, "Left: " + left.join(u" | ").toStdString());
 }
 
+// Atlas was ended while it wrote: the next opening of the book takes that file away, by the
+// note in the profile, and touches no other.
+void checkUnfinished() {
+    Book book{"A003_outlines_links.pdf"};
+    const auto backups = book.database.parent_path() / "backups";
+    const QString notes = QString::fromStdU16String((backups / "doc").u16string());
+    require(QDir{}.mkpath(notes), "The folder.");
+    const auto put = [](const QString& path, const QByteArray& bytes) {
+        QFile file{path};
+        require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "A file.");
+        return path;
+    };
+    const QDir folder{book.folder}, noted{notes};
+    const QString mine = put(folder.filePath(QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp")), "%PDF");
+    const QString flat = put(mine + QStringLiteral(".flat.tmp"), "%PDF");
+    const QString other = put(folder.filePath(QStringLiteral(".كتاب البحث.atlas-save-0badf00d.tmp")), "%PDF");
+    const QString first = put(noted.filePath(QStringLiteral("writing-1.txt")), mine.toUtf8());
+    const QString now = put(noted.filePath(QStringLiteral("writing-2.txt")), other.toUtf8());
+    const QString wrong = put(noted.filePath(QStringLiteral("writing-3.txt")), book.pdf.toUtf8()); // never the reader's own
+    QLockFile atWork{noted.filePath(QStringLiteral("writing-2.lock"))};
+    require(atWork.tryLock(0), "Another Atlas is writing.");
+    require(atlas::app::recoverOutlineSave(*book.store, book.pdf, "doc", backups) == atlas::app::SaveRecovery::none, "Nothing to put right.");
+    require(!QFileInfo::exists(mine) && !QFileInfo::exists(flat) && !QFileInfo::exists(first), "The unfinished file is gone.");
+    require(QFileInfo::exists(other) && QFileInfo::exists(now), "The one being written stays.");
+    require(QFileInfo::exists(book.pdf) && !QFileInfo::exists(wrong), "The book stays.");
+    editA003(book);
+    require(book.save().ok && noted.entryList({QStringLiteral("writing-*")}).size() == 2, "A finished save leaves no note.");
+}
+
 // The bookmarks are read from the file itself, not from a second copy in the temporary folder.
 void checkNoSecondCopy() {
 #ifdef Q_OS_WIN
@@ -1265,6 +1294,7 @@ int main(int argc, char** argv) {
         checkRotatedNavigation();
         checkSave();
         checkLeftovers();
+        checkUnfinished();
         checkNoSecondCopy();
 #ifdef Q_OS_WIN
         checkBusyFile();

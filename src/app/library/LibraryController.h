@@ -124,7 +124,7 @@ private:
     void logProblem(const QString& message) const;
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& key, const QString& detail);
-    [[nodiscard]] bool busy() const { return scanPreparationPending_ || scanWatcher_.isRunning(); }
+    [[nodiscard]] bool busy() const { return scanPreparationPending_ || running_; }
     void startScan();
     void scanChanged();
     void folderUnreachable(const QString& folderId);
@@ -169,6 +169,7 @@ private:
     int rootCount_{};
     std::atomic_uint64_t refreshRevision_{};
     bool scanPreparationPending_{};
+    bool running_{}; // until its end is dealt with, which is later than when the work ends
     bool quiet_{};                   // the scan that runs was not asked for: nothing is said about it
     bool stopped_{};                 // the reader ended the scan
     std::unique_ptr<FolderWatch> folderWatch_;

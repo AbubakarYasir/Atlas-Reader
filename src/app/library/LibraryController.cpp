@@ -79,6 +79,7 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
     workerThread_.setObjectName(QStringLiteral("AtlasLibraryWorker"));
     workerThread_.start();
     connect(&scanWatcher_, &QFutureWatcherBase::finished, this, [this] {
+        running_ = false;
         try {
             const auto summary = scanWatcher_.result();
             if (!quiet_ || summary.documentsAdded > 0) lastAddedCount_ = static_cast<int>(summary.documentsAdded);
@@ -671,6 +672,7 @@ void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roo
     }
     cancelled_.store(stopped_);
     scanTime_.start();
+    running_ = true;
     scanWatcher_.setFuture(QtConcurrent::run([this, roots = std::move(roots)] {
         QElapsedTimer sinceShown;
         sinceShown.start();

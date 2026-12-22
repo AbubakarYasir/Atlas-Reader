@@ -245,16 +245,20 @@ void CommentsModel::runExport() {
     std::vector<const Annotation*> wanted;
     QHash<QString, QString> words;
     const bool withText = job.info.value(QStringLiteral("withText"), true).toBool();
+    const bool toImport = standard || job.format == QStringLiteral("json");
+    int leftOut = 0; // a stamp and the like, which such a file cannot bring back: the reader is told how many
     for (const Annotation* a : document_->editor().all()) {
-        if (a->hiddenInPdf || (a->kind == Kind::other && a->contents.empty())) continue;
-        if (!chosen.contains(a->id)) continue;
+        if (a->hiddenInPdf || !chosen.contains(a->id)) continue;
+        if (a->kind == Kind::other && (standard || a->contents.empty())) {
+            leftOut += toImport ? 1 : 0;
+            continue;
+        }
         wanted.push_back(a);
         if (const QString text = markedText(qs(a->id)); withText && !text.isEmpty()) words.insert(qs(a->id), text);
     }
     std::vector<Annotation> comments;
     for (const Annotation* a : inReadingOrder(std::move(wanted), direction())) comments.push_back(*a);
-    const int leftOut = standard ? static_cast<int>(std::ranges::count(comments, Kind::other, &Annotation::kind)) : 0;
-    if (std::ssize(comments) == leftOut) return finish({QStringLiteral("nothing"), 0});
+    if (comments.empty()) return finish({QStringLiteral("nothing"), 0});
     CommentExportInfo info{job.info.value(QStringLiteral("title")).toString(), QFileInfo{document_->path()}.fileName(),
                            job.info.value(QStringLiteral("pageCount")).toInt(),
                            job.info.value(QStringLiteral("pageLabels")).toStringList(), {},

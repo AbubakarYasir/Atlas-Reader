@@ -163,10 +163,10 @@ void checkClicks() {
 void checkBox() {
     Text t;
     t.drag({t.pt(290, 270), t.pt(400, 350)}, Qt::AltModifier);
-    settle(200);
+    waitFor([&] { return !t.view->selectedText().isEmpty(); }, "the words of the box");
     require(t.view->selectedText() == QStringLiteral("Seven\nEight"), "Alt and drag take one column: " + t.view->selectedText().toStdString());
     t.drag({t.pt(50, 270), t.pt(400, 350)}, Qt::AltModifier);
-    settle(200);
+    waitFor([&] { return !t.view->selectedText().isEmpty(); }, "the words of the box");
     require(t.view->selectedText() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Two columns keep a tab between: " + t.view->selectedText().toStdString());
     t.view->copySelection();
     require(QGuiApplication::clipboard()->text() == QStringLiteral("Apples\tSeven\nPears\tEight"), "Copied so.");

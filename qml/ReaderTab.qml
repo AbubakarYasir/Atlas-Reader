@@ -1440,7 +1440,7 @@ Rectangle {
                         function onChromeHiddenChanged() {
                             if (!AppState.chromeHidden) return
                             miniTimer.restart()
-                            if (tab.visible && readerController.rowCount() > 1) tab.toastRequested(I18n.t("view.hiddenTabs"))
+                            if (AppState.fullScreen && tab.visible && readerController.rowCount() > 1) tab.toastRequested(I18n.t("view.hiddenTabs"))
                         }
                     }
                     RowLayout {
@@ -1735,30 +1735,13 @@ Rectangle {
                     }
                 }
                 StatusButton { iconName: "zoom_in"; mirrorIcon: false; text: I18n.t("zoom.in"); shortcutHint: "Ctrl++"; onClicked: view.zoomStep(1) }
-                AbstractButton {
-                    id: percentButton
-                    implicitWidth: 52
-                    implicitHeight: Math.min(Theme.toolButton, Theme.statusBarHeight - 2)
-                    hoverEnabled: true
-                    focusPolicy: Qt.TabFocus
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
-                    Accessible.role: Accessible.ButtonMenu
-                    Accessible.name: I18n.t("zoom.percent", Math.round(view.zoom * 100))
-                    onClicked: percentMenu.popup(percentButton, 0, -percentMenu.implicitHeight)
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: percentButton.down || percentMenu.visible ? Theme.pressed : percentButton.hovered ? Theme.hover : "transparent"
-                        border.width: Theme.markWidth(percentButton.visualFocus, false, percentButton.hovered)
-                        border.color: Theme.markColor(percentButton.visualFocus)
-                    }
-                    contentItem: Text {
-                        text: I18n.isolate(Math.round(view.zoom * 100) + "%")
-                        color: Theme.ink
-                        font.pixelSize: Theme.fontCaption
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                ZoomBox {
+                    id: percentBox
+                    view: view
+                    implicitHeight: Math.min(24 + Theme.scriptExtra, statusArea.height - 6)
+                    Layout.leftMargin: 4
+                    listOpen: percentMenu.visible
+                    onListRequested: percentMenu.popup(percentBox, 0, -percentMenu.implicitHeight)
                     AtlasMenu {
                         id: percentMenu
                         Repeater {

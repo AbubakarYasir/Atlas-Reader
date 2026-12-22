@@ -64,6 +64,7 @@ Menu {
         return false
     }
 
+    onAboutToShow: list.ToolTip.toolTip.close() // it would lie over the rows
     margins: Theme.sm
     padding: Theme.xs
     overlap: Theme.xs

@@ -75,10 +75,11 @@ QString idWith(const CommentsModel& model, const QString& contents) {
 
 // Exports through the model and gives back the file, or the error.
 QByteArray exported(CommentsModel& model, const QString& file, const QString& format, const QString& scope, QString& error,
-                    const QVariantMap& more = {}) {
+                    const QVariantMap& more = {}, int* leftOut = nullptr) {
     bool done = false;
-    const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&, int) {
+    const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&, int left) {
         error = why;
+        if (leftOut != nullptr) *leftOut = left;
         done = true;
     });
     QVariantMap info{{QStringLiteral("title"), QStringLiteral("My *book*")}, {QStringLiteral("pageCount"), 3}, {QStringLiteral("pageHeading"), QStringLiteral("Page %1")}};
@@ -568,6 +569,16 @@ void check(const QString& folder) {
         require(error.isEmpty() && fdf.startsWith("%FDF-1.2") && fdf.endsWith("%%EOF\n") && fdf.contains("/F (book.pdf)"), "FDF is written.");
         require(fdf.count("/Type /Annot ") == own + 4 && fdf.count("/IRT ") == 1 + 4 && fdf.count("/StateModel ") == 4 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
         const QByteArray xfdf = exported(model, folder + QStringLiteral("/all.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error);
+        // Every stamp and the like is told as left out, also one without words.
+        const auto all = document.editor().all();
+        const auto others = std::ranges::count_if(all, [](const Annotation* a) { return a->kind == Kind::other && !a->hiddenInPdf; });
+        const auto silent = std::ranges::count_if(all, [](const Annotation* a) { return a->kind == Kind::other && !a->hiddenInPdf && a->contents.empty(); });
+        require(others > silent && silent > 0, "The book has both.");
+        for (const auto& [format, left] : {std::pair{QStringLiteral("fdf"), others}, {QStringLiteral("xfdf"), others}, {QStringLiteral("json"), silent}, {QStringLiteral("csv"), std::ptrdiff_t{0}}}) {
+            int leftOut = -1;
+            static_cast<void>(exported(model, folder + QStringLiteral("/left.") + format, format, QStringLiteral("all"), error, {}, &leftOut));
+            require(leftOut == left, format.toStdString() + " leaves out " + std::to_string(leftOut) + " of " + std::to_string(left));
+        }
         // A border Atlas does not draw goes out as the PDF has it; nothing black behind typed words.
         require(fdf.contains("/BE ") && fdf.contains("/IC "), "The cloudy box and the filled ellipse stay so in FDF.");
         require(xfdf.contains("style=\"cloudy\"") && xfdf.contains("interior-color=\"#FFFFFF\""), "And in XFDF.");

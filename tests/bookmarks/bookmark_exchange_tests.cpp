@@ -479,6 +479,10 @@ void checkFoxit() {
     require(!placeOf(R"(PAGE="1" ACTION="javascript:app.beep")")->zoom, "no script comes in");
     const auto web = importFoxit(file(item(R"(ACTION="https://example.org/a")")), frames);
     require(web.ok && atlas::bookmarks::uriOf(web.items.front().location) == "https://example.org/a", "a web address");
+    const auto foxitWeb = importFoxit(file(item(R"(PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="" ACTION="&quot;uri:https://example.org/a&quot;")")), frames);
+    require(foxitWeb.ok && atlas::bookmarks::uriOf(foxitWeb.items.front().location) == "https://example.org/a", "a web address as Foxit writes it");
+    const auto heading = importFoxit(file(item(R"(PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="" ACTION="")")), frames);
+    require(heading.ok && heading.items.front().location.empty(), "a heading as Foxit writes it");
 
     require(atlas::app::isFoxitBookmarks(file("")) && !atlas::app::isFoxitBookmarks("{\"format\":1}") && !atlas::app::isFoxitBookmarks("<html/>"), "recognised");
     require(!importFoxit(file(item(R"(PAGE="1")")).chopped(20), frames).ok, "cut off: refused whole");
@@ -513,6 +517,8 @@ void checkFoxitExport() {
     const auto xml = exportFoxit(exportSelection(pointers(nodes), ExportScope::all), frames);
     require(xml.contains(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000" COLOR="255,0,16" STYLE="bold,notitalic" ACTION="" Open="true" INDENT="0")"),
             "as Foxit writes it: " + xml.toStdString());
+    require(xml.contains(R"(NAME="heading" PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="")") && xml.contains(R"(ACTION="&quot;uri:https://example.org/a&quot;")"),
+            "a heading and an address as Foxit writes them: " + xml.toStdString());
     const auto read = importFoxit(xml, frames);
     require(isFoxitBookmarks(xml) && read.ok && read.items.size() == nodes.size(), "it comes back");
     const std::uint32_t levels[] = {0, 1, 2, 1, 0, 0, 0};

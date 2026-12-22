@@ -323,7 +323,10 @@ namespace {
 
 // Where an ITEM leads, as a location envelope; empty when it leads nowhere Atlas knows.
 std::string foxitPlace(const QXmlStreamAttributes& item, const std::vector<annotations::PageFrame>& frames) {
-    const QUrl address{item.value(QLatin1String("ACTION")).toString().trimmed(), QUrl::StrictMode};
+    QString action = item.value(QLatin1String("ACTION")).toString().trimmed(); // Foxit: "uri:https://example.com/", quotes and all
+    if (action.size() > 1 && action.startsWith(u'"') && action.endsWith(u'"')) action = action.sliced(1, action.size() - 2);
+    if (action.startsWith(QLatin1String("uri:"), Qt::CaseInsensitive)) action.remove(0, 4);
+    const QUrl address{action, QUrl::StrictMode};
     if (address.isValid() && (address.scheme() == QLatin1String("https") || address.scheme() == QLatin1String("http") || address.scheme() == QLatin1String("mailto")))
         return bookmarks::encodeUri(utf8(address.toString(QUrl::FullyEncoded)));
     bool numbered = false;
@@ -395,15 +398,18 @@ namespace {
 void writeFoxitPlace(QXmlStreamWriter& xml, const std::string& location, const std::vector<annotations::PageFrame>& frames) {
     using Kind = bookmarks::DestinationKind;
     const auto place = bookmarks::placeOf(location);
-    const bool known = place && place->pageIndex < frames.size();
-    xml.writeAttribute(QStringLiteral("PAGE"), QString::number(known ? place->pageIndex + 1 : 0));
-    const annotations::PageFrame frame = known ? frames[place->pageIndex] : annotations::PageFrame{};
-    const auto corner = frame.toPdf(annotations::Point{known ? place->left.value_or(0.0) : 0.0, known ? place->top.value_or(0.0) : 0.0});
+    if (!place || place->pageIndex >= frames.size()) { // a heading, or an address
+        for (const auto* name : {"PAGE", "FITETYPE"}) xml.writeAttribute(QLatin1String(name), QString{});
+        xml.writeAttribute(QStringLiteral("ZOOM"), QStringLiteral("0"));
+        xml.writeAttribute(QStringLiteral("VIEWRECT"), QString{});
+        return;
+    }
+    xml.writeAttribute(QStringLiteral("PAGE"), QString::number(place->pageIndex + 1));
+    const annotations::PageFrame& frame = frames[place->pageIndex];
+    const auto corner = frame.toPdf(annotations::Point{place->left.value_or(0.0), place->top.value_or(0.0)});
     const auto side = [](const char* name, double value) { return QLatin1String(name) + u'=' + QString::number(value, 'f', 6); };
-    const Kind kind = !known ? Kind::xyz
-                      // On a page lying on its side, fitting one way is fitting the other: only the point is the same.
-                      : frame.rotate != 0 && place->kind != Kind::fit && place->kind != Kind::fitB ? Kind::xyz
-                                                                                                   : place->kind;
+    // On a page lying on its side, fitting one way is fitting the other: only the point is the same.
+    const Kind kind = frame.rotate != 0 && place->kind != Kind::fit && place->kind != Kind::fitB ? Kind::xyz : place->kind;
     QString fit = QStringLiteral("XYZ");
     QStringList view;
     switch (kind) {
@@ -422,7 +428,7 @@ void writeFoxitPlace(QXmlStreamWriter& xml, const std::string& location, const s
     case Kind::xyz: view << side("Left", corner.x) << side("Top", corner.y); break;
     }
     xml.writeAttribute(QStringLiteral("FITETYPE"), fit);
-    xml.writeAttribute(QStringLiteral("ZOOM"), QString::number(known ? place->zoom.value_or(0.0) : 0.0, 'f', 6));
+    xml.writeAttribute(QStringLiteral("ZOOM"), QString::number(place->zoom.value_or(0.0), 'f', 6));
     xml.writeAttribute(QStringLiteral("VIEWRECT"), view.join(u';'));
 }
 
@@ -446,7 +452,8 @@ QByteArray exportFoxit(const std::vector<ExportItem>& selection, const std::vect
         writeFoxitPlace(xml, item->location, frames);
         xml.writeAttribute(QStringLiteral("COLOR"), QStringLiteral("%1,%2,%3").arg(look.color >> 16U & 255U).arg(look.color >> 8U & 255U).arg(look.color & 255U));
         xml.writeAttribute(QStringLiteral("STYLE"), QLatin1String(look.bold ? "bold" : "notbold") + QLatin1String(look.italic ? ",italic" : ",notitalic"));
-        xml.writeAttribute(QStringLiteral("ACTION"), qs(bookmarks::uriOf(item->location).value_or(std::string{})));
+        const auto uri = bookmarks::uriOf(item->location);
+        xml.writeAttribute(QStringLiteral("ACTION"), uri ? QStringLiteral("\"uri:") + qs(*uri) + u'"' : QString{});
         xml.writeAttribute(QStringLiteral("Open"), QStringLiteral("true"));
         xml.writeAttribute(QStringLiteral("INDENT"), QString::number(item.level));
         ++open;

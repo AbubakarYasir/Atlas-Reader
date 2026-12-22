@@ -54,7 +54,7 @@ The full measured layout is in [FOXIT_PARITY.md §1](FOXIT_PARITY.md#1-window-an
 - **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, percentage menu and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
 - **File page:** left list (Open, Close, Close All, Skins, Preferences, About, Exit; Save/Print/Properties as their stages land); Open shows *Recent Documents* (from the Library's history) and *Computer* (file dialog).
 - **Preferences (Ctrl+K):** window with a search box over a category list (General, Languages, Skins, Page Display, Accessibility in N4.3; more per stage) and OK / Cancel.
-- **Read mode (Ctrl+H):** hides title bar, ribbon, tabs, rail and status bar; a floating mini bar appears on mouse movement or focus. **Full screen (F11):** the page fills the screen; Esc exits.
+- **Read mode (Ctrl+H):** the title bar, the row of ribbon tabs and the document tabs stay, as in Foxit; the ribbon's commands, rail, panels and status bar go. A ribbon tab opens its commands over the page until one is used or the page is clicked. A floating mini bar appears on mouse movement or focus. **Full screen (F11):** the page fills the screen; Esc exits.
 
 ## 4. Tokens
 

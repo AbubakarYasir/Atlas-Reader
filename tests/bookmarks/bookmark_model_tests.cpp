@@ -14,6 +14,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QRectF>
 #include <QUrl>
 #include <QVariantMap>
 #include <QTimer>
@@ -625,6 +626,43 @@ void checkReadOnly() {
     require(late.status() == QStringLiteral("none") && late.rowCount() == 0, "A detached model ignores late answers.");
 }
 
+// A PDF's own bookmark may fit the width or show one part of a page. An export tells that, and
+// Merge knows the bookmark again.
+void checkOwnViews() {
+    Profile profile;
+    BookmarkService service{profile.database};
+    auto items = outline();
+    const auto view = [&items](int i, const QString& fit, QVariantMap action) {
+        auto item = items[i].toMap();
+        action.insert(QStringLiteral("page"), item.value(QStringLiteral("page")));
+        action.insert(QStringLiteral("fit"), fit);
+        item.insert(QStringLiteral("action"), action);
+        items[i] = item;
+    };
+    view(1, QStringLiteral("width"), {{QStringLiteral("fx"), 0.0}, {QStringLiteral("fy"), 0.4}});
+    view(2, QStringLiteral("height"), {{QStringLiteral("fx"), 0.25}, {QStringLiteral("fy"), 0.0}});
+    view(3, QStringLiteral("box"), {{QStringLiteral("box"), QRectF{0.1, 0.2, 0.5, 0.25}}});
+    view(4, QStringLiteral("width"), {{QStringLiteral("fx"), 0.0}, {QStringLiteral("fy"), 0.5}});
+    BookmarkModel model;
+    model.setService(&service);
+    model.attach(qpath(profile.book), items);
+    waitFor([&] { return model.status() == QStringLiteral("editable"); }, "the overlay");
+    model.expandAll();
+    model.setDestination(4, at(7, 0.75)); // the reader's own place comes before the PDF's
+    waitIdle(model, service);
+    const QString file = qpath(profile.temporary.path() / "views.json");
+    require(model.exportTo(QUrl::fromLocalFile(file), QStringLiteral("json"), QStringLiteral("all"), -1, {}).isEmpty(), "export");
+    QFile written{file};
+    require(written.open(QIODevice::ReadOnly), "read it");
+    const QByteArray bytes = written.readAll();
+    written.close();
+    require(bytes.count("kind=fith") == 1 && bytes.count("kind=fitv") == 1 && bytes.count("kind=fitr") == 1 && bytes.contains("top=0.75"),
+            "The views the PDF asks for: " + bytes.toStdString());
+    static_cast<void>(model.readImport(QUrl::fromLocalFile(file)));
+    Refusals refusals{model};
+    require(model.applyImport(QStringLiteral("merge"), -1) == -1 && refusals.reasons.contains(QStringLiteral("nothingNew")), "They are here already.");
+}
+
 void checkOutlineConversion() {
     const auto base = atlas::app::baseFromOutline(outline(), "size=1;mtime=2");
     require(base && base->nodes.size() == 5, "The outline converts to a base snapshot.");
@@ -863,6 +901,7 @@ int main(int argc, char** argv) {
     QCoreApplication app{argc, argv};
     try {
         checkOutlineConversion();
+        checkOwnViews();
         checkEditing();
         checkStorageFailure();
         checkActions();

@@ -118,7 +118,7 @@ ApplicationWindow {
         else libraryView.focusDefault()
     }
     // F10 goes to the ribbon and back, as in Office and Foxit.
-    Shortcut { sequence: "F10"; enabled: !(AppState.chromeHidden && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
+    Shortcut { sequence: "F10"; enabled: !(AppState.fullScreen && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
     Shortcut {
         sequence: "Ctrl+Shift+F5"
         enabled: root.activeViewport !== null
@@ -367,7 +367,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveAs() }
-    Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.readMode = false; AppState.fullScreen = false; titleBar.openSearch() } }
+    Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.fullScreen = false; titleBar.openSearch() } }
     Shortcut { sequence: "F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
     Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
@@ -411,7 +411,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+Page Up"; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
     Shortcut { sequence: "Ctrl+G"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
-    Shortcut { sequence: "Ctrl+F11"; onActivated: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false } }
+    Shortcut { sequence: "Ctrl+F11"; onActivated: ribbon.togglePinned() }
     Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
     Shortcut { sequence: "F1"; onActivated: shortcutsDialog.open() }
     Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
@@ -714,7 +714,7 @@ ApplicationWindow {
         TitleBar {
             id: titleBar
             Layout.fillWidth: true
-            visible: !(AppState.chromeHidden && root.inReader)
+            visible: !(AppState.fullScreen && root.inReader)
             customFrame: root.customFrame
             placeTitle: root.inReader && reader.currentTab ? reader.currentTab.title : ""
             onOpenPdfRequested: pdfDialog.open()
@@ -750,7 +750,7 @@ ApplicationWindow {
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: ribbon.dockedHeight
-            visible: !(AppState.chromeHidden && root.inReader)
+            visible: !(AppState.fullScreen && root.inReader) // Read Mode keeps the row of tabs, as in Foxit
             z: 1 // shown for a moment, the commands lie over the page
             RibbonBar {
                 id: ribbon
@@ -758,6 +758,7 @@ ApplicationWindow {
                 height: implicitHeight
                 viewport: root.activeViewport
                 hub: root.currentHub
+                reading: AppState.readMode && root.inReader
                 backstageOpen: backstage.visible
                 onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
                 onAboutRequested: aboutDialog.open()
@@ -788,7 +789,7 @@ ApplicationWindow {
                 Rectangle { // 7 px gap between ribbon and document tabs (Foxit)
                     Layout.fillWidth: true
                     Layout.preferredHeight: 7
-                    visible: !(AppState.chromeHidden && root.inReader)   // the Library keeps its way back
+                    visible: !(AppState.fullScreen && root.inReader)   // the Library keeps its way back
                     color: Theme.sunken
                 }
                 DocumentTabBar {
@@ -796,7 +797,7 @@ ApplicationWindow {
                     onOpenPdfRequested: pdfDialog.open()
                     onCloseAllRequested: root.closeAllTabs()
                     Layout.fillWidth: true
-                    visible: !(AppState.chromeHidden && root.inReader)
+                    visible: !(AppState.fullScreen && root.inReader)
                 }
 
                 Item {

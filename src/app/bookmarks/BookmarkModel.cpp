@@ -17,6 +17,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QRectF>
 #include <QSaveFile>
 #include <QSet>
 
@@ -24,6 +25,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
+#include <unordered_map>
 
 namespace atlas::app {
 
@@ -100,10 +103,40 @@ struct Destination final {
     } else if (fit == QStringLiteral("height")) {
         envelope.pdf.kind = bookmarks::DestinationKind::fitV;
         envelope.pdf.top.reset();
+    } else if (const QRectF box = location.value(QStringLiteral("box")).toRectF(); fit == QStringLiteral("box") && !box.isEmpty()) {
+        const auto inside = [](double value) { return std::clamp(value, 0.0, 1.0); };
+        envelope.pdf.kind = bookmarks::DestinationKind::fitR;
+        envelope.pdf.left = inside(box.left());
+        envelope.pdf.top = inside(box.top());
+        envelope.pdf.right = inside(box.right());
+        envelope.pdf.bottom = inside(box.bottom());
     } else if (std::isfinite(zoom) && zoom > 0.0 && zoom <= 64.0) {
         envelope.pdf.zoom = zoom;
     }
+    if (!bookmarks::validate(envelope.pdf).empty()) return std::nullopt;
     return bookmarks::encodeLocation(envelope);
+}
+
+// By bookmark: the view the PDF itself asks for (fit the width, one part of the page), where the
+// reader has not given another place. The bookmark kept for editing knows the point alone.
+using ExactPlaces = std::unordered_map<std::string, std::string>;
+[[nodiscard]] ExactPlaces exactPlaces(const bookmarks::BookmarkEditor& editor, const QVariantList& outline) {
+    std::unordered_map<std::string, std::string> byKey;
+    for (const auto& item : outline) {
+        const QVariantMap entry = item.toMap();
+        const QVariantMap action = entry.value(QStringLiteral("action")).toMap();
+        if (action.value(QStringLiteral("fit")).toString().isEmpty() || action.value(QStringLiteral("page")) != entry.value(QStringLiteral("page"))) continue;
+        if (auto place = locationFrom(action)) byKey.emplace(toUtf8(entry.value(QStringLiteral("key")).toString()), std::move(*place));
+    }
+    ExactPlaces out;
+    if (byKey.empty()) return out;
+    for (const auto* node : editor.inOrder()) {
+        if (!node->baseKey) continue;
+        const auto found = byKey.find(*node->baseKey);
+        const auto* source = editor.source(*node);
+        if (found != byKey.end() && source != nullptr && source->location == node->location) out.emplace(node->id, found->second);
+    }
+    return out;
 }
 
 [[nodiscard]] QString editKindText(std::optional<bookmarks::EditKind> kind) {
@@ -112,19 +145,29 @@ struct Destination final {
     return QString::fromLatin1(name.data(), static_cast<qsizetype>(name.size()));
 }
 
-QString writeBookmarks(const bookmarks::BookmarkEditor& editor, const std::vector<std::string>& chosen, const QString& format, const QString& scope,
+QString writeBookmarks(const bookmarks::BookmarkEditor& editor, const QVariantList& outline, const std::vector<std::string>& chosen, const QString& format, const QString& scope,
                        const QString& book, const QString& password, const QUrl& target, const QVariantMap& hints, const std::atomic_bool* cancelled) {
     const ExportScope which = scope == QStringLiteral("subtree") ? ExportScope::subtree
                               : scope == QStringLiteral("local") ? ExportScope::localOnly : ExportScope::all;
     const DocumentHints document{hints.value(QStringLiteral("title")).toString(), QFileInfo{book}.fileName(), hints.value(QStringLiteral("pageCount")).toInt()};
     std::vector<annotations::PageFrame> frames; // Foxit writes places as points on the page
     if (format == QStringLiteral("foxit")) frames = QpdfAnnotationReader::read(QpdfInspector::locate(), book, password).frames;
-    return writeExport(exportSelection(editor.inOrder(), which, chosen), format, which, document, hints.value(QStringLiteral("pageLabels")).toStringList(), book,
+    auto selection = exportSelection(editor.inOrder(), which, chosen);
+    const auto exact = exactPlaces(editor, outline);
+    std::deque<BookmarkNode> told; // stays where it is while it grows
+    for (auto& item : selection) {
+        const auto found = exact.find(item->id);
+        if (found == exact.end()) continue;
+        told.push_back(*item.node);
+        told.back().location = found->second;
+        item.node = &told.back();
+    }
+    return writeExport(selection, format, which, document, hints.value(QStringLiteral("pageLabels")).toStringList(), book,
                        target.isLocalFile() ? target.toLocalFile() : target.toString(), cancelled, frames);
 }
 
 bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
-                                    const std::vector<ImportedBookmark>& pending, const QString& mode,
+                                    const QVariantList& outline, const std::vector<ImportedBookmark>& pending, const QString& mode,
                                     const std::optional<std::string>& under) {
     std::vector<bookmarks::NewBookmark> items;
     items.reserve(pending.size());
@@ -132,10 +175,12 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
         // Skip bookmarks already here (same titles along the path and the same
         // destination); new ones under an existing bookmark go under it.
         std::unordered_map<std::string, std::string> existing; // path key → node id
+        const auto exact = exactPlaces(editor, outline); // a file may tell either
         for (const auto* node : editor.inOrder()) {
             std::string key;
             for (const auto& title : editor.breadcrumb(node->id)) key += title + '\x1f';
             existing.emplace(key + '\x1e' + node->location, node->id);
+            if (const auto found = exact.find(node->id); found != exact.end()) existing.emplace(key + '\x1e' + found->second, node->id);
         }
         std::vector<std::string> pathTitles;
         std::vector<std::optional<std::string>> matchedAt; // per level: existing id when duplicate
@@ -318,7 +363,7 @@ QString BookmarkModel::exportTo(const QUrl& target, const QString& format, const
     if (!editor_) return QStringLiteral("nothing");
     const auto chosen = affected(row);
     if (scope == QStringLiteral("subtree") && chosen.empty()) return QStringLiteral("noSelection");
-    return writeBookmarks(*editor_, chosen, format, scope, path_, service_ ? service_->passwordFor(path_) : QString{}, target, hints, nullptr);
+    return writeBookmarks(*editor_, lastOutline_, chosen, format, scope, path_, service_ ? service_->passwordFor(path_) : QString{}, target, hints, nullptr);
 }
 
 void BookmarkModel::cancelExchange() {
@@ -400,9 +445,9 @@ void BookmarkModel::exportAsync(const QUrl& target, const QString& format, const
     const QPointer<BookmarkModel> self{this};
     emit statusChanged();
     emit historyChanged();
-    service_->exchangeWork([self, token, request, snapshot, source, password = service_->passwordFor(path_), target, format, scope, chosen, hints] {
+    service_->exchangeWork([self, token, request, snapshot, outline = lastOutline_, source, password = service_->passwordFor(path_), target, format, scope, chosen, hints] {
         if (token->load()) return;
-        const QString error = writeBookmarks(*snapshot, chosen, format, scope, source, password, target, hints, token.get());
+        const QString error = writeBookmarks(*snapshot, outline, chosen, format, scope, source, password, target, hints, token.get());
         if (token->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, token, request, error, target] {
             if (!self || token->load() || self->exchangeGeneration_ != request) return;
@@ -433,9 +478,9 @@ void BookmarkModel::applyImportAsync(const QString& mode, int row) {
     const QPointer<BookmarkModel> self{this};
     emit statusChanged();
     emit historyChanged();
-    service_->exchangeWork([self, token, request, snapshot, items = std::move(items), mode, under]() mutable {
+    service_->exchangeWork([self, token, request, snapshot, outline = lastOutline_, items = std::move(items), mode, under]() mutable {
         if (token->load()) return;
-        auto result = prepareImport(*snapshot, items, mode, under);
+        auto result = prepareImport(*snapshot, outline, items, mode, under);
         if (token->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(),
             [self, token, request, snapshot, result = std::move(result)]() mutable {
@@ -487,7 +532,7 @@ int BookmarkModel::applyImport(const QString& mode, int row) {
         if (!node) { emit refused(QStringLiteral("noSelection")); return -1; }
         under = node->id;
     }
-    auto result = prepareImport(*editor_, pendingImport_, mode, under);
+    auto result = prepareImport(*editor_, lastOutline_, pendingImport_, mode, under);
     const auto id = result.nodeId;
     const int first = run(std::move(result), id);
     if (first >= 0) pendingImport_.clear();

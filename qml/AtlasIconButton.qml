@@ -36,7 +36,12 @@ Button {
     Accessible.checked: on
     Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
-    ToolTip.visible: (hovered || visualFocus) && text.length > 0 && help.length === 0
+    // Once pressed, its tip stays away until the pointer comes again: it lay over the menu that opened.
+    property bool used: false
+    onClicked: used = true
+    onHoveredChanged: used = false
+    onVisualFocusChanged: used = false
+    ToolTip.visible: (hovered || visualFocus) && !used && text.length > 0 && help.length === 0
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: shortcutHint.length > 0 ? text + "  (" + shortcutHint + ")" : text
 

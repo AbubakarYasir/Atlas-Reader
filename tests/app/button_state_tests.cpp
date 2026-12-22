@@ -1,6 +1,7 @@
 // A button that shows a state of Atlas (the tool in use, an open panel) keeps its mark
 // when it is clicked again, answers to Enter as to Space, and leaves the keyboard where it was.
 // Also the scroll bar, the edge of a panel, and the keys that go far in a grid.
+#include <cmath>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -35,12 +36,12 @@ void prepareModule(const QDir& dir) {
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\nsingleton AppState 1.0 AppState.qml\n";
     for (const QString name : {QStringLiteral("Theme.qml"), QStringLiteral("AppState.qml")})
         require(QFile::copy(source.filePath(name), dir.filePath(name)), "a singleton is copied");
-    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("ReadingRuler"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface"), QStringLiteral("SharedTip")}) {
+    for (const QString name : {QStringLiteral("PanelSplitter"), QStringLiteral("ReadingRuler"), QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar"), QStringLiteral("RibbonStrip"), QStringLiteral("AtlasToolTip"), QStringLiteral("TipSurface"), QStringLiteral("SharedTip"), QStringLiteral("ZoomBox")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
     write(dir.filePath(QStringLiteral("I18n.qml")),
-          "pragma Singleton\nimport QtQuick\nQtObject { property bool rtl: false; readonly property string uiFamily: Qt.application.font.family; function t(key) { return key } }\n");
+          "pragma Singleton\nimport QtQuick\nQtObject { property bool rtl: false; readonly property string uiFamily: Qt.application.font.family; function t(key) { return key } function number(text) { return parseFloat(text) } }\n");
     write(dir.filePath(QStringLiteral("qmldir")), module);
 }
 
@@ -66,6 +67,8 @@ ApplicationWindow {
     property alias edge: edge
     property alias ruler: ruler
     property alias tips: tips
+    property alias zoomBox: zoomBox
+    property int lists: 0
     SharedTip { id: tips }
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
@@ -98,6 +101,17 @@ ApplicationWindow {
             onMoved: (width) => panelWidth = width
         }
         RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+    }
+    ZoomBox {
+        id: zoomBox
+        x: 400; y: 230; height: 24
+        onListRequested: ++root.lists
+        view: zoomed
+    }
+    Item {
+        id: zoomed
+        property real zoom: 1.2
+        function zoomStep(by) { zoom += by * 0.25 }
     }
     Item {
         y: 220; width: 200; height: 70
@@ -177,6 +191,35 @@ int main(int argc, char** argv) {
         };
         const int drawn = dark();
         require(drawn > 15, "The words of the tip are drawn: " + std::to_string(drawn));
+        QTest::keyClick(window, Qt::Key_Return);
+        require(QTest::qWaitFor([&] { return !tip->property("visible").toBool(); }, 1000), "Pressing the button puts its tip away.");
+        QTest::qWait(900);
+        require(!tip->property("visible").toBool(), "It stays away.");
+        page->forceActiveFocus();
+        icon->forceActiveFocus(Qt::TabFocusReason);
+        require(QTest::qWaitFor([&] { return tip->property("opened").toBool(); }, 3000), "It comes again with the keyboard.");
+        page->forceActiveFocus();
+
+        // The zoom of the status bar is typed where it stands.
+        auto* box = object->property("zoomBox").value<QQuickItem*>();
+        auto* reader = box->property("view").value<QQuickItem*>();
+        const auto typed = [&](const QString& text) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, box->mapToScene({20, 12}).toPoint());
+            auto* field = window->activeFocusItem();
+            require(field != nullptr && field->property("text").toString() == QStringLiteral("%1%").arg(qRound(reader->property("zoom").toDouble() * 100)), "The box shows the zoom.");
+            require(field->property("selectedText") == field->property("text"), "A click chooses the number, so typing replaces it.");
+            for (const QChar& c : text) QTest::keyClick(window, c.toLatin1());
+            QTest::keyClick(window, Qt::Key_Return);
+            return reader->property("zoom").toDouble();
+        };
+        require(std::abs(typed(QStringLiteral("150")) - 1.5) < 1e-9 && reader->hasActiveFocus(), "A number and Enter: the zoom, and back to the page.");
+        require(std::abs(typed(QStringLiteral("62.5%")) - 0.625) < 1e-9, "With its sign and a fraction.");
+        require(std::abs(typed(QStringLiteral("abc")) - 0.625) < 1e-9 && !reader->hasActiveFocus(), "No number changes nothing.");
+        QTest::keyClick(window, Qt::Key_Up);
+        require(std::abs(reader->property("zoom").toDouble() - 0.875) < 1e-9, "Up goes a step in.");
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QTest::mouseClick(window, Qt::LeftButton, {}, box->mapToScene({box->width() - 8, 12}).toPoint());
+        require(object->property("lists").toInt() == 2, "Alt+Down and the arrow open the list.");
         page->forceActiveFocus();
 
         // The strip of the reading ruler follows the pointer and stays on the page.

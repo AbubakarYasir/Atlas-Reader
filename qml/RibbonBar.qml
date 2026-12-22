@@ -19,7 +19,15 @@ Rectangle {
     property int shapeTool: ReaderViewport.RectangleTool // what the picture of Drawing draws: the last one chosen
     property bool peek: false            // collapsed ribbon shown temporarily
     readonly property bool hasDocument: viewport !== null
-    readonly property bool collapsed: preferences.ribbonCollapsed
+    property bool reading: false         // Read Mode: the row of tabs alone, and a tab opens over the page
+    onReadingChanged: peek = false
+    readonly property bool collapsed: preferences.ribbonCollapsed || reading
+    // Keeping the commands open ends Read Mode, which is there to put them away.
+    function togglePinned() {
+        preferences.ribbonCollapsed = !collapsed
+        AppState.readMode = false
+        peek = false
+    }
     readonly property bool showCommands: !collapsed || peek
 
     signal fileRequested()
@@ -110,7 +118,7 @@ Rectangle {
                     if (ribbon.collapsed) ribbon.peek = !(ribbon.peek && ribbon.currentTab === index)
                     ribbon.currentTab = index
                 }
-                onDoubleClicked: if (index > 0) preferences.ribbonCollapsed = !preferences.ribbonCollapsed
+                onDoubleClicked: if (index > 0) ribbon.togglePinned()
                 background: Rectangle {
                     color: tabButton.down ? Theme.pressed : tabButton.hovered && !tabButton.selected ? Theme.hover : "transparent"
                     border.width: Theme.markWidth(tabButton.visualFocus, false, tabButton.hovered)
@@ -660,7 +668,7 @@ Rectangle {
             text: ribbon.collapsed ? I18n.t("ribbon.pin") : I18n.t("ribbon.collapse")
             help: ribbon.collapsed ? I18n.t("help.ribbonPin") : I18n.t("help.ribbonCollapse")
             shortcutHint: "Ctrl+F11"
-            onClicked: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false }
+            onClicked: ribbon.togglePinned()
         }
     }
 
@@ -905,8 +913,8 @@ Rectangle {
         AtlasMenuItem {
             text: I18n.t("ribbon.collapse") + "\tCtrl+F11"
             choice: true
-            on: preferences.ribbonCollapsed
-            onTriggered: { preferences.ribbonCollapsed = !preferences.ribbonCollapsed; ribbon.peek = false }
+            on: ribbon.collapsed
+            onTriggered: ribbon.togglePinned()
         }
     }
     AtlasMenu {

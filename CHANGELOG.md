@@ -64,6 +64,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Export can write only the comments that the list shows.
 - Arc is among the drawing tools: drag for a quarter of an oval, with Shift a quarter of a circle.
 - The small tips on icon buttons show their words again. They had opened as empty boxes.
+- Read Mode keeps the title bar, the ribbon tabs and the open books in view. A ribbon tab shows its commands over the page and goes again after use.
+- The zoom in the status bar is a box: type a percent and press Enter, or choose from its list.
+- An exported bookmark keeps the view its PDF asks for, such as Fit Width or one part of a page. The XML for Foxit writes web addresses and headings as Foxit does, and reads them back.
+- Exporting comments says how many stamps and other comments the file cannot hold, also those without words.
+- A tip goes away when its button is pressed, and no longer lies over an open menu.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

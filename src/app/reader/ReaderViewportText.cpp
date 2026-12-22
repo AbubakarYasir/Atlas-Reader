@@ -1061,7 +1061,7 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
     if (const std::string own = ownKindAt(event->position()); !own.empty() && holdsWithTool() && own == clicked_) {
         pressed_ = false;
         endGesture(false);
-        emit noteRequested(QString::fromStdString(own));
+        emit noteRequested(QString::fromStdString(own), true);
     } else if (followsText(tool_) || byHand_) {
         if (clicks_ >= 3) { // Windows calls the fourth click a double one too
             event->accept();
@@ -1074,11 +1074,11 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
             selectUnit(*page, contentToPoints(*page, toContent(event->position())), TextUnit::word);
             if (tool_ != SelectTool && !byHand_) markWhenSelected();
         }
-    } else if (tool_ == HandTool || tool_ == SelectAnnotationTool) {
+    } else if ((tool_ == HandTool || tool_ == SelectAnnotationTool) && signAt(event->position()).isEmpty()) { // the first click on a sign did it
         if (const QString id = annotationAt(event->position().x(), event->position().y()); !id.isEmpty()) {
             pressed_ = false;
             endGesture(false);
-            emit noteRequested(id);
+            emit noteRequested(id, true);
         }
     }
     event->accept();

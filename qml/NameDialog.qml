@@ -2,24 +2,20 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// What one colour of comments means to the reader. Empty: its usual name again.
+// Asks for one name, beside a small picture of what it is for.
 DialogWindow {
     id: dialog
-    title: I18n.t("comment.nameColorTitle")
-    property color swatch: "black"
-    readonly property string code: String(Qt.rgba(swatch.r, swatch.g, swatch.b, 1)).toLowerCase()
+    default property alias picture: beside.data
+    property alias placeholder: field.placeholderText
+    signal named(string name)
 
-    function ask(value) {
-        swatch = value
-        field.text = preferences.colorNames[code] || ""
+    function askName(now) {
+        field.text = now
         open()
         field.selectAll()
         field.forceActiveFocus(Qt.TabFocusReason)
     }
-    function apply() {
-        preferences.colorNames = Object.assign({}, preferences.colorNames, { [code]: field.text })
-        close()
-    }
+    function apply() { named(field.text.trim()); close() }
 
     bodyWidth: 340
     body: ColumnLayout {
@@ -29,17 +25,11 @@ DialogWindow {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.sm
-            Rectangle {
-                implicitWidth: 20; implicitHeight: 20; radius: Theme.radiusSmall
-                color: dialog.swatch
-                border.width: 1
-                border.color: Theme.controlBorder
-            }
+            Item { id: beside; implicitWidth: childrenRect.width; implicitHeight: childrenRect.height }
             AtlasTextField {
                 id: field
                 Layout.fillWidth: true
                 maximumLength: 40
-                placeholderText: CommentTools.usualColorName(dialog.swatch)
                 Accessible.name: dialog.title
                 font.family: I18n.contentFamily(text) || I18n.uiFamily
                 onAccepted: dialog.apply()

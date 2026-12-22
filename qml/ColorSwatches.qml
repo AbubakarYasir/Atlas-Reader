@@ -3,7 +3,8 @@ import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 import QtQuick.Dialogs
 
-// Ten colours in two rows and a button for any other colour (FOXIT_PARITY §3.8.1).
+// Ten colours in two rows, the reader's own last ones below, and buttons for any other
+// colour and for one taken from the page (FOXIT_PARITY §3.8.1).
 // The current colour has a grey square behind it.
 Row {
     id: swatches
@@ -11,20 +12,26 @@ Row {
     property color current: "transparent"
     property bool allowNone: false      // also offers no colour at all: "transparent"
     property string noneText: I18n.t("comment.noFill")
+    property bool fromPage: true        // not in a dialog, which covers no page
     property bool mixed: false          // several things of different colours: none is the current one
-    readonly property bool custom: !mixed && current.a > 0 && !CommentTools.colors.some(c => Qt.colorEqual(c.value, current))
+    readonly property bool custom: !mixed && current.a > 0 && !choices.some(c => Qt.colorEqual(c.value, current))
+    readonly property var choices: CommentTools.colors.concat(preferences.ownColors.map(own => ({ value: own })))
     property int swatchFocus: Qt.StrongFocus
     signal picked(color value)
+    function takeFromPage() { pipette.start(Window.window) }
+    function pickOwn(value) {
+        if (!CommentTools.colors.some(c => Qt.colorEqual(c.value, value))) preferences.addOwnColor(value)
+        picked(value)
+    }
 
     spacing: Theme.xs
     readonly property int side: Theme.touch ? 36 : 26
 
     Grid {
-        rows: 2
         flow: Grid.LeftToRight
         columns: 5
         Repeater {
-            model: CommentTools.colors
+            model: swatches.choices
             delegate: AbstractButton {
                 id: swatch
                 required property var modelData
@@ -111,31 +118,42 @@ Row {
             }
         }
     }
-    AtlasIconButton {
-        anchors.verticalCenter: parent.verticalCenter
+    component SideButton: AtlasIconButton {
         implicitWidth: swatches.side
         implicitHeight: swatches.side
         iconSize: 16
         cornerRadius: 2
         focusPolicy: swatches.swatchFocus
-        iconName: "color"
-        text: I18n.t("comment.moreColors")
-        choice: true
-        on: swatches.custom
-        Rectangle {   // the colour in use when it is none of the ten
-            visible: swatches.custom
-            anchors { bottom: parent.bottom; bottomMargin: 3; horizontalCenter: parent.horizontalCenter }
-            width: 16
-            height: 4
-            color: swatches.current
-            border.width: 1
-            border.color: Qt.alpha(Theme.ink, 0.35)
-        }
-        onClicked: { dialog.selectedColor = swatches.current.a === 0 ? "#ffffff" : swatches.current; dialog.open() }
     }
+    Column {
+        anchors.verticalCenter: parent.verticalCenter
+        SideButton {
+            iconName: "color"
+            text: I18n.t("comment.moreColors")
+            choice: true
+            on: swatches.custom
+            Rectangle {   // the colour in use when it is none of those shown
+                visible: swatches.custom
+                anchors { bottom: parent.bottom; bottomMargin: 3; horizontalCenter: parent.horizontalCenter }
+                width: 16
+                height: 4
+                color: swatches.current
+                border.width: 1
+                border.color: Qt.alpha(Theme.ink, 0.35)
+            }
+            onClicked: { dialog.selectedColor = swatches.current.a === 0 ? "#ffffff" : swatches.current; dialog.open() }
+        }
+        SideButton {
+            visible: swatches.fromPage
+            iconName: "my_location"
+            text: I18n.t("comment.pickColor")
+            onClicked: swatches.takeFromPage()
+        }
+    }
+    ColorPipette { id: pipette; onPicked: (value) => swatches.pickOwn(value) }
     ColorDialog {
         id: dialog
         title: I18n.t("comment.moreColors")
-        onAccepted: swatches.picked(selectedColor)
+        onAccepted: swatches.pickOwn(selectedColor)
     }
 }

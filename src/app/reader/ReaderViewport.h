@@ -484,7 +484,7 @@ signals:
     void selectionFrameChanged();
     void drawingChanged();
     // The reader wants to write in it: a new note, or a double-click.
-    void noteRequested(const QString& id);
+    void noteRequested(const QString& id, bool again = false); // again: by a double click, which also closes an open one
     void commentMade(const QString& id); // drawn or marked by the reader just now
     void searchWrapped(bool toStart);
     void markedTextReady(const QVariantMap& texts);

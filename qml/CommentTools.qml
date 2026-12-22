@@ -67,6 +67,11 @@ QtObject {
     // Its words are on the page itself, not in a pop-up note.
     function isTyped(name) { return name === "freeText" || name === "textbox" || name === "callout" }
 
+    readonly property var fontSizes: [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72]
+    function nextFontSize(size, by) {
+        const next = by > 0 ? fontSizes.find(s => s > size + 0.01) : fontSizes.filter(s => s < size - 0.01).pop()
+        return next || size
+    }
     // The pictures a note can have (its name in the PDF), and how far apart typed lines stand.
     readonly property var noteIcons: ["Note", "Comment", "Help", "Key", "Insert", "Paragraph"]
     readonly property var lineSpacings: [1, 1.15, 1.5, 2, 2.5, 3]

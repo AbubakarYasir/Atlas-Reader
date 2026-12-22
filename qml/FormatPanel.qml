@@ -12,6 +12,7 @@ Rectangle {
     required property var annotations   // AnnotationDocument
     signal closeRequested()
     signal savedStyleChosen(int index)
+    function pickFromPage() { mainColor.takeFromPage() }   // visual QA
 
     readonly property var info: annotations.selectionInfo
     readonly property bool selected: info.count > 0
@@ -202,18 +203,22 @@ Rectangle {
                         id: keptStyles
                         function remove(index) {
                             preferences.removeSavedStyle(panel.tool, index)
-                            Qt.callLater(() => (itemAt(Math.min(index, count - 1)) || saveStyle).forceActiveFocus(Qt.TabFocusReason))
+                            focusAt(index)
                         }
+                        function move(index, to) { preferences.moveSavedStyle(panel.tool, index, to); focusAt(to) }
+                        function focusAt(index) { Qt.callLater(() => (itemAt(Math.min(index, count - 1)) || saveStyle).forceActiveFocus(Qt.TabFocusReason)) }
                         model: panel.keeps ? (preferences.savedStyles[panel.tool] || []) : []
                         delegate: OptionButton {
                             id: kept
                             required property int index
                             required property var modelData
                             implicitWidth: Theme.touch ? 48 : 40
-                            text: I18n.t("comment.savedStyle", index + 1, I18n.ltr("Shift+" + (index + 1)))
+                            readonly property string keys: I18n.ltr("Shift+" + (index + 1))
+                            text: modelData.name ? I18n.t("comment.namedStyle", I18n.content(modelData.name), keys) : I18n.t("comment.savedStyle", index + 1, keys)
                             onClicked: panel.savedStyleChosen(index)
                             Keys.onDeletePressed: keptStyles.remove(index)
                             Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_F2) { event.accepted = true; styleName.ask(index); return }
                                 if (AppState.isMenuKey(event)) { event.accepted = true; styleMenu.show(kept, index, 0, height) }
                                 else AppState.groupKey(kept, event, kept.mirrored)
                             }
@@ -355,6 +360,7 @@ Rectangle {
 
                 Caption { visible: !panel.eraser; text: I18n.t(panel.words ? "comment.textColor" : "comment.color") }
                 ColorSwatches {
+                    id: mainColor
                     visible: !panel.eraser
                     current: panel.style ? panel.style.color : "transparent"
                     onPicked: (value) => panel.apply({ color: value })
@@ -590,10 +596,39 @@ Rectangle {
         Item { Layout.fillHeight: true; visible: !panel.changeable }
     }
 
+    NameDialog {
+        id: styleName
+        transientParent: panel.Window.window
+        title: I18n.t("comment.nameStyleTitle")
+        placeholder: I18n.t("comment.styleNumber", index + 1)
+        property int index: 0
+        readonly property var look: (preferences.savedStyles[panel.tool] || [])[index] || {}
+        function ask(at) { index = at; askName(look.name || "") }
+        onNamed: (name) => { preferences.nameSavedStyle(panel.tool, index, name); keptStyles.focusAt(index) }
+        Rectangle {
+            width: 40; height: 28; radius: Theme.radiusSmall
+            color: "#ffffff"
+            border.width: 1
+            border.color: Theme.controlBorder
+            AnnotationSample { anchors { fill: parent; margins: 1 } inset: 3; zoom: 0.6; tool: panel.tool; look: styleName.look; words: "Aa" }
+        }
+    }
     AtlasMenu {
         id: styleMenu
         property int index: -1
         function show(from, at, x, y) { index = at; popup(from, x, y) }
+        AtlasMenuItem { iconName: "edit"; text: I18n.t("comment.nameStyle") + "\tF2"; onTriggered: styleName.ask(styleMenu.index) }
+        AtlasMenuItem {
+            enabled: styleMenu.index > 0
+            text: I18n.t("comment.styleEarlier")
+            onTriggered: keptStyles.move(styleMenu.index, styleMenu.index - 1)
+        }
+        AtlasMenuItem {
+            enabled: styleMenu.index < keptStyles.count - 1
+            text: I18n.t("comment.styleLater")
+            onTriggered: keptStyles.move(styleMenu.index, styleMenu.index + 1)
+        }
+        AtlasMenuSeparator {}
         AtlasMenuItem { iconName: "delete"; text: I18n.t("comment.removeStyle") + "\tDel"; onTriggered: keptStyles.remove(styleMenu.index) }
     }
 }

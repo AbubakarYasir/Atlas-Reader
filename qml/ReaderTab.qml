@@ -113,6 +113,17 @@ Rectangle {
             hub.addTyped("textbox", 0, Qt.rect(0.3, 0.3, 0.3, 0.05), Qt.point(0, 0), "یہ لمبی عبارت ہے جو ایک سطر میں پوری نہیں آتی اور اگلی سطر تک جاتی ہے، تاکہ دونوں کنارے دیکھے جا سکیں", 14)
             preferences.rightPanel = "format"
         }
+        else if (action === "pipette") {
+            view.tool = ReaderViewport.RectangleTool
+            for (const own of ["#7a3e00", "#005f73", "#9b2226"]) preferences.addOwnColor(own)
+            preferences.rightPanel = "format"
+            formatPanel.pickFromPage()
+        }
+        else if (action === "follow") {
+            view.selectAnnotation(first, true)
+            overlay.openNote(first)
+            Qt.callLater(() => view.contentY += 260)
+        }
         else if (action === "icons") {
             hub.annotations.selectPage(0)
             view.selectAnnotation(hub.annotations.selection.find(id => hub.annotations.info(id).kind === "note"), false)
@@ -133,6 +144,7 @@ Rectangle {
             view.tool = ReaderViewport.RectangleTool
             preferences.rightPanel = "format"
             for (const look of [{ color: "#ff0000", width: 3 }, { color: "#0000ff", fill: "#ffed00", width: 1.5 }, { color: "#33cc00", dash: "4 4", width: 3 }]) preferences.saveStyle("rectangle", look)
+            preferences.nameSavedStyle("rectangle", 0, "حدیث")
         }
         else if (action === "color-names" || action === "name-color") {
             preferences.colorNames = { "#ffcc00": "proof", "#ff0000": "دوبارہ دیکھیں" }
@@ -1154,6 +1166,7 @@ Rectangle {
                     anchors.fill: parent
                     view: view
                     annotations: hub.annotations
+                    sourcePath: tab.sourcePath
                     onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                     onMarkRequested: (tool, color, write) => hub.mark(tool, color, write)
                     onTyped: (tool, page, box, tip, text, points) => hub.addTyped(tool, page, box, tip, text, points)

@@ -137,6 +137,7 @@ DialogWindow {
                 }
                 ColorSwatches {
                     allowNone: true
+                    fromPage: false
                     noneText: I18n.t("bookmarks.noColor")
                     current: dialog.ownColor
                     mixed: dialog.look.oneColor === false && !dialog.colorPicked

@@ -161,6 +161,8 @@ ApplicationWindow {
         property bool wordsInNote
         property bool commentBar
         property bool noteSigns
+        property bool notesFollow
+        property string noteFont
         property bool inkChooses
         property bool openNewNotes
         property bool tidyShapes
@@ -183,7 +185,7 @@ ApplicationWindow {
         "snapshotDpi", "recentLimit", "themeMode", "skin", "themeColor",
         "pageGaps", "recheckOnReturn", "showDocumentStatus", "updateCheckDays", "installUpdates",
         "askBeforeSave", "welcomeAgain", "askBeforeClose", "identityName", "identityOrganization", "identityEmail",
-        "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes", "noteSigns", "inkChooses",
+        "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes", "noteSigns", "notesFollow", "noteFont", "inkChooses",
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
         "doubleClickClosesTab", "askBeforeCloseAll", "textCursor", "defaultZoomPercent", "openingPanel",
@@ -932,9 +934,25 @@ ApplicationWindow {
                                         onToggled: draft.noteSigns = checked
                                     }
                                     AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.notesFollow")
+                                        checked: draft.notesFollow
+                                        onToggled: draft.notesFollow = checked
+                                    }
+                                    AtlasCheckBox {
                                         text: I18n.t("prefs.commenting.bar")
                                         checked: draft.commentBar
                                         onToggled: draft.commentBar = checked
+                                    }
+                                    RowLayout {
+                                        spacing: Theme.md
+                                        Label { text: I18n.t("prefs.commenting.noteFont"); color: Theme.ink }
+                                        AtlasComboBox {
+                                            implicitWidth: 200
+                                            name: I18n.t("prefs.commenting.noteFont")
+                                            model: CommentTools.fonts
+                                            value: draft.noteFont
+                                            onChosen: (family) => draft.noteFont = family
+                                        }
                                     }
                                     RowLayout {
                                         spacing: Theme.md

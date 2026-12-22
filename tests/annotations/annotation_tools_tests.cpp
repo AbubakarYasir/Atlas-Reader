@@ -2,6 +2,7 @@
 // keyboard and checked on the pixels of the window.
 
 #include "ReaderWindow.h"
+#include "app/annotations/WindowColors.h"
 
 #include <QDeadlineTimer>
 #include <QClipboard>
@@ -698,6 +699,23 @@ void checkAcrossPages() {
     r.notes->select({made.toStdString()});
     r.key(Qt::Key_Return);
     require(asked == made, "Enter opens its note.");
+
+    // A double click says so, for it closes the note again.
+    bool again = false;
+    QObject::connect(r.view, &View::noteRequested, r.view, [&](const QString&, bool twice) { again = twice; });
+    r.view->setTool(View::HandTool);
+    const Annotation* mark = r.notes->editor().find(made.toStdString());
+    const Quad& line = mark->quads.front();
+    const QPointF on = r.at((line.topLeft.x + line.bottomRight.x) / 2, mark->page * 1.02 + (line.topLeft.y + line.bottomRight.y) / 2);
+    for (const auto step : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) r.mouse(step, on);
+    require(again, "A double click on a mark closes an open note.");
+
+    // A colour can be taken from the page.
+    WindowColors colors;
+    const QPointF spot = r.at(0.5, 0.5).toPoint();
+    const QColor paper = r.pixel(spot);
+    require(colors.take(&r.window) && near(colors.at(spot.x(), spot.y()), paper, 4) && paper.lightness() > 200 && colors.at(-1, 5).alpha() == 0,
+            "The colour at that place, and none outside the window.");
 }
 
 // The small picture of a page is made with what Atlas draws there.

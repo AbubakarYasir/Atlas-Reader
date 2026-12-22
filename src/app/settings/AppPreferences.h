@@ -25,8 +25,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
     Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
-    Q_PROPERTY(QString ownPaper READ ownPaper NOTIFY ownColorsChanged) // the reader's own pair, "#rrggbb"
-    Q_PROPERTY(QString ownInk READ ownInk NOTIFY ownColorsChanged)
+    Q_PROPERTY(QString ownPaper READ ownPaper NOTIFY ownPairChanged) // the reader's own pair, "#rrggbb"
+    Q_PROPERTY(QString ownInk READ ownInk NOTIFY ownPairChanged)
     Q_PROPERTY(bool pageGaps READ pageGaps WRITE setPageGaps NOTIFY pageGapsChanged)
     Q_PROPERTY(int readingColors READ readingColors WRITE setReadingColors NOTIFY readingColorsChanged)
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
@@ -92,8 +92,11 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(QVariantMap colorNames READ colorNames WRITE setColorNames NOTIFY commentingChanged)
     // Looks kept to use again, by tool: up to maxSavedStyles maps like the ones of toolStyles.
     Q_PROPERTY(QVariantMap savedStyles READ savedStyles NOTIFY savedStylesChanged)
+    Q_PROPERTY(QStringList ownColors READ ownColors NOTIFY commentingChanged) // "#rrggbb", the newest first
     Q_PROPERTY(int noteWidth READ noteWidth WRITE setNoteWidth NOTIFY commentingChanged)       // of a new pop-up note, in pixels
     Q_PROPERTY(int noteTextSize READ noteTextSize WRITE setNoteTextSize NOTIFY commentingChanged) // in pixels
+    Q_PROPERTY(QString noteFont READ noteFont WRITE setNoteFont NOTIFY commentingChanged) // "": the one of the program
+    Q_PROPERTY(bool notesFollow READ notesFollow WRITE setNotesFollow NOTIFY commentingChanged) // a note stays in view while its page is
     Q_PROPERTY(bool tidyShapes READ tidyShapes WRITE setTidyShapes NOTIFY commentingChanged) // the pencil held still makes a rough shape tidy
     Q_PROPERTY(QVariantMap autoBookmarks READ autoBookmarks WRITE setAutoBookmarks NOTIFY commentingChanged) // the last choices of Auto Create Bookmarks
     Q_PROPERTY(bool openNewNotes READ openNewNotes WRITE setOpenNewNotes NOTIFY commentingChanged)
@@ -313,6 +316,11 @@ public:
     [[nodiscard]] QVariantMap savedStyles() const { return savedStyles_; }
     Q_INVOKABLE void saveStyle(const QString& tool, const QVariantMap& look); // nothing when it is kept already
     Q_INVOKABLE void removeSavedStyle(const QString& tool, int index);
+    Q_INVOKABLE void nameSavedStyle(const QString& tool, int index, const QString& name); // under "name" in its map
+    Q_INVOKABLE void moveSavedStyle(const QString& tool, int from, int to);
+    static constexpr int maxOwnColors = 5;
+    [[nodiscard]] QStringList ownColors() const { return ownColors_; }
+    Q_INVOKABLE void addOwnColor(const QColor& color);
     [[nodiscard]] int noteWidth() const { return noteWidth_; }
     void setNoteWidth(int width) { setCommenting(noteWidth_, std::clamp(width, 180, 800)); }
     [[nodiscard]] int noteTextSize() const { return noteTextSize_; }
@@ -325,6 +333,10 @@ public:
     void setOpenNewNotes(bool open) { setCommenting(openNewNotes_, open); }
     [[nodiscard]] bool commentBar() const { return commentBar_; }
     void setCommentBar(bool show) { setCommenting(commentBar_, show); }
+    [[nodiscard]] QString noteFont() const { return noteFont_; }
+    void setNoteFont(const QString& family) { setCommenting(noteFont_, family.simplified().left(100)); }
+    [[nodiscard]] bool notesFollow() const { return notesFollow_; }
+    void setNotesFollow(bool on) { setCommenting(notesFollow_, on); }
     [[nodiscard]] bool noteSigns() const { return noteSigns_; }
     void setNoteSigns(bool show) { setCommenting(noteSigns_, show); }
     [[nodiscard]] bool inkChooses() const { return inkChooses_; }
@@ -354,6 +366,10 @@ public:
     Q_INVOKABLE void closeTextNotice(const QString& path);
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
+    // Where the reader left pop-up notes in this file, by comment: how far from its own place
+    // and how large, in pixels. Kept and forgotten with the positions. An empty rect forgets one.
+    Q_INVOKABLE QVariantMap notePlaces(const QString& path) const;
+    Q_INVOKABLE void saveNotePlace(const QString& path, const QString& id, const QRectF& place);
     // The file was found again elsewhere: its place, unless there is one already.
     Q_INVOKABLE void movePosition(const QString& from, const QString& to);
     Q_INVOKABLE void savePosition(const QString& path, int page, double zoom, int fitMode, int display,
@@ -399,7 +415,7 @@ signals:
     void languageChanged();
     void themeChanged();
     void touchModeChanged();
-    void ownColorsChanged();
+    void ownPairChanged();
     void pageGapsChanged();
     void readingColorsChanged();
     void skinChanged();
@@ -502,6 +518,9 @@ private:
     bool openNewNotes_{false};
     bool commentBar_{true};
     bool noteSigns_{true};
+    bool notesFollow_{true};
+    QString noteFont_;
+    QStringList ownColors_;
     bool inkChooses_{false};
     QVariantMap autoBookmarks_;
     bool singleKeys_{false};

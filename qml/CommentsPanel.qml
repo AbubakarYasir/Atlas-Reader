@@ -622,7 +622,22 @@ Rectangle {
         }
     }
 
-    ColorNameDialog { id: colorName; transientParent: panel.Window.window }
+    NameDialog {   // what one colour of comments means to the reader; empty: its usual name again
+        id: colorName
+        transientParent: panel.Window.window
+        title: I18n.t("comment.nameColorTitle")
+        placeholder: CommentTools.usualColorName(swatch)
+        property color swatch: "black"
+        readonly property string code: String(Qt.rgba(swatch.r, swatch.g, swatch.b, 1)).toLowerCase()
+        function ask(value) { swatch = value; askName(preferences.colorNames[code] || "") }
+        onNamed: (name) => preferences.colorNames = Object.assign({}, preferences.colorNames, { [code]: name })
+        Rectangle {
+            width: 20; height: 20; radius: Theme.radiusSmall
+            color: colorName.swatch
+            border.width: 1
+            border.color: Theme.controlBorder
+        }
+    }
     AtlasMenu {
         id: colorMenu
         property string color: "#000000"

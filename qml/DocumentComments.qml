@@ -98,7 +98,7 @@ Item {
         target: hub.view
         function onToolChanged() { hub.useStyle(CommentTools.styleOf(hub.view.tool)) }
         function onMarkedTextReady(texts) { comments.addMarkedText(texts); hub.finishCopy() }
-        function onNoteRequested(id) { hub.overlay.openNote(id) }
+        function onNoteRequested(id, again) { if (again && hub.overlay.isNoteOpen(id)) hub.overlay.closeNote(id); else hub.overlay.openNote(id) }
         function onCommentMade(id) { if (preferences.openNewNotes && !CommentTools.isTyped(annotations.info(id).kind)) hub.overlay.openNote(id) }
         function onAnnotationMenuRequested(id, x, y) { hub.openMenu(id, hub.view, x, y) }
         function onCornersMenuRequested(x, y) { cornersMenu.popup(hub.view, x, y) }
@@ -257,6 +257,8 @@ Item {
         if ((about.replyTo || "").length === 0 && annotations.selection.indexOf(id) < 0) view.selectAnnotation(id, false)
         menu.about = about
         menu.fromList = panel !== null && panel.listFocused
+        menu.at = Qt.point(x, y)
+        menu.canPaste = from === hub.view && canPaste()
         menu.popup(from, x, y)
     }
     // The nth look kept for the tool in use, or for what is chosen.
@@ -289,6 +291,8 @@ Item {
         id: menu
         property var about: ({})
         property bool fromList: false       // opened there with the menu key
+        property point at                   // of the page, where a paste goes
+        property bool canPaste: false
         function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
         readonly property var info: annotations.selectionInfo
         readonly property bool reply: (about.replyTo || "").length > 0
@@ -330,6 +334,12 @@ Item {
             iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
             onTriggered: { annotations.copySelected(); menu.giveBack() }
+        }
+        AtlasMenuItem {
+            applies: menu.canPaste
+            iconName: "clipboard"
+            text: I18n.t("action.paste") + "\tCtrl+V"
+            onTriggered: { hub.paste(menu.at.x, menu.at.y); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: !menu.several && menu.isMark
@@ -460,6 +470,11 @@ Item {
             text: I18n.t("comment.resetNote")
             applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
             onTriggered: hub.overlay.resetNote(menu.about.id)
+        }
+        AtlasMenuItem {
+            text: I18n.t("comment.closeNote")
+            applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
+            onTriggered: { hub.overlay.closeNote(menu.about.id); menu.giveBack() }
         }
         AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: hub.overlay.openAllNotes(annotations.idsWithText()) }
         AtlasMenuItem {

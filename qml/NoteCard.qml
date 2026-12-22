@@ -20,12 +20,13 @@ Item {
     property size chosen: Qt.size(0, 0) // as the reader dragged it; 0: as wide as last time, as high as its text
     property var replies: []
     signal closeRequested()
+    signal placed()                     // moved or sized by the reader
     signal menuRequested(Item from)
     signal replyMenuRequested(string id, Item from)
 
     readonly property rect mark: { tick; return view.frameOf(annotationId) }
     readonly property rect page: { tick; return info.page !== undefined ? view.pageFrame(info.page) : Qt.rect(0, 0, 0, 0) }
-    readonly property bool shown: mark.height > 0 && mark.y < height && mark.y + mark.height > 0
+    property bool shown: true
     readonly property color tint: info.color !== undefined ? info.color : Theme.line
 
     function read() {
@@ -156,7 +157,7 @@ Item {
             DragHandler {
                 target: null
                 property point from
-                onActiveChanged: if (active) from = Qt.point(card.x - card.homeX, card.y - card.homeY)
+                onActiveChanged: if (active) from = Qt.point(card.x - card.homeX, card.y - card.homeY); else note.placed()
                 onTranslationChanged: if (active) note.moved = Qt.point(from.x + translation.x, from.y + translation.y)
             }
             HoverHandler { cursorShape: Qt.SizeAllCursor }
@@ -187,7 +188,7 @@ Item {
                     selectedTextColor: Theme.accentText
                     placeholderText: readOnly ? "" : I18n.t("comment.writeHere")
                     placeholderTextColor: Theme.muted
-                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                    font.family: preferences.noteFont || I18n.contentFamily(text) || I18n.uiFamily
                     font.pixelSize: preferences.noteTextSize
                     background: null
                     Accessible.name: I18n.t("comment.noteText")
@@ -248,7 +249,7 @@ Item {
                             color: Theme.ink
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.accentText
-                            font.family: I18n.contentFamily(text) || I18n.uiFamily
+                            font.family: preferences.noteFont || I18n.contentFamily(text) || I18n.uiFamily
                             font.pixelSize: preferences.noteTextSize
                             background: null
                             Accessible.name: I18n.t("comments.reply")
@@ -288,7 +289,7 @@ Item {
                         border.width: newReply.activeFocus ? Theme.fieldFocusLine : 1
                         border.color: newReply.activeFocus ? Theme.focusRing : Theme.controlBorder
                     }
-                    font.family: I18n.contentFamily(text) || I18n.uiFamily
+                    font.family: preferences.noteFont || I18n.contentFamily(text) || I18n.uiFamily
                     font.pixelSize: preferences.noteTextSize
                     function send() {
                         if (text.trim().length > 0 && note.annotations.reply(note.annotationId, text).length > 0) text = ""
@@ -317,7 +318,10 @@ Item {
                     property rect from
                     onActiveChanged: {
                         if (active) from = Qt.rect(card.x, card.y, card.width, card.height)
-                        else preferences.noteWidth = card.width   // the next ones begin so
+                        else {
+                            preferences.noteWidth = card.width   // the next ones begin so
+                            note.placed()
+                        }
                     }
                     onTranslationChanged: {
                         if (!active) return

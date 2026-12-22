@@ -8,6 +8,7 @@
 #include <QColor>
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaProperty>
@@ -66,6 +67,7 @@ QVariantMap changedStyle(const QString& tool, const QVariantMap& style, const QV
         out.insert(key, ok && std::isfinite(value) ? std::clamp(value, least, most) : style.value(key, out.value(key)));
     };
     number(QStringLiteral("width"), 0.25, 72.0);
+    if (const QString name = style.value(QStringLiteral("name")).toString().simplified().left(40); !name.isEmpty()) out.insert(QStringLiteral("name"), name);
     number(QStringLiteral("opacity"), 0.1, tool == QStringLiteral("marker") ? 0.9 : 1.0);
     if (look->kind == annotations::Kind::freeText) number(QStringLiteral("fontSize"), 4.0, 144.0);
     return out;
@@ -166,7 +168,10 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         QVariantList saved;
         for (const QString& line : settings.value(QStringLiteral("savedStyles/") + name).toStringList()) {
             const QVariantMap look = QJsonDocument::fromJson(line.toUtf8()).object().toVariantMap();
-            if (saved.size() < maxSavedStyles && !look.isEmpty()) saved.append(changedStyle(name, start, withColors(start, look)));
+            if (saved.size() >= maxSavedStyles || look.isEmpty()) continue;
+            QVariantMap named = start;
+            named.insert(QStringLiteral("name"), look.value(QStringLiteral("name")));
+            saved.append(changedStyle(name, named, withColors(start, look)));
         }
         if (!saved.isEmpty()) savedStyles_.insert(name, saved);
     }
@@ -185,6 +190,11 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     openNewNotes_ = settings.value(QStringLiteral("openNewNotes"), false).toBool();
     commentBar_ = settings.value(QStringLiteral("commentBar"), true).toBool();
     noteSigns_ = settings.value(QStringLiteral("noteSigns"), true).toBool();
+    notesFollow_ = settings.value(QStringLiteral("notesFollow"), true).toBool();
+    noteFont_ = settings.value(QStringLiteral("noteFont")).toString().simplified().left(100);
+    for (const QString& color : settings.value(QStringLiteral("ownColors")).toStringList()) {
+        if (const QColor own{color}; own.isValid() && ownColors_.size() < maxOwnColors) ownColors_.append(own.name());
+    }
     inkChooses_ = settings.value(QStringLiteral("inkChooses"), false).toBool();
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
@@ -324,7 +334,7 @@ void AppPreferences::setOwnColors(const QColor& paper, const QColor& ink) {
     ownPaper_ = paper.name();
     ownInk_ = ink.name();
     save();
-    emit ownColorsChanged();
+    emit ownPairChanged();
 }
 
 void AppPreferences::setPageGaps(bool value) {
@@ -468,7 +478,12 @@ void AppPreferences::saveStyle(const QString& tool, const QVariantMap& look) {
     if (start == toolStyles_.cend()) return;
     const QVariant kept = changedStyle(tool, start->toMap(), look);
     QVariantList list = savedStyles_.value(tool).toList();
-    if (list.size() >= maxSavedStyles || list.contains(kept)) return;
+    const auto same = [&kept](const QVariant& one) {
+        QVariantMap look = one.toMap();
+        look.remove(QStringLiteral("name"));
+        return look == kept.toMap();
+    };
+    if (list.size() >= maxSavedStyles || std::ranges::any_of(list, same)) return;
     list.append(kept);
     savedStyles_.insert(tool, list);
     save();
@@ -483,6 +498,35 @@ void AppPreferences::removeSavedStyle(const QString& tool, int index) {
     else savedStyles_.insert(tool, list);
     save();
     emit savedStylesChanged();
+}
+
+void AppPreferences::nameSavedStyle(const QString& tool, int index, const QString& name) {
+    QVariantList list = savedStyles_.value(tool).toList();
+    if (index < 0 || index >= list.size()) return;
+    QVariantMap look = list.at(index).toMap();
+    if (const QString words = name.simplified().left(40); words.isEmpty()) look.remove(QStringLiteral("name"));
+    else look.insert(QStringLiteral("name"), words);
+    list[index] = look;
+    savedStyles_.insert(tool, list);
+    save();
+    emit savedStylesChanged();
+}
+
+void AppPreferences::moveSavedStyle(const QString& tool, int from, int to) {
+    QVariantList list = savedStyles_.value(tool).toList();
+    if (from == to || std::min(from, to) < 0 || std::max(from, to) >= list.size()) return;
+    list.move(from, to);
+    savedStyles_.insert(tool, list);
+    save();
+    emit savedStylesChanged();
+}
+
+void AppPreferences::addOwnColor(const QColor& color) {
+    if (!color.isValid() || color.alpha() == 0) return;
+    QStringList next = ownColors_;
+    next.removeAll(color.name());
+    next.prepend(color.name());
+    setCommenting(ownColors_, next.mid(0, maxOwnColors));
 }
 
 void AppPreferences::setEraserSize(qreal points) {
@@ -836,6 +880,39 @@ void AppPreferences::closeTextNotice(const QString& path) {
     QSettings{settingsFile_, QSettings::IniFormat}.setValue(textNoticeKey(path), 1);
 }
 
+static QString notePlacesKey(const QString& path) { return QStringLiteral("notePlaces/") + pathHash(path); }
+
+QVariantMap AppPreferences::notePlaces(const QString& path) const {
+    if (!rememberPosition_ || path.isEmpty()) return {};
+    const QSettings settings{settingsFile_, QSettings::IniFormat};
+    const QJsonObject kept = QJsonDocument::fromJson(settings.value(notePlacesKey(path)).toString().toUtf8()).object();
+    QVariantMap places;
+    for (auto one = kept.begin(); one != kept.end(); ++one) {
+        const QJsonArray rect = one->toArray();
+        if (rect.size() == 4) places.insert(one.key(), QRectF{rect[0].toDouble(), rect[1].toDouble(), rect[2].toDouble(), rect[3].toDouble()});
+    }
+    return places;
+}
+
+void AppPreferences::saveNotePlace(const QString& path, const QString& id, const QRectF& place) {
+    if (!rememberPosition_ || !persist_ || path.isEmpty() || id.isEmpty()) return;
+    constexpr qsizetype most = 500; // of one file
+    QSettings settings{settingsFile_, QSettings::IniFormat};
+    QJsonObject kept = QJsonDocument::fromJson(settings.value(notePlacesKey(path)).toString().toUtf8()).object();
+    if (place == QRectF{}) kept.remove(id);
+    else if (kept.contains(id) || kept.size() < most) kept.insert(id, QJsonArray{place.x(), place.y(), place.width(), place.height()});
+    if (kept.isEmpty()) settings.remove(notePlacesKey(path));
+    else settings.setValue(notePlacesKey(path), QString::fromUtf8(QJsonDocument{kept}.toJson(QJsonDocument::Compact)));
+}
+
+// A file found elsewhere brings what is remembered of it along.
+static void moveRemembered(QSettings& settings, const QString& from, const QString& to) {
+    for (QString (*const keyOf)(const QString&) : {positionKey, notePlacesKey, textNoticeKey}) {
+        const QVariant value = settings.value(keyOf(from));
+        if (value.isValid() && !settings.contains(keyOf(to))) settings.setValue(keyOf(to), value);
+    }
+}
+
 QVariantMap AppPreferences::positionFor(const QString& path) const {
     if (!rememberPosition_ || path.isEmpty()) return {};
     const QSettings settings{settingsFile_, QSettings::IniFormat};
@@ -872,8 +949,7 @@ QVariantMap AppPreferences::positionFor(const QString& path) const {
 void AppPreferences::movePosition(const QString& from, const QString& to) {
     if (!rememberPosition_ || !persist_) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
-    const QVariant place = settings.value(positionKey(from));
-    if (place.isValid() && !settings.contains(positionKey(to))) settings.setValue(positionKey(to), place);
+    moveRemembered(settings, from, to);
 }
 
 void AppPreferences::savePosition(const QString& path, int page, double zoom, int fitMode, int display,
@@ -901,10 +977,7 @@ void AppPreferences::moveFolder(const QString& from, const QString& to, const QS
     }
     if (rememberPosition_ && persist_) {
         QSettings settings{settingsFile_, QSettings::IniFormat};
-        for (qsizetype i = 0; i < std::min(oldPaths.size(), newPaths.size()); ++i) {
-            const QVariant place = settings.value(positionKey(oldPaths.at(i)));
-            if (place.isValid() && !settings.contains(positionKey(newPaths.at(i)))) settings.setValue(positionKey(newPaths.at(i)), place);
-        }
+        for (qsizetype i = 0; i < std::min(oldPaths.size(), newPaths.size()); ++i) moveRemembered(settings, oldPaths.at(i), newPaths.at(i));
     }
     save();
     emit recentFilesChanged();
@@ -957,6 +1030,7 @@ void AppPreferences::clearHistory() {
         QSettings settings{settingsFile_, QSettings::IniFormat};
         settings.remove(QStringLiteral("positions"));
         settings.remove(QStringLiteral("textNotices"));
+        settings.remove(QStringLiteral("notePlaces"));
     }
     recentSearches_.clear();
     recentCommands_.clear();
@@ -970,7 +1044,8 @@ bool AppPreferences::hasHistory() const {
                     [this](const QString& path) { return !pinnedFiles_.contains(path); }))
         return true;
     const QStringList kept = QSettings{settingsFile_, QSettings::IniFormat}.childGroups();
-    return kept.contains(QStringLiteral("positions")) || kept.contains(QStringLiteral("textNotices"));
+    return std::ranges::any_of(QStringList{QStringLiteral("positions"), QStringLiteral("notePlaces"), QStringLiteral("textNotices")},
+                               [&kept](const QString& group) { return kept.contains(group); });
 }
 
 void AppPreferences::overrideLanguage(const QString& language) {
@@ -1072,6 +1147,9 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("openNewNotes"), openNewNotes_);
     settings.setValue(QStringLiteral("commentBar"), commentBar_);
     settings.setValue(QStringLiteral("noteSigns"), noteSigns_);
+    settings.setValue(QStringLiteral("notesFollow"), notesFollow_);
+    settings.setValue(QStringLiteral("noteFont"), noteFont_);
+    settings.setValue(QStringLiteral("ownColors"), ownColors_);
     settings.setValue(QStringLiteral("inkChooses"), inkChooses_);
     for (auto choice = autoBookmarks_.cbegin(); choice != autoBookmarks_.cend(); ++choice)
         settings.setValue(QStringLiteral("autoBookmarks/") + choice.key(), *choice);

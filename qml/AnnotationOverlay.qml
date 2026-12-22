@@ -12,6 +12,7 @@ Item {
 
     required property var view          // ReaderViewport
     required property var annotations   // AnnotationDocument
+    property string sourcePath: ""      // of the PDF: where its notes were left is kept by it
     signal menuRequested(string id, Item from, real x, real y)
     signal markRequested(int tool, string color, bool write)  // color "": the tool's own; write: opens its note
     signal copyTextRequested()
@@ -67,8 +68,12 @@ Item {
     }
     function resetNote(id) {
         const at = noteAt(id)
-        if (at >= 0 && noteItems.itemAt(at).item) noteItems.itemAt(at).item.moved = Qt.point(0, 0)
+        const card = at >= 0 ? noteItems.itemAt(at).item : null
+        if (!card) return
+        card.moved = Qt.point(0, 0)
+        card.placed()
     }
+    function isInView(place) { return place.height > 0 && place.y < height && place.y + place.height > 0 }
     Repeater {
         id: noteItems
         model: openNotes
@@ -78,7 +83,9 @@ Item {
             anchors.fill: parent
             // Made only for marks on the screen; one being written in stays.
             readonly property rect mark: { overlay.tick; return overlay.view.frameOf(annotationId) }
-            readonly property bool near: mark.height > 0 && mark.y < overlay.height && mark.y + mark.height > 0
+            readonly property int page: overlay.annotations.info(annotationId).page ?? -1
+            readonly property rect pageAt: { overlay.tick; return overlay.view.pageFrame(page) }
+            readonly property bool near: overlay.isInView(mark) || (preferences.notesFollow && overlay.isInView(pageAt))
             property bool wanted: false
             onNearChanged: if (near) wanted = true; else if (!item || !item.writing) wanted = false
             Component.onCompleted: wanted = near
@@ -88,6 +95,14 @@ Item {
                 annotations: overlay.annotations
                 annotationId: holder.annotationId
                 tick: overlay.tick
+                shown: holder.near
+                Component.onCompleted: {
+                    const place = preferences.notePlaces(overlay.sourcePath)[holder.annotationId]
+                    if (!place) return
+                    moved = Qt.point(place.x, place.y)
+                    chosen = Qt.size(place.width, place.height)
+                }
+                onPlaced: preferences.saveNotePlace(overlay.sourcePath, holder.annotationId, Qt.rect(moved.x, moved.y, chosen.width, chosen.height))
                 onCloseRequested: Qt.callLater(overlay.closeNote, holder.annotationId)
                 onMenuRequested: (from) => overlay.menuRequested(holder.annotationId, from, 0, from.height)
                 onReplyMenuRequested: (id, from) => overlay.menuRequested(id, from, 0, from.height)
@@ -259,6 +274,18 @@ Item {
                 color: overlay.info.color !== undefined ? overlay.info.color : "transparent"
             }
         }
+        Repeater {
+            model: [{ by: -1, icon: "font_decrease", key: "comment.smallerText" }, { by: 1, icon: "font_increase", key: "comment.largerText" }]
+            delegate: BarButton {
+                required property var modelData
+                readonly property real size: overlay.info.fontSize || 0
+                visible: !selectionBar.showColors && size > 0 && overlay.info.editable === true
+                enabled: CommentTools.nextFontSize(size, modelData.by) !== size
+                iconName: modelData.icon
+                text: I18n.t(modelData.key)
+                onClicked: overlay.view.styleText({ fontSize: CommentTools.nextFontSize(size, modelData.by) })
+            }
+        }
         BarButton {
             visible: !selectionBar.showColors && overlay.info.editable === true && overlay.info.count > 1 && overlay.info.kind === "ink" && overlay.info.page >= 0
             iconName: "square_multiple"
@@ -270,6 +297,13 @@ Item {
             iconName: "options"
             text: I18n.t("comment.format")
             onClicked: overlay.formatRequested()
+        }
+        BarButton {
+            visible: !selectionBar.showColors && overlay.info.removable === true
+            iconName: "delete"
+            text: I18n.t("action.delete")
+            shortcutHint: "Del"
+            onClicked: { overlay.annotations.removeSelected(); overlay.view.forceActiveFocus() }
         }
         ColorSwatches {
             id: colorSwatches

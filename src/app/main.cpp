@@ -3,6 +3,7 @@
 #include "app/annotations/AnnotationSample.h"
 #include "app/annotations/AnnotationService.h"
 #include "app/annotations/CommentsModel.h"
+#include "app/annotations/WindowColors.h"
 #include "app/bookmarks/BookmarkModel.h"
 #include "app/bookmarks/BookmarkService.h"
 #include "app/diagnostics/AccessibilityDump.h"
@@ -295,6 +296,7 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
     qmlRegisterType<atlas::app::BookmarkModel>("Atlas.Reader", 1, 0, "BookmarkModel");
     qmlRegisterType<atlas::app::AnnotationDocument>("Atlas.Reader", 1, 0, "AnnotationDocument");
     qmlRegisterType<atlas::app::AnnotationSample>("Atlas.Reader", 1, 0, "AnnotationSample");
+    qmlRegisterType<atlas::app::WindowColors>("Atlas.Reader", 1, 0, "WindowColors");
     qmlRegisterType<atlas::app::CommentsModel>("Atlas.Reader", 1, 0, "CommentsModel");
     qmlRegisterType<atlas::app::DocumentHistory>("Atlas.Reader", 1, 0, "DocumentHistory");
     qmlRegisterUncreatableType<atlas::app::AnnotationService>(

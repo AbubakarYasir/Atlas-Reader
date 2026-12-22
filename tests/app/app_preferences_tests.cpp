@@ -323,6 +323,18 @@ int main(int argc, char** argv) {
                 prefs.removeSavedStyle(QStringLiteral("pencil"), 0);
                 prefs.removeSavedStyle(QStringLiteral("pencil"), 40);
                 prefs.saveStyle(QStringLiteral("stapler"), look);
+                prefs.nameSavedStyle(QStringLiteral("rectangle"), 0, QStringLiteral("  دلیل "));
+                prefs.saveStyle(QStringLiteral("rectangle"), look); // the same look, by now with a name
+                prefs.moveSavedStyle(QStringLiteral("pencil"), 0, 2);
+                prefs.moveSavedStyle(QStringLiteral("pencil"), 0, 40);
+                for (const char* color : {"#112233", "#223344", "#334455", "#445566", "#556677", "#667788", "#445566"}) prefs.addOwnColor(QColor(color));
+                prefs.addOwnColor(QColor(Qt::transparent));
+                prefs.saveNotePlace(QStringLiteral("a.pdf"), QStringLiteral("one"), QRectF(-40, 12, 300, 200));
+                prefs.saveNotePlace(QStringLiteral("a.pdf"), QStringLiteral("two"), QRectF(5, 5, 0, 0));
+                prefs.saveNotePlace(QStringLiteral("a.pdf"), QStringLiteral("two"), {});
+                prefs.movePosition(QStringLiteral("a.pdf"), QStringLiteral("b.pdf"));
+                prefs.setNotesFollow(false);
+                prefs.setNoteFont(QStringLiteral("Amiri"));
             }
             const atlas::app::AppPreferences prefs{ini};
             require(style(prefs, "pencil").value(QStringLiteral("color")).value<QColor>() == QColor(1, 2, 3)
@@ -347,6 +359,12 @@ int main(int argc, char** argv) {
                         && !box.value(QStringLiteral("italic")).toBool() && box.value(QStringLiteral("align")).toString() == QStringLiteral("center")
                         && style(prefs, "callout").value(QStringLiteral("family")).toString().isEmpty(),
                     "The look of typed words is remembered for each tool.");
+            require(prefs.ownColors() == QStringList({QStringLiteral("#445566"), QStringLiteral("#667788"), QStringLiteral("#556677"), QStringLiteral("#334455"), QStringLiteral("#223344")}),
+                    "The last five colours, each once, the newest first.");
+            require(prefs.notePlaces(QStringLiteral("a.pdf")) == QVariantMap{{QStringLiteral("one"), QRectF(-40, 12, 300, 200)}}
+                        && prefs.notePlaces(QStringLiteral("b.pdf")).size() == 1 && prefs.notePlaces(QStringLiteral("c.pdf")).isEmpty(),
+                    "Notes are found where they were left, also when the file has moved.");
+            require(!prefs.notesFollow() && prefs.noteFont() == QStringLiteral("Amiri"), "Notes keep their font and whether they follow.");
             require(prefs.colorNames() == QVariantMap{{QStringLiteral("#ff0000"), QStringLiteral("دلیل")}}, "Names of colours are kept, empty ones are not.");
             require(prefs.noteWidth() == 800 && prefs.noteTextSize() == 17, "Pop-up notes keep their width and text size.");
             const QVariantMap choices = prefs.autoBookmarks();
@@ -354,14 +372,17 @@ int main(int argc, char** argv) {
                         && !choices.value("noRepeats").toBool() && !choices.contains("replace"),
                     "The choices of Auto Create Bookmarks are kept, and nothing else.");
             const QVariantList kept = prefs.savedStyles().value(QStringLiteral("rectangle")).toList();
-            require(kept.size() == 1 && prefs.savedStyles().size() == 2, "A look is kept once, and only for tools that exist.");
+            require(kept.size() == 1 && prefs.savedStyles().size() == 2 && kept.front().toMap().value(QStringLiteral("name")) == QStringLiteral("دلیل"),
+                    "A look is kept once, and only for tools that exist.");
             const QVariantMap one = kept.front().toMap();
             require(one.value(QStringLiteral("color")).value<QColor>() == QColor(4, 5, 6) && one.value(QStringLiteral("fill")).value<QColor>().alpha() == 0
                         && one.value(QStringLiteral("width")).toDouble() == 6.0 && one.value(QStringLiteral("dash")).toString() == QStringLiteral("4 4")
                         && !one.contains(QStringLiteral("kind")),
                     "With every part of it.");
             const QVariantList pencils = prefs.savedStyles().value(QStringLiteral("pencil")).toList();
-            require(pencils.size() == 8 && pencils.front().toMap().value(QStringLiteral("width")).toDouble() == 2.0, "Nine at most, and one deleted.");
+            require(pencils.size() == 8 && pencils.front().toMap().value(QStringLiteral("width")).toDouble() == 3.0
+                        && pencils.at(2).toMap().value(QStringLiteral("width")).toDouble() == 2.0,
+                    "Nine at most, one deleted and one moved.");
             require(!prefs.toolStyles().contains(QStringLiteral("stapler")), "Only tools that exist have a style.");
             require(prefs.rightPanel() == QStringLiteral("format") && prefs.navPanel() == QStringLiteral("comments")
                         && prefs.eraserSize() == 72.0 && !prefs.keepTool() && prefs.wordsInNote() && prefs.singleKeys(),

@@ -29,11 +29,12 @@ QtObject {
         { tool: ReaderViewport.ArrowTool, style: "arrow", key: "comment.arrow", icon: "arrow_up_right", keys: "Shift+W" },
         { tool: ReaderViewport.LineTool, style: "line", key: "comment.line", icon: "line", keys: "Shift+L" },
         { tool: ReaderViewport.PolylineTool, style: "polyline", key: "comment.polyline", icon: "data_line", keys: "" },
+        { tool: ReaderViewport.ArcTool, style: "arc", key: "comment.arc", icon: "arc", keys: "" },
         { tool: ReaderViewport.SelectAnnotationTool, style: "", key: "comment.select", icon: "select_object", keys: "Shift+A", letter: "R" },
         { tool: ReaderViewport.LassoTool, style: "", key: "comment.lasso", icon: "lasso", keys: "" }
     ]
     readonly property var shapes: [ReaderViewport.RectangleTool, ReaderViewport.EllipseTool, ReaderViewport.PolygonTool, ReaderViewport.CloudTool,
-                                  ReaderViewport.ArrowTool, ReaderViewport.LineTool, ReaderViewport.PolylineTool]
+                                  ReaderViewport.ArrowTool, ReaderViewport.LineTool, ReaderViewport.PolylineTool, ReaderViewport.ArcTool]
     readonly property var marks: [ReaderViewport.HighlightTool, ReaderViewport.UnderlineTool, ReaderViewport.StrikeoutTool, ReaderViewport.SquigglyTool]
     readonly property var markColors: ["#ffed00", "#33cc00", "#1e90ff", "#ff4fb4", "#ff8000"]   // of `colors`
     readonly property var stays: [ReaderViewport.PencilTool, ReaderViewport.MarkerTool, ReaderViewport.EraserTool] // until another tool is chosen
@@ -60,6 +61,7 @@ QtObject {
         ellipse: { key: "comment.kind.ellipse", icon: "oval", style: "ellipse" },
         polygon: { key: "comment.polygon", icon: "pentagon", style: "polygon" },
         cloud: { key: "comment.cloud", icon: "cloud", style: "cloud" },
+        arc: { key: "comment.arc", icon: "arc", style: "arc" },
         polyline: { key: "comment.polyline", icon: "data_line", style: "polyline" },
         other: { key: "comment.kind.other", icon: "comment", style: "" }
     })

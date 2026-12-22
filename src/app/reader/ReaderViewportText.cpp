@@ -818,7 +818,7 @@ bool ReaderViewport::wordsAt(QPointF itemPos) const {
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
-    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(CalloutTool));
+    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(ArcTool));
     if (tool == tool_) return;
     endGesture(true);
     tool_ = tool;

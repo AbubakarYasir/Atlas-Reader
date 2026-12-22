@@ -37,7 +37,8 @@ void AnnotationSample::paint(QPainter* painter) {
 
     switch (sample->kind) {
     case Kind::ink:
-        sample->strokes = {Stroke{{{left, 0.5}, {0.35, 0.5}, {0.65, 0.5}, {right, 0.5}}, {}}};
+        if (tool_ == QStringLiteral("arc")) sample->strokes = {arcBetween({box.left, box.bottom}, {box.right, box.top})};
+        else sample->strokes = {Stroke{{{left, 0.5}, {0.35, 0.5}, {0.65, 0.5}, {right, 0.5}}, {}}};
         break;
     case Kind::line:
     case Kind::arrow:

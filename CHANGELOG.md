@@ -62,6 +62,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Undo names grouping, combining, statuses and locks.
 - Summarize Comments opens a window: a PDF or a table, paper, letter size, which comments, which type and which pages. The file can open afterwards, and Atlas remembers the choices.
 - Export can write only the comments that the list shows.
+- Arc is among the drawing tools: drag for a quarter of an oval, with Shift a quarter of a circle.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

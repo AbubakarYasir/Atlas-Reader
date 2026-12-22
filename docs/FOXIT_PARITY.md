@@ -203,7 +203,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout, squiggly Done (N6) · replace/insert text shown only, making them Track D |
 | Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
 | Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
-| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |
+| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |
 | Area | Area Highlight, Search & Highlight | Area highlight N6 · Search & Highlight N6 |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |

@@ -284,7 +284,20 @@ Rect turnedWithin(const Rect& from, const Rect& to, double degrees, double aspec
     return {to.left + is.x - was.x, to.top + is.y - was.y, to.right + is.x - was.x, to.bottom + is.y - was.y};
 }
 
+bool isArc(const Annotation& a) noexcept { return a.kind == Kind::ink && a.subject == arcSubject; }
+
+Stroke arcBetween(Point from, Point to) {
+    constexpr int parts = 24; // smooth at any zoom, as drawn lines are rounded between their points
+    Stroke stroke;
+    for (int i = 0; i <= parts; ++i) {
+        const double angle = std::numbers::pi / 2 * i / parts;
+        stroke.points.push_back({from.x + (to.x - from.x) * std::sin(angle), to.y + (from.y - to.y) * std::cos(angle)});
+    }
+    return stroke;
+}
+
 const char* shownKindName(const Annotation& a) noexcept {
+    if (isArc(a)) return "arc";
     if (isCallout(a)) return "callout";
     if (a.kind == Kind::polygon && a.cloud > 0) return "cloud";
     return isTextBox(a) ? "textbox" : kindName(a.kind);

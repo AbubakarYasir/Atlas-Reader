@@ -287,7 +287,7 @@ Item {
         }
         BarButton {
             visible: !selectionBar.showColors && overlay.info.editable === true && overlay.info.count > 1 && overlay.info.kind === "ink" && overlay.info.page >= 0
-            iconName: "square_multiple"
+            iconName: "shape_union"
             text: I18n.t("comment.combine")
             onClicked: overlay.annotations.combineSelected()
         }

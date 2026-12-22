@@ -263,6 +263,7 @@ public:
         PolylineTool = 22,
         CloudTool = 23,
         CalloutTool = 24, // from what it points at to where the words go
+        ArcTool = 25,     // a quarter of an oval
     };
     Q_ENUM(Tool)
 

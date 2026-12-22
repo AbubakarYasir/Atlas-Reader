@@ -56,6 +56,7 @@ constexpr FirstLook firstLooks[] = {
     {"line", Kind::line, red, 1.5f, 1, 0},           {"arrow", Kind::arrow, red, 1.5f, 1, 0},
     {"rectangle", Kind::rectangle, red, 1.5f, 1, 0}, {"ellipse", Kind::ellipse, red, 1.5f, 1, 0},
     {"polygon", Kind::polygon, red, 1.5f, 1, 0},     {"polyline", Kind::polyline, red, 1.5f, 1, 0},
+    {"arc", Kind::ink, red, 1.5f, 1, 0},
     {"cloud", Kind::polygon, red, 1.5f, 1, 0},       {"note", Kind::note, yellow, 1, 1, 0},
     {"typewriter", Kind::freeText, 0x0000FFFF, 0, 1, 9},
     {"textbox", Kind::freeText, 0x000000FF, 1, 1, 12},

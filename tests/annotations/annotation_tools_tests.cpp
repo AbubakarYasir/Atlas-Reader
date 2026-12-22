@@ -280,6 +280,19 @@ void checkSelecting() {
     r.drag({r.at(0.1, 0.7), r.at(0.3, 0.72)}, Qt::ShiftModifier);
     const Rect circle = r.notes->editor().find(r.notes->selected().front())->rect;
     require(std::abs(circle.width() * r.size.width() - circle.height() * r.size.height()) < 1, "Shift draws a circle.");
+
+    // An arc is a drawn line with a name, which every program shows. It leaves level and arrives upright.
+    r.notes->clearSelection();
+    r.pen(View::ArcTool, Qt::red, 2);
+    r.drag({r.at(0.5, 0.8), r.at(0.7, 0.72)}, Qt::ShiftModifier);
+    const Annotation arc = *r.notes->editor().find(r.notes->selected().front());
+    require(arc.kind == Kind::ink && arc.subject == "Arc" && r.notes->selectionInfo().value(QStringLiteral("kind")).toString() == QStringLiteral("arc"), "It is called an arc.");
+    const auto& points = arc.strokes.front().points;
+    const auto across = [&](std::size_t i) { return std::abs(points[i].x - points.front().x) * r.size.width(); };
+    const auto down = [&](std::size_t i) { return std::abs(points[i].y - points.back().y) * r.size.height(); };
+    require(std::abs(across(points.size() - 1) - down(0)) < 1, "Shift makes it a quarter of a circle.");
+    for (std::size_t i = 0; i < points.size(); ++i)
+        require(std::abs(std::hypot(across(i), down(i)) - down(0)) < 1, "Every point is as far from the middle.");
 }
 
 void checkText() {

@@ -477,17 +477,20 @@ Item {
         AtlasMenuItem {
             applies: menu.arrangeable
             enabled: menu.several && menu.info.page >= 0
+            iconName: "group"
             text: I18n.t("comment.group")
             onTriggered: { annotations.groupSelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: !menu.reply && menu.info.grouped === true && menu.info.removable === true
+            iconName: "group_dismiss"
             text: I18n.t("comment.ungroup")
             onTriggered: { annotations.ungroupSelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: menu.arrangeable && menu.info.kind === "ink"
             enabled: menu.several && menu.info.page >= 0
+            iconName: "shape_union"
             text: I18n.t("comment.combine")
             onTriggered: { annotations.combineSelected(); menu.giveBack() }
         }

@@ -24,7 +24,7 @@ Rectangle {
     function has(key) { return !eraser && style !== null && style[key] !== undefined }
     readonly property bool words: has("bold")                       // typed on the page
     readonly property bool framed: has("frame")                     // in a box of its own
-    readonly property bool hasWidth: ["pencil", "marker"].indexOf(tool) >= 0 || (words ? framed : has("dash")) || selected && info.kind === ""
+    readonly property bool hasWidth: ["pencil", "marker", "arc"].indexOf(tool) >= 0 || (words ? framed : has("dash")) || selected && info.kind === ""
     readonly property bool closedEnds: [style ? style.fromEnd : "", style ? style.toEnd : ""].some(end => CommentTools.closedEnds.indexOf(end) >= 0)
     readonly property bool hasFill: has("fill") && (words || !has("toEnd") || closedEnds)
     readonly property bool keeps: !eraser && tool.length > 0 && style !== null // looks can be saved
@@ -313,7 +313,7 @@ Rectangle {
                     }
                     Item { width: Theme.sm; height: 1 }
                     Repeater {
-                        model: [{ direction: "ltr", icon: "arrow_right" }, { direction: "rtl", icon: "arrow_left" }]
+                        model: [{ direction: "ltr", icon: "text_direction_horizontal_ltr" }, { direction: "rtl", icon: "text_direction_horizontal_rtl" }]
                         delegate: OptionButton {
                             required property var modelData
                             single: false
@@ -581,7 +581,7 @@ Rectangle {
                     spacing: 2
                     LayoutMirroring.enabled: false
                     Repeater {
-                        model: [{ down: false, key: "comment.distributeAcross", icon: "arrow_autofit_width" }, { down: true, key: "comment.distributeDown", icon: "arrow_autofit_height" }]
+                        model: [{ down: false, key: "comment.distributeAcross", icon: "align_space_evenly_horizontal" }, { down: true, key: "comment.distributeDown", icon: "align_space_evenly_vertical" }]
                         delegate: ArrangeButton {
                             required property var modelData
                             enabled: panel.info.movable > 2 && panel.info.page >= 0

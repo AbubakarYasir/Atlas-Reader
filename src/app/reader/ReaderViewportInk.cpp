@@ -67,7 +67,8 @@ bool isTextMarkupTool(int tool) { return tool >= ReaderViewport::HighlightTool &
 bool madeBy(int tool, const Annotation& a) {
     switch (tool) {
     case ReaderViewport::PencilTool:
-    case ReaderViewport::MarkerTool: return a.kind == Kind::ink;
+    case ReaderViewport::MarkerTool: return a.kind == Kind::ink && !isArc(a);
+    case ReaderViewport::ArcTool: return isArc(a);
     case ReaderViewport::HighlightTool:
     case ReaderViewport::AreaHighlightTool: return a.kind == Kind::highlight;
     case ReaderViewport::UnderlineTool: return a.kind == Kind::underline;
@@ -1127,6 +1128,10 @@ void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifier
         shape = styled(tool == ArrowTool ? Kind::arrow : Kind::line, gesturePage_);
         shape.from = a;
         shape.to = b;
+    } else if (tool == ArcTool) {
+        shape = styled(Kind::ink, gesturePage_);
+        shape.subject = arcSubject;
+        shape.strokes = {arcBetween(gestureStart_, b)};
     } else if (tool == CalloutTool) { // the box opens away from what it points at
         const double wide = std::min(1.0, clickedBox.width / size.width);
         const double tall = std::min(1.0, clickedBox.height / size.height);

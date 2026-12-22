@@ -51,7 +51,7 @@ QString knownRightPanel(const QString& panel) {
 
 constexpr const char* styledTools[] = {"pencil",  "marker",    "highlight", "underline", "strikeout", "squiggly",
                                        "line",    "arrow",     "rectangle", "ellipse",   "polygon",   "polyline",
-                                       "cloud",   "note",      "typewriter", "textbox",  "callout",   "areaHighlight"};
+                                       "cloud",   "note",      "typewriter", "textbox",  "callout",   "areaHighlight", "arc"};
 
 // `changes` over `style`; what is missing or makes no sense is left as it was.
 QVariantMap changedStyle(const QString& tool, const QVariantMap& style, const QVariantMap& changes) {

@@ -62,7 +62,8 @@ TextArea {
         implicitHeight: implicitWidth
         iconSize: 14
         cornerRadius: 2
-        iconName: "arrow_reply"
+        iconName: "send"
+        mirrorIcon: true
         text: I18n.t("comment.send")
         shortcutHint: "Ctrl+Enter"
         onClicked: field.send()

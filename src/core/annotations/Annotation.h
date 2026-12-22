@@ -230,6 +230,11 @@ void nameLine(Annotation& annotation) noexcept;
 // Stable machine names ("ink", "highlight", …) for storage and export.
 [[nodiscard]] const char* kindName(Kind kind) noexcept;
 // The kind as the reader knows it: kindName(), but "textbox", "callout" and "cloud" by name.
+// PDF has no arc: it is a drawn line that is called one, as the subject other programs show.
+inline constexpr const char* arcSubject = "Arc";
+[[nodiscard]] bool isArc(const Annotation& annotation) noexcept;
+// A quarter of an oval that leaves `from` level and comes to `to` upright.
+[[nodiscard]] Stroke arcBetween(Point from, Point to);
 [[nodiscard]] const char* shownKindName(const Annotation& annotation) noexcept;
 [[nodiscard]] bool kindFromName(const std::string& name, Kind& kind) noexcept;
 

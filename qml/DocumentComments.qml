@@ -41,9 +41,9 @@ Item {
         id: comments
         document: annotations
         onMarkedTextNeeded: (ids) => hub.view.requestMarkedText(ids)
-        onExportFinished: (error, target) => {
+        onExportFinished: (error, target, leftOut) => {
             const file = decodeURIComponent(String(target).split(/[\\/]/).pop())
-            if (error.length === 0) hub.say(I18n.t("comments.exported", file))
+            if (error.length === 0) hub.say(leftOut > 0 ? I18n.t("comments.exportedSome", file, leftOut) : I18n.t("comments.exported", file))
             else hub.warn(I18n.t("comments.exportError." + error))
         }
     }
@@ -76,6 +76,7 @@ Item {
     Binding { target: hub.view; property: "penPressure"; value: preferences.penPressure }
     Binding { target: hub.view; property: "pressureResponse"; value: preferences.pressureResponse }
     Binding { target: hub.view; property: "steadyPen"; value: preferences.steadyPen }
+    Binding { target: hub.view; property: "penButton"; value: preferences.penButton }
     Connections { target: preferences; function onToolStylesChanged() { hub.useStyle(CommentTools.styleOf(hub.view.tool)) } }
     Connections {
         target: hub.view
@@ -140,7 +141,7 @@ Item {
         const folder = "file:///" + sourcePath.replace(/[\\/][^\\/]*$/, "").replace(/^\/+/, "")
         exportFile.currentFolder = folder
         exportFile.selectedFile = folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-                                  + (highlightsOnly ? ".txt" : ".atlas-comments.json")
+                                  + (highlightsOnly ? ".txt" : ".fdf")
         exportFile.open()
     }
     FileDialog {
@@ -150,14 +151,16 @@ Item {
         title: highlights ? I18n.t("comments.exportHighlights") : I18n.t("comments.export")
         fileMode: FileDialog.SaveFile
         nameFilters: highlights ? [I18n.t("comments.filterText") + " (*.txt)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
-                                : [I18n.t("comments.filterJson") + " (*.atlas-comments.json *.json)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
+                                : [I18n.t("comments.filterFdf") + " (*.fdf)", I18n.t("comments.filterXfdf") + " (*.xfdf)",
+                                   I18n.t("comments.filterJson") + " (*.atlas-comments.json *.json)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
+        defaultSuffix: highlights ? "txt" : "fdf" // Windows then changes it with the type chosen
         onAccepted: hub.exportTo(selectedFile, scope)
     }
     function exportTo(file, scope) {
         const name = String(file).toLowerCase()
         const names = {}
         for (const kind in CommentTools.kinds) names[kind] = I18n.t(CommentTools.kinds[kind].key)
-        comments.exportTo(file, name.endsWith(".md") ? "markdown" : name.endsWith(".txt") ? "text" : "json", scope, {
+        comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf" })[name.split(".").pop()] || "json", scope, {
             title: documentTitle, pageCount: view.pageCount, pageLabels: pageLabels, kindNames: names,
             pageHeading: I18n.t("comments.page", "%1"), withText: copyAllowed
         })
@@ -211,6 +214,11 @@ Item {
             iconName: "copy"
             text: I18n.t("comment.copyText")
             onTriggered: hub.copyMarkedText(menu.about.id)
+        }
+        AtlasMenuItem {
+            applies: menu.about.editable === true && annotations.canEdit && !menu.isMark && (menu.about.replyTo || "").length === 0
+            text: I18n.t("comment.duplicate")
+            onTriggered: { hub.view.selectAnnotation(menu.about.id, false); annotations.duplicateSelected(); hub.view.forceActiveFocus() }
         }
         AtlasMenuItem {
             iconName: "comment"

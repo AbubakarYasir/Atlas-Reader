@@ -1,9 +1,13 @@
 #pragma once
 
 // Page thumbnails for the Pages panel (N4.4), served to QML as
-// "image://atlasthumb/<sessionId>/<revision>/<page>/<readingColors>".
+// "image://atlasthumb/<sessionId>/<revision>/<page>/<readingColors>/<comments>", where
+// <comments> is what ReaderViewport::pagePicture() gave: 0, or the number of what Atlas
+// draws on that page (its comments that are not in the PDF as they are now).
 // Rendering runs on one background thread; documents are opened from an
 // in-memory copy so the file is never locked, exactly like the viewport.
+
+#include "core/annotations/PagePaint.h"
 
 #include <QHash>
 #include <QMutex>
@@ -25,6 +29,9 @@ public:
         quint64 revision{};
     };
     struct Document;
+
+    // GUI thread: a number for `paint`, good while the caller keeps it.
+    [[nodiscard]] static quint64 offer(const std::shared_ptr<const annotations::PagePaint>& paint);
 
     PageThumbnailProvider();
     ~PageThumbnailProvider() override;

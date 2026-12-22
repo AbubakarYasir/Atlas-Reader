@@ -4,6 +4,8 @@ Status: **Implemented** (N6.4). Machine-readable schema: [atlas-comments.schema.
 
 Every comment of a book, or the selected ones, with its place and look. Atlas writes this file and does not read it back yet.
 
+To take comments to another PDF program, export **FDF** or **XFDF** instead: the same objects a save writes into the PDF, with the drawing of each comment in the FDF. Comments of kind `other` cannot go into those two, and Atlas says how many were left out.
+
 ## File
 
 UTF-8 JSON, one object:

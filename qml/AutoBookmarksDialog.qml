@@ -324,7 +324,6 @@ DialogWindow {
         RowLayout {
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
@@ -332,6 +331,7 @@ DialogWindow {
                 text: I18n.t("autoBookmarks.create", dialog.chosen)
                 onClicked: dialog.create()
             }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

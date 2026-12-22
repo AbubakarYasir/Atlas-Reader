@@ -53,6 +53,7 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::OpenHandCursor);
+    connect(this, &QQuickItem::activeFocusChanged, this, [this] { if (linkFocus_) update(); });
     setClip(true);
     edgeTimer_.setInterval(16);
     connect(&edgeTimer_, &QTimer::timeout, this, [this] {
@@ -558,6 +559,7 @@ void ReaderViewport::openDocument() {
     hasText_ = true;
     textReady_ = false;
     links_.clear();
+    dropLinkFocus();
     linksRequested_.clear();
     emit textInfoChanged();
     emit hasTextChanged();
@@ -581,6 +583,7 @@ void ReaderViewport::openDocument() {
     endGesture(false);
     ticketPaints_.clear();
     paints_.clear();
+    pictures_.clear();
     lastDrawing_.clear();
     queueTextureRelease(cache_.clear());
     QMetaObject::invokeMethod(worker_, "open", Qt::QueuedConnection,
@@ -601,6 +604,7 @@ void ReaderViewport::refreshDocument(quint64 revision) {
     scheduler_.reset();
     ticketPaints_.clear();
     paints_.clear();
+    pictures_.clear();
     emit documentRevisionChanged();
 }
 
@@ -922,7 +926,8 @@ bool ReaderViewport::escape() {
         endGesture(false);
         return true;
     }
-    bool ended = false;
+    bool ended = linkFocus_.has_value();
+    dropLinkFocus();
     if (annotations_ && !annotations_->selected().empty()) {
         annotations_->clearSelection();
         ended = true;
@@ -956,7 +961,11 @@ void ReaderViewport::openMenuByKey() {
         emit hoveredLinkChanged();
     }
     QPointF at = boundingRect().center();
-    if (!selection_.empty() && !selection_.back().rects.isEmpty()) {
+    if (linkFocus_) {
+        hoveredLink_ = focusedLink(); // the menu is about this link
+        emit hoveredLinkChanged();
+        at = linkPlace(*linkFocus_).bottomLeft();
+    } else if (!selection_.empty() && !selection_.back().rects.isEmpty()) {
         const int page = selection_.back().page;
         const QRectF last = selection_.back().rects.last().toRectF();
         const auto size = pageSize(static_cast<std::size_t>(page));
@@ -988,6 +997,16 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     }
     if (event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && shift)) {
         openMenuByKey();
+        event->accept();
+        return;
+    }
+    // Tab goes through the links in view, then on to the rest of the window.
+    if ((event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) && !ctrl && focusNextLink(event->key() == Qt::Key_Tab ? 1 : -1)) {
+        event->accept();
+        return;
+    }
+    if (linkFocus_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        followLink(QVariantMap{linkFocus_->link});
         event->accept();
         return;
     }
@@ -1247,8 +1266,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         const QRectF rect{std::round(r.x + dx), std::round(r.y + dy), std::round(r.width),
                           std::round(r.height)};
 
-        auto* shadow = new QSGSimpleRectNode(rect.adjusted(-1, 0, 1, 2), pageShadowColor_);
-        root->appendChildNode(shadow);
+        appendPageShadow(root, rect, pageShadowColor_);
         auto* paper = new QSGSimpleRectNode(rect, pageColor_);
         root->appendChildNode(paper);
 
@@ -1317,7 +1335,27 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         addRect({b.left(), b.top(), 1, b.height()}, edge);
         addRect({b.right() - 1, b.top(), 1, b.height()}, edge);
     }
+    if (linkFocus_ && hasActiveFocus() && linkFocus_->page >= static_cast<int>(band->first) && linkFocus_->page <= static_cast<int>(band->last)) {
+        // White around black: seen on every paper.
+        const auto ring = [&](const QRectF& r, qreal thick, const QColor& color) {
+            addRect({r.left(), r.top(), r.width(), thick}, color);
+            addRect({r.left(), r.bottom() - thick, r.width(), thick}, color);
+            addRect({r.left(), r.top() + thick, thick, r.height() - 2 * thick}, color);
+            addRect({r.right() - thick, r.top() + thick, thick, r.height() - 2 * thick}, color);
+        };
+        const QRectF place = linkPlace(*linkFocus_).adjusted(-3, -3, 3, 3);
+        ring(place.adjusted(-1, -1, 1, 1), 1, Qt::white);
+        ring(place, 2, Qt::black);
+    }
     return root;
+}
+
+// Soft at the sides and below, as if the page lay just above the desk.
+void ReaderViewport::appendPageShadow(QSGNode* root, const QRectF& page, const QColor& color) {
+    if (color.alpha() == 0) return;
+    QColor part = color;
+    part.setAlpha(std::max(1, color.alpha() / 3));
+    for (const int out : {3, 2, 1}) root->appendChildNode(new QSGSimpleRectNode(page.adjusted(-out, 1 - out, out, out + 1), part));
 }
 
 } // namespace atlas::app

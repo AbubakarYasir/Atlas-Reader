@@ -10,8 +10,20 @@ Rectangle {
     id: panel
 
     required property var view          // ReaderViewport
+    required property var bookmarks    // BookmarkModel
+    required property var comments     // CommentsModel
     property bool canMark: false       // the results can be highlighted
     signal markRequested()
+    signal bookmarkChosen(var found)
+    signal commentChosen(string id)
+
+    // The list is one: bookmarks and comments first, then the text down the book.
+    readonly property int extras: view.searchExtras.length
+    property int extra: -1             // the bookmark or comment last opened from the list
+    readonly property int shown: extra >= 0 ? extra : view.searchIndex >= 0 ? view.searchIndex + extras : -1
+    readonly property int found: view.searchHits.length + extras
+    property int seenIndex: -1
+    property string seenQuery: ""
     signal closeRequested()
 
     function focusField(text) {
@@ -21,12 +33,37 @@ Rectangle {
     }
     function run() {
         view.find(field.text, preferences.searchMatchCase, preferences.searchWholeWords)
+        gather()
+    }
+    onVisibleChanged: if (visible && view.searchQuery !== seenQuery) gather()
+    function gather() {
+        const words = seenQuery = view.searchQuery
+        const how = [words, preferences.searchMatchCase, preferences.searchWholeWords]
+        extra = -1
+        view.searchExtras = (preferences.searchBookmarks ? bookmarks.searchBookmarks(...how) : [])
+            .concat(preferences.searchComments ? comments.searchComments(...how) : [])
+    }
+    function show(index) {
+        if (index < 0) return
+        if (index >= extras) { extra = -1; view.showSearchHit(index - extras); return }
+        const one = view.searchExtras[index]
+        extra = index
+        if (one.source === "bookmark") bookmarkChosen(one)
+        else commentChosen(one.id)
     }
 
     color: Theme.panel
     Keys.onEscapePressed: closeRequested() // the field clears its text first
     Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
 
+    Connections {
+        target: panel.view
+        function onSearchChanged() {
+            if (panel.view.searchIndex !== panel.seenIndex) panel.extra = -1 // F3 went on through the text
+            panel.seenIndex = panel.view.searchIndex
+            if (panel.visible && panel.view.searchQuery !== panel.seenQuery) panel.gather() // searched from the Find bar
+        }
+    }
     Connections {
         target: preferences
         function onSearchOptionsChanged() { if (panel.visible && field.text.trim().length > 0) panel.run() }
@@ -87,6 +124,20 @@ Rectangle {
                 font.pixelSize: Theme.fontCaption
                 padding: 2
             }
+            AtlasCheckBox {
+                text: I18n.t("find.bookmarks")
+                checked: preferences.searchBookmarks
+                onToggled: preferences.searchBookmarks = checked
+                font.pixelSize: Theme.fontCaption
+                padding: 2
+            }
+            AtlasCheckBox {
+                text: I18n.t("find.comments")
+                checked: preferences.searchComments
+                onToggled: preferences.searchComments = checked
+                font.pixelSize: Theme.fontCaption
+                padding: 2
+            }
         }
         AtlasButton {
             Layout.alignment: Qt.AlignRight
@@ -116,9 +167,9 @@ Rectangle {
             visible: panel.view.searchQuery.length > 0
             onTextChanged: (text) => { if (visible && !panel.view.searching) Accessible.announce(text, Accessible.Polite) }
             text: panel.view.searching
-                ? I18n.t("find.progress", panel.view.searchHits.length, Math.round(panel.view.searchProgress * 100))
-                : panel.view.searchHits.length === 0 ? I18n.t("find.noResults")
-                : I18n.t("find.total", panel.view.searchHits.length)
+                ? I18n.t("find.progress", panel.found, Math.round(panel.view.searchProgress * 100))
+                : panel.found === 0 ? I18n.t("find.noResults")
+                : I18n.t("find.total", panel.found)
             color: Theme.muted
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontCaption
@@ -149,14 +200,14 @@ Rectangle {
             clip: true
             activeFocusOnTab: true
             keyNavigationEnabled: true
-            model: panel.view.searchHits
-            currentIndex: panel.view.searchIndex
+            model: panel.view.searchResults
+            currentIndex: panel.shown
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
             ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("find.results")
-            Keys.onReturnPressed: panel.view.showSearchHit(currentIndex)
-            Keys.onEnterPressed: panel.view.showSearchHit(currentIndex)
+            Keys.onReturnPressed: panel.show(currentIndex)
+            Keys.onEnterPressed: panel.show(currentIndex)
 
             delegate: AbstractButton {
                 id: hitRow
@@ -167,14 +218,29 @@ Rectangle {
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.before + modelData.match + modelData.after
-                Accessible.selected: index === panel.view.searchIndex
-                onClicked: panel.view.showSearchHit(index)
+                readonly property string source: modelData.source || "" // "" is the text of the page
+                Accessible.name: (source.length > 0 ? sourceIcon.where + ", " : "") + modelData.before + modelData.match + modelData.after
+                Accessible.selected: index === panel.shown
+                onClicked: panel.show(index)
+                IconImage {
+                    id: sourceIcon
+                    readonly property string where: hitRow.source === "bookmark" ? I18n.t("find.inBookmark") : I18n.t("find.inComment")
+                    visible: hitRow.source.length > 0
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.md
+                    anchors.top: parent.top
+                    anchors.topMargin: 5
+                    width: 16
+                    height: 16
+                    sourceSize: Qt.size(16, 16)
+                    source: Theme.icon(hitRow.source === "bookmark" ? "bookmark" : "note")
+                    color: Theme.ink
+                }
                 background: Rectangle {
-                    color: hitRow.index === panel.view.searchIndex ? Theme.selectedRow : hitRow.down ? Theme.pressed : hitRow.hovered ? Theme.hover : "transparent"
+                    color: hitRow.index === panel.shown ? Theme.selectedRow : hitRow.down ? Theme.pressed : hitRow.hovered ? Theme.hover : "transparent"
                     // Where the arrow keys are; Enter goes there.
                     readonly property bool ringed: list.activeFocus && hitRow.ListView.isCurrentItem && atlasAccessibility.keyboardInUse
-                    border.width: Theme.markWidth(ringed, hitRow.index === panel.view.searchIndex, hitRow.hovered)
+                    border.width: Theme.markWidth(ringed, hitRow.index === panel.shown, hitRow.hovered)
                     border.color: Theme.markColor(ringed)
                 }
                 Text {
@@ -183,7 +249,7 @@ Rectangle {
                     anchors.rightMargin: Theme.scrollBar + 2
                     anchors.top: parent.top
                     anchors.topMargin: 5
-                    text: I18n.t("find.pageShort", I18n.isolate(AppState.pageLabel(panel.view, hitRow.modelData.page + 1)))
+                    text: hitRow.modelData.page < 0 ? "" : I18n.t("find.pageShort", I18n.isolate(AppState.pageLabel(panel.view, hitRow.modelData.page + 1)))
                     color: Theme.muted
                     font.pixelSize: Theme.fontCaption
                 }
@@ -193,9 +259,10 @@ Rectangle {
                     // joiner on both sides keeps Arabic and Urdu letters connected.
                     readonly property string joinBefore: hitRow.modelData.joinsBefore ? "\u200D" : ""
                     readonly property string joinAfter: hitRow.modelData.joinsAfter ? "\u200D" : ""
+                    readonly property real textStart: Theme.md + (hitRow.source.length > 0 ? sourceIcon.width + Theme.xs : 0)
                     // the page number sits on the trailing side in either direction
-                    leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.scrollBar + Theme.sm : Theme.md
-                    rightPadding: hitRow.mirrored ? Theme.md : pageNumber.implicitWidth + Theme.scrollBar + Theme.sm
+                    leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.scrollBar + Theme.sm : textStart
+                    rightPadding: hitRow.mirrored ? textStart : pageNumber.implicitWidth + Theme.scrollBar + Theme.sm
                     topPadding: 5
                     bottomPadding: 5
                     textFormat: Text.StyledText

@@ -10,6 +10,7 @@
 // `editable` false, so opening it in Atlas can never flatten its look.
 
 #include "core/annotations/Annotation.h"
+#include "core/annotations/PageGeometry.h"
 
 #include <QByteArray>
 #include <QJsonObject>
@@ -26,6 +27,7 @@ struct PdfAnnotations final {
     QString error;       // stable reason when !ok: "qpdfUnavailable", "unreadable", "pageGeometry"
     std::string fileId;  // the permanent half of the trailer's /ID in hex, or empty
     std::uint32_t pageCount{};
+    std::vector<annotations::PageFrame> frames; // one for each page
     // Embedded, in page then drawing order; `id` is empty until Atlas knows them.
     std::vector<annotations::Annotation> annotations;
 };

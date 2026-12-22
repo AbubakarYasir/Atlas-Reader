@@ -30,7 +30,7 @@ void prepareModule(const QDir& dir) {
     const QDir source(QStringLiteral(ATLAS_QML_DIR));
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\n";
     require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
-    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton")}) {
+    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
@@ -50,10 +50,18 @@ ApplicationWindow {
     property int clicks: 0
     property var buttons: [icon, large, small]
     property alias page: page
+    property alias paper: paper
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
         RibbonButton { id: large; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
+        Item {
+            id: paper
+            property real zoom: 1
+            function pinch(factor, x, y, dx, dy) { zoom *= factor }
+            width: 200; height: 200
+            PagePinch { view: paper }
+        }
         RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
     }
 }
@@ -99,6 +107,16 @@ int main(int argc, char** argv) {
                 require(object->property("clicks").toInt() == ++clicks, name + ": the keyboard presses it once.");
             }
         }
+        // Two fingers going apart on the page zoom it.
+        auto* paper = object->property("paper").value<QQuickItem*>();
+        const std::unique_ptr<QPointingDevice> screen{QTest::createTouchDevice()};
+        const QPoint middle = paper->mapToScene({100, 100}).toPoint();
+        QTest::touchEvent(window, screen.get()).press(0, middle - QPoint{20, 0}, window).press(1, middle + QPoint{20, 0}, window);
+        for (int out = 25; out <= 80; out += 5)
+            QTest::touchEvent(window, screen.get()).move(0, middle - QPoint{out, 0}, window).move(1, middle + QPoint{out, 0}, window);
+        QTest::touchEvent(window, screen.get()).release(0, middle - QPoint{80, 0}, window).release(1, middle + QPoint{80, 0}, window);
+        require(paper->property("zoom").toDouble() > 1.5, "Two fingers zoom the page.");
+
         std::cout << "Button state tests passed\n";
         return 0;
     } catch (const std::exception& error) {

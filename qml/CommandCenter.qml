@@ -143,7 +143,7 @@ Item {
         if (center.bookmarks) {
             for (const b of center.bookmarks.findBookmarks(field.text, 6)) {
                 rows.push({ kind: "bookmark", title: b.title, detail: b.breadcrumb, icon: "bookmark",
-                            enabled: b.page >= 0, payload: b })
+                            enabled: true, payload: b })
             }
         }
         results = rows

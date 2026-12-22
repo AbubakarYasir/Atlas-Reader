@@ -1,6 +1,9 @@
 #pragma once
 
+#include "core/reader/TextSearch.h"
+
 #include <QString>
+#include <QVariantMap>
 
 namespace atlas::app {
 
@@ -18,6 +21,11 @@ struct SearchSnippet {
 };
 
 [[nodiscard]] SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype length);
+
+// The same as {before, match, after, joinsBefore, joinsAfter} for the results list.
+[[nodiscard]] QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length);
+// Where `query` first is in `text`, as snippetMap; empty when it is not there.
+[[nodiscard]] QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options);
 
 // Display form of extracted text: plain letters instead of shaped Arabic forms,
 // without control, private-use and replacement characters, spaces collapsed.

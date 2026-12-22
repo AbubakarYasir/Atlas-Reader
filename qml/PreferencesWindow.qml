@@ -61,7 +61,7 @@ ApplicationWindow {
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes",
           settings: ["prefs.commenting.keepTool", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
-          settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady"] },
+          settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
           settings: ["skins.mode", "skins.lightTheme", "skins.themeColor"] },
         { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night",
@@ -117,6 +117,7 @@ ApplicationWindow {
         property bool penPressure
         property int pressureResponse
         property bool steadyPen
+        property int penButton
         property bool hasHistory
         property bool historyCleared
     }
@@ -146,6 +147,7 @@ ApplicationWindow {
         draft.penPressure = preferences.penPressure
         draft.pressureResponse = preferences.pressureResponse
         draft.steadyPen = preferences.steadyPen
+        draft.penButton = preferences.penButton
         draft.historyCleared = false
         draft.hasHistory = preferences.hasHistory()
     }
@@ -174,6 +176,7 @@ ApplicationWindow {
         || draft.penPressure !== preferences.penPressure
         || draft.pressureResponse !== preferences.pressureResponse
         || draft.steadyPen !== preferences.steadyPen
+        || draft.penButton !== preferences.penButton
     function apply() {
         readerController.restoreEnabled = draft.restoreSession
         preferences.touchMode = draft.touchMode
@@ -199,6 +202,7 @@ ApplicationWindow {
         preferences.penPressure = draft.penPressure
         preferences.pressureResponse = draft.pressureResponse
         preferences.steadyPen = draft.steadyPen
+        preferences.penButton = draft.penButton
         preferences.language = draft.language   // last: the window redraws in the new language
         load()
     }
@@ -685,6 +689,20 @@ ApplicationWindow {
                                         onClicked: draft.pressureResponse = index
                                     }
                                 }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.tablet.button")
+                                Repeater {
+                                    model: ["prefs.tablet.button.menu", "comment.eraser", "comment.lasso"]
+                                    delegate: AtlasRadioButton {
+                                        required property int index
+                                        required property string modelData
+                                        text: I18n.t(modelData)
+                                        checked: draft.penButton === index
+                                        onClicked: draft.penButton = index
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.tablet.buttonHint") }
                             }
                         }
                     }

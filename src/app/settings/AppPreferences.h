@@ -37,6 +37,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int defaultReadingDirection READ defaultReadingDirection WRITE setDefaultReadingDirection NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool rememberPosition READ rememberPosition WRITE setRememberPosition NOTIFY readingDefaultsChanged)
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
+    Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
+    Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
     Q_PROPERTY(QStringList pinnedFiles READ pinnedFiles NOTIFY recentFilesChanged)
     // N5.3 Preferences → Identity: who you are, for notes, bookmarks and exports
@@ -57,6 +59,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool penPressure READ penPressure WRITE setPenPressure NOTIFY commentingChanged)
     Q_PROPERTY(int pressureResponse READ pressureResponse WRITE setPressureResponse NOTIFY commentingChanged) // 0 soft, 1 medium, 2 hard
     Q_PROPERTY(bool steadyPen READ steadyPen WRITE setSteadyPen NOTIFY commentingChanged)
+    // The button on the side of the pen: 0 right-click, 1 eraser, 2 lasso.
+    Q_PROPERTY(int penButton READ penButton WRITE setPenButton NOTIFY commentingChanged)
     Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     // ADR-0011: the welcome dialog was shown once; updates are checked only
     // when asked unless the user turned on automatic checks (off by default).
@@ -121,6 +125,10 @@ public:
     void setRememberPosition(bool value);
     [[nodiscard]] bool searchMatchCase() const { return searchMatchCase_; }
     void setSearchMatchCase(bool value);
+    [[nodiscard]] bool searchBookmarks() const { return searchBookmarks_; }
+    void setSearchBookmarks(bool value);
+    [[nodiscard]] bool searchComments() const { return searchComments_; }
+    void setSearchComments(bool value);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
     [[nodiscard]] QString identityName() const { return identityName_; }
@@ -158,6 +166,8 @@ public:
     void setPenPressure(bool on) { setCommenting(penPressure_, on); }
     [[nodiscard]] int pressureResponse() const { return pressureResponse_; }
     void setPressureResponse(int response);
+    [[nodiscard]] int penButton() const { return penButton_; }
+    void setPenButton(int choice) { setCommenting(penButton_, std::clamp(choice, 0, 2)); }
     [[nodiscard]] bool steadyPen() const { return steadyPen_; }
     void setSteadyPen(bool on) { setCommenting(steadyPen_, on); }
     [[nodiscard]] QStringList pinnedFiles() const { return pinnedFiles_; }
@@ -243,6 +253,8 @@ private:
     bool rememberPosition_{true};
     bool searchMatchCase_{};
     bool searchWholeWords_{};
+    bool searchBookmarks_{};
+    bool searchComments_{};
     QString identityName_;
     QString identityOrganization_;
     QString identityEmail_;
@@ -256,6 +268,7 @@ private:
     bool penPressure_{true};
     int pressureResponse_{1};
     bool steadyPen_{};
+    int penButton_{};
     QStringList pinnedFiles_;
     bool welcomeShown_{};
     int updateCheckDays_{3};

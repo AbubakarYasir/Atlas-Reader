@@ -102,7 +102,6 @@ DialogWindow {
             id: footer
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
@@ -111,6 +110,7 @@ DialogWindow {
                 enabled: !dialog.current.refusal || (dialog.current.refusal === "nothingToSave" && (dialog.mode !== "save" || dialog.commentWork || dialog.bookmarks.hiddenCount > 0))
                 onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.mode) }
             }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

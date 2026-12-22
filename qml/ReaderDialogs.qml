@@ -111,8 +111,8 @@ Item {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: zoomDialog.close() }
-                AtlasButton { kind: "primary"; text: I18n.t("prefs.ok"); onClicked: zoomDialog.apply() }
+                AtlasButton { kind: "primary"; Layout.minimumWidth: 88; text: I18n.t("prefs.ok"); onClicked: zoomDialog.apply() }
+                AtlasButton { Layout.minimumWidth: 88; text: I18n.t("prefs.cancel"); onClicked: zoomDialog.close() }
             }
         }
     }
@@ -205,12 +205,6 @@ Item {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 AtlasButton {
-                    iconName: "copy"
-                    text: I18n.t("link.copy")
-                    onClicked: { readerController.copyText(linkDialog.url); linkDialog.close() }
-                }
-                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: linkDialog.close() }
-                AtlasButton {
                     kind: "primary"
                     iconName: "open"
                     text: I18n.t(linkDialog.email ? "link.emailOpen" : "link.open")
@@ -220,6 +214,12 @@ Item {
                         linkDialog.close()
                     }
                 }
+                AtlasButton {
+                    iconName: "copy"
+                    text: I18n.t("link.copy")
+                    onClicked: { readerController.copyText(linkDialog.url); linkDialog.close() }
+                }
+                AtlasButton { text: I18n.t("prefs.cancel"); onClicked: linkDialog.close() }
             }
         }
     }
@@ -257,6 +257,12 @@ Item {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 AtlasButton {
+                    id: tryAgain
+                    kind: "primary"
+                    text: I18n.t("unstored.tryAgain")
+                    onClicked: { for (const tab of unstoredDialog.tabs) if (tab) tab.retryStore() }
+                }
+                AtlasButton {
                     text: I18n.t("unstored.close")
                     onClicked: {
                         const ids = unstoredDialog.tabs.filter(tab => tab).map(tab => tab.sessionId)
@@ -266,12 +272,6 @@ Item {
                     }
                 }
                 AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
-                AtlasButton {
-                    id: tryAgain
-                    kind: "primary"
-                    text: I18n.t("unstored.tryAgain")
-                    onClicked: { for (const tab of unstoredDialog.tabs) if (tab) tab.retryStore() }
-                }
             }
         }
     }

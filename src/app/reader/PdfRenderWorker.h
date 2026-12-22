@@ -18,6 +18,7 @@
 #include <QSizeF>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <unordered_set>
@@ -50,6 +51,12 @@ private:
 // Reading colours (0 Paper … 3 High contrast) applied to a rendered page
 // image (ARGB32 premultiplied). Rendering only; the PDF is never changed.
 void applyReadingColors(QImage& image, int readingColors);
+
+// The page on white paper, without the PDF's version of what `paint` changes. Null when
+// it cannot be drawn, or when `stop` says so.
+[[nodiscard]] QImage renderPage(QPdfDocument& document, int page, QSize pixels, int quarterTurns, const annotations::PagePaint* paint,
+                                const std::function<bool()>& stop = {});
+[[nodiscard]] PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int quarterTurns);
 
 class PdfRenderWorker final : public QObject {
     Q_OBJECT
@@ -86,8 +93,6 @@ signals:
     void renderFailed(quint64 ticket, quint64 documentRevision, int page);
 
 private:
-    [[nodiscard]] PageRaster rasterOf(int page, QSize pixels, int quarterTurns) const;
-
     std::shared_ptr<RenderCancellation> cancellation_;
     QByteArray bytes_;
     QBuffer buffer_;

@@ -259,6 +259,8 @@ add_library(atlas_reader_ui STATIC
     src/app/annotations/AnnotationService.h
     src/app/annotations/CommentExport.cpp
     src/app/annotations/CommentExport.h
+    src/app/annotations/CommentInterchange.cpp
+    src/app/annotations/CommentInterchange.h
     src/app/annotations/CommentsModel.cpp
     src/app/annotations/CommentsModel.h
     src/app/storage/ExportFile.cpp
@@ -336,7 +338,7 @@ set(ATLAS_QML_FILES
     qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/PagePinch.qml qml/BookmarkPropertiesDialog.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
 # A QML file left out of the list builds, and then the app does not start.
@@ -488,7 +490,7 @@ add_test(NAME atlas_core_smoke COMMAND atlas_core_smoke)
 
 # The real app opens each of these screens and closes again. Any interface error fails the test.
 foreach(screen IN ITEMS library reader menu:page bookmarks-menu comments-menu comments-textbox
-        search:a preferences bookmarks-export)
+        search:a preferences bookmarks-export bookmarks-properties)
     string(MAKE_C_IDENTIFIER ${screen} screen_name)
     set(screen_arguments --language en --quit-after-ms 3000
         --profile-directory ${CMAKE_CURRENT_BINARY_DIR}/app-start/${screen_name})

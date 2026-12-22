@@ -496,9 +496,11 @@ Rectangle {
     }
     // Command Center → bookmark: go there and show it in the panel.
     function goToBookmark(found) {
-        if (!tab.ready || found.page < 0) return
-        view.goToNormalized(found.page, found.fx, found.fy)
-        if (preferences.navPanel === "bookmarks") bookmarksPanel.select(bookmarkModel.reveal(found.nodeId))
+        if (!tab.ready) return
+        const row = bookmarkModel.reveal(found.nodeId)
+        if (row < 0) return // deleted since it was found
+        if (preferences.navPanel === "bookmarks") bookmarksPanel.select(row)
+        bookmarksPanel.go(row) // a page, a web address, another book ...
         view.forceActiveFocus()
     }
     function attachBookmarks() {
@@ -524,6 +526,7 @@ Rectangle {
         else if (action === "perf" && !tab.qaPerfRunning) { tab.qaPerfRunning = true; tab.qaPanelPerf(0) }
         else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanel.openMenu(1, 40, 60, null) }
         else if (action === "add") bookmarksPanel.addHere(false)
+        else if (action === "properties") bookmarksPanel.askProperties(0)
         else if (action === "autocreate") { autoBookmarks.qaCreate = true; openAutoBookmarks() }
         else if (action === "save") save()
         else if (action === "export") exportBookmarks()
@@ -810,6 +813,8 @@ Rectangle {
                     readingColors: preferences.readingColors
                     pageColor: Theme.readingPaper[preferences.readingColors]
                     pageShadowColor: Theme.pageShadow
+                    PagePinch { view: view }
+                    onFocusedLinkChanged: if (focusedLink.length > 0) Accessible.announce(focusedLink.startsWith("#") ? I18n.t("link.goTo", focusedLink.slice(1)) : focusedLink)
                     focus: tab.visible
                     Keys.onTabPressed: event => {
                         if (AppState.chromeHidden && !miniBar.shown) {
@@ -1037,7 +1042,11 @@ Rectangle {
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "search" && !AppState.chromeHidden
                 view: view
+                bookmarks: bookmarkModel
+                comments: hub.comments
                 canMark: hub.annotations.canEdit
+                onBookmarkChosen: (found) => tab.goToBookmark(found)
+                onCommentChosen: (id) => view.selectAnnotation(id, true)
                 onMarkRequested: hub.markHits()
                 onCloseRequested: tab.closeSearch()
             }

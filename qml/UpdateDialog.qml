@@ -105,11 +105,6 @@ DialogWindow {
                 onClicked: updates.check(true)
             }
             AtlasButton {
-                visible: dialog.phase === "available"
-                text: I18n.t("updates.later")
-                onClicked: dialog.close()
-            }
-            AtlasButton {
                 id: installButton
                 visible: dialog.phase === "available"
                 kind: "primary"
@@ -119,6 +114,11 @@ DialogWindow {
                     updates.downloadAndInstall()
                     if (!updates.canInstall) dialog.close()
                 }
+            }
+            AtlasButton {
+                visible: dialog.phase === "available"
+                text: I18n.t("updates.later")
+                onClicked: dialog.close()
             }
             AtlasButton {
                 visible: dialog.phase === "checking" || dialog.phase === "downloading"

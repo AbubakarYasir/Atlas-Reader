@@ -208,7 +208,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
 | Symbols | Symbols, Numbers, Letters, TickMark (previous/next) | Track D |
-| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Export (JSON/Markdown + FDF/XFDF), show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text N6 · Summarize Track D · FDF via e-mail Track I |
+| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Export (FDF, XFDF, JSON, Markdown), show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · Summarize Track D · FDF via e-mail Track I |
 | Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties, set as default N6 · status, checkmark, labels Track I |
 | Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
 
@@ -224,7 +224,7 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
 | Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order. Status and checkmark wait for the review features. |
 | Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
-| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same, but Keep Tool Selected is not grey |
+| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
 | Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same without rotation, which the ink model does not have |
 | Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
 | Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | One click and back to Hand. The typing box opens beside the note on the page |
@@ -254,8 +254,8 @@ there. The others come from the source only. Nothing was tried with a pen or by 
 |---|---|---|
 | Selected text (used) | A small bar opens at the pointer with copy, highlight, underline and strikethrough. It covers the next lines. Its highlight takes the text tool's own colour, black at first, so it blacked out the line | The same bar, placed clear of the selected lines. Highlight always uses the highlighter's colour. The result is real PDF markup, one undo for all lines |
 | Highlighter (used) | Multiplied over the page, no pressure | The same, so the text under it stays black |
-| Touch while writing | Palm rejection is off until found in Preferences. It then blocks touch for one second after the pen | On from the start. Pen writes, fingers move and zoom the page |
-| Pen eraser end and buttons | The eraser end erases; a held button holds another tool | The same. The earlier tool returns when released |
+| Touch while writing | Palm rejection is off until found in Preferences. It then blocks touch for one second after the pen | On from the start. Pen writes, one finger moves the page and two zoom it |
+| Pen eraser end and buttons | The eraser end erases; a held button holds another tool | The same. The earlier tool returns when released. Preferences → Tablet: the button is a right-click, the eraser or Lasso Select |
 | Eraser (used) | Cuts strokes while moving. One drag is one undo. A quick drag across two lines cut one and missed the other | The same, but the whole path between two pointer positions erases, so no stroke is missed |
 | Pointer | The eraser shows its size. Users report it too large or missing at some zoom levels | True size at every zoom |
 | Shapes | Shift keeps sides equal, Ctrl draws from the centre, turning snaps every 15 degrees | The same, shown while drawing |
@@ -344,7 +344,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · Foxit XML bookmark exchange after round-trip fixtures |
 | Outline / document bookmarks (read) | Done (N4.5) |
 | Comments | N6 |
-| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5) · include bookmarks/comments N6 · save results Track H |
+| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5), include bookmarks and comments (N6.4; they come first in the list) · save results Track H |
 | Attachments | Track D (read and save copy first) |
 | Layers (show/hide, list for all/visible pages, reset, print/export overrides, import, merge, flatten) | Track D (view first) |
 | Signatures | Status panel Done (N5.3 slice 3: fields, signed/empty, page, certified) · Track F (validation) |
@@ -362,7 +362,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
 | Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |
-| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space |
+| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Properties holds the name, notes and tags |
 | Book in the Library (open, favorites, copy path, open folder) | Implemented N6 (Atlas only) |
 | Any field that can be typed in (undo, redo, cut, copy, paste, delete, select all) | Implemented N6 |
 | Zoom list (1%–6400%, fit options, Zoom To) | Done (N4.4) |

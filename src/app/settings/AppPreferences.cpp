@@ -118,12 +118,15 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     penPressure_ = settings.value(QStringLiteral("penPressure"), true).toBool();
     pressureResponse_ = std::clamp(settings.value(QStringLiteral("pressureResponse"), 1).toInt(), 0, 2);
     steadyPen_ = settings.value(QStringLiteral("steadyPen"), false).toBool();
+    penButton_ = std::clamp(settings.value(QStringLiteral("penButton"), 0).toInt(), 0, 2);
     defaultPageDisplay_ = std::clamp(settings.value(QStringLiteral("defaultPageDisplay"), 1).toInt(), 0, 3);
     defaultZoom_ = std::clamp(settings.value(QStringLiteral("defaultZoom"), 0).toInt(), 0, 2);
     defaultReadingDirection_ = std::clamp(settings.value(QStringLiteral("defaultReadingDirection"), 0).toInt(), 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
+    searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
+    searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
     identityName_ = settings.value(QStringLiteral("identityName")).toString();
     identityOrganization_ = settings.value(QStringLiteral("identityOrganization")).toString();
     identityEmail_ = settings.value(QStringLiteral("identityEmail")).toString();
@@ -378,6 +381,20 @@ void AppPreferences::setSearchWholeWords(bool value) {
     emit searchOptionsChanged();
 }
 
+void AppPreferences::setSearchBookmarks(bool value) {
+    if (value == searchBookmarks_) return;
+    searchBookmarks_ = value;
+    save();
+    emit searchOptionsChanged();
+}
+
+void AppPreferences::setSearchComments(bool value) {
+    if (value == searchComments_) return;
+    searchComments_ = value;
+    save();
+    emit searchOptionsChanged();
+}
+
 // Identity text is kept exactly as typed (any script; nothing trimmed), but
 // capped so a pasted document cannot bloat the settings file.
 void AppPreferences::setIdentityName(const QString& value) {
@@ -563,12 +580,15 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("penPressure"), penPressure_);
     settings.setValue(QStringLiteral("pressureResponse"), pressureResponse_);
     settings.setValue(QStringLiteral("steadyPen"), steadyPen_);
+    settings.setValue(QStringLiteral("penButton"), penButton_);
     settings.setValue(QStringLiteral("defaultPageDisplay"), defaultPageDisplay_);
     settings.setValue(QStringLiteral("defaultZoom"), defaultZoom_);
     settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);
     settings.setValue(QStringLiteral("searchWholeWords"), searchWholeWords_);
+    settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
+    settings.setValue(QStringLiteral("searchComments"), searchComments_);
     settings.setValue(QStringLiteral("identityName"), identityName_);
     settings.setValue(QStringLiteral("identityOrganization"), identityOrganization_);
     settings.setValue(QStringLiteral("identityEmail"), identityEmail_);

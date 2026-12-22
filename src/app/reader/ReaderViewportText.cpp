@@ -209,6 +209,7 @@ void ReaderViewport::clearSearch() {
     if (latestSearch_) latestSearch_->fetch_add(1);
     searchQuery_.clear();
     searchHits_.clear();
+    searchExtras_.clear();
     searchIndex_ = -1;
     searching_ = false;
     searchProgress_ = 0.0;
@@ -305,12 +306,75 @@ std::optional<QVariantMap> ReaderViewport::linkAt(QPointF itemPos) const {
 }
 
 void ReaderViewport::followLinkAt(qreal x, qreal y) {
-    const auto link = linkAt({x, y});
-    if (!link) return;
-    const QString url = link->value(QStringLiteral("url")).toString();
-    const int page = link->value(QStringLiteral("page")).toInt();
+    if (const auto link = linkAt({x, y})) followLink(*link);
+}
+
+void ReaderViewport::followLink(const QVariantMap& link) {
+    const QString url = link.value(QStringLiteral("url")).toString();
+    const int page = link.value(QStringLiteral("page")).toInt();
     if (!url.isEmpty()) emit externalLinkRequested(url);
-    else if (page >= 0) goToDestination(page, link->value(QStringLiteral("location")).toPointF());
+    else if (page >= 0) goToDestination(page, link.value(QStringLiteral("location")).toPointF());
+}
+
+QString ReaderViewport::linkTarget(const QVariantMap& link) {
+    const QString url = link.value(QStringLiteral("url")).toString();
+    return url.isEmpty() ? QStringLiteral("#%1").arg(link.value(QStringLiteral("page")).toInt() + 1) : url;
+}
+
+QRectF ReaderViewport::linkPlace(const PageLink& link) const {
+    return pointsToContent(static_cast<std::size_t>(link.page), link.link.value(QStringLiteral("rect")).toRectF())
+        .translated(horizontalInset() - contentX_, -contentY_);
+}
+
+void ReaderViewport::dropLinkFocus() {
+    if (!linkFocus_) return;
+    linkFocus_.reset();
+    emit focusedLinkChanged();
+    update();
+}
+
+// The next link that can be seen, from the top of the view down. False when there is
+// none left that way: Tab then leaves the page.
+bool ReaderViewport::focusNextLink(int step) {
+    const auto band = layout_.pageCount() == 0 ? std::nullopt : layout_.pagesInBand(contentY_, height());
+    if (!band) return false;
+    std::vector<PageLink> seen;
+    for (std::size_t page = band->first; page <= band->last; ++page) {
+        const auto links = links_.find(static_cast<int>(page));
+        if (links == links_.end()) continue;
+        for (const QVariant& link : links->second) {
+            PageLink one{static_cast<int>(page), link.toMap()};
+            if (boundingRect().intersects(linkPlace(one))) seen.push_back(std::move(one));
+        }
+    }
+    std::stable_sort(seen.begin(), seen.end(), [this](const PageLink& a, const PageLink& b) {
+        const QRectF one = linkPlace(a);
+        const QRectF two = linkPlace(b);
+        if (std::abs(one.top() - two.top()) > std::min(one.height(), two.height()) / 2) return one.top() < two.top();
+        return one.left() < two.left();
+    });
+    // The engine reports a web address twice when it is written out under its link.
+    const auto last = std::unique(seen.begin(), seen.end(), [this](const PageLink& a, const PageLink& b) {
+        return a.page == b.page && linkTarget(a.link) == linkTarget(b.link) && linkPlace(a).intersects(linkPlace(b));
+    });
+    seen.erase(last, seen.end());
+    auto next = linkFocus_ ? std::find(seen.begin(), seen.end(), *linkFocus_) : seen.end();
+    if (next == seen.end()) {
+        if (seen.empty()) {
+            dropLinkFocus();
+            return false;
+        }
+        next = step > 0 ? seen.begin() : std::prev(seen.end());
+    } else if (step > 0 ? std::next(next) == seen.end() : next == seen.begin()) {
+        dropLinkFocus();
+        return false;
+    } else {
+        next += step;
+    }
+    linkFocus_ = *next;
+    emit focusedLinkChanged();
+    update();
+    return true;
 }
 
 void ReaderViewport::goToDestination(int zeroBasedPage, QPointF location) {
@@ -436,12 +500,14 @@ void ReaderViewport::setTool(int tool) {
 
 void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
+    dropLinkFocus();
+    byFinger_ = event->pointingDevice() != nullptr && event->pointingDevice()->type() == QInputDevice::DeviceType::TouchScreen;
     if (autoScrolling()) { // any click stops AutoScroll (Foxit)
         stopAutoScroll();
         event->accept();
         return;
     }
-    if (event->button() == Qt::RightButton) {
+    if (event->button() == Qt::RightButton && !penHeld_) {
         if (gesture_ != Gesture::none) {
             event->accept();
             return;
@@ -588,10 +654,7 @@ void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
 
 void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     const auto link = linkAt(event->position());
-    const QString target = link ? (link->value(QStringLiteral("url")).toString().isEmpty()
-                                       ? QStringLiteral("#%1").arg(link->value(QStringLiteral("page")).toInt() + 1)
-                                       : link->value(QStringLiteral("url")).toString())
-                                : QString{};
+    const QString target = link ? linkTarget(*link) : QString{};
     if (target != hoveredLink_) {
         hoveredLink_ = target;
         emit hoveredLinkChanged();

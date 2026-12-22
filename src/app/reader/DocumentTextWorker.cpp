@@ -477,16 +477,9 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, bool mat
         for (const auto& match : atlas::reader::findMatches(haystack, needle, options)) {
             const QPdfSelection hit = document_->getSelectionAtIndex(
                 page, static_cast<int>(match.start), static_cast<int>(match.length));
-            QVariantMap entry;
+            QVariantMap entry = snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length));
             entry.insert(QStringLiteral("page"), page);
             entry.insert(QStringLiteral("rects"), rectsOf(hit));
-            const SearchSnippet snippet = searchSnippet(text, static_cast<qsizetype>(match.start),
-                                                        static_cast<qsizetype>(match.length));
-            entry.insert(QStringLiteral("before"), snippet.before);
-            entry.insert(QStringLiteral("match"), snippet.match);
-            entry.insert(QStringLiteral("after"), snippet.after);
-            entry.insert(QStringLiteral("joinsBefore"), snippet.joinsBefore);
-            entry.insert(QStringLiteral("joinsAfter"), snippet.joinsAfter);
             batch.push_back(entry);
         }
         const auto now = std::chrono::steady_clock::now();

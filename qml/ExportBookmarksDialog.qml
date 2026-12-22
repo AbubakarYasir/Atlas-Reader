@@ -99,7 +99,6 @@ DialogWindow {
             Layout.topMargin: Theme.sm
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
@@ -112,6 +111,7 @@ DialogWindow {
                                     subtree.checked ? "subtree" : local.checked ? "local" : "all")
                 }
             }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

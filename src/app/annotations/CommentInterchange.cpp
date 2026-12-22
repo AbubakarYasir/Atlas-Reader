@@ -1,0 +1,202 @@
+#include "app/annotations/CommentInterchange.h"
+
+#include "app/document/QpdfAnnotationWriter.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QXmlStreamWriter>
+
+#include <algorithm>
+
+namespace atlas::app {
+namespace {
+
+using namespace annotations;
+
+bool isAscii(const QString& text) {
+    return std::ranges::all_of(text, [](QChar c) { return c.unicode() >= 0x20 && c.unicode() < 0x7F; });
+}
+
+// A text string: plain where it can be, else UTF-16 with its mark, in hex.
+QByteArray pdfString(const QString& text) {
+    if (isAscii(text)) {
+        QByteArray out = "(";
+        for (const char c : text.toLatin1()) {
+            if (c == '(' || c == ')' || c == '\\') out += '\\';
+            out += c;
+        }
+        return out + ')';
+    }
+    QByteArray bytes = QByteArray::fromHex("feff");
+    for (const QChar c : text) {
+        bytes += static_cast<char>(c.unicode() >> 8);
+        bytes += static_cast<char>(c.unicode() & 0xFF);
+    }
+    return '<' + bytes.toHex() + '>';
+}
+
+QByteArray number(double value) {
+    QByteArray out = QByteArray::number(value, 'f', 3);
+    while (out.endsWith('0')) out.chop(1);
+    if (out.endsWith('.')) out.chop(1);
+    return out == "-0" ? QByteArrayLiteral("0") : out;
+}
+
+QByteArray pdfValue(const QJsonValue& value) {
+    switch (value.type()) {
+    case QJsonValue::Bool: return value.toBool() ? "true" : "false";
+    case QJsonValue::Double: return number(value.toDouble());
+    case QJsonValue::String: {
+        const QString text = value.toString();
+        return text.startsWith(QStringLiteral("u:")) ? pdfString(text.mid(2)) : text.toLatin1(); // a name or a reference
+    }
+    case QJsonValue::Array: {
+        QByteArray out = "[";
+        for (const auto& item : value.toArray()) out += (out.size() > 1 ? " " : "") + pdfValue(item);
+        return out + ']';
+    }
+    case QJsonValue::Object: {
+        const QJsonObject dict = value.toObject();
+        QByteArray out = "<<";
+        for (auto entry = dict.begin(); entry != dict.end(); ++entry) out += entry.key().toLatin1() + ' ' + pdfValue(entry.value()) + ' ';
+        return out + ">>";
+    }
+    default: return "null";
+    }
+}
+
+// XML allows no other control characters.
+QString xmlText(QString text) {
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
+    text.removeIf([](QChar c) { return c.unicode() < 0x20 && c != u'\n' && c != u'\t'; });
+    return text;
+}
+
+QString list(const QJsonArray& numbers) {
+    QStringList out;
+    for (const auto& value : numbers) out << QString::fromLatin1(number(value.toDouble()));
+    return out.join(u',');
+}
+
+QString hexColor(const QJsonArray& rgb) {
+    QString out = QStringLiteral("#");
+    for (const auto& part : rgb) out += QStringLiteral("%1").arg(qRound(part.toDouble() * 255), 2, 16, QLatin1Char('0'));
+    return out.toUpper();
+}
+
+QString elementOf(Kind kind) {
+    switch (kind) {
+    case Kind::ink: return QStringLiteral("ink");
+    case Kind::highlight: return QStringLiteral("highlight");
+    case Kind::underline: return QStringLiteral("underline");
+    case Kind::strikeout: return QStringLiteral("strikeout");
+    case Kind::squiggly: return QStringLiteral("squiggly");
+    case Kind::note: return QStringLiteral("text");
+    case Kind::freeText: return QStringLiteral("freetext");
+    case Kind::line:
+    case Kind::arrow: return QStringLiteral("line");
+    case Kind::rectangle: return QStringLiteral("square");
+    case Kind::ellipse: return QStringLiteral("circle");
+    case Kind::other: break;
+    }
+    return {};
+}
+
+} // namespace
+
+QByteArray commentsToFdf(const std::vector<Annotation>& comments, const std::vector<PageFrame>& frames, const QString& fileName) {
+    int next = 2; // 1 is the catalog
+    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, frames, next);
+    QJsonArray refs;
+    for (const auto& [ref, annotation] : made.list) refs.append(ref);
+    const QJsonObject file{{QStringLiteral("/Type"), QStringLiteral("/Filespec")}, {QStringLiteral("/F"), QStringLiteral("u:") + fileName},
+                     {QStringLiteral("/UF"), QStringLiteral("u:") + fileName}};
+    const QJsonObject fdf{{QStringLiteral("/Annots"), refs},
+                          {QStringLiteral("/F"), isAscii(fileName) ? QJsonValue{QStringLiteral("u:") + fileName} : QJsonValue{file}}};
+    QByteArray out = "%FDF-1.2\n%\xE2\xE3\xCF\xD3\n1 0 obj\n" + pdfValue(QJsonObject{{QStringLiteral("/FDF"), fdf}}) + "\nendobj\n";
+    for (int i = 2; i < next; ++i) {
+        const QString ref = QStringLiteral("%1 0 R").arg(i);
+        const QJsonObject object = made.objects.value(QStringLiteral("obj:") + ref).toObject();
+        out += QByteArray::number(i) + " 0 obj\n";
+        if (object.contains(QStringLiteral("stream"))) {
+            const QJsonObject stream = object.value(QStringLiteral("stream")).toObject();
+            const QByteArray data = QByteArray::fromBase64(stream.value(QStringLiteral("data")).toString().toLatin1());
+            QJsonObject dict = stream.value(QStringLiteral("dict")).toObject();
+            dict.insert(QStringLiteral("/Length"), data.size());
+            out += pdfValue(dict) + "\nstream\n" + data + "\nendstream";
+        } else {
+            out += pdfValue(object.value(QStringLiteral("value")));
+        }
+        out += "\nendobj\n";
+    }
+    return out + "trailer\n<</Root 1 0 R>>\n%%EOF\n";
+}
+
+QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const std::vector<PageFrame>& frames, const QString& fileName) {
+    int next = 1;
+    const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, frames, next);
+    QByteArray out;
+    QXmlStreamWriter xml{&out};
+    xml.setAutoFormatting(false); // the notes keep their own spaces
+    xml.writeStartDocument();
+    xml.writeStartElement(QStringLiteral("xfdf"));
+    xml.writeDefaultNamespace(QStringLiteral("http://ns.adobe.com/xfdf/"));
+    xml.writeAttribute(QStringLiteral("xml:space"), QStringLiteral("preserve"));
+    xml.writeStartElement(QStringLiteral("annots"));
+    for (const auto& [ref, a] : made.list) {
+        const QJsonObject dict = made.objects.value(QStringLiteral("obj:") + ref).toObject().value(QStringLiteral("value")).toObject();
+        const auto text = [&dict](const char* key) { return xmlText(dict.value(QLatin1String(key)).toString().mid(2)); };
+        const auto attribute = [&xml](const char* name, const QString& value) {
+            if (!value.isEmpty()) xml.writeAttribute(QLatin1String(name), value);
+        };
+        xml.writeStartElement(elementOf(a->kind));
+        attribute("page", QString::number(a->page));
+        attribute("rect", list(dict.value(QStringLiteral("/Rect")).toArray()));
+        attribute("color", hexColor(dict.value(QStringLiteral("/C")).toArray(QJsonArray{0, 0, 0})));
+        attribute("opacity", QString::fromLatin1(number(dict.value(QStringLiteral("/CA")).toDouble(1))));
+        attribute("flags", QStringLiteral("print"));
+        attribute("name", text("/NM"));
+        attribute("title", text("/T"));
+        attribute("creationdate", text("/CreationDate"));
+        attribute("date", text("/M"));
+        if (dict.contains(QStringLiteral("/IRT"))) {
+            attribute("inreplyto", text("/IRT"));
+            attribute("replyType", QStringLiteral("reply"));
+        }
+        const QJsonObject border = dict.value(QStringLiteral("/BS")).toObject();
+        if (!border.isEmpty()) attribute("width", QString::fromLatin1(number(border.value(QStringLiteral("/W")).toDouble())));
+        if (a->kind == Kind::note) attribute("icon", QStringLiteral("Comment"));
+        if (isTextMarkup(a->kind)) attribute("coords", list(dict.value(QStringLiteral("/QuadPoints")).toArray()));
+        if (a->kind == Kind::line || a->kind == Kind::arrow) {
+            const QJsonArray ends = dict.value(QStringLiteral("/L")).toArray();
+            attribute("start", list({ends.at(0), ends.at(1)}));
+            attribute("end", list({ends.at(2), ends.at(3)}));
+            attribute("head", QStringLiteral("None"));
+            attribute("tail", a->kind == Kind::arrow ? QStringLiteral("OpenArrow") : QStringLiteral("None"));
+        }
+        if (a->kind == Kind::freeText) {
+            if (!isTextBox(*a)) attribute("intent", QStringLiteral("FreeTextTypewriter"));
+            attribute("justification", dict.value(QStringLiteral("/Q")).toInt() == 2 ? QStringLiteral("right") : QStringLiteral("left"));
+        }
+        if (const QString words = text("/Contents"); !words.isEmpty()) xml.writeTextElement(QStringLiteral("contents"), words);
+        if (a->kind == Kind::freeText) xml.writeTextElement(QStringLiteral("defaultappearance"), text("/DA"));
+        if (a->kind == Kind::ink) {
+            xml.writeStartElement(QStringLiteral("inklist"));
+            for (const auto& stroke : dict.value(QStringLiteral("/InkList")).toArray()) {
+                const QJsonArray xy = stroke.toArray();
+                QStringList points;
+                for (qsizetype i = 0; i + 1 < xy.size(); i += 2) points << list({xy.at(i), xy.at(i + 1)});
+                xml.writeTextElement(QStringLiteral("gesture"), points.join(u';'));
+            }
+            xml.writeEndElement();
+        }
+        xml.writeEndElement();
+    }
+    xml.writeEndElement();
+    xml.writeEmptyElement(QStringLiteral("f"));
+    xml.writeAttribute(QStringLiteral("href"), xmlText(fileName));
+    xml.writeEndDocument();
+    return out;
+}
+
+} // namespace atlas::app

@@ -60,6 +60,7 @@ public:
     void resolve(const std::string& documentId, std::vector<std::string> ids, annotations::ConflictChoice choice,
                  QObject* receiver, std::function<void(AnnotationOpenResult)> done);
 
+    [[nodiscard]] QString passwordFor(const QString& path) const { return passwordSource_ ? passwordSource_(path) : QString{}; }
     void setPasswordSource(std::function<QString(const QString& path)> source) { passwordSource_ = std::move(source); }
     void waitForIdle(); // until every queued request has finished (tests and shutdown)
 

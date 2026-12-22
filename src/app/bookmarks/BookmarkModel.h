@@ -173,6 +173,9 @@ public:
     Q_INVOKABLE void setPosition(int page, qreal fy);
     // N5.3 Command Center: matching bookmarks of this book, reading order,
     // [{nodeId, title, breadcrumb, page, fx, fy}], at most `limit`, hidden excluded.
+    // Those with `text` in the title, the notes or a tag, in the book's order: for the Search panel's
+    // list (findInText), with source "bookmark" and what findBookmarks says of its place.
+    Q_INVOKABLE QVariantList searchBookmarks(const QString& text, bool matchCase, bool wholeWords) const;
     Q_INVOKABLE QVariantList findBookmarks(const QString& text, int limit = 8);
 
     // Commands return the affected row (or -1 when refused; see refused()).

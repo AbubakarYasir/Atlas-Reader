@@ -7,15 +7,17 @@
 #include "app/history/DocumentHistory.h"
 #include "app/index/SqliteLibraryIndex.h"
 
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QDeadlineTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QXmlStreamReader>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -63,7 +65,7 @@ QString idWith(const CommentsModel& model, const QString& contents) {
 // Exports through the model and gives back the file, or the error.
 QByteArray exported(CommentsModel& model, const QString& file, const QString& format, const QString& scope, QString& error) {
     bool done = false;
-    const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&) {
+    const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&, int) {
         error = why;
         done = true;
     });
@@ -147,11 +149,29 @@ void check(const QString& folder) {
                                                            QStringLiteral("selected"), error)).object();
         require(some.value(QStringLiteral("comments")).toArray().size() == 2, "The selected note with its reply.");
         document.clearSelection();
+        // Other programs' files hold the same comments, in the PDF's own places.
+        const auto own = std::ranges::count_if(list, [](const auto& c) { return c.toObject().value(QStringLiteral("kind")) != QStringLiteral("other"); });
+        const QByteArray fdf = exported(model, folder + QStringLiteral("/all.fdf"), QStringLiteral("fdf"), QStringLiteral("all"), error);
+        require(error.isEmpty() && fdf.startsWith("%FDF-1.2") && fdf.endsWith("%%EOF\n") && fdf.contains("/F (book.pdf)"), "FDF is written.");
+        require(fdf.count("/Type /Annot ") == own && fdf.count("/IRT ") == 1 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
+        const QByteArray xfdf = exported(model, folder + QStringLiteral("/all.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error);
+        QXmlStreamReader xml{xfdf};
+        int written = 0, answers = 0;
+        while (!xml.atEnd()) {
+            if (xml.readNext() != QXmlStreamReader::StartElement || !xml.attributes().hasAttribute(QStringLiteral("rect"))) continue;
+            ++written;
+            answers += xml.attributes().hasAttribute(QStringLiteral("inreplyto")) ? 1 : 0;
+        }
+        require(error.isEmpty() && !xml.hasError() && written == own && answers == 1, "XFDF is whole: " + std::to_string(written));
         exported(model, pdf, QStringLiteral("json"), QStringLiteral("all"), error);
         require(error == QStringLiteral("isPdf"), "Never over the book.");
         exported(model, folder + QStringLiteral("/no such folder/x.json"), QStringLiteral("json"), QStringLiteral("all"), error);
         require(error == QStringLiteral("writeFailed"), "A bad folder is told.");
     }
+    const auto found = model.searchComments(QStringLiteral("A reply"), false, false);
+    require(found.size() == 1 && found[0].toMap().value(QStringLiteral("id")).toString() == note, "Search finds a reply by its comment.");
+    require(model.searchComments(QStringLiteral("a REPLY"), true, false).isEmpty() && model.searchComments(QStringLiteral(" "), false, false).isEmpty(),
+            "With its capitals when asked, and never everything.");
     model.setQuery(QStringLiteral("كتاب"));
     require(model.shown() == 1 && model.markedText(wanted.front()).startsWith(QStringLiteral("ك")), "Found without its marks.");
     model.setQuery(QStringLiteral("a REPLY"));
@@ -211,7 +231,8 @@ void check(const QString& folder) {
 } // namespace
 
 int main(int argc, char** argv) {
-    QCoreApplication app{argc, argv};
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app{argc, argv};
     if (atlas::app::QpdfInspector::locate().isEmpty()) {
         std::cout << "qpdf not found; comments tests skipped.\n";
         return 0;

@@ -174,6 +174,25 @@ void setWords(QJsonObject& dict, const Annotation& a) {
     if (!modified.isEmpty()) dict.insert(QStringLiteral("/M"), modified);
 }
 
+QJsonObject newAnnotation(const Annotation& a) {
+    QJsonObject dict{{QStringLiteral("/Type"), QStringLiteral("/Annot")}, {QStringLiteral("/Subtype"), subtypeOf(a.kind)},
+                     {QStringLiteral("/F"), 4}}; // printed with the page
+    if (const QString created = pdfDate(a.created); !created.isEmpty()) dict.insert(QStringLiteral("/CreationDate"), created);
+    if (a.kind == Kind::note) dict.insert(QStringLiteral("/Name"), QStringLiteral("/Comment"));
+    if (a.kind == Kind::freeText && !isTextBox(a)) dict.insert(QStringLiteral("/IT"), QStringLiteral("/FreeTextTypewriter"));
+    if (a.kind == Kind::arrow) dict.insert(QStringLiteral("/IT"), QStringLiteral("/LineArrow"));
+    return dict;
+}
+
+// Its place, its look, and the drawing of it.
+void draw(QJsonObject& dict, QJsonObject& objects, const Annotation& a, const PageFrame& frame, int& next) {
+    setLook(dict, a, frame);
+    const AnnotationAppearance look = appearanceOf(a, frame);
+    dict.insert(QStringLiteral("/Rect"), rectArray(look.box));
+    dict.insert(QStringLiteral("/AP"), appearance(objects, look, next));
+    dict.remove(QStringLiteral("/AS"));
+}
+
 // Only the words are different, so the drawing the PDF has may stay.
 bool sameDrawing(const Annotation& now, const Annotation& before) {
     Annotation words = now;
@@ -320,14 +339,8 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             const auto before = entry.before ? listed.find({page, *entry.before}) : listed.end();
             const bool keepDrawing = before != listed.end() && dict.contains(QStringLiteral("/AP")) && sameDrawing(a, *before->second);
             if (!entry.before) {
-                dict.insert(QStringLiteral("/Type"), QStringLiteral("/Annot"));
-                dict.insert(QStringLiteral("/Subtype"), subtypeOf(a.kind));
+                dict = newAnnotation(a);
                 dict.insert(QStringLiteral("/P"), source.pageRefs.at(static_cast<qsizetype>(page)));
-                dict.insert(QStringLiteral("/F"), 4); // printed with the page
-                if (const QString created = pdfDate(a.created); !created.isEmpty()) dict.insert(QStringLiteral("/CreationDate"), created);
-                if (a.kind == Kind::note) dict.insert(QStringLiteral("/Name"), QStringLiteral("/Comment"));
-                if (a.kind == Kind::freeText && !isTextBox(a)) dict.insert(QStringLiteral("/IT"), QStringLiteral("/FreeTextTypewriter"));
-                if (a.kind == Kind::arrow) dict.insert(QStringLiteral("/IT"), QStringLiteral("/LineArrow"));
                 if (!a.replyTo.empty()) {
                     const auto& [parentPage, parentPlace] = plan.places.at(a.replyTo);
                     dict.insert(QStringLiteral("/IRT"), refs[parentPage].at(static_cast<qsizetype>(parentPlace)));
@@ -342,11 +355,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             if (keepDrawing) {
                 if (a.kind == Kind::note) dict.insert(QStringLiteral("/Rect"), rectArray(frame.toPdf(a.rect)));
             } else {
-                setLook(dict, a, frame);
-                const AnnotationAppearance look = appearanceOf(a, frame);
-                dict.insert(QStringLiteral("/Rect"), rectArray(look.box));
-                dict.insert(QStringLiteral("/AP"), appearance(out, look, next));
-                dict.remove(QStringLiteral("/AS"));
+                draw(dict, out, a, frame, next);
             }
             putObject(out, ref, dict);
         }
@@ -354,6 +363,32 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
         if (written.isEmpty()) dict.remove(QStringLiteral("/Annots"));
         else dict.insert(QStringLiteral("/Annots"), written);
         putObject(out, source.pageRefs.at(static_cast<qsizetype>(page)), dict);
+    }
+    return out;
+}
+
+StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotation>& list, const std::vector<PageFrame>& frames,
+                                                       int& next) {
+    StandaloneAnnotations out;
+    const auto nameOf = [](const Annotation& a) { return pdfText(a.pdfName.empty() ? a.id : a.pdfName); };
+    std::unordered_map<std::string, QJsonValue> names;
+    for (const Annotation& a : list) {
+        if (a.kind != Kind::other) names.emplace(a.id, nameOf(a));
+    }
+    for (const Annotation& a : list) {
+        if (a.kind == Kind::other || a.page >= frames.size()) continue;
+        QJsonObject dict = newAnnotation(a);
+        dict.insert(QStringLiteral("/Page"), static_cast<int>(a.page));
+        dict.insert(QStringLiteral("/NM"), nameOf(a));
+        if (const auto parent = names.find(a.replyTo); !a.replyTo.empty() && parent != names.end()) {
+            dict.insert(QStringLiteral("/IRT"), parent->second);
+            dict.insert(QStringLiteral("/RT"), QStringLiteral("/R"));
+        }
+        setWords(dict, a);
+        const QString ref = refOf(next++);
+        draw(dict, out.objects, a, frames[a.page], next);
+        putObject(out.objects, ref, dict);
+        out.list.emplace_back(ref, &a);
     }
     return out;
 }

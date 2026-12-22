@@ -128,16 +128,17 @@ struct Reader final {
         QCoreApplication::sendEvent(&window, &event);
     }
     // A pen as Windows sends it: the pen event, then a mouse event with its place.
-    void stylus(QEvent::Type type, QPointF p, double pressure, QPointingDevice::PointerType end = QPointingDevice::PointerType::Pen) {
+    void stylus(QEvent::Type type, QPointF p, double pressure, QPointingDevice::PointerType end = QPointingDevice::PointerType::Pen,
+                Qt::MouseButton button = Qt::LeftButton) {
         static const QPointingDevice tip{QStringLiteral("pen"), 1, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
                                          QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2};
         static const QPointingDevice back{QStringLiteral("eraser"), 2, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Eraser,
                                           QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2};
         const bool up = type == QEvent::TabletRelease;
         QTabletEvent event{type, end == QPointingDevice::PointerType::Eraser ? &back : &tip, p, window.mapToGlobal(p), pressure, 0, 0, 0, 0, 0, {},
-                           type == QEvent::TabletMove ? Qt::NoButton : Qt::LeftButton, up ? Qt::MouseButtons{} : Qt::MouseButtons{Qt::LeftButton}};
+                           type == QEvent::TabletMove ? Qt::NoButton : button, up ? Qt::MouseButtons{} : Qt::MouseButtons{button}};
         QCoreApplication::sendEvent(&window, &event);
-        mouse(up ? QEvent::MouseButtonRelease : type == QEvent::TabletPress ? QEvent::MouseButtonPress : QEvent::MouseMove, p);
+        mouse(up ? QEvent::MouseButtonRelease : type == QEvent::TabletPress ? QEvent::MouseButtonPress : QEvent::MouseMove, p, {}, button);
     }
     void finger(QEvent::Type type, QPointF p) {
         static const QPointingDevice screen{QStringLiteral("screen"), 3, QInputDevice::DeviceType::TouchScreen, QPointingDevice::PointerType::Finger,

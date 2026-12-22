@@ -108,7 +108,6 @@ DialogWindow {
             Layout.topMargin: Theme.sm
             Layout.alignment: Qt.AlignRight
             spacing: Theme.sm
-            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
             AtlasButton {
                 id: defaultButton
                 kind: "primary"
@@ -120,6 +119,7 @@ DialogWindow {
                     dialog.accepted(under.checked ? "under" : merge.checked ? "merge" : replace.checked ? "replace" : "end")
                 }
             }
+            AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }
     }
 }

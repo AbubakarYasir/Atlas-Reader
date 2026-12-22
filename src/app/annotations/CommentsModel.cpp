@@ -1,6 +1,11 @@
 #include "app/annotations/CommentsModel.h"
 
+#include "app/annotations/AnnotationService.h"
 #include "app/annotations/CommentExport.h"
+#include "app/annotations/CommentInterchange.h"
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/reader/SearchSnippet.h"
 #include "app/storage/ExportFile.h"
 #include "core/reader/TextSearch.h"
 
@@ -112,6 +117,24 @@ void CommentsModel::addMarkedText(const QVariantMap& texts) {
     if (export_ && asked_.isEmpty()) runExport();
 }
 
+QVariantList CommentsModel::searchComments(const QString& text, bool matchCase, bool wholeWords) const {
+    QVariantList result;
+    if (!document_ || text.trimmed().isEmpty()) return result;
+    std::vector<Annotation> written;
+    for (const Annotation* a : document_->editor().all()) {
+        if (!a->hiddenInPdf && !a->contents.empty()) written.push_back(*a);
+    }
+    for (const Annotation& a : inReadingOrder(std::move(written))) {
+        QVariantMap found = findInText(qs(a.contents), text, {matchCase, wholeWords});
+        if (found.isEmpty()) continue;
+        found.insert(QStringLiteral("source"), QStringLiteral("comment"));
+        found.insert(QStringLiteral("id"), qs(a.replyTo.empty() ? a.id : a.replyTo)); // a reply is read with its comment
+        found.insert(QStringLiteral("page"), static_cast<int>(a.page));
+        result.append(found);
+    }
+    return result;
+}
+
 void CommentsModel::exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info) {
     if (!document_ || export_) return;
     export_ = Export{target, format, scope, info};
@@ -121,7 +144,8 @@ void CommentsModel::exportTo(const QUrl& target, const QString& format, const QS
 
 void CommentsModel::runExport() {
     const Export job = *std::exchange(export_, std::nullopt);
-    const auto finish = [this, target = job.target](const QString& error) { emit exportFinished(error, target); };
+    const bool standard = job.format == QStringLiteral("fdf") || job.format == QStringLiteral("xfdf");
+    const auto finish = [this, target = job.target](const std::pair<QString, int>& result) { emit exportFinished(result.first, target, result.second); };
     if (!document_) return;
     const auto& chosen = document_->selected();
     const auto isChosen = [&](const std::string& id) { return std::ranges::find(chosen, id) != chosen.end(); };
@@ -134,7 +158,8 @@ void CommentsModel::runExport() {
         comments.push_back(*a);
         if (const QString text = markedText(qs(a->id)); withText && !text.isEmpty()) words.insert(qs(a->id), text);
     }
-    if (comments.empty()) return finish(QStringLiteral("nothing"));
+    const int leftOut = standard ? static_cast<int>(std::ranges::count(comments, Kind::other, &Annotation::kind)) : 0;
+    if (std::ssize(comments) == leftOut) return finish({QStringLiteral("nothing"), 0});
     CommentExportInfo info{job.info.value(QStringLiteral("title")).toString(), QFileInfo{document_->path()}.fileName(),
                            job.info.value(QStringLiteral("pageCount")).toInt(),
                            job.info.value(QStringLiteral("pageLabels")).toStringList(), {},
@@ -142,14 +167,21 @@ void CommentsModel::runExport() {
     const QVariantMap names = job.info.value(QStringLiteral("kindNames")).toMap();
     for (auto name = names.cbegin(); name != names.cend(); ++name) info.kindNames.insert(name.key(), name->toString());
     const QString path = job.target.isLocalFile() ? job.target.toLocalFile() : job.target.toString();
-    QtConcurrent::run([comments = std::move(comments), words, info, format = job.format, path, source = document_->path()]() mutable {
+    const QString source = document_->path();
+    const QString password = standard && document_->service() ? document_->service()->passwordFor(source) : QString{};
+    QtConcurrent::run([comments = std::move(comments), words, info, format = job.format, path, source, standard, password, leftOut]() mutable {
         const std::vector<Annotation> ordered = inReadingOrder(std::move(comments));
         QByteArray bytes;
-        if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
+        if (standard) {
+            const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), source, password); // for its page sizes
+            if (pdf.frames.size() != pdf.pageCount || pdf.frames.empty()) return std::pair{QStringLiteral("pdfUnread"), 0};
+            bytes = format == QStringLiteral("fdf") ? commentsToFdf(ordered, pdf.frames, info.fileName)
+                                                    : commentsToXfdf(ordered, pdf.frames, info.fileName);
+        } else if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
         else if (format == QStringLiteral("text")) bytes = markedTextToText(ordered, words, info);
         else bytes = commentsToJson(ordered, words, info, QCoreApplication::applicationVersion(),
                                     QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-        return bytes.isEmpty() ? QStringLiteral("noHighlights") : writeExportFile(path, source, bytes);
+        return std::pair{bytes.isEmpty() ? QStringLiteral("noHighlights") : writeExportFile(path, source, bytes), leftOut};
     }).then(this, finish);
 }
 

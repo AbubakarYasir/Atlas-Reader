@@ -59,6 +59,13 @@ Earlier work was checked again, against the code and against Foxit in use. These
 
 - The Library comes back in front if it was in front when you closed Atlas. New files appear in the recent list even with twenty pinned ones.
 - Clear History in Preferences acts at once and says so.
+- Search can include bookmarks and comments. They come first in the results, each with its icon.
+- Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.
+- A bookmark has a Properties window for its name, notes and tags.
+- The small page pictures show your comments as soon as you make them.
+- Export comments as FDF or XFDF, the files Foxit and Adobe Acrobat import.
+- Preferences → Tablet: the button on the pen can be the eraser or Lasso Select. The pointer hides while the pen writes.
+- In every window the main button comes first and Cancel last, as in Windows.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
 - Side panels can be made wider or narrower with the mouse or the arrow keys. In a small window Search or Format takes the place of the other panel until you close it.
 - A collapsed ribbon opens over the page, so the page does not jump.

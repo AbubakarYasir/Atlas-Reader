@@ -10,7 +10,6 @@
 #include <QFile>
 #include <QImage>
 #include <QPdfDocument>
-#include <QPdfDocumentRenderOptions>
 #include <QQuickTextureFactory>
 #include <QRunnable>
 
@@ -30,6 +29,17 @@ struct PageThumbnailProvider::Document {
 
 namespace {
 
+// What Atlas draws on the pages, waiting for their pictures.
+struct Offers final {
+    QMutex mutex;
+    QHash<quint64, std::weak_ptr<const annotations::PagePaint>> paints;
+    quint64 last{};
+};
+Offers& offers() {
+    static Offers all;
+    return all;
+}
+
 class ThumbnailResponse final : public QQuickImageResponse {
 public:
     void deliver(QImage image) {
@@ -47,8 +57,8 @@ private:
 class ThumbnailJob final : public QRunnable {
 public:
     ThumbnailJob(std::shared_ptr<PageThumbnailProvider::Document> document, int page, int colors,
-                 QSize size, ThumbnailResponse* response)
-        : document_{std::move(document)}, page_{page}, colors_{colors}, size_{size},
+                 std::shared_ptr<const annotations::PagePaint> paint, QSize size, ThumbnailResponse* response)
+        : document_{std::move(document)}, page_{page}, colors_{colors}, paint_{std::move(paint)}, size_{size},
           response_{response} {}
 
     void run() override {
@@ -96,11 +106,9 @@ private:
         if (points.isEmpty()) return {};
         const int width = std::clamp(size_.width() > 0 ? size_.width() : 160, 16, 1024);
         const int height = std::max(1, static_cast<int>(width * points.height() / points.width()));
-        QPdfDocumentRenderOptions options;
-        options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
-        QImage image = doc.pdf->render(page_, QSize{width, height}, options);
+        QImage image = renderPage(*doc.pdf, page_, {width, height}, 0, paint_.get());
         if (image.isNull()) return {};
-        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (paint_) paintAnnotations(image, {}, paint_->draw, rasterOf(*doc.pdf, page_, {width, height}, 0));
         applyReadingColors(image, colors_);
         return image;
     }
@@ -108,11 +116,20 @@ private:
     std::shared_ptr<PageThumbnailProvider::Document> document_;
     int page_;
     int colors_;
+    std::shared_ptr<const annotations::PagePaint> paint_;
     QSize size_;
     QPointer<ThumbnailResponse> response_;
 };
 
 } // namespace
+
+quint64 PageThumbnailProvider::offer(const std::shared_ptr<const annotations::PagePaint>& paint) {
+    Offers& all = offers();
+    const QMutexLocker lock{&all.mutex};
+    all.paints.removeIf([](const auto& entry) { return entry.value().expired(); });
+    all.paints.insert(++all.last, paint);
+    return all.last;
+}
 
 PageThumbnailProvider::PageThumbnailProvider() {
     pool_.setMaxThreadCount(1);   // one background renderer; never the GUI thread
@@ -154,17 +171,22 @@ std::shared_ptr<PageThumbnailProvider::Document> PageThumbnailProvider::document
 }
 
 QQuickImageResponse* PageThumbnailProvider::requestImageResponse(const QString& id, const QSize& requestedSize) {
-    // id: sessionId/revision/page(1-based)/readingColors
+    // id: sessionId/revision/page(1-based)/readingColors/comments
     const auto parts = id.split(QLatin1Char('/'));
     auto* response = new ThumbnailResponse;
-    if (parts.size() < 4) {
+    if (parts.size() < 5) {
         QMetaObject::invokeMethod(response, [response] { response->deliver({}); }, Qt::QueuedConnection);
         return response;
     }
     const auto sessionId = parts.at(0).toULongLong();
     const int page = parts.at(2).toInt() - 1;
     const int colors = parts.at(3).toInt();
-    pool_.start(new ThumbnailJob{documentFor(sessionId), page, colors, requestedSize, response});
+    std::shared_ptr<const annotations::PagePaint> paint;
+    {
+        const QMutexLocker lock{&offers().mutex};
+        paint = offers().paints.value(parts.at(4).toULongLong()).lock();
+    }
+    pool_.start(new ThumbnailJob{documentFor(sessionId), page, colors, std::move(paint), requestedSize, response});
     return response;
 }
 

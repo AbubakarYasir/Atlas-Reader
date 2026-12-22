@@ -67,6 +67,40 @@ void applyReadingColors(QImage& image, int readingColors) {
     }
 }
 
+PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int quarterTurns) {
+    const QSizeF points = document.pagePointSize(page);
+    return {pixels, quarterTurns, {points.width(), points.height()}};
+}
+
+QImage renderPage(QPdfDocument& document, int page, QSize pixels, int quarterTurns, const annotations::PagePaint* paint,
+                  const std::function<bool()>& stop) {
+    QPdfDocumentRenderOptions options;
+    options.setRotation(toQtRotation(quarterTurns));
+    options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
+    QImage image = document.render(page, pixels, options);
+    if (image.isNull() || (stop && stop())) return {};
+    image = onWhite(image);
+    if (paint == nullptr || paint->mask.empty()) return image;
+    // Under a changed annotation the page is shown without the PDF's version.
+    QPdfDocumentRenderOptions plain;
+    plain.setRotation(toQtRotation(quarterTurns));
+    const QImage bare = onWhite(document.render(page, pixels, plain));
+    if (stop && stop()) return {};
+    if (bare.size() != image.size()) return image;
+    const QImage full = paint->keep.empty() ? QImage{} : image.copy();
+    const PageRaster raster = rasterOf(document, page, pixels, quarterTurns);
+    QPainter painter{&image};
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    for (const auto& area : paint->mask) {
+        const QRect r = raster.toPixels(area);
+        painter.drawImage(r.topLeft(), bare, r);
+    }
+    for (const auto& area : paint->keep) {
+        const QRect r = raster.toPixels(area);
+        painter.drawImage(r.topLeft(), full, r);
+    }
+    return image;
+}
 
 PdfRenderWorker::PdfRenderWorker(std::shared_ptr<RenderCancellation> cancellation)
     : cancellation_{std::move(cancellation)} {}
@@ -150,54 +184,25 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
     if (error == OpenError::none) emit documentBytes(documentRevision, bytes_, password);
 }
 
-PageRaster PdfRenderWorker::rasterOf(int page, QSize pixels, int quarterTurns) const {
-    const QSizeF points = document_->pagePointSize(page);
-    return {pixels, quarterTurns, {points.width(), points.height()}};
-}
-
 void PdfRenderWorker::render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
                              int rotationQuarterTurns, int readingColors,
                              const std::shared_ptr<const annotations::PagePaint>& paint) {
-    if (cancellation_->take(ticket)) return; // superseded before it started
+    bool cancelled = cancellation_->take(ticket);
+    if (cancelled) return; // superseded before it started
     if (!document_ || documentRevision != revision_ || page < 0 ||
         page >= document_->pageCount() || pixelSize.isEmpty()) {
         emit renderFailed(ticket, documentRevision, page);
         return;
     }
-
-    QPdfDocumentRenderOptions options;
-    options.setRotation(toQtRotation(rotationQuarterTurns));
-    options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
-    QImage image = document_->render(page, pixelSize, options);
-    if (cancellation_->take(ticket)) return; // cancelled while rendering
+    const auto stop = [&] { return cancelled = cancelled || cancellation_->take(ticket); };
+    QImage image = renderPage(*document_, page, pixelSize, rotationQuarterTurns, paint.get(), stop);
+    if (cancelled) return;
     if (image.isNull()) {
         emit renderFailed(ticket, documentRevision, page);
         return;
     }
-    image = onWhite(image);
-    if (paint && !paint->mask.empty()) {
-        // Under a changed annotation the page is shown without the PDF's version.
-        QPdfDocumentRenderOptions plain;
-        plain.setRotation(toQtRotation(rotationQuarterTurns));
-        const QImage bare = onWhite(document_->render(page, pixelSize, plain));
-        if (cancellation_->take(ticket)) return;
-        if (bare.size() == image.size()) {
-            const QImage full = paint->keep.empty() ? QImage{} : image.copy();
-            const PageRaster raster = rasterOf(page, pixelSize, rotationQuarterTurns);
-            QPainter painter{&image};
-            painter.setCompositionMode(QPainter::CompositionMode_Source);
-            for (const auto& area : paint->mask) {
-                const QRect r = raster.toPixels(area);
-                painter.drawImage(r.topLeft(), bare, r);
-            }
-            for (const auto& area : paint->keep) {
-                const QRect r = raster.toPixels(area);
-                painter.drawImage(r.topLeft(), full, r);
-            }
-        }
-    }
     const QImage base = image;
-    if (paint) paintAnnotations(image, {}, paint->draw, rasterOf(page, pixelSize, rotationQuarterTurns));
+    if (paint) paintAnnotations(image, {}, paint->draw, rasterOf(*document_, page, pixelSize, rotationQuarterTurns));
     applyReadingColors(image, readingColors);
     emit rendered(ticket, documentRevision, page, image, base);
 }

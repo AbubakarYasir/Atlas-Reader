@@ -6,6 +6,7 @@
 // in the next frame, and nothing here waits for the PDF engine or for storage.
 
 #include "app/reader/DocumentTextWorker.h"
+#include "app/reader/PageThumbnailProvider.h"
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
@@ -120,6 +121,18 @@ std::shared_ptr<const PagePaint> ReaderViewport::paintFor(int page) {
     return paint;
 }
 
+quint64 ReaderViewport::pagePicture(int page) {
+    if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return 0;
+    const auto paint = paintFor(page);
+    if (paint->draw.empty() && paint->mask.empty()) {
+        pictures_.erase(page);
+        return 0;
+    }
+    auto& picture = pictures_[page];
+    if (picture.first != paint) picture = {paint, PageThumbnailProvider::offer(paint)};
+    return picture.second;
+}
+
 void ReaderViewport::onAnnotationPages(const QSet<int>& pages) {
     bool renderAgain = false;
     for (const int page : pages) {
@@ -128,6 +141,7 @@ void ReaderViewport::onAnnotationPages(const QSet<int>& pages) {
         if (known == paints_.end()) continue; // never shown yet
         const auto before = std::exchange(known->second, nullptr);
         const auto after = paintFor(page);
+        emit pagePictureChanged(page);
         for (auto& [key, raster] : rasters_) {
             if (key.page != static_cast<std::uint32_t>(page) || key.documentRevision != documentRevision_) continue;
             if (!before->samePage(*after) || raster.base.isNull()) {
@@ -430,8 +444,10 @@ bool ReaderViewport::eventFilter(QObject* watched, QEvent* event) {
             pen_ = down ? pen->pressure() : -1;
             if (gesture_ == Gesture::none) {
                 const bool erasing = pen->pointerType() == QPointingDevice::PointerType::Eraser;
-                if (erasing != penErasing_) {
+                const bool held = penButton_ != 0 && pen->buttons().testFlag(Qt::RightButton);
+                if (erasing != penErasing_ || held != penHeld_) {
                     penErasing_ = erasing;
+                    penHeld_ = held;
                     updateToolCursor();
                 }
             }
@@ -446,6 +462,13 @@ bool ReaderViewport::eventFilter(QObject* watched, QEvent* event) {
         }
     }
     return QQuickItem::eventFilter(watched, event);
+}
+
+void ReaderViewport::pinch(qreal factor, qreal x, qreal y, qreal dx, qreal dy) {
+    if (layout_.pageCount() == 0 || (sincePen_.isValid() && sincePen_.elapsed() < restingHandMs)) return; // a hand resting beside the pen
+    if (factor > 0 && factor != 1.0) zoomAround(zoom() * factor, {x, y});
+    if (dx != 0) setContentX(contentX_ - dx);
+    if (dy != 0) scrollBy(-dy);
 }
 
 void ReaderViewport::setGesture(Gesture gesture) {
@@ -530,6 +553,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         setGesture(Gesture::stroke);
         live_ = std::move(ink);
         addPoint(at, pen_);
+        if (pen_ >= 0) setCursor(Qt::BlankCursor); // the pen itself shows where it is
         break;
     }
     case EraserTool:
@@ -785,10 +809,9 @@ void ReaderViewport::endGesture(bool keep) {
     setLive(std::nullopt);
     lasso_.clear();
     rubberBand_ = {};
-    if (penErasing_) {
-        penErasing_ = false;
-        updateToolCursor();
-    }
+    const bool other = penErasing_ || penHeld_;
+    penErasing_ = penHeld_ = false;
+    if (other || was == Gesture::stroke) updateToolCursor();
     update();
 }
 
@@ -807,7 +830,7 @@ void ReaderViewport::toolDone() {
 void ReaderViewport::mouseUngrabEvent() {
     pressed_ = false;
     if (std::exchange(selectingText_, false)) emit drawingChanged();
-    endGesture(gesture_ == Gesture::stroke || gesture_ == Gesture::erase);
+    endGesture(!byFinger_ && (gesture_ == Gesture::stroke || gesture_ == Gesture::erase)); // a second finger means zoom, not draw
 }
 
 void ReaderViewport::nudge(QPointF pixels) {

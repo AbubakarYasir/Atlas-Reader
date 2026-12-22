@@ -85,6 +85,26 @@ void checkStylus() {
     swipe();
     require(r.notes->count() == 2 && r.view->contentY() > before, "A finger moves the page.");
 
+    // The button on its side: the menu at first, or the tool chosen for it while it is held.
+    r.view->setProperty("contentY", 0.0);
+    r.measure();
+    settle(1100);
+    int menus = 0;
+    QObject::connect(r.view, &View::contextMenuRequested, r.view, [&] { ++menus; });
+    const auto held = [&](double y) {
+        r.stylus(QEvent::TabletPress, r.at(0.15, y), 0.5, QPointingDevice::PointerType::Pen, Qt::RightButton);
+        for (int i = 1; i <= 20; ++i) r.stylus(QEvent::TabletMove, r.at(0.15 + 0.025 * i, y), 0.5, QPointingDevice::PointerType::Pen, Qt::RightButton);
+        r.stylus(QEvent::TabletRelease, r.at(0.65, y), 0, QPointingDevice::PointerType::Pen, Qt::RightButton);
+    };
+    held(0.2);
+    require(menus == 1 && r.notes->count() == 2, "The side button opens the menu.");
+    r.view->setProperty("penButton", 1);
+    held(0.5);
+    require(menus == 1 && r.notes->count() == 1 && r.view->tool() == View::PencilTool, "Held, it erases, and the pencil stays.");
+    require(r.notes->undo(), "One undo brings it back.");
+    draw(0.75);
+    require(r.notes->count() == 3, "Let go, the pen draws again.");
+
     r.view->setProperty("penPressure", false);
     r.measure();
     draw(0.3);
@@ -275,6 +295,57 @@ void checkAcrossPages() {
     require(r.notes->undo() && r.notes->count() == 0, "One Undo takes both.");
 }
 
+// The small picture of a page is made with what Atlas draws there.
+void checkPagePictures() {
+    Reader r{writeBook};
+    require(r.view->pagePicture(0) == 0, "Nothing of Atlas's on the page yet.");
+    int told = 0;
+    QObject::connect(r.view, &View::pagePictureChanged, r.view, [&](int page) { told += page == 0 ? 1 : 0; });
+    r.pen(View::PencilTool, Qt::blue, 8);
+    r.drag({r.at(0.2, 0.5), r.at(0.4, 0.5), r.at(0.6, 0.5)});
+    const quint64 drawn = r.view->pagePicture(0);
+    require(drawn != 0 && told > 0 && r.view->pagePicture(0) == drawn, "A drawing gives the page a new picture, once.");
+    require(r.notes->undo() && r.view->pagePicture(0) == 0, "Taken back, the PDF's own will do.");
+}
+
+// Tab goes through the links in view and then leaves the page; Enter follows. Two fingers zoom.
+void checkLinksAndPinch() {
+    Reader r{[](const QString& path) {
+        require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A003_outlines_links.pdf"), path), "Copying the fixture.");
+    }};
+    waitFor([&] { r.view->forceActiveFocus(); r.key(Qt::Key_Tab); return !r.view->focusedLink().isEmpty(); }, "a link");
+    require(r.view->focusedLink() == QStringLiteral("#3"), "First the upper link: " + r.view->focusedLink().toStdString());
+    r.key(Qt::Key_Tab);
+    require(r.view->focusedLink().startsWith(QStringLiteral("https://example.com")), "Then the web link.");
+    r.key(Qt::Key_Backtab, Qt::ShiftModifier);
+    require(r.view->focusedLink() == QStringLiteral("#3"), "Shift+Tab goes back.");
+    r.key(Qt::Key_Tab);
+    r.key(Qt::Key_Tab);
+    require(r.view->focusedLink().isEmpty(), "After the last link Tab leaves the page: " + r.view->focusedLink().toStdString());
+    r.view->forceActiveFocus();
+    r.key(Qt::Key_Tab);
+    r.key(Qt::Key_Return);
+    require(r.view->property("currentPage").toInt() == 3, "Enter goes to page 3.");
+    QString asked;
+    QObject::connect(r.view, &View::externalLinkRequested, r.view, [&](const QString& url) { asked = url; });
+    r.view->setProperty("contentY", 0.0);
+    r.key(Qt::Key_Escape);
+    r.key(Qt::Key_Tab);
+    r.key(Qt::Key_Tab);
+    r.key(Qt::Key_Return);
+    require(asked.startsWith(QStringLiteral("https://example.com")), "A web link is asked about first.");
+
+    r.view->setZoom(1);
+    const QPointF middle{300, 300};
+    const double top = r.view->contentY();
+    r.view->pinch(1.5, middle.x(), middle.y(), 0, 0);
+    require(std::abs(r.view->zoom() - 1.5) < 1e-6, "Fingers apart zoom in.");
+    const double after = r.view->contentY();
+    require(after > top, "Around the point between them.");
+    r.view->pinch(1, middle.x(), middle.y(), 0, -40);
+    require(std::abs(r.view->contentY() - after - 40) < 1, "Both together move the page.");
+}
+
 void checkPdfAnnotations() {
     if (QpdfInspector::locate().isEmpty()) {
         std::cout << "qpdf not found; the PDF part was skipped.\n";
@@ -317,7 +388,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting},
-        {"text", checkText}, {"across", checkAcrossPages}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

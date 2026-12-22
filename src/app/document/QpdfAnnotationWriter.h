@@ -11,6 +11,7 @@
 #include "app/document/QpdfAnnotationReader.h"
 #include "app/document/QpdfOutlineWriter.h"
 #include "core/annotations/AnnotationEditor.h"
+#include "core/annotations/PageGeometry.h"
 
 #include <QJsonObject>
 #include <QString>
@@ -41,8 +42,18 @@ struct AnnotationSavePlan final {
     [[nodiscard]] bool hasChanges() const noexcept { return added + changed + removed > 0; }
 };
 
+// Annotations by themselves, without their PDF.
+struct StandaloneAnnotations final {
+    QJsonObject objects;
+    std::vector<std::pair<QString, const annotations::Annotation*>> list; // reference, and what it was made from
+};
+
 class QpdfAnnotationWriter final {
 public:
+    // For a file of comments (FDF): each has its page number in /Page, and a reply
+    // names the one it answers. Kind `other` is left out. The result points into `list`.
+    [[nodiscard]] static StandaloneAnnotations standalone(const std::vector<annotations::Annotation>& list,
+                                                          const std::vector<annotations::PageFrame>& frames, int& next);
     // The plan points into `work`, which must outlive it.
     [[nodiscard]] static AnnotationSavePlan plan(const PdfSourceOutline& source, const PdfAnnotations& reading,
                                                  const annotations::SaveSnapshot& work);

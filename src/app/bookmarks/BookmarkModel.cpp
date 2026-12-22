@@ -1,5 +1,6 @@
 #include "app/bookmarks/BookmarkModel.h"
 
+#include "app/reader/SearchSnippet.h"
 #include "core/bookmarks/OutlineSavePlan.h"
 
 #include <QDesktopServices>
@@ -930,6 +931,29 @@ void BookmarkModel::setPosition(int page, qreal fy) {
     currentFy_ = clamped;
     if (pageChanged) emit currentPageChanged();
     updateCurrent();
+}
+
+QVariantList BookmarkModel::searchBookmarks(const QString& text, bool matchCase, bool wholeWords) const {
+    QVariantList result;
+    if (!editor_ || text.trimmed().isEmpty()) return result;
+    for (const auto* node : editor_->inOrder()) {
+        QStringList places{fromUtf8(node->title), fromUtf8(node->description)};
+        for (const auto& tag : node->tags) places << fromUtf8(tag);
+        QVariantMap found;
+        for (const QString& place : places) {
+            if (found = findInText(place, text, {matchCase, wholeWords}); !found.isEmpty()) break;
+        }
+        if (found.isEmpty()) continue;
+        const auto decoded = bookmarks::decodeLocation(node->location);
+        const bool ok = decoded.status == bookmarks::LocationDecodeStatus::ok;
+        found.insert(QStringLiteral("source"), QStringLiteral("bookmark"));
+        found.insert(QStringLiteral("nodeId"), fromUtf8(node->id));
+        found.insert(QStringLiteral("page"), ok ? static_cast<int>(decoded.envelope->pdf.pageIndex) : -1);
+        found.insert(QStringLiteral("fx"), ok ? decoded.envelope->pdf.left.value_or(0.0) : 0.0);
+        found.insert(QStringLiteral("fy"), ok ? decoded.envelope->pdf.top.value_or(0.0) : 0.0);
+        result.append(found);
+    }
+    return result;
 }
 
 QVariantList BookmarkModel::findBookmarks(const QString& text, int limit) {

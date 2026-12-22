@@ -379,7 +379,6 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         const QString ref = pages.at(static_cast<qsizetype>(page)).toObject().value(QStringLiteral("object")).toString();
         const QJsonObject dict = objects.dict(ref);
         const QJsonArray entries = objects.resolve(dict.value(QStringLiteral("/Annots"))).toArray();
-        if (entries.isEmpty()) continue;
         auto box = numbers(inherited(objects, dict, QStringLiteral("/CropBox")));
         if (!box || box->size() != 4) box = numbers(inherited(objects, dict, QStringLiteral("/MediaBox")));
         PageFrame frame;
@@ -387,12 +386,15 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
             frame.box = {std::min((*box)[0], (*box)[2]), std::min((*box)[1], (*box)[3]),
                          std::max((*box)[0], (*box)[2]), std::max((*box)[1], (*box)[3])};
         }
-        if (!box || !(frame.box.x1 > frame.box.x0) || !(frame.box.y1 > frame.box.y0)) {
+        const bool usable = box && frame.box.x1 > frame.box.x0 && frame.box.y1 > frame.box.y0;
+        frame.rotate = inherited(objects, dict, QStringLiteral("/Rotate")).toInt(0);
+        out.frames.push_back(usable ? frame : PageFrame{});
+        if (entries.isEmpty()) continue;
+        if (!usable) {
             out.error = QStringLiteral("pageGeometry");
             out.annotations.clear();
             return out;
         }
-        frame.rotate = inherited(objects, dict, QStringLiteral("/Rotate")).toInt(0);
         const PageReader reader{objects, page, frame};
         for (qsizetype i = 0; i < entries.size(); ++i) {
             if (auto annotation = reader.read(entries.at(i), static_cast<std::uint32_t>(i))) {

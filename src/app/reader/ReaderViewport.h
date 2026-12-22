@@ -81,7 +81,10 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
     Q_PROPERTY(QVariantList searchHits READ searchHits NOTIFY searchChanged)
-    Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged)
+    // Found outside the page text (bookmarks, comments), and all of it for one list, these first.
+    Q_PROPERTY(QVariantList searchExtras MEMBER searchExtras_ NOTIFY searchChanged)
+    Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchChanged)
+    Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged) // in searchHits
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
@@ -96,6 +99,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(qreal inkOpacity MEMBER inkOpacity_ NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal eraserSize MEMBER eraserSize_ WRITE setEraserSize NOTIFY inkStyleChanged) // points across
     Q_PROPERTY(bool eraserPartial MEMBER eraserPartial_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(int penButton MEMBER penButton_ NOTIFY inkStyleChanged)
     Q_PROPERTY(bool penPressure MEMBER penPressureOn_ NOTIFY inkStyleChanged)
     Q_PROPERTY(int pressureResponse MEMBER pressureResponse_ NOTIFY inkStyleChanged) // 0 soft, 1 medium, 2 hard
     Q_PROPERTY(bool steadyPen MEMBER steadyPen_ NOTIFY inkStyleChanged) // evens out a shaking hand
@@ -110,6 +114,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
     Q_PROPERTY(QString hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
+    // The link Tab has reached: an address, or "#12" for a page of this book.
+    Q_PROPERTY(QString focusedLink READ focusedLink NOTIFY focusedLinkChanged)
     // Text of the current page for screen readers (C04); empty for image-only pages.
     Q_PROPERTY(QString pageText READ pageText NOTIFY pageTextChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY historyChanged)
@@ -158,6 +164,8 @@ public:
     Q_INVOKABLE void showPage(int oneBasedPage, qreal down = 0.0, qreal across = 0.0);
     Q_INVOKABLE QVariantMap placeInPage() const; // down, across: the same for the current page
     Q_INVOKABLE void zoomBy(qreal factor);
+    // Two fingers: zoom around the point between them, then move with them.
+    Q_INVOKABLE void pinch(qreal factor, qreal x, qreal y, qreal dx, qreal dy);
     Q_INVOKABLE void resetZoom();
     Q_INVOKABLE void scrollByPages(qreal screens);
     Q_INVOKABLE void reload();
@@ -208,6 +216,7 @@ public:
     [[nodiscard]] bool hasText() const { return hasText_; }
     [[nodiscard]] bool textReady() const { return textReady_; }
     [[nodiscard]] QVariantList searchHits() const { return searchHits_; }
+    [[nodiscard]] QVariantList searchResults() const { return searchExtras_ + searchHits_; }
     [[nodiscard]] int searchIndex() const { return searchIndex_; }
     [[nodiscard]] bool searching() const { return searching_; }
     [[nodiscard]] qreal searchProgress() const { return searchProgress_; }
@@ -244,10 +253,14 @@ public:
     // The words under text marks, by annotation ID; answered once by markedTextReady.
     Q_INVOKABLE void requestMarkedText(const QStringList& ids);
     Q_INVOKABLE void selectAnnotation(const QString& id, bool show); // show: bring it into view
+    // For the small picture of a page: 0 when the PDF already looks as it should, else a
+    // number for what Atlas draws there. pagePictureChanged() says when to ask again.
+    Q_INVOKABLE quint64 pagePicture(int page);
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
     [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
     [[nodiscard]] QString hoveredLink() const { return hoveredLink_; }
+    [[nodiscard]] QString focusedLink() const { return linkFocus_ ? linkTarget(linkFocus_->link) : QString{}; }
     [[nodiscard]] QString pageText() const { return pageText_; }
 
     Q_INVOKABLE void find(const QString& query, bool matchCase, bool wholeWords);
@@ -315,6 +328,8 @@ signals:
     void toolChanged();
     void autoScrollChanged();
     void hoveredLinkChanged();
+    void focusedLinkChanged();
+    void pagePictureChanged(int page);
     void hoveredAnnotationChanged();
     void pageTextChanged();
     // An external link was clicked; QML asks the reader before anything opens.
@@ -395,10 +410,24 @@ private:
     [[nodiscard]] atlas::annotations::Annotation styled(atlas::annotations::Kind kind, std::size_t page) const;
     [[nodiscard]] std::optional<atlas::annotations::Rect> selectionBounds(int* page = nullptr) const;
     [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, or -1
-    [[nodiscard]] int activeTool() const { return penErasing_ ? static_cast<int>(EraserTool) : tool_; }
+    [[nodiscard]] int activeTool() const {
+        if (penErasing_ || (penHeld_ && penButton_ == 1)) return EraserTool;
+        return penHeld_ ? static_cast<int>(LassoTool) : tool_;
+    }
     void updateToolCursor();
     void toolDone();
     void selectTo(QPointF itemPos);
+    struct PageLink final {
+        int page{};
+        QVariantMap link;
+        bool operator==(const PageLink&) const = default;
+    };
+    [[nodiscard]] static QString linkTarget(const QVariantMap& link);
+    void followLink(const QVariantMap& link);
+    bool focusNextLink(int step);
+    void dropLinkFocus();
+    [[nodiscard]] QRectF linkPlace(const PageLink& link) const;
+    static void appendPageShadow(QSGNode* root, const QRectF& page, const QColor& color);
     void askSelection(std::function<void(quint64)> ask);
     void selectWord(std::size_t page, QPointF at);
     void openMenuByKey();
@@ -484,6 +513,7 @@ private:
     bool textReady_{};
     QString searchQuery_;
     QVariantList searchHits_;
+    QVariantList searchExtras_;
     int searchIndex_{-1};
     bool searching_{};
     qreal searchProgress_{};
@@ -512,6 +542,7 @@ private:
     std::unordered_map<int, QVariantList> links_;
     std::unordered_map<int, bool> linksRequested_;
     QString hoveredLink_;
+    std::optional<PageLink> linkFocus_; // reached with Tab
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
@@ -556,6 +587,7 @@ private:
     QPointer<AnnotationDocument> annotations_;
     std::unordered_map<atlas::reader::TextureKey, InkRaster, atlas::reader::TextureKeyHash> rasters_;
     std::unordered_map<int, std::shared_ptr<const atlas::annotations::PagePaint>> paints_;
+    std::unordered_map<int, std::pair<std::shared_ptr<const atlas::annotations::PagePaint>, quint64>> pictures_; // see pagePicture
     std::unordered_map<quint64, std::shared_ptr<const atlas::annotations::PagePaint>> ticketPaints_;
     std::optional<atlas::annotations::Annotation> live_; // being drawn, not in the document yet
     Gesture gesture_{Gesture::none};
@@ -564,6 +596,9 @@ private:
     qreal inkOpacity_{1.0};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};
+    int penButton_{};  // 0 right-click, 1 eraser, 2 lasso
+    bool penHeld_{};   // that button is down, and it is not a right-click
+    bool byFinger_{};  // the gesture going on was begun by a finger
     bool penPressureOn_{true};
     int pressureResponse_{1};
     bool steadyPen_{false};

@@ -27,6 +27,7 @@ QtObject {
         { tool: ReaderViewport.LassoTool, style: "", key: "comment.lasso", icon: "lasso", keys: "" }
     ]
     readonly property var shapes: [ReaderViewport.RectangleTool, ReaderViewport.EllipseTool, ReaderViewport.ArrowTool, ReaderViewport.LineTool]
+    readonly property var stays: [ReaderViewport.PencilTool, ReaderViewport.MarkerTool, ReaderViewport.EraserTool] // until another tool is chosen
     function entry(tool) { return all.find(t => t.tool === tool) || null }
     function styleOf(tool) { const found = entry(tool); return found ? found.style : "" }
     // Marks what is already selected when there is a selection.

@@ -152,7 +152,7 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |
 | `AtlasBanner` | Info, warning, error; icon + one sentence + at most two actions. |
 | `AtlasEmptyState` | One explanation + one primary action (for example, *No books yet → Add Folder*). |
-| `AtlasDialog` / `AtlasSheet` | Only for destructive or preview decisions; buttons follow platform order. |
+| `DialogWindow` | Only for destructive or preview decisions. The main button comes first, then other choices, Cancel last, as in Windows and Foxit. |
 | `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
 | `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
 | Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
@@ -216,6 +216,7 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Show/hide navigation panel | `F4` |
 | Read mode / Full screen | `Ctrl+H` / `F11` (`Esc` exits either) |
 | Back / Forward (history) | `Alt+←` / `Alt+→` (temporal, not mirrored in RTL) |
+| Links on the page | `Tab` / `Shift+Tab` through the links in view, `Enter` follows, Menu key for more |
 | Add bookmark | `Ctrl+B` (N5.3: opens the Bookmarks panel and names the new bookmark at once) |
 | Move bookmark / nest under the one above / move out | `Alt+Shift+↑` `Alt+Shift+↓` / `Alt+Shift+→` / `Alt+Shift+←` (Bookmarks panel, the keys of Word's outline; nest/move-out mirrored in RTL). `Alt+←` alone is always Back |
 | Save bookmarks into the PDF | `Ctrl+S` (N5.4; first save of a book shows what will change) |

@@ -710,6 +710,8 @@ Rectangle {
         AtlasMenuSeparator {}
         AtlasMenuItem {
             text: I18n.t("comments.keepTool")
+            // The pencil, the highlighter and the eraser always stay.
+            enabled: ribbon.hub === null || CommentTools.stays.indexOf(ribbon.hub.view.tool) < 0
             choice: true
             on: preferences.keepTool
             onTriggered: preferences.keepTool = !on

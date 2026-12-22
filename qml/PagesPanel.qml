@@ -54,6 +54,14 @@ Rectangle {
                 readonly property bool current: panel.view && panel.view.currentPage === index + 1
                 readonly property int turn: panel.view ? panel.view.rotation : 0   // the pictures turn with the pages
                 readonly property size points: turn >= 0 && panel.view ? panel.view.pageSizePoints(index + 1) : Qt.size(612, 792)
+                // The comments on the page, drawn again a moment after the last change.
+                property int changes: 0
+                readonly property var picture: panel.view && panel.revision >= 0 && changes >= 0 ? panel.view.pagePicture(index) : 0
+                Connections {
+                    target: panel.view
+                    function onPagePictureChanged(page) { if (page === cell.index) settle.restart() }
+                }
+                Timer { id: settle; interval: 300; onTriggered: ++cell.changes }
                 width: GridView.view.cellWidth
                 height: GridView.view.cellHeight
                 Accessible.role: Accessible.ListItem
@@ -95,7 +103,7 @@ Rectangle {
                             fillMode: Image.PreserveAspectFit
                             sourceSize.width: grid.thumbWidth * 2
                             source: panel.sessionId > 0 && cell.GridView.isCurrentItem !== undefined
-                                ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + preferences.readingColors
+                                ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + preferences.readingColors + "/" + cell.picture
                                 : ""
                         }
                     }

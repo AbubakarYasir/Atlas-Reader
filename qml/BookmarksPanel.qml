@@ -100,6 +100,7 @@ Rectangle {
         list.currentIndex = row
         editingId = data.nodeId
     }
+    function askProperties(row) { properties.ask(row) }
     function finishRename(id, text, accept) {
         if (editingId !== id) return
         editingId = ""
@@ -761,9 +762,13 @@ Rectangle {
             onTriggered: panel.select(panel.bookmarks.setHidden(rowMenu.row, false))
         }
         AtlasMenuSeparator {}
+        AtlasMenuItem { applies: rowMenu.changeable; iconName: "options"; text: I18n.t("bookmarks.properties"); onTriggered: panel.askProperties(rowMenu.row) }
+        AtlasMenuSeparator {}
         AtlasMenuItem { applies: rowMenu.data.hasChildren === true; text: I18n.t("bookmarks.expandBranch") + "\t*"; onTriggered: panel.expandBranch(rowMenu.row) }
         AtlasMenuItem { applies: rowMenu.data.hasChildren === true && rowMenu.data.expanded === true; text: I18n.t("bookmarks.collapseBranch") + "\t/"; onTriggered: panel.collapseBranch(rowMenu.row) }
     }
+
+    BookmarkPropertiesDialog { id: properties; bookmarks: panel.bookmarks; transientParent: panel.Window.window }
 
     // The panel's own commands: the options button and the empty space under the list.
     AtlasMenu {

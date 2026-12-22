@@ -92,4 +92,16 @@ SearchSnippet searchSnippet(const QString& text, qsizetype start, qsizetype leng
     return snippet;
 }
 
+QVariantMap snippetMap(const QString& text, qsizetype start, qsizetype length) {
+    const SearchSnippet snippet = searchSnippet(text, start, length);
+    return {{QStringLiteral("before"), snippet.before}, {QStringLiteral("match"), snippet.match}, {QStringLiteral("after"), snippet.after},
+            {QStringLiteral("joinsBefore"), snippet.joinsBefore}, {QStringLiteral("joinsAfter"), snippet.joinsAfter}};
+}
+
+QVariantMap findInText(const QString& text, const QString& query, const reader::SearchOptions& options) {
+    const auto found = reader::findMatches(text.toStdU16String(), query.trimmed().toStdU16String(), options);
+    if (found.empty()) return {};
+    return snippetMap(text, static_cast<qsizetype>(found.front().start), static_cast<qsizetype>(found.front().length));
+}
+
 } // namespace atlas::app

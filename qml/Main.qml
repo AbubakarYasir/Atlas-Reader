@@ -626,11 +626,14 @@ ApplicationWindow {
         anchors.fill: parent
         z: 90
         keys: ["text/uri-list"]
-        onEntered: (drag) => { if (!drag.hasUrls || !drag.urls.some(url => String(url).startsWith("file:"))) drag.accepted = false }
+        onEntered: (drag) => {
+            if (!drag.hasUrls || !drag.urls.some(url => String(url).startsWith("file:"))) drag.accepted = false
+            onlyNotes = drag.urls.every(url => /\.(fdf|xfdf|xml|atlas-(comments|bookmarks)\.json)$/i.test(String(url)))
+        }
         onDropped: (drop) => { drop.accept(Qt.CopyAction); readerController.sortDropped(drop.urls) }
         // Known by their names: files with comments or bookmarks go into the open book.
-        readonly property bool notes: containsDrag && root.inReader
-            && drag.urls.every(url => /\.(fdf|xfdf|xml|atlas-(comments|bookmarks)\.json)$/i.test(String(url)))
+        property bool onlyNotes: false
+        readonly property bool notes: onlyNotes && root.inReader
         Rectangle {
             anchors.fill: parent
             visible: dropArea.containsDrag

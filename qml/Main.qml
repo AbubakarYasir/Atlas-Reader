@@ -380,6 +380,7 @@ ApplicationWindow {
                 ribbon.currentTab = 4
             }
             else if (qaShow.indexOf("find:") === 0 && reader.currentTab) { reader.currentTab.openFind(); reader.currentTab.findBarRun(qaShow.slice(5)) }
+            else if (qaShow.indexOf("search-open:") === 0 && reader.currentTab) { AppState.searchScope = "open"; reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(12)) }
             else if (qaShow.indexOf("search:") === 0 && reader.currentTab) { reader.currentTab.openSearch(); reader.currentTab.searchRun(qaShow.slice(7)) }
             else if (qaShow === "capability" && reader.currentTab) reader.currentTab.showCapability()
             else if (qaShow === "bookmarks") preferences.navPanel = "bookmarks"

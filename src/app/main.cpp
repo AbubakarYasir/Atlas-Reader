@@ -17,6 +17,7 @@
 #include "app/platform/SingleInstance.h"
 #include "app/platform/SystemIntegration.h"
 #include "app/reader/PageThumbnailProvider.h"
+#include "app/reader/BooksSearch.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 #include "app/settings/AppPreferences.h"
@@ -348,6 +349,7 @@ int main(int argc, char* argv[]) {
     }
     atlas::app::LibraryController& libraryController = *library;
     atlas::app::ReaderController readerController(filesystemPath(profileDirectory));
+    atlas::app::BooksSearch booksSearch(&readerController);
     // N5.3: bookmark storage on its own worker, in the same profile database.
     atlas::app::BookmarkService bookmarkService(database);
     // Safe save asks the open reader session for a PDF's password (never QML).
@@ -403,6 +405,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasAccessibility"), &accessibilityNotifier);
     engine.rootContext()->setContextProperty(QStringLiteral("libraryController"), &libraryController);
     engine.rootContext()->setContextProperty(QStringLiteral("readerController"), &readerController);
+    engine.rootContext()->setContextProperty(QStringLiteral("booksSearch"), &booksSearch);
     engine.rootContext()->setContextProperty(QStringLiteral("bookmarkService"), &bookmarkService);
     engine.rootContext()->setContextProperty(QStringLiteral("annotationService"), &annotationService);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystem"), &systemIntegration);

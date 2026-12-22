@@ -17,10 +17,14 @@ TipSurface {
         field.forceActiveFocus()
         field.selectAll()
     }
+    // All or any of the words is asked for in the Search panel; here it is the phrase.
+    readonly property int flags: preferences.searchFlags & 7
     function run() {
+        typing.stop()
         if (field.text.trim().length === 0) { view.clearSearch(); return }
-        if (field.text.trim() !== view.searchQuery || !view.searchHits.length && !view.searching)
-            view.find(field.text, preferences.searchMatchCase, preferences.searchWholeWords)
+        preferences.addRecentSearch(field.text)
+        if (field.text.trim() !== view.searchQuery || view.searchFlags !== flags || !view.searchHits.length && !view.searching)
+            view.find(field.text, flags)
         else
             view.findNext()
     }
@@ -31,6 +35,7 @@ TipSurface {
     }
     function close() {
         visible = false
+        typing.stop()
         view.clearSearch()
         view.forceActiveFocus()
     }
@@ -46,7 +51,17 @@ TipSurface {
         target: preferences
         function onSearchOptionsChanged() {
             if (bar.visible && field.text.trim().length > 0)
-                bar.view.find(field.text, preferences.searchMatchCase, preferences.searchWholeWords)
+                bar.view.find(field.text, bar.flags)
+        }
+    }
+
+    // Results come while the words are typed. One letter would find most of the book.
+    Timer {
+        id: typing
+        interval: 250
+        onTriggered: {
+            if (field.text.trim().length >= 2) bar.view.findTyped(field.text, bar.flags)
+            else if (bar.view.searchQuery.length > 0) bar.view.clearSearch()
         }
     }
 
@@ -65,6 +80,9 @@ TipSurface {
             font.family: I18n.contentFamily(text) || I18n.uiFamily
             Accessible.name: I18n.t("find.title")
             Accessible.description: "Ctrl+F"
+            earlier: preferences.recentSearches
+            onTextEdited: typing.restart()
+            onEarlierChosen: bar.run()
             onAccepted: bar.run()
             onCleared: bar.view.clearSearch()
             Keys.onPressed: (event) => {
@@ -118,6 +136,19 @@ TipSurface {
                     choice: true
                     on: preferences.searchMatchCase
                     onTriggered: preferences.searchMatchCase = !preferences.searchMatchCase
+                }
+                AtlasMenuItem {
+                    text: I18n.t("find.diacritics")
+                    choice: true
+                    on: preferences.searchDiacritics
+                    onTriggered: preferences.searchDiacritics = !preferences.searchDiacritics
+                }
+                AtlasMenuSeparator {}
+                AtlasMenuItem {
+                    text: I18n.t("find.highlightAll")
+                    choice: true
+                    on: preferences.searchHighlightAll
+                    onTriggered: preferences.searchHighlightAll = !preferences.searchHighlightAll
                 }
                 AtlasMenuSeparator {}
                 AtlasMenuItem { text: I18n.t("find.advanced") + "\tCtrl+Shift+F"; onTriggered: bar.advancedRequested() }

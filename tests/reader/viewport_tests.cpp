@@ -376,6 +376,28 @@ void testTextSearch() {
     require(findMatches(u"\u06a9\u062a\u0627\u0628 \u06cc\u06c1", u"\u0643\u062a\u0627\u0628", any).size() == 1, "Kaf and keheh must match.");
     require(countWords(u"\u0628\u0633\u0645 \u0627\u0644\u0644\u0647, the end.") == 4, "Word Count must count mixed-script words.");
     require(findMatches(u"abc", u"", any).empty(), "An empty query finds nothing.");
+    // Digits of the three sets are one; accents, ayn and hamza signs, direction marks and signs of honour are passed over.
+    for (const std::u16string_view digits : {u"12", u"\u0661\u0662", u"\u06F1\u06F2"})
+        for (const std::u16string_view page : {u"p. 12", u"\u0635 \u0661\u0662", u"\u0635 \u06F1\u06F2"}) require(findMatches(page, digits, any).size() == 1, "Any digits find any.");
+    require(findMatches(u"\u1E62a\u1E25\u012B\u1E25 al-Bukh\u0101r\u012B", u"sahih al-bukhari", any).size() == 1, "Letters without their accents find them.");
+    require(findMatches(u"Shu\u02BFab, Shu'ab, Shu\u2019ab, Shuab", u"shuab", any).size() == 4 && findMatches(u"Shuab", u"Shu\u02BFab", any).size() == 1, "Ayn may be left out.");
+    require(findMatches(u"\u0627\u0644\u0628\u062E\u0627\u0631\u064A \uFD40 \u0642\u0627\u0644", u"\u0627\u0644\u0628\u062E\u0627\u0631\u064A \u0642\u0627\u0644", any).size() == 1, "A sign of honour between.");
+    require(findMatches(u"\u0642\u200F\u0627\u202B\u0644", u"\u0642\u0627\u0644", any).size() == 1, "Direction marks inside.");
+    require(findMatches(u"o\uFB03ce of\uFB01cer", u"office", any).size() == 2, "Joined letters of print.");
+    SearchOptions strict;
+    strict.matchDiacritics = true;
+    require(findMatches(u"r\u00E9sum\u00E9 resume", u"resume", strict).size() == 1 && findMatches(u"r\u00E9sum\u00E9 resume", u"resume", any).size() == 2, "Match diacritics.");
+    require(findMatches(u"\u0642\u064E\u0627\u0644 \u0642\u0627\u0644", u"\u0642\u064E\u0627\u0644", strict).size() == 1
+                && findMatches(u"\u0623\u0645\u0631 \u0627\u0645\u0631", u"\u0627\u0645\u0631", strict).size() == 1, "Vowel marks and hamzas as typed.");
+    require(findMatches(u"\u06A9\u06CC", u"\u0643\u064A", strict).size() == 1, "But a letter is the same from either keyboard.");
+    require(findMatches(u"a \u064E b", u"\u064E", any).size() == 1 && findMatches(u"it's", u"'", any).size() == 1, "A mark alone is looked for itself.");
+    // All of the words, or any.
+    SearchOptions all;
+    all.match = SearchMatch::allWords;
+    require(findMatches(u"a fox and a dog, a fox", u"dog fox", all).size() == 3 && findMatches(u"a fox and a cat", u"dog fox", all).empty(), "All of the words.");
+    all.match = SearchMatch::anyWord;
+    require(findMatches(u"a fox and a cat", u"dog fox", all).size() == 1 && findMatches(u"foxes", u"fox foxes", all).size() == 1, "Any of the words, one place once.");
+    require(searchOptions(1 | 4 | 8) == SearchOptions{true, false, true, SearchMatch::allWords} && searchOptions(0) == SearchOptions{}, "One number for all.");
     // A phrase goes on over the end of a printed line, and over a word divided there.
     const std::u16string lines = u"the end\r\nof the  line and a divi\uFFFE\r\nded word";
     const auto over = findMatches(lines, u"end of the line", any);

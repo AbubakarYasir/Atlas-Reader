@@ -4,7 +4,7 @@
 // as PDF engines return them). Matching normalizes case for Latin and, for
 // Arabic and Urdu, ignores diacritics, tatweel and joiners and unifies common
 // letter variants (alef forms, yeh forms, kaf/keheh, teh marbuta/heh, heh
-// forms). Results are reported in indices of the original text so the engine
+// forms); digits of the three sets are one, Latin letters lose their accents. Results are reported in indices of the original text so the engine
 // can turn them into highlight rectangles. Nothing is ever changed in the PDF.
 
 #include <cstddef>
@@ -14,10 +14,18 @@
 
 namespace atlas::reader {
 
+enum class SearchMatch { phrase, allWords, anyWord }; // allWords: all of them on one page
+
 struct SearchOptions final {
     bool matchCase{};
     bool wholeWords{};
+    bool matchDiacritics{}; // vowel marks, hamzas and accents must be as typed
+    SearchMatch match{SearchMatch::phrase};
+
+    friend bool operator==(const SearchOptions&, const SearchOptions&) = default;
 };
+// The same in one number, for the interface: 1 case, 2 whole words, 4 diacritics, 8 all words, 16 any word.
+[[nodiscard]] SearchOptions searchOptions(int flags) noexcept;
 
 struct TextMatch final {
     std::size_t start{};  // index into the original text

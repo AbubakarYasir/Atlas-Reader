@@ -129,6 +129,15 @@ int main(int argc, char** argv) {
             require(!migrated.wrapBookmarks(), "Long bookmarks are on one line by default, as in Foxit.");
             require(migrated.defaultReadingDirection() == 0, "Books read left to right unless the reader chooses otherwise.");
             migrated.setDefaultReadingDirection(1);
+            require(!migrated.keepZoom() && migrated.snapshotDpi() == 300, "Links set the zoom and pictures are 300 dpi unless changed.");
+            migrated.setKeepZoom(true);
+            migrated.setSnapshotDpi(5000);
+            migrated.setDefaultZoom(3);
+            migrated.setSearchDiacritics(true);
+            migrated.setSearchMatch(2);
+            require(migrated.searchFlags() == (4 | 16), "One number for the search options.");
+            for (int i = 0; i < 12; ++i) migrated.addRecentSearch(QStringLiteral("word %1 ").arg(i));
+            migrated.addRecentSearch(QStringLiteral("word 5"));
             migrated.savePosition(QStringLiteral("C:/books/urdu.pdf"), 7, 1.0, 1, 2, true);
             migrated.savePosition(QStringLiteral("C:/books/english.pdf"), 3, 1.0, 1, 2, false);
             migrated.savePosition(QStringLiteral("C:/books/cover.pdf"), 4, 1.0, 1, 2, false, true, 0.25, 0.5);
@@ -138,6 +147,9 @@ int main(int argc, char** argv) {
             require(reread.bookmarkTextSize() == 18 && reread.themeColor() == 3 && reread.wrapBookmarks(),
                     "Text size, wrapping and skin colour persist.");
             require(reread.defaultReadingDirection() == 1, "The default reading direction persists.");
+            require(reread.searchFlags() == (4 | 16) && reread.recentSearches().size() == 10 && reread.recentSearches().first() == QStringLiteral("word 5")
+                        && reread.recentSearches().count(QStringLiteral("word 5")) == 1, "The last ten searches are kept, each once.");
+            require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 3, "Zoom and picture settings persist, within their limits.");
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
                     "Each book keeps its own reading direction.");

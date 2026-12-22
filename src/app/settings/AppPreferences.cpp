@@ -109,6 +109,11 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
     searchWholeWords_ = settings.value(QStringLiteral("searchWholeWords"), false).toBool();
+    searchDiacritics_ = settings.value(QStringLiteral("searchDiacritics"), false).toBool();
+    searchMatch_ = std::clamp(settings.value(QStringLiteral("searchMatch"), 0).toInt(), 0, 2);
+    searchHighlightAll_ = settings.value(QStringLiteral("searchHighlightAll"), true).toBool();
+    recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
+    snapshotDpi_ = std::clamp(settings.value(QStringLiteral("snapshotDpi"), 300).toInt(), 72, 600);
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
     searchComments_ = settings.value(QStringLiteral("searchComments"), false).toBool();
@@ -366,6 +371,50 @@ void AppPreferences::setSearchWholeWords(bool value) {
     emit searchOptionsChanged();
 }
 
+void AppPreferences::setSearchDiacritics(bool value) {
+    if (value == searchDiacritics_) return;
+    searchDiacritics_ = value;
+    save();
+    emit searchOptionsChanged();
+}
+
+void AppPreferences::setSearchMatch(int value) {
+    value = std::clamp(value, 0, 2);
+    if (value == searchMatch_) return;
+    searchMatch_ = value;
+    save();
+    emit searchOptionsChanged();
+}
+
+int AppPreferences::searchFlags() const {
+    return (searchMatchCase_ ? 1 : 0) | (searchWholeWords_ ? 2 : 0) | (searchDiacritics_ ? 4 : 0) | (searchMatch_ == 1 ? 8 : searchMatch_ == 2 ? 16 : 0);
+}
+
+void AppPreferences::setSearchHighlightAll(bool value) {
+    if (value == searchHighlightAll_) return;
+    searchHighlightAll_ = value;
+    save();
+    emit searchHighlightAllChanged();
+}
+
+void AppPreferences::addRecentSearch(const QString& words) {
+    const QString kept = words.simplified().left(200);
+    if (kept.isEmpty() || (!recentSearches_.isEmpty() && recentSearches_.first() == kept)) return;
+    recentSearches_.removeAll(kept);
+    recentSearches_.prepend(kept);
+    while (recentSearches_.size() > 10) recentSearches_.removeLast();
+    save();
+    emit recentSearchesChanged();
+}
+
+void AppPreferences::setSnapshotDpi(int value) {
+    value = std::clamp(value, 72, 600);
+    if (value == snapshotDpi_) return;
+    snapshotDpi_ = value;
+    save();
+    emit readingDefaultsChanged();
+}
+
 void AppPreferences::setKeepZoom(bool value) {
     if (value == keepZoom_) return;
     keepZoom_ = value;
@@ -514,8 +563,10 @@ void AppPreferences::clearHistory() {
         QSettings settings{settingsFile_, QSettings::IniFormat};
         settings.remove(QStringLiteral("positions"));
     }
+    recentSearches_.clear();
     save();
     emit recentFilesChanged();
+    emit recentSearchesChanged();
 }
 
 bool AppPreferences::hasHistory() const {
@@ -582,6 +633,11 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);
     settings.setValue(QStringLiteral("searchWholeWords"), searchWholeWords_);
+    settings.setValue(QStringLiteral("searchDiacritics"), searchDiacritics_);
+    settings.setValue(QStringLiteral("searchMatch"), searchMatch_);
+    settings.setValue(QStringLiteral("searchHighlightAll"), searchHighlightAll_);
+    settings.setValue(QStringLiteral("recentSearches"), recentSearches_);
+    settings.setValue(QStringLiteral("snapshotDpi"), snapshotDpi_);
     settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
     settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
     settings.setValue(QStringLiteral("searchComments"), searchComments_);

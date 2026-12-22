@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // Search panel (Foxit Advanced Search, Ctrl+Shift+F; N4.5): docked on the
@@ -16,12 +17,16 @@ Rectangle {
     signal markRequested()
     signal bookmarkChosen(var found)
     signal commentChosen(string id)
+    signal bookHitChosen(var hit)      // a result in one of several books
 
     // The list is one: bookmarks and comments first, then the text down the book.
     readonly property int extras: view.searchExtras.length
     property int extra: -1             // the bookmark or comment last opened from the list
     readonly property int shown: extra >= 0 ? extra : view.searchIndex >= 0 ? view.searchIndex + extras : -1
     readonly property int found: view.searchHits.length + extras
+    // Where to look: "book" is this one; else "open", "library" or "folder" (booksSearch).
+    readonly property bool several: AppState.searchScope !== "book"
+    property int row: -1               // in the results of several books
     property int seenIndex: -1
     property string seenQuery: ""
     signal closeRequested()
@@ -32,19 +37,44 @@ Rectangle {
         field.selectAll()
     }
     function run() {
-        view.find(field.text, preferences.searchMatchCase, preferences.searchWholeWords)
-        gather()
+        if (field.text.trim().length === 0) return
+        preferences.addRecentSearch(field.text)
+        row = -1
+        if (AppState.searchScope === "book") {
+            view.find(field.text, preferences.searchFlags)
+            gather()
+        } else if (AppState.searchScope === "open") {
+            booksSearch.searchOpenBooks(field.text, preferences.searchFlags)
+        } else {
+            booksSearch.searchFolders(field.text, preferences.searchFlags, AppState.searchScope === "folder" ? [AppState.searchFolder]
+                                                                                                       : libraryController.roots.map(root => root.path))
+        }
     }
-    onVisibleChanged: if (visible && view.searchQuery !== seenQuery) gather()
+    onVisibleChanged: {
+        if (!visible) return
+        if (view.searchQuery !== seenQuery) gather()
+        if (several && field.text.length === 0) field.text = booksSearch.query
+    }
+    function look(scope) {
+        if (scope === "choose") { folderDialog.open(); return }
+        AppState.searchScope = scope
+    }
     function gather() {
         const words = seenQuery = view.searchQuery
-        const how = [words, preferences.searchMatchCase, preferences.searchWholeWords]
+        const how = [words, preferences.searchFlags]
         extra = -1
         view.searchExtras = (preferences.searchBookmarks ? bookmarks.searchBookmarks(...how) : [])
             .concat(preferences.searchComments ? comments.searchComments(...how) : [])
     }
     function show(index) {
         if (index < 0) return
+        if (several) {
+            const line = booksSearch.data(booksSearch.index(index, 0), 256 /* Qt.UserRole */)
+            row = index
+            if (line.kind === "book") booksSearch.fold(index, !line.folded)
+            else bookHitChosen(line)
+            return
+        }
         if (index >= extras) { extra = -1; view.showSearchHit(index - extras); return }
         const one = view.searchExtras[index]
         extra = index
@@ -66,7 +96,16 @@ Rectangle {
     }
     Connections {
         target: preferences
-        function onSearchOptionsChanged() { if (panel.visible && field.text.trim().length > 0) panel.run() }
+        // Several books are searched again only when asked to.
+        function onSearchOptionsChanged() { if (panel.visible && !panel.several && field.text.trim().length > 0) panel.run() }
+    }
+    FolderDialog {
+        id: folderDialog
+        title: I18n.t("dialog.chooseFolder")
+        onAccepted: {
+            AppState.searchFolder = readerController.localPath(selectedFolder)
+            AppState.searchScope = "folder"
+        }
     }
 
     ColumnLayout {
@@ -103,8 +142,36 @@ Rectangle {
             selectByMouse: true
             font.family: I18n.contentFamily(text) || I18n.uiFamily
             Accessible.name: I18n.t("panel.search")
+            earlier: preferences.recentSearches
+            onEarlierChosen: panel.run()
             onAccepted: panel.run()
-            onCleared: panel.view.clearSearch()
+            onCleared: panel.several ? booksSearch.searchFolders("", 0, []) : panel.view.clearSearch()
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sm
+            Layout.rightMargin: Theme.sm
+            Layout.bottomMargin: Theme.xs
+            spacing: Theme.xs
+            AtlasComboBox {
+                Layout.fillWidth: true
+                name: I18n.t("find.lookIn")
+                model: [
+                    { value: "book", label: I18n.t("find.thisBook") },
+                    { value: "open", label: I18n.t("find.openBooks") },
+                    { value: "library", label: I18n.t("find.library") }
+                ].concat(AppState.searchFolder.length > 0 ? [{ value: "folder", label: AppState.searchFolder.split(/[\\/]/).filter(p => p.length > 0).pop() }] : [],
+                         [{ value: "choose", label: I18n.t("find.chooseFolder") }])
+                value: AppState.searchScope
+                onChosen: (scope) => { panel.look(scope); currentIndex = Qt.binding(() => model.findIndex(row => row.value === value)) }
+            }
+            AtlasComboBox {
+                Layout.fillWidth: true
+                name: I18n.t("find.match")
+                model: [{ value: 0, label: I18n.t("find.phrase") }, { value: 1, label: I18n.t("find.allWords") }, { value: 2, label: I18n.t("find.anyWord") }]
+                value: preferences.searchMatch
+                onChosen: (match) => preferences.searchMatch = match
+            }
         }
         ColumnLayout {
             Layout.leftMargin: Theme.sm
@@ -125,6 +192,14 @@ Rectangle {
                 padding: 2
             }
             AtlasCheckBox {
+                text: I18n.t("find.diacritics")
+                checked: preferences.searchDiacritics
+                onToggled: preferences.searchDiacritics = checked
+                font.pixelSize: Theme.fontCaption
+                padding: 2
+            }
+            AtlasCheckBox {
+                visible: !panel.several
                 text: I18n.t("find.bookmarks")
                 checked: preferences.searchBookmarks
                 onToggled: preferences.searchBookmarks = checked
@@ -132,6 +207,7 @@ Rectangle {
                 padding: 2
             }
             AtlasCheckBox {
+                visible: !panel.several
                 text: I18n.t("find.comments")
                 checked: preferences.searchComments
                 onToggled: preferences.searchComments = checked
@@ -142,18 +218,19 @@ Rectangle {
         AtlasButton {
             Layout.alignment: Qt.AlignRight
             Layout.margins: Theme.sm
-            kind: "primary"
-            iconName: "search"
-            text: I18n.t("find.search")
-            enabled: field.text.trim().length > 0
-            onClicked: panel.run()
+            readonly property bool stops: panel.several && booksSearch.running
+            kind: stops ? "secondary" : "primary"
+            iconName: stops ? "dismiss" : "search"
+            text: I18n.t(stops ? "find.stop" : "find.search")
+            enabled: stops || field.text.trim().length > 0 && (AppState.searchScope !== "library" || libraryController.rootCount > 0)
+            onClicked: stops ? booksSearch.stop() : panel.run()
         }
 
         Label {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
-            visible: !panel.view.hasText && panel.view.textReady
+            visible: !panel.several && !panel.view.hasText && panel.view.textReady
             text: I18n.t("find.noText")
             color: Theme.warning
             wrapMode: Text.WordWrap
@@ -164,9 +241,10 @@ Rectangle {
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
             Layout.bottomMargin: Theme.xs
-            visible: panel.view.searchQuery.length > 0
-            onTextChanged: (text) => { if (visible && !panel.view.searching) Accessible.announce(text, Accessible.Polite) }
-            text: panel.view.searching
+            visible: panel.several ? booksSearch.query.length > 0 : panel.view.searchQuery.length > 0
+            onTextChanged: (text) => { if (visible && !(panel.several ? booksSearch.running : panel.view.searching)) Accessible.announce(text, Accessible.Polite) }
+            text: panel.several ? panel.severalStatus()
+                : panel.view.searching
                 ? I18n.t("find.progress", panel.found, Math.round(panel.view.searchProgress * 100))
                 : panel.found === 0 ? I18n.t("find.noResults")
                 : I18n.t("find.total", panel.found)
@@ -178,15 +256,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
-            visible: panel.view.searching
-            value: panel.view.searchProgress
+            visible: panel.several ? booksSearch.running : panel.view.searching
+            indeterminate: panel.several && booksSearch.booksTotal === 0
+            value: panel.several ? booksSearch.booksDone / Math.max(1, booksSearch.booksTotal) : panel.view.searchProgress
             Accessible.name: I18n.t("find.searching")
         }
         AtlasButton {
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
             Layout.bottomMargin: Theme.sm
-            visible: panel.canMark && !panel.view.searching && panel.view.searchHits.length > 0
+            visible: panel.canMark && !panel.several && !panel.view.searching && panel.view.searchHits.length > 0
             iconName: "highlight"
             text: I18n.t("comments.highlightResults")
             onClicked: panel.markRequested()
@@ -200,14 +279,21 @@ Rectangle {
             clip: true
             activeFocusOnTab: true
             keyNavigationEnabled: true
-            model: panel.view.searchResults
-            currentIndex: panel.shown
+            model: panel.several ? booksSearch : panel.view.searchResults
+            currentIndex: panel.several ? panel.row : panel.shown
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
             ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("find.results")
             Keys.onReturnPressed: panel.show(currentIndex)
             Keys.onEnterPressed: panel.show(currentIndex)
+            // As in Foxit: Alt+Shift+Left and Right go from book to book.
+            Keys.onPressed: (event) => {
+                if (!panel.several || event.modifiers !== (Qt.AltModifier | Qt.ShiftModifier) || (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right)) return
+                const next = booksSearch.bookFrom(currentIndex, (event.key === Qt.Key_Right) !== I18n.rtl ? 1 : -1)
+                if (next >= 0) { panel.row = next; currentIndex = Qt.binding(() => panel.several ? panel.row : panel.shown) }
+                event.accepted = true
+            }
 
             delegate: AbstractButton {
                 id: hitRow
@@ -219,13 +305,24 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.ListItem
                 readonly property string source: modelData.source || "" // "" is the text of the page
-                Accessible.name: (source.length > 0 ? sourceIcon.where + ", " : "") + modelData.before + modelData.match + modelData.after
-                Accessible.selected: index === panel.shown
+                readonly property bool book: modelData.kind === "book"
+                readonly property bool chosen: index === (panel.several ? panel.row : panel.shown)
+                Accessible.name: book ? modelData.title + ", " + I18n.t("find.total", modelData.count)
+                    : (source.length > 0 ? sourceIcon.where + ", " : "") + modelData.before + modelData.match + modelData.after
+                Accessible.selected: chosen
+                property bool a11yTreeRow: book // reported as open or folded
+                readonly property bool hasChildren: book
+                readonly property bool expanded: book && !modelData.folded
+                onExpandedChanged: atlasAccessibility.expandedChanged(hitRow)
+                function a11yToggle() { panel.show(index) }
+                ToolTip.visible: book && hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: book ? modelData.path : ""
                 onClicked: panel.show(index)
                 IconImage {
                     id: sourceIcon
                     readonly property string where: hitRow.source === "bookmark" ? I18n.t("find.inBookmark") : I18n.t("find.inComment")
-                    visible: hitRow.source.length > 0
+                    visible: hitRow.source.length > 0 || hitRow.book
                     anchors.left: parent.left
                     anchors.leftMargin: Theme.md
                     anchors.top: parent.top
@@ -233,14 +330,15 @@ Rectangle {
                     width: 16
                     height: 16
                     sourceSize: Qt.size(16, 16)
-                    source: Theme.icon(hitRow.source === "bookmark" ? "bookmark" : "note")
+                    source: Theme.icon(hitRow.book ? (hitRow.modelData.folded ? (I18n.rtl ? "chevron_left" : "chevron_right") : "chevron_down")
+                                                   : hitRow.source === "bookmark" ? "bookmark" : "note")
                     color: Theme.ink
                 }
                 background: Rectangle {
-                    color: hitRow.index === panel.shown ? Theme.selectedRow : hitRow.down ? Theme.pressed : hitRow.hovered ? Theme.hover : "transparent"
+                    color: hitRow.chosen ? Theme.selectedRow : hitRow.down ? Theme.pressed : hitRow.hovered ? Theme.hover : "transparent"
                     // Where the arrow keys are; Enter goes there.
                     readonly property bool ringed: list.activeFocus && hitRow.ListView.isCurrentItem && atlasAccessibility.keyboardInUse
-                    border.width: Theme.markWidth(ringed, hitRow.index === panel.shown, hitRow.hovered)
+                    border.width: Theme.markWidth(ringed, hitRow.chosen, hitRow.hovered)
                     border.color: Theme.markColor(ringed)
                 }
                 Text {
@@ -249,7 +347,8 @@ Rectangle {
                     anchors.rightMargin: Theme.scrollBar + 2
                     anchors.top: parent.top
                     anchors.topMargin: 5
-                    text: hitRow.modelData.page < 0 ? "" : I18n.t("find.pageShort", I18n.isolate(AppState.pageLabel(panel.view, hitRow.modelData.page + 1)))
+                    text: hitRow.book ? hitRow.modelData.count : hitRow.modelData.page < 0 ? ""
+                        : I18n.t("find.pageShort", panel.several ? hitRow.modelData.page + 1 : I18n.isolate(AppState.pageLabel(panel.view, hitRow.modelData.page + 1)))
                     color: Theme.muted
                     font.pixelSize: Theme.fontCaption
                 }
@@ -259,7 +358,7 @@ Rectangle {
                     // joiner on both sides keeps Arabic and Urdu letters connected.
                     readonly property string joinBefore: hitRow.modelData.joinsBefore ? "\u200D" : ""
                     readonly property string joinAfter: hitRow.modelData.joinsAfter ? "\u200D" : ""
-                    readonly property real textStart: Theme.md + (hitRow.source.length > 0 ? sourceIcon.width + Theme.xs : 0)
+                    readonly property real textStart: Theme.md + (sourceIcon.visible || panel.several ? sourceIcon.width + Theme.xs : 0)
                     // the page number sits on the trailing side in either direction
                     leftPadding: hitRow.mirrored ? pageNumber.implicitWidth + Theme.scrollBar + Theme.sm : textStart
                     rightPadding: hitRow.mirrored ? textStart : pageNumber.implicitWidth + Theme.scrollBar + Theme.sm
@@ -270,9 +369,10 @@ Rectangle {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     color: Theme.ink
-                    font.family: I18n.contentFamily(hitRow.modelData.match)
+                    font.family: I18n.contentFamily(hitRow.book ? hitRow.modelData.title : hitRow.modelData.match)
                     font.pixelSize: Theme.fontCaption
-                    text: panel.escapeHtml(hitRow.modelData.before) + joinBefore + "<b>" + joinBefore
+                    text: hitRow.book ? "<b>" + panel.escapeHtml(hitRow.modelData.title) + "</b>"
+                        : panel.escapeHtml(hitRow.modelData.before) + joinBefore + "<b>" + joinBefore
                         + panel.escapeHtml(hitRow.modelData.match) + joinAfter + "</b>" + joinAfter
                         + panel.escapeHtml(hitRow.modelData.after)
                 }
@@ -280,6 +380,16 @@ Rectangle {
         }
     }
 
+    function severalStatus() {
+        const search = booksSearch
+        const words = [search.running && search.booksTotal === 0 ? I18n.t("find.readingFolders")
+            : search.running ? I18n.t("find.booksProgress", search.found, search.booksDone, search.booksTotal)
+            : search.found === 0 ? I18n.t("find.noResults")
+            : I18n.t("find.booksTotal", search.found, search.booksFound)]
+        if (search.full) words.push(I18n.t("find.booksFull"))
+        if (!search.running && search.booksSkipped > 0) words.push(I18n.t("find.booksSkipped", search.booksSkipped))
+        return words.join("\n")
+    }
     function escapeHtml(s) {
         return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }

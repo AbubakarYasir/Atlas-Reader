@@ -46,8 +46,8 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     readonly property var categories: [
-        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader",
-          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode"] },
+        { id: "general", key: "prefs.general", words: "startup restore session tabs reopen touch default pdf reader snapshot picture resolution dpi",
+          settings: ["prefs.startup", "prefs.restoreSession", "defaultApp.group", "prefs.interface", "prefs.touchMode", "prefs.snapshot"] },
         { id: "documents", key: "prefs.documents", words: "open restore position page last view reopen",
           settings: ["prefs.openSetting", "prefs.rememberPosition"] },
         { id: "history", key: "prefs.history", words: "recent history clear",
@@ -57,7 +57,7 @@ ApplicationWindow {
         { id: "pageDisplay", key: "prefs.pageDisplay", words: "page layout zoom facing continuous single fit reading direction right to left rtl reverse",
           settings: ["prefs.defaultLayout", "prefs.defaultZoom", "prefs.keepZoom", "prefs.readingDirection"] },
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
-          settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase"] },
+          settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes",
           settings: ["prefs.commenting.keepTool", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
@@ -100,7 +100,9 @@ ApplicationWindow {
         property int defaultReadingDirection
         property bool searchMatchCase
         property bool searchWholeWords
+        property bool searchDiacritics
         property bool keepZoom
+        property int snapshotDpi
         property string language
         property string themeMode
         property string skin
@@ -131,7 +133,9 @@ ApplicationWindow {
         draft.defaultReadingDirection = preferences.defaultReadingDirection
         draft.searchMatchCase = preferences.searchMatchCase
         draft.searchWholeWords = preferences.searchWholeWords
+        draft.searchDiacritics = preferences.searchDiacritics
         draft.keepZoom = preferences.keepZoom
+        draft.snapshotDpi = preferences.snapshotDpi
         draft.language = preferences.language
         draft.themeMode = preferences.themeMode
         draft.skin = preferences.skin
@@ -161,7 +165,9 @@ ApplicationWindow {
         || draft.defaultReadingDirection !== preferences.defaultReadingDirection
         || draft.searchMatchCase !== preferences.searchMatchCase
         || draft.searchWholeWords !== preferences.searchWholeWords
+        || draft.searchDiacritics !== preferences.searchDiacritics
         || draft.keepZoom !== preferences.keepZoom
+        || draft.snapshotDpi !== preferences.snapshotDpi
         || draft.language !== preferences.language
         || draft.themeMode !== preferences.themeMode
         || draft.skin !== preferences.skin
@@ -189,7 +195,9 @@ ApplicationWindow {
         preferences.defaultReadingDirection = draft.defaultReadingDirection
         preferences.searchMatchCase = draft.searchMatchCase
         preferences.searchWholeWords = draft.searchWholeWords
+        preferences.searchDiacritics = draft.searchDiacritics
         preferences.keepZoom = draft.keepZoom
+        preferences.snapshotDpi = draft.snapshotDpi
         preferences.themeMode = draft.themeMode
         preferences.skin = draft.skin
         preferences.themeColor = draft.themeColor
@@ -405,6 +413,18 @@ ApplicationWindow {
                                     onToggled: draft.touchMode = checked
                                 }
                             }
+                            SettingsGroup {
+                                title: I18n.t("prefs.snapshot")
+                                Repeater {
+                                    model: [150, 300, 600]
+                                    delegate: AtlasRadioButton {
+                                        required property int modelData
+                                        text: I18n.t("prefs.dpi", modelData)
+                                        checked: draft.snapshotDpi === modelData
+                                        onClicked: draft.snapshotDpi = modelData
+                                    }
+                                }
+                            }
                         }
 
                         // Documents
@@ -523,6 +543,11 @@ ApplicationWindow {
                                     text: I18n.t("find.matchCase")
                                     checked: draft.searchMatchCase
                                     onToggled: draft.searchMatchCase = checked
+                                }
+                                AtlasCheckBox {
+                                    text: I18n.t("find.diacritics")
+                                    checked: draft.searchDiacritics
+                                    onToggled: draft.searchDiacritics = checked
                                 }
                                 SettingsHint { text: I18n.t("prefs.search.arabicHint") }
                             }

@@ -184,6 +184,31 @@ void PdfRenderWorker::open(const QString& sourcePath, const QString& password,
     if (error == OpenError::none) emit documentBytes(documentRevision, bytes_, password);
 }
 
+void PdfRenderWorker::makePicture(quint64 id, quint64 documentRevision, QSize size, int dpi, int rotationQuarterTurns, const std::vector<PicturePart>& parts) {
+    QImage picture{size, QImage::Format_RGB32};
+    if (!document_ || documentRevision != revision_ || picture.isNull()) {
+        emit pictureReady(id, {});
+        return;
+    }
+    picture.fill(Qt::white);
+    QPainter painter{&picture};
+    for (const PicturePart& part : parts) {
+        QImage page = renderPage(*document_, part.page, part.pixels, rotationQuarterTurns, part.paint.get());
+        if (page.isNull()) {
+            painter.end();
+            emit pictureReady(id, {});
+            return;
+        }
+        if (part.paint) paintAnnotations(page, {}, part.paint->draw, rasterOf(*document_, part.page, part.pixels, rotationQuarterTurns));
+        painter.drawImage(part.to, page, part.area);
+    }
+    painter.end();
+    // Its real size on paper, for programs that ask.
+    picture.setDotsPerMeterX(qRound(dpi / 0.0254));
+    picture.setDotsPerMeterY(qRound(dpi / 0.0254));
+    emit pictureReady(id, picture);
+}
+
 void PdfRenderWorker::render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
                              int rotationQuarterTurns, int readingColors,
                              const std::shared_ptr<const annotations::PagePaint>& paint) {

@@ -1,6 +1,7 @@
 #include "core/reader/TextSearch.h"
 
 #include "core/reader/ArabicForms.h"
+#include "core/reader/LatinForms.h"
 
 #include <algorithm>
 #include <iterator>
@@ -9,14 +10,42 @@ namespace atlas::reader {
 
 namespace {
 
-bool ignorable(char16_t c) noexcept {
-    return (c >= 0x064B && c <= 0x065F) // Arabic harakat
-           || c == 0x0670                // superscript alef
-           || (c >= 0x06D6 && c <= 0x06ED) // Quranic annotation marks
-           || c == 0x0640                // tatweel
-           || c == 0x200C || c == 0x200D // zero-width (non-)joiner
+// Nothing of its own to see, whatever is asked for.
+bool unseen(char16_t c) noexcept {
+    return c == 0x0640                    // tatweel
+           || (c >= 0x200B && c <= 0x200F) // zero-width (non-)joiner, direction marks
+           || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) || c == 0x061C || c == 0xFEFF
            || c == 0x00AD                // soft hyphen
            || c == 0x0002 || c == 0xFFFE; // PDFium: a word divided at the end of a line
+}
+
+// Marks written on a letter, and the signs of honour written as one.
+bool mark(char16_t c) noexcept {
+    return (c >= 0x064B && c <= 0x065F) // Arabic harakat
+           || c == 0x0670                // superscript alef
+           || (c >= 0x0610 && c <= 0x061A) || (c >= 0xFD40 && c <= 0xFD4F) || c == 0xFDCF || (c >= 0xFDFE && c <= 0xFDFF)
+           || (c >= 0x06D6 && c <= 0x06ED) || (c >= 0x08D3 && c <= 0x08FF) // Quranic annotation marks
+           || (c >= 0x0300 && c <= 0x036F); // Latin accents written on their own
+}
+
+bool ignorable(char16_t c) noexcept { return unseen(c) || mark(c); }
+
+// Ayn and hamza in transliteration, and what is typed for them: Shu\u02BFab, Shu'ab, Shuab.
+bool apostrophe(char16_t c) noexcept {
+    return c == u'\'' || c == u'`' || c == 0x2018 || c == 0x2019 || (c >= 0x02BB && c <= 0x02BF);
+}
+
+// The letters that printers join into one sign.
+std::u16string_view ligature(char16_t c) noexcept {
+    constexpr std::u16string_view joined[] = {u"ff", u"fi", u"fl", u"ffi", u"ffl", u"st", u"st"};
+    return c >= 0xFB00 && c <= 0xFB06 ? joined[c - 0xFB00] : std::u16string_view{};
+}
+
+char16_t withoutAccent(char16_t c) noexcept {
+    if (c < 0x00C0 || (c > 0x024F && c < 0x1E00) || c > 0x1EFF) return c;
+    const auto* found = std::lower_bound(std::begin(kLatinLetters), std::end(kLatinLetters), c,
+                                         [](const LatinLetter& row, char16_t value) { return row.letter < value; });
+    return found != std::end(kLatinLetters) && found->letter == c ? found->plain : c;
 }
 
 // Many PDFs store Arabic as shaped glyphs (presentation forms): one glyph can
@@ -45,18 +74,26 @@ char16_t lowerCase(char16_t c) noexcept {
     return c;
 }
 
-char16_t foldLetter(char16_t c, bool matchCase) noexcept {
+char16_t foldLetter(char16_t c, const SearchOptions& options) noexcept {
+    if (c >= 0x0660 && c <= 0x0669) return static_cast<char16_t>(u'0' + (c - 0x0660));
+    if (c >= 0x06F0 && c <= 0x06F9) return static_cast<char16_t>(u'0' + (c - 0x06F0));
+    switch (c) { // one letter on two keyboards
+    case 0x06CC: return 0x064A;              // Farsi yeh → yeh
+    case 0x0643: return 0x06A9;              // Arabic kaf → keheh
+    case 0x06C1: case 0x06D5: return 0x0647; // heh forms → heh
+    default: break;
+    }
+    if (options.matchDiacritics) return options.matchCase ? c : lowerCase(c);
+    c = withoutAccent(c);
     switch (c) {
     case 0x0622: case 0x0623: case 0x0625: case 0x0671: return 0x0627; // alef forms → alef
-    case 0x0649: case 0x06CC: case 0x0626: return 0x064A;              // yeh forms → yeh
-    case 0x0643: return 0x06A9;                                        // Arabic kaf → keheh
-    case 0x0629: case 0x06C1: case 0x06BE: case 0x06D5:
-    case 0x06C0: case 0x06C2: return 0x0647;                           // teh marbuta / heh forms → heh
+    case 0x0649: case 0x0626: return 0x064A;                           // yeh forms → yeh
+    case 0x0629: case 0x06BE: case 0x06C0: case 0x06C2: return 0x0647; // teh marbuta / heh forms → heh
     case 0x06D3: return 0x06D2;                                        // barree yeh with hamza → barree yeh
     case 0x0624: return 0x0648;                                        // waw with hamza → waw
     default: break;
     }
-    return matchCase ? c : lowerCase(c);
+    return options.matchCase ? c : lowerCase(c);
 }
 
 // PDF text breaks a phrase at the end of a line, sometimes with several characters.
@@ -88,7 +125,7 @@ NormalizedText normalizeForSearch(std::u16string_view text, const SearchOptions&
     bool divided = false;
     for (std::size_t i = 0; i < text.size(); ++i) {
         const char16_t c = text[i];
-        if (ignorable(c)) {
+        if (unseen(c) || (!options.matchDiacritics && (mark(c) || apostrophe(c)))) {
             divided = c == 0x0002 || c == 0xFFFE;
             continue;
         }
@@ -100,40 +137,58 @@ NormalizedText normalizeForSearch(std::u16string_view text, const SearchOptions&
         }
         divided = false;
         const auto* form = presentationForm(c);
-        for (const char16_t letter : form != nullptr ? form->letters : std::u16string_view{&c, 1}) {
-            out.text.push_back(foldLetter(letter, options.matchCase));
+        const auto joined = ligature(c);
+        for (const char16_t letter : form != nullptr ? form->letters : !joined.empty() ? joined : std::u16string_view{&c, 1}) {
+            out.text.push_back(foldLetter(letter, options));
             out.source.push_back(i);
         }
     }
     return out;
 }
 
+SearchOptions searchOptions(int flags) noexcept {
+    return {(flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+            (flags & 16) != 0 ? SearchMatch::anyWord : (flags & 8) != 0 ? SearchMatch::allWords : SearchMatch::phrase};
+}
+
 std::vector<TextMatch> findMatches(std::u16string_view haystack, std::u16string_view query,
                                    const SearchOptions& options) {
-    std::vector<TextMatch> matches;
+    NormalizedText needle = normalizeForSearch(query, options);
+    if (needle.text.find_first_not_of(u' ') == std::u16string::npos) {
+        if (options.matchDiacritics || query.find_first_not_of(u' ') == std::u16string_view::npos) return {};
+        SearchOptions exact = options; // only a mark was typed: look for the mark
+        exact.matchDiacritics = true;
+        return findMatches(haystack, query, exact);
+    }
     const NormalizedText hay = normalizeForSearch(haystack, options);
-    const NormalizedText needle = normalizeForSearch(query, options);
-    if (needle.text.empty() || hay.text.size() < needle.text.size()) return matches;
-    std::size_t from = 0;
-    while (from + needle.text.size() <= hay.text.size()) {
-        const std::size_t at = hay.text.find(needle.text, from);
-        if (at == std::u16string::npos) break;
-        const std::size_t end = at + needle.text.size(); // exclusive, normalized
-        bool accept = true;
-        if (options.wholeWords) {
-            const bool before = at > 0 && isWordCharacter(hay.text[at - 1]);
-            const bool after = end < hay.text.size() && isWordCharacter(hay.text[end]);
-            accept = !before && !after;
-        }
-        if (accept) {
+    std::vector<TextMatch> matches;
+    const auto look = [&](std::u16string_view words) {
+        const std::size_t before = matches.size();
+        for (std::size_t at = hay.text.find(words); at != std::u16string::npos; at = hay.text.find(words, at + 1)) {
+            const std::size_t end = at + words.size(); // exclusive, normalized
+            if (options.wholeWords && ((at > 0 && isWordCharacter(hay.text[at - 1])) || (end < hay.text.size() && isWordCharacter(hay.text[end])))) continue;
             const std::size_t start = hay.source[at];
             // Include trailing ignorable marks (diacritics) of the last letter.
             std::size_t stop = hay.source[end - 1] + 1;
             while (stop < haystack.size() && ignorable(haystack[stop])) ++stop;
             matches.push_back({start, stop - start});
         }
-        from = at + 1;
+        return matches.size() > before;
+    };
+    if (options.match == SearchMatch::phrase) {
+        look(needle.text);
+        return matches;
     }
+    const std::u16string_view all = needle.text;
+    for (std::size_t from = all.find_first_not_of(u' '); from != std::u16string_view::npos;) {
+        const std::size_t to = std::min(all.find(u' ', from), all.size());
+        if (!look(all.substr(from, to - from)) && options.match == SearchMatch::allWords) return {};
+        from = all.find_first_not_of(u' ', to);
+    }
+    std::ranges::sort(matches, [](const TextMatch& a, const TextMatch& b) { return a.start != b.start ? a.start < b.start : a.length > b.length; });
+    // A word inside a longer one that was found as well is one result.
+    const auto extra = std::unique(matches.begin(), matches.end(), [](const TextMatch& a, const TextMatch& b) { return b.start < a.start + a.length; });
+    matches.erase(extra, matches.end());
     return matches;
 }
 

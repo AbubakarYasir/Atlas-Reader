@@ -3,6 +3,7 @@
 // All PDF text work runs on DocumentTextWorker's thread.
 
 #include "app/reader/DocumentTextWorker.h"
+#include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 
@@ -136,8 +137,50 @@ void ReaderViewport::requestPageText() {
 
 // ---------------------------------------------------------------- search
 
-void ReaderViewport::find(const QString& query, bool matchCase, bool wholeWords) {
+void ReaderViewport::setHighlightAllHits(bool all) {
+    if (all == highlightAllHits_) return;
+    highlightAllHits_ = all;
+    emit highlightAllHitsChanged();
+    update();
+}
+
+void ReaderViewport::find(const QString& query, int flags) {
+    typedFrom_ = -1;
+    wantedHit_ = {-1, 0};
+    beginSearch(query, flags, std::max(0, currentPage_ - 1));
+}
+
+void ReaderViewport::findTyped(const QString& query, int flags) {
+    if (typedFrom_ < 0) {
+        typedFrom_ = std::max(0, currentPage_ - 1);
+        recordJump();
+    }
+    wantedHit_ = {-1, 0};
+    beginSearch(query, flags, typedFrom_);
+}
+
+void ReaderViewport::findAt(const QString& query, int flags, int page, int nth) {
+    typedFrom_ = -1;
+    wantedHit_ = {page, nth};
+    if (query.trimmed() == searchQuery_ && flags == searchFlags_ && !searching_ && showWantedHit()) return;
+    beginSearch(query, flags, std::max(0, page));
+}
+
+bool ReaderViewport::showWantedHit() {
+    int nth = wantedHit_.second;
+    for (int i = 0; i < searchHits_.size(); ++i) {
+        if (searchHits_.at(i).toMap().value(QStringLiteral("page")).toInt() != wantedHit_.first || nth-- > 0) continue;
+        wantedHit_ = {-1, 0};
+        searchWantsFirstHit_ = false;
+        showSearchHit(i);
+        return true;
+    }
+    return false;
+}
+
+void ReaderViewport::beginSearch(const QString& query, int flags, int fromPage) {
     searchQuery_ = query.trimmed();
+    searchFlags_ = flags;
     searchHits_.clear();
     searchIndex_ = -1;
     searchProgress_ = 0.0;
@@ -152,10 +195,9 @@ void ReaderViewport::find(const QString& query, bool matchCase, bool wholeWords)
     searching_ = true;
     searchWantsFirstHit_ = true;
     emit searchChanged();
-    const int fromPage = std::max(0, currentPage_ - 1);
     searchFromPage_ = fromPage;
-    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, query = searchQuery_, matchCase, wholeWords, fromPage] {
-        worker->search(id, query, matchCase, wholeWords, fromPage);
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, query = searchQuery_, options = atlas::reader::searchOptions(flags), fromPage] {
+        worker->search(id, query, options, fromPage);
     }, Qt::QueuedConnection);
     update();
 }
@@ -175,6 +217,11 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
             return a.toMap().value(QStringLiteral("page")).toInt() < b.toMap().value(QStringLiteral("page")).toInt();
         });
         if (shown.isValid()) searchIndex_ = static_cast<int>(searchHits_.indexOf(shown));
+    }
+    if (searchWantsFirstHit_ && wantedHit_.first >= 0 && (showWantedHit() || !finished)) {
+        emit searchChanged();
+        update();
+        return;
     }
     if (searchWantsFirstHit_ && !searchHits_.isEmpty()) {
         searchWantsFirstHit_ = false;
@@ -197,7 +244,7 @@ void ReaderViewport::showSearchHit(int index) {
     const int page = hit.value(QStringLiteral("page")).toInt();
     const QVariantList rects = hit.value(QStringLiteral("rects")).toList();
     if (page >= 0 && static_cast<std::size_t>(page) < layout_.pageCount()) {
-        recordJump();
+        if (typedFrom_ < 0) recordJump();
         if (!rects.isEmpty()) {
             const auto target = static_cast<std::size_t>(page);
             const bool otherRow = singlePageMode() && layout_.rowOf(target) != singleRow_;
@@ -218,11 +265,20 @@ void ReaderViewport::showSearchHit(int index) {
     update();
 }
 
-void ReaderViewport::findNext() { showSearchHit(searchIndex_ + 1); }
-void ReaderViewport::findPrevious() { showSearchHit(searchIndex_ - 1); }
+void ReaderViewport::findNext() {
+    typedFrom_ = -1;
+    showSearchHit(searchIndex_ + 1);
+}
+
+void ReaderViewport::findPrevious() {
+    typedFrom_ = -1;
+    showSearchHit(searchIndex_ - 1);
+}
 
 void ReaderViewport::clearSearch() {
     if (latestSearch_) latestSearch_->fetch_add(1);
+    typedFrom_ = -1;
+    wantedHit_ = {-1, 0};
     searchQuery_.clear();
     searchHits_.clear();
     searchExtras_.clear();
@@ -789,6 +845,9 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         // A click: follow a link (any tool), otherwise put the caret there.
         if (clicks_ > 1 || dragFromCaret_) {
             // the words are chosen already
+        } else if (pressPage_ && tool_ == SnapshotTool) { // takes the page
+            const auto r = layout_.pageRect(*pressPage_);
+            copyPicture({r.x, r.y, r.width, r.height});
         } else if (const auto link = linkAt(event->position())) {
             followLink(link->link);
         } else if (pressPage_ && (tool_ == SelectTool || caretMode_)) {
@@ -799,7 +858,7 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
         const QRectF box = QRectF{pressPoints_, contentToPoints(page, toContent(event->position()))}.normalized();
         askSelection([worker = textWorker_, page = static_cast<int>(page), box](quint64 id) { worker->selectBox(id, page, box); });
     } else if (tool_ == SnapshotTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
-        finishSnapshot(QRectF{rubberBand_}); // a copy: finishSnapshot clears the box
+        copyPicture({toContent(rubberBand_.topLeft()), rubberBand_.size()});
     } else if (tool_ == MarqueeTool && rubberBand_.width() > 4 && rubberBand_.height() > 4) {
         finishMarquee(rubberBand_);
     }
@@ -875,28 +934,41 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     else updateToolCursor();
 }
 
-void ReaderViewport::finishSnapshot(const QRectF& itemRect) {
-    QQuickWindow* w = window();
-    if (!w) return;
-    // Remove the blue selection box first: grabWindow() renders the scene as
-    // it stands, so the box (fill and border) was copied into every snapshot.
-    rubberBand_ = {};
-    update();
+// The pages are drawn again for the picture, so it is as sharp as asked at any zoom.
+void ReaderViewport::copyPicture(QRectF content) {
     if (!copyAllowed_) {
         emit copyRefused();
         return;
     }
-    const QImage frame = w->grabWindow();
-    if (frame.isNull()) return;
-    const qreal dpr = frame.devicePixelRatio() > 0 ? frame.devicePixelRatio() : 1.0;
-    const QRectF area = itemRect.intersected(boundingRect()); // not the panels beside the page
-    if (area.isEmpty()) return;
-    const QPointF origin = mapToScene(area.topLeft());
-    const QRect crop{static_cast<int>(origin.x() * dpr), static_cast<int>(origin.y() * dpr),
-                     static_cast<int>(area.width() * dpr), static_cast<int>(area.height() * dpr)};
-    const QImage image = frame.copy(crop);
-    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setImage(image);
-    emit snapshotCopied();
+    if (!worker_) return;
+    std::vector<std::pair<std::size_t, QRectF>> pages; // and what is taken of each
+    QRectF taken;
+    for (std::size_t page = 0; page < layout_.pageCount(); ++page) {
+        if (singlePageMode() && layout_.rowOf(page) != singleRow_) continue;
+        const auto r = layout_.pageRect(page);
+        const QRectF part = QRectF{r.x, r.y, r.width, r.height}.intersected(content);
+        if (part.width() < 1 || part.height() < 1) continue;
+        pages.emplace_back(page, part);
+        taken = taken.united(part);
+    }
+    if (pages.empty()) return;
+    constexpr double kMostPixels = 64e6; // of one page; larger sheets are drawn less finely
+    double scale = snapshotDpi_ / (96.0 * zoom());
+    for (const auto& [page, part] : pages) {
+        const auto r = layout_.pageRect(page);
+        scale = std::min(scale, std::sqrt(kMostPixels / (r.width * r.height)));
+    }
+    std::vector<PicturePart> parts;
+    for (const auto& [page, part] : pages) {
+        const auto r = layout_.pageRect(page);
+        const QSize pixels{qMax(1, qRound(r.width * scale)), qMax(1, qRound(r.height * scale))};
+        const QRect area = QRectF{(part.left() - r.x) * scale, (part.top() - r.y) * scale, part.width() * scale, part.height() * scale}.toRect();
+        parts.push_back({static_cast<int>(page), pixels, area.intersected(QRect{QPoint{}, pixels}), ((part.topLeft() - taken.topLeft()) * scale).toPoint(), paintFor(static_cast<int>(page))});
+    }
+    QMetaObject::invokeMethod(worker_, [worker = worker_, id = ++pictureRequest_, revision = documentRevision_, size = (taken.size() * scale).toSize().expandedTo({1, 1}),
+                                        dpi = qRound(scale * 96.0 * zoom()), turns = static_cast<int>(layout_.settings().viewRotation), parts = std::move(parts)] {
+        worker->makePicture(id, revision, size, dpi, turns, parts);
+    }, Qt::QueuedConnection);
 }
 
 void ReaderViewport::finishMarquee(const QRectF& itemRect) {

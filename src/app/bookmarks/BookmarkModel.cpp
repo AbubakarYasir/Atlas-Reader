@@ -933,7 +933,7 @@ void BookmarkModel::setPosition(int page, qreal fy) {
     updateCurrent();
 }
 
-QVariantList BookmarkModel::searchBookmarks(const QString& text, bool matchCase, bool wholeWords) const {
+QVariantList BookmarkModel::searchBookmarks(const QString& text, int flags) const {
     QVariantList result;
     if (!editor_ || text.trimmed().isEmpty()) return result;
     for (const auto* node : editor_->inOrder()) {
@@ -941,7 +941,7 @@ QVariantList BookmarkModel::searchBookmarks(const QString& text, bool matchCase,
         for (const auto& tag : node->tags) places << fromUtf8(tag);
         QVariantMap found;
         for (const QString& place : places) {
-            if (found = findInText(place, text, {matchCase, wholeWords}); !found.isEmpty()) break;
+            if (found = findInText(place, text, reader::searchOptions(flags)); !found.isEmpty()) break;
         }
         if (found.isEmpty()) continue;
         const auto decoded = bookmarks::decodeLocation(node->location);

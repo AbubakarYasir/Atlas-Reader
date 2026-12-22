@@ -82,6 +82,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QStringList pageLabels READ pageLabels NOTIFY textInfoChanged)
     Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
+    Q_PROPERTY(int searchFlags READ searchFlags NOTIFY searchChanged)
+    Q_PROPERTY(bool highlightAllHits MEMBER highlightAllHits_ WRITE setHighlightAllHits NOTIFY highlightAllHitsChanged)
     Q_PROPERTY(QVariantList searchHits READ searchHits NOTIFY searchChanged)
     // Found outside the page text (bookmarks, comments), and all of it for one list, these first.
     Q_PROPERTY(QVariantList searchExtras MEMBER searchExtras_ NOTIFY searchChanged)
@@ -95,6 +97,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     // Text cursor: the arrow keys go through the text instead of moving the page (F7).
     Q_PROPERTY(bool caretMode READ caretMode WRITE setCaretMode NOTIFY caretModeChanged)
+    Q_PROPERTY(int snapshotDpi MEMBER snapshotDpi_ NOTIFY snapshotDpiChanged)
     Q_PROPERTY(bool keepZoom MEMBER keepZoom_ NOTIFY keepZoomChanged) // following links and bookmarks leaves the zoom alone
     Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
     Q_PROPERTY(int tool READ tool WRITE setTool NOTIFY toolChanged)
@@ -232,6 +235,8 @@ public:
     [[nodiscard]] QStringList pageLabels() const { return pageLabels_; }
     [[nodiscard]] bool hasText() const { return hasText_; }
     [[nodiscard]] bool textReady() const { return textReady_; }
+    [[nodiscard]] int searchFlags() const { return searchFlags_; }
+    void setHighlightAllHits(bool all);
     [[nodiscard]] QVariantList searchHits() const { return searchHits_; }
     [[nodiscard]] QVariantList searchResults() const { return searchExtras_ + searchHits_; }
     [[nodiscard]] int searchIndex() const { return searchIndex_; }
@@ -296,7 +301,11 @@ public:
     [[nodiscard]] QVariantMap focusedLink() const { return linkFocus_ ? linkFocus_->link : QVariantMap{}; }
     [[nodiscard]] QString pageText() const { return pageText_; }
 
-    Q_INVOKABLE void find(const QString& query, bool matchCase, bool wholeWords);
+    Q_INVOKABLE void find(const QString& query, int flags); // reader::searchOptions
+    // While the words are still being typed: from the same page each time, and one step in the view history.
+    Q_INVOKABLE void findTyped(const QString& query, int flags);
+    // The nth result on a page, as chosen in the results of several books.
+    Q_INVOKABLE void findAt(const QString& query, int flags, int page, int nth);
     Q_INVOKABLE void findNext();
     Q_INVOKABLE void findPrevious();
     Q_INVOKABLE void showSearchHit(int index);
@@ -370,11 +379,14 @@ signals:
     void headingsProgress(int pagesDone, int pageCount);
     void headingsReady(const QVariantList& headings, double bodySize, bool truncated);
     void snapshotCopied();
+    void snapshotFailed();
+    void snapshotDpiChanged();
     void copyRefused();
     void rowChanged();
     void copyAllowedChanged();
     void keepZoomChanged();
     void caretModeChanged();
+    void highlightAllHitsChanged();
     void caretPassed(const QString& text); // what a key went over
     void bookCopying(int pages);
     void bookCopied(int pages);
@@ -466,6 +478,8 @@ private:
     void updateToolCursor();
     void toolDone();
     void selectTo(QPointF itemPos);
+    void beginSearch(const QString& query, int flags, int fromPage);
+    bool showWantedHit();
     struct PageLink final {
         int page{};
         QVariantMap link;
@@ -536,7 +550,7 @@ private:
     [[nodiscard]] std::optional<PageLink> linkAt(QPointF itemPos) const;
     void setHoveredLink(std::optional<PageLink> link);
     [[nodiscard]] std::vector<QRectF> linkPieces(const PageLink& link) const;
-    void finishSnapshot(const QRectF& itemRect);
+    void copyPicture(QRectF content);
     void finishMarquee(const QRectF& itemRect);
     void showArea(std::size_t page, const QRectF& points); // as large as the view takes
     void changeLayout(const std::function<void(atlas::reader::LayoutSettings&)>& edit);
@@ -570,6 +584,10 @@ private:
     bool hasText_{true};
     bool textReady_{};
     QString searchQuery_;
+    int searchFlags_{};
+    int typedFrom_{-1};                 // the page a search while typing began on
+    std::pair<int, int> wantedHit_{-1, 0}; // page, nth
+    bool highlightAllHits_{true};
     QVariantList searchHits_;
     QVariantList searchExtras_;
     int searchIndex_{-1};
@@ -614,6 +632,8 @@ private:
     quint64 copyRequest_{};
     bool copyAllowed_{true};
     bool keepZoom_{};
+    int snapshotDpi_{300};
+    quint64 pictureRequest_{};
     std::unordered_map<int, QVariantList> links_;
     std::unordered_map<int, bool> linksRequested_;
     std::optional<PageLink> hoveredLink_;

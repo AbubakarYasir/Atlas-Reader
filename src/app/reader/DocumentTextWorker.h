@@ -62,7 +62,7 @@ public slots:
     void close();
     // Matches with Arabic/Urdu-aware normalization (core TextSearch). Results
     // stream in batches; a newer search id cancels this one between pages.
-    void search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords, int fromPage);
+    void search(quint64 searchId, const QString& query, const atlas::reader::SearchOptions& options, int fromPage);
     // From where the reader began to where the pointer is, on the same page or another, whole
     // words or lines if asked. With an anchor the selection begins there instead.
     void select(quint64 requestId, int page, QPointF from, int headPage, QPointF to, atlas::reader::TextUnit unit = atlas::reader::TextUnit::letter,

@@ -4,6 +4,7 @@
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
@@ -528,6 +529,15 @@ void ReaderViewport::ensureWorker() {
     connect(worker_, &PdfRenderWorker::opened, this, &ReaderViewport::onOpened);
     connect(worker_, &PdfRenderWorker::rendered, this, &ReaderViewport::onRendered);
     connect(worker_, &PdfRenderWorker::renderFailed, this, &ReaderViewport::onRenderFailed);
+    connect(worker_, &PdfRenderWorker::pictureReady, this, [this](quint64 id, const QImage& picture) {
+        if (id != pictureRequest_) return;
+        if (picture.isNull()) {
+            emit snapshotFailed();
+            return;
+        }
+        if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setImage(picture);
+        emit snapshotCopied();
+    });
     connect(worker_, &PdfRenderWorker::documentBytes, this,
             [this](quint64 revision, const QByteArray& bytes, const QString& password) {
                 if (revision != documentRevision_) return;
@@ -1337,9 +1347,17 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         const QVariantMap hit = searchHits_.at(h).toMap();
         const int page = hit.value(QStringLiteral("page")).toInt();
         if (page < static_cast<int>(band->first) || page > static_cast<int>(band->last)) continue;
-        const QColor color = h == searchIndex_ ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90};
+        const bool current = h == searchIndex_;
+        if (!current && !highlightAllHits_) continue;
         for (const QVariant& r : hit.value(QStringLiteral("rects")).toList()) {
-            addRect(pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift), color);
+            const QRectF at = pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift);
+            addRect(at, current ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90});
+            if (!current) continue;
+            // A line round the one in turn tells it from the others without the colour.
+            const QRectF out = at.adjusted(-2, -2, 2, 2);
+            const QColor line = readingColors_ >= 2 ? Qt::white : QColor{0x33, 0x1f, 0x00};
+            for (const QRectF& side : {QRectF{out.x(), out.y(), out.width(), 1.5}, QRectF{out.x(), out.bottom() - 1.5, out.width(), 1.5},
+                                       QRectF{out.x(), out.y(), 1.5, out.height()}, QRectF{out.right() - 1.5, out.y(), 1.5, out.height()}}) addRect(side, line);
         }
     }
     for (const SelectedLines& part : selection_) {

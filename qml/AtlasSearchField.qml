@@ -11,7 +11,9 @@ AtlasTextField {
 
     readonly property int iconBox: 28
     property bool escClears: true // a bar that closes on Esc at once says no
+    property var earlier: []      // earlier searches, offered by the arrow at the magnifier or the Down key
     signal cleared()
+    signal earlierChosen()
 
     // Placed explicitly by the interface direction, so the magnifier always
     // sits at the start and the clear button at the end in every language.
@@ -33,14 +35,51 @@ AtlasTextField {
         else event.accepted = false
     }
 
-    IconImage {
-        x: I18n.rtl ? control.width - width - 8 : 8
+    Keys.onDownPressed: (event) => {
+        event.accepted = earlier.length > 0
+        if (event.accepted) earlierMenu.popup(control, 0, control.height)
+    }
+
+    AbstractButton {
+        id: earlierButton
+        x: I18n.rtl ? control.width - width - 3 : 3
         anchors.verticalCenter: parent.verticalCenter
-        source: Theme.icon("search")
-        sourceSize.width: 14
-        sourceSize.height: 14
-        color: Theme.muted
-        Accessible.ignored: true
+        width: 24
+        height: 22
+        enabled: control.earlier.length > 0
+        focusPolicy: Qt.NoFocus // the Down key opens it from the field
+        hoverEnabled: enabled
+        Accessible.ignored: !enabled
+        Accessible.role: Accessible.ButtonMenu
+        Accessible.name: I18n.t("find.earlier")
+        ToolTip.visible: hovered && !earlierMenu.visible
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: I18n.t("find.earlier")
+        onClicked: earlierMenu.popup(control, 0, control.height)
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: earlierButton.pressed || earlierMenu.visible ? Theme.pressed : earlierButton.hovered ? Theme.hover : "transparent"
+        }
+        contentItem: Item {
+            IconImage {
+                anchors.centerIn: parent
+                source: Theme.icon("search")
+                sourceSize.width: 14
+                sourceSize.height: 14
+                color: Theme.muted
+            }
+        }
+        AtlasMenu {
+            id: earlierMenu
+            Repeater {
+                model: control.earlier
+                delegate: AtlasMenuItem {
+                    required property string modelData
+                    text: modelData
+                    onTriggered: { control.text = modelData; control.forceActiveFocus(); control.earlierChosen() }
+                }
+            }
+        }
     }
 
     AbstractButton {

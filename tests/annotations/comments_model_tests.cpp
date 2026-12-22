@@ -332,9 +332,9 @@ void check(const QString& folder) {
         require(error == QStringLiteral("writeFailed"), "A bad folder is told.");
     }
     checkImport(document, bookmarks.documentId(), pdf, folder, profile);
-    const auto found = model.searchComments(QStringLiteral("A reply"), false, false);
+    const auto found = model.searchComments(QStringLiteral("A reply"), 0);
     require(found.size() == 1 && found[0].toMap().value(QStringLiteral("id")).toString() == note, "Search finds a reply by its comment.");
-    require(model.searchComments(QStringLiteral("a REPLY"), true, false).isEmpty() && model.searchComments(QStringLiteral(" "), false, false).isEmpty(),
+    require(model.searchComments(QStringLiteral("a REPLY"), 1).isEmpty() && model.searchComments(QStringLiteral(" "), 0).isEmpty(),
             "With its capitals when asked, and never everything.");
     model.setQuery(QStringLiteral("كتاب"));
     require(model.shown() == 1 && model.markedText(wanted.front()).startsWith(QStringLiteral("ك")), "Found without its marks.");

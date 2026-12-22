@@ -179,7 +179,7 @@ void CommentsModel::addMarkedText(const QVariantMap& texts) {
     if (export_ && asked_.isEmpty()) runExport();
 }
 
-QVariantList CommentsModel::searchComments(const QString& text, bool matchCase, bool wholeWords) const {
+QVariantList CommentsModel::searchComments(const QString& text, int flags) const {
     QVariantList result;
     if (!document_ || text.trimmed().isEmpty()) return result;
     std::vector<const Annotation*> written;
@@ -188,7 +188,7 @@ QVariantList CommentsModel::searchComments(const QString& text, bool matchCase, 
     }
     for (const Annotation* comment : inReadingOrder(std::move(written), direction())) {
         const Annotation& a = *comment;
-        QVariantMap found = findInText(qs(a.contents), text, {matchCase, wholeWords});
+        QVariantMap found = findInText(qs(a.contents), text, reader::searchOptions(flags));
         if (found.isEmpty()) continue;
         found.insert(QStringLiteral("source"), QStringLiteral("comment"));
         found.insert(QStringLiteral("id"), qs(a.replyTo.empty() ? a.id : a.replyTo)); // a reply is read with its comment

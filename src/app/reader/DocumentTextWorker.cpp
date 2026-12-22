@@ -447,13 +447,11 @@ void DocumentTextWorker::lookForText(quint64 revision, int fromPage) {
         QMetaObject::invokeMethod(this, [this, revision, stop] { lookForText(revision, stop); }, Qt::QueuedConnection);
 }
 
-void DocumentTextWorker::search(quint64 searchId, const QString& query, bool matchCase, bool wholeWords,
-                                int fromPage) {
+void DocumentTextWorker::search(quint64 searchId, const QString& query, const atlas::reader::SearchOptions& options, int fromPage) {
     if (!document_ || query.trimmed().isEmpty()) {
         emit searchBatch(searchId, {}, 0, document_ ? document_->pageCount() : 0, true);
         return;
     }
-    const atlas::reader::SearchOptions options{matchCase, wholeWords};
     const std::u16string needle = toU16(query.trimmed());
     const int count = document_->pageCount();
     QVariantList batch;
@@ -481,7 +479,6 @@ void DocumentTextWorker::search(quint64 searchId, const QString& query, bool mat
     emit searchBatch(searchId, batch, count, count, true);
 }
 
-// The letter at a place. Beside the lines it can be the nearest one; -1 when there is none.
 // The letter at a point, or with `nearest` the one closest to it; -1 when there is none.
 int DocumentTextWorker::letterAt(int page, QPointF at, bool nearest) {
     const auto closest = [&](QPointF point, int first, int last) {

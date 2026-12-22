@@ -333,7 +333,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 100; ++i) {
                 QElapsedTimer measurement;
                 measurement.start();
-                viewport->find(QStringLiteral("Page %1").arg(1 + (i * 97) % kPages), false, true);
+                viewport->find(QStringLiteral("Page %1").arg(1 + (i * 97) % kPages), 2);
                 require(waitFor([&] { return !viewport->searching(); }, 30000), "Long-book search completes.");
                 require(viewport->searchHits().size() == 1, "Long-book unique hit.");
                 samples.push_back(static_cast<double>(measurement.nsecsElapsed()) / 1000000.0);
@@ -341,33 +341,44 @@ int main(int argc, char** argv) {
             std::sort(samples.begin(), samples.end());
             std::cout << "Search 2000 pages, 100 warm sequential queries: p50_ms=" << samples[49]
                       << " p95_ms=" << samples[94] << " p99_ms=" << samples[98] << '\n';
-            viewport->find(QStringLiteral("Page"), false, false);
+            viewport->find(QStringLiteral("Page"), 0);
             viewport->clearSearch();
             settle(100);
             require(!viewport->searching() && viewport->searchHits().isEmpty(), "Cancelled long search stays empty.");
         }
-        viewport->find(QStringLiteral("page 42"), false, true);
+        viewport->find(QStringLiteral("page 42"), 2);
         require(waitFor([&] { return !viewport->searching(); }), "Search must finish.");
         require(viewport->searchHits().size() == 1 && viewport->currentPage() == 42,
                 "Search must find the single match and show its page.");
-        viewport->find(QStringLiteral("PAGE"), false, false);
+        viewport->find(QStringLiteral("PAGE"), 0);
         require(waitFor([&] { return !viewport->searching(); }), "Search must finish.");
         require(viewport->searchHits().size() == kPages, "Case-insensitive search must find every page.");
         viewport->clearSearch();
         viewport->setPageDisplay(0);
         viewport->goToPage(3);
-        viewport->find(QStringLiteral("page 42"), false, true);
+        viewport->find(QStringLiteral("page 42"), 2);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42,
                 "In Single Page view a search shows the page of its match.");
         viewport->clearSearch();
         viewport->setPageDisplay(1);
         viewport->goToPage(20);
-        viewport->find(QStringLiteral("page"), false, false);
+        viewport->find(QStringLiteral("page"), 0);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 20,
                 "A search starts at the page being read, not at the start of the book.");
-        viewport->find(QStringLiteral("PAGE"), true, false);
+        viewport->find(QStringLiteral("PAGE"), 1);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->searchHits().isEmpty(),
                 "Match Case must not match different case.");
+        // Typed letter by letter, the search starts at the same page each time and is one step back.
+        viewport->goToPage(20);
+        for (const auto* typed : {"pa", "pag", "page"}) viewport->findTyped(QString::fromLatin1(typed), 0);
+        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 20, "While typing, from where it began.");
+        viewport->findTyped(QStringLiteral("page 33"), 2);
+        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 33, "On to page 33.");
+        viewport->goBack();
+        require(viewport->currentPage() == 20, "One step back is where the typing began.");
+        viewport->findAt(QStringLiteral("page"), 0, 41, 0);
+        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42 && viewport->searchHits().at(viewport->searchIndex()).toMap().value(QStringLiteral("page")).toInt() == 41,
+                "A result chosen elsewhere is the current one.");
         viewport->clearSearch();
         viewport->goToPage(7);
         viewport->selectAllOnPage();
@@ -417,6 +428,7 @@ int main(int argc, char** argv) {
         // (owner report 2026-11-08: every snapshot had the box's tint).
         {
             viewport->setTool(atlas::app::ReaderViewport::SnapshotTool);
+            viewport->setProperty("snapshotDpi", qRound(96 * viewport->zoom()));
             settle(300);
             bool copied = false;
             QObject::connect(viewport, &atlas::app::ReaderViewport::snapshotCopied, [&] { copied = true; });
@@ -435,14 +447,12 @@ int main(int argc, char** argv) {
             const QImage snap = QGuiApplication::clipboard()->image().convertToFormat(QImage::Format_RGB32);
             require(snap.width() >= 395 && snap.height() >= 195, "SnapShot must copy the dragged area.");
             settle(200);
-            const QImage clean = window.grabWindow().copy(QRect{QPoint{200, 220}, snap.size()})
-                                     .convertToFormat(QImage::Format_RGB32);
-            int differing = 0;
+            int tinted = 0;
             for (int y = 0; y < snap.height(); ++y)
                 for (int x = 0; x < snap.width(); ++x)
-                    if (snap.pixel(x, y) != clean.pixel(x, y)) ++differing;
-            require(differing < snap.width() * snap.height() / 100,
-                    "SnapShot must not include the selection box (copied image differs from the page).");
+                    if (qBlue(snap.pixel(x, y)) > qRed(snap.pixel(x, y)) + 6) ++tinted;
+            require(tinted < snap.width() * snap.height() / 100,
+                    "SnapShot must not include the selection box (the copied image is tinted).");
             viewport->setTool(atlas::app::ReaderViewport::HandTool);
         }
 

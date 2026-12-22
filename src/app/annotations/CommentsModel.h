@@ -103,7 +103,7 @@ public:
     // read. `info`: title, pageCount, pageLabels, kindNames, pageHeading, withText.
     // Comments and replies with `text` in what was written, down the book: for the Search panel's
     // list (findInText), with source "comment", its id, and the page of the comment.
-    Q_INVOKABLE QVariantList searchComments(const QString& text, bool matchCase, bool wholeWords) const;
+    Q_INVOKABLE QVariantList searchComments(const QString& text, int flags) const;
     Q_INVOKABLE void exportTo(const QUrl& target, const QString& format, const QString& scope, const QVariantMap& info);
 
 signals:

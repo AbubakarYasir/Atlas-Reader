@@ -4,6 +4,10 @@ import QtQuick
 // Window-level UI state shared by views (not persisted).
 QtObject {
     property bool readMode: false
+    // The Search panel of every tab looks in the same place and shows the same results.
+    property string searchScope: "book"
+    property string searchFolder: ""
+    property var bookHit: null      // a result in another book, for the tab that shows it
     property bool textCursor: false // the arrow keys go through the text (F7)
     property bool fullScreen: false
     readonly property bool chromeHidden: readMode || fullScreen

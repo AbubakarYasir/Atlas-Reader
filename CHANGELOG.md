@@ -57,6 +57,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Three clicks select a line and four the page. Shift+click moves the end of a selection. A double click held and dragged goes on by whole words.
 - Hold Alt and drag to select a box, such as one column of a table. Columns are copied with a tab between them, ready for a spreadsheet.
 - Ctrl+A selects the whole book, and Ctrl+C copies all of it while you read on. Select All on This Page is a command of its own.
+- Snapshot copies the page itself and not the screen: sharp at any zoom, at 150, 300 or 600 dpi (Preferences → General), over several pages, with your comments and in the book's own colours. A click copies the whole page.
 - Links go to the exact place the book names, with the zoom or fit it asks for, and so do bookmarks. Links over two lines work on both, links into another PDF open it at the right page, and commands such as Next Page work. Rest on a link to see where it leads.
 - To keep your own zoom when you follow links and bookmarks, tick it in Preferences → Page Display. Fit Height is a new page fit.
 - The status bar has the full zoom list. Links inside the book no longer offer to open in a browser.
@@ -65,6 +66,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 
 - The Library comes back in front if it was in front when you closed Atlas. New files appear in the recent list even with twenty pinned ones.
 - Clear History in Preferences acts at once and says so.
+- Search in all open documents, in the library's folders or in any folder. The results stand under the name of each book; a click opens the book at the place. It can be stopped, and says how many files it could not search.
+- Search for an exact phrase, for all of the words on one page or for any of them. The digits 12, ١٢ and ۱۲ find each other, sahih finds ṣaḥīḥ, and hidden signs in the text no longer break a match. "Match diacritics" asks for the exact spelling.
+- Find shows results while you type and offers your last ten searches. The result in turn has a line round it, so it can be told without the colour.
 - Search can include bookmarks and comments. They come first in the results, each with its icon.
 - Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.
 - A bookmark has a Properties window for its name, notes and tags.

@@ -71,6 +71,7 @@ add_library(atlas_reader_viewport STATIC
     src/core/reader/ViewHistory.h
     src/core/reader/TextSearch.cpp
     src/core/reader/TextSearch.h
+    src/core/reader/LatinForms.h
     src/core/reader/TextCaret.cpp
     src/core/reader/TextCaret.h
     src/core/reader/ViewportLayout.h
@@ -294,6 +295,8 @@ add_library(atlas_reader_ui STATIC
     src/app/reader/DocumentTextWorker.cpp
     src/app/reader/DocumentTextWorker.h
     src/app/reader/PdfLinks.cpp
+    src/app/reader/BooksSearch.cpp
+    src/app/reader/BooksSearch.h
     src/app/reader/PdfLinks.h
     src/app/reader/SearchSnippet.cpp
     src/app/reader/SearchSnippet.h
@@ -307,7 +310,7 @@ add_library(atlas_reader_ui STATIC
 target_include_directories(atlas_reader_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_reader_ui PUBLIC atlas_document_policy atlas_app_support
     atlas_reader_session atlas_reader_viewport atlas_library_document_inspector atlas_bookmark_overlay
-    atlas_annotation_store atlas_library_index Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Quick Qt6::Pdf
+    atlas_annotation_store atlas_library_index atlas_file_identity Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Quick Qt6::Pdf
 )
 atlas_enable_warnings(atlas_reader_ui)
 
@@ -685,6 +688,12 @@ target_compile_definitions(atlas_text_selection_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_text_selection_tests)
 add_test(NAME atlas_text_selection COMMAND atlas_text_selection_tests)
+add_executable(atlas_books_search_tests tests/reader/books_search_tests.cpp)
+target_link_libraries(atlas_books_search_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
+target_compile_definitions(atlas_books_search_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_books_search_tests)
+add_test(NAME atlas_books_search COMMAND atlas_books_search_tests)
 
 add_executable(atlas_save_in_app_tests tests/annotations/save_in_app_tests.cpp)
 target_link_libraries(atlas_save_in_app_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)

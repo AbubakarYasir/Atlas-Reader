@@ -13,6 +13,8 @@
 #include <QByteArray>
 #include <QImage>
 #include <QList>
+#include <QPoint>
+#include <QRect>
 #include <QObject>
 #include <QSize>
 #include <QSizeF>
@@ -22,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_set>
+#include <vector>
 
 class QPdfDocument;
 
@@ -58,6 +61,15 @@ void applyReadingColors(QImage& image, int readingColors);
                                 const std::function<bool()>& stop = {});
 [[nodiscard]] PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int quarterTurns);
 
+// A part of a page in a picture made to be copied.
+struct PicturePart final {
+    int page{};
+    QSize pixels; // of the whole page
+    QRect area;   // of the page, in those pixels
+    QPoint to;    // where it goes in the picture
+    std::shared_ptr<const annotations::PagePaint> paint;
+};
+
 class PdfRenderWorker final : public QObject {
     Q_OBJECT
 
@@ -80,9 +92,12 @@ public slots:
     void render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
                 int rotationQuarterTurns, int readingColors,
                 const std::shared_ptr<const atlas::annotations::PagePaint>& paint = {});
+    // A picture of parts of the pages on white, in the book's own colours.
+    void makePicture(quint64 id, quint64 documentRevision, QSize size, int dpi, int rotationQuarterTurns, const std::vector<atlas::app::PicturePart>& parts);
     void close();
 
 signals:
+    void pictureReady(quint64 id, const QImage& picture); // null when it cannot be made
     // Page sizes are in points with each page's /Rotate already applied.
     void opened(quint64 documentRevision, int error, const QList<QSizeF>& pageSizes);
     // The in-memory bytes (implicitly shared, read-only) for the text worker.

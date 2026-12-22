@@ -505,6 +505,7 @@ Rectangle {
     }
     function attachBookmarks() {
         if (view.textReady && tab.sourcePath.length > 0) bookmarkModel.attach(tab.sourcePath, view.outline, view.pageCount)
+        tab.showWantedHit()
     }
     Connections {
         target: view
@@ -686,6 +687,23 @@ Rectangle {
         }
         goToStartPage()
     }
+    // A result found in several books, for this one.
+    property var wantedHit: null
+    Connections {
+        target: AppState
+        function onBookHitChanged() {
+            const hit = AppState.bookHit
+            const same = (a, b) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase()
+            if (!hit || !tab.visible || !same(hit.path, tab.sourcePath)) return
+            tab.wantedHit = hit
+            tab.showWantedHit()
+        }
+    }
+    function showWantedHit() {
+        if (!wantedHit || !view.textReady) return
+        view.findAt(wantedHit.query, wantedHit.flags, wantedHit.page, wantedHit.nth)
+        wantedHit = null
+    }
     // The page a bookmark in another book named.
     function goToStartPage() {
         const page = readerController.takeStartPage(tab.sessionId)
@@ -724,6 +742,7 @@ Rectangle {
         }
         function onBookCopying() { tab.toastRequested(I18n.t("toast.bookCopying")) }
         function onBookCopied() { tab.toastRequested(I18n.t("toast.bookCopied")) }
+        function onSnapshotFailed() { tab.toastRequested(I18n.t("toast.snapshotFailed")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
             pageMenu.link = view.hoveredLink
@@ -859,6 +878,8 @@ Rectangle {
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
                     keepZoom: preferences.keepZoom
+                    snapshotDpi: preferences.snapshotDpi
+                    highlightAllHits: preferences.searchHighlightAll
                     caretMode: AppState.textCursor
                     onCaretPassed: (text) => Accessible.announce(text)
                     onFocusedLinkChanged: if (focusedLink.rects !== undefined) Accessible.announce(tab.linkName(focusedLink))
@@ -1108,6 +1129,11 @@ Rectangle {
                 canMark: hub.annotations.canEdit
                 onBookmarkChosen: (found) => tab.goToBookmark(found)
                 onCommentChosen: (id) => view.selectAnnotation(id, true)
+                onBookHitChosen: (hit) => {
+                    AppState.bookHit = null
+                    readerController.openLocalPathAt(hit.path, -1)
+                    AppState.bookHit = Object.assign({ query: booksSearch.query, flags: booksSearch.flags }, hit)
+                }
                 onMarkRequested: hub.markHits()
                 onCloseRequested: tab.closeSearch()
             }

@@ -39,7 +39,13 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool searchMatchCase READ searchMatchCase WRITE setSearchMatchCase NOTIFY searchOptionsChanged)
     Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
+    Q_PROPERTY(int snapshotDpi READ snapshotDpi WRITE setSnapshotDpi NOTIFY readingDefaultsChanged) // of copied pictures
     Q_PROPERTY(bool keepZoom READ keepZoom WRITE setKeepZoom NOTIFY readingDefaultsChanged) // links and bookmarks leave the zoom alone
+    Q_PROPERTY(bool searchDiacritics READ searchDiacritics WRITE setSearchDiacritics NOTIFY searchOptionsChanged)
+    Q_PROPERTY(int searchMatch READ searchMatch WRITE setSearchMatch NOTIFY searchOptionsChanged) // reader::SearchMatch
+    Q_PROPERTY(int searchFlags READ searchFlags NOTIFY searchOptionsChanged) // all of these, for reader::searchOptions
+    Q_PROPERTY(bool searchHighlightAll READ searchHighlightAll WRITE setSearchHighlightAll NOTIFY searchHighlightAllChanged)
+    Q_PROPERTY(QStringList recentSearches READ recentSearches NOTIFY recentSearchesChanged)
     Q_PROPERTY(bool searchWholeWords READ searchWholeWords WRITE setSearchWholeWords NOTIFY searchOptionsChanged)
     Q_PROPERTY(QStringList pinnedFiles READ pinnedFiles NOTIFY recentFilesChanged)
     // N5.3 Preferences → Identity: who you are, for notes, bookmarks and exports
@@ -131,8 +137,19 @@ public:
     void setSearchBookmarks(bool value);
     [[nodiscard]] bool searchComments() const { return searchComments_; }
     void setSearchComments(bool value);
+    [[nodiscard]] bool searchDiacritics() const { return searchDiacritics_; }
+    void setSearchDiacritics(bool value);
+    [[nodiscard]] int searchMatch() const { return searchMatch_; }
+    void setSearchMatch(int value);
+    [[nodiscard]] int searchFlags() const;
+    [[nodiscard]] bool searchHighlightAll() const { return searchHighlightAll_; }
+    void setSearchHighlightAll(bool value);
+    [[nodiscard]] QStringList recentSearches() const { return recentSearches_; }
+    Q_INVOKABLE void addRecentSearch(const QString& words);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
+    [[nodiscard]] int snapshotDpi() const { return snapshotDpi_; }
+    void setSnapshotDpi(int value);
     [[nodiscard]] bool keepZoom() const { return keepZoom_; }
     void setKeepZoom(bool value);
     [[nodiscard]] static QString systemUserName();
@@ -222,6 +239,8 @@ signals:
     void rightPanelChanged();
     void readingDefaultsChanged();
     void searchOptionsChanged();
+    void searchHighlightAllChanged();
+    void recentSearchesChanged();
     void toolStylesChanged();
     void commentingChanged();
 
@@ -258,6 +277,11 @@ private:
     bool rememberPosition_{true};
     bool searchMatchCase_{};
     bool searchWholeWords_{};
+    bool searchDiacritics_{};
+    int searchMatch_{};
+    bool searchHighlightAll_{true};
+    QStringList recentSearches_;
+    int snapshotDpi_{300};
     bool keepZoom_{};
     bool searchBookmarks_{};
     bool searchComments_{};

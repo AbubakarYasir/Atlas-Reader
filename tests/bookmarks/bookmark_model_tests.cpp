@@ -264,12 +264,12 @@ void checkEditing() {
             "Search respects its limit and ignores blank text.");
 
     // The Search panel's list: the words around the match, in the book's order.
-    const auto listed = model.searchBookmarks(QStringLiteral("الفصل"), false, false);
+    const auto listed = model.searchBookmarks(QStringLiteral("الفصل"), 0);
     require(listed.size() == 2 && listed[0].toMap().value(QStringLiteral("source")).toString() == QStringLiteral("bookmark") &&
                 listed[0].toMap().value(QStringLiteral("match")).toString() == QStringLiteral("الفصل") &&
                 listed[0].toMap().value(QStringLiteral("page")).toInt() == 1,
             "Search finds bookmarks.");
-    require(model.searchBookmarks(QStringLiteral("فصل"), false, true).isEmpty(), "Whole words only.");
+    require(model.searchBookmarks(QStringLiteral("فصل"), 2).isEmpty(), "Whole words only.");
 
     // Refusals are reported, not silent.
     refusals.reasons.clear();

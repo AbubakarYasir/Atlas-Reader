@@ -178,6 +178,34 @@ void checkWholeBook() {
     require(!t.view->hasSelection(), "Esc lets go of the book.");
 }
 
+// SnapShot draws the page again: the picture is as sharp as asked, whatever the zoom.
+void checkSnapshot() {
+    Text t;
+    int copied = 0;
+    QObject::connect(t.view, &View::snapshotCopied, t.view, [&] { ++copied; });
+    Annotation box;
+    box.kind = Kind::rectangle;
+    box.rect = {0.5, 0.5, 0.7, 0.6};
+    box.color = 0xFF0000FFu;
+    box.width = 4;
+    box.fill = 0xFF0000FFu;
+    t.notes->add(box);
+    t.notes->clearSelection();
+    t.view->setProperty("snapshotDpi", 300);
+    t.view->setProperty("readingColors", 2);
+    t.view->setTool(View::SnapshotTool);
+    t.drag({t.pt(50, 80), t.pt(194, 152)}); // two inches by one
+    waitFor([&] { return copied == 1; }, "the picture");
+    QImage picture = QGuiApplication::clipboard()->image();
+    require(std::abs(picture.width() - 600) <= 4 && std::abs(picture.height() - 300) <= 4, "300 dpi: " + std::to_string(picture.width()) + " x " + std::to_string(picture.height()));
+    require(near(picture.pixelColor(5, 5), Qt::white), "On white, in night colours too.");
+    t.click(t.pt(400, 200));
+    waitFor([&] { return copied == 2; }, "the page");
+    picture = QGuiApplication::clipboard()->image();
+    require(std::abs(picture.width() - 2480) <= 4 && std::abs(picture.height() - 3508) <= 4, "A click takes the page.");
+    require(near(picture.pixelColor(picture.width() * 6 / 10, picture.height() * 55 / 100), Qt::red), "With the comments on it.");
+}
+
 void checkArabic() {
     Text t;
     t.clicks(t.pt(525, 415), 3);
@@ -202,7 +230,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox},   {"whole book", checkWholeBook},   {"arabic", checkArabic}};
+                                                         {"box", checkBox},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

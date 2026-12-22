@@ -32,6 +32,7 @@ QtMessageHandler laterHandler{};
 void listen(QtMsgType type, const QMessageLogContext& context, const QString& message) {
     // A list of a tab that is being closed: Qt says so and nothing is lost.
     if (message.contains(QStringLiteral("Cannot create delegate"))) return;
+    if (message.contains(QStringLiteral("destroyed during incubation"))) return; // a tab closed while a list in it fills
     if (message.contains(QStringLiteral("qrc:/qt/qml/AtlasReader")) || message.contains(QStringLiteral("polish() loop"))) screenFaults << message;
     if (laterHandler) laterHandler(type, context, message);
 }
@@ -214,9 +215,23 @@ void menus(AppDriver& app, const Desk&) {
     app.click(QStringLiteral("Add Note Here"));
     AppDriver::until([&] { return app.comments()->count() == 1; }, "a note from the menu");
     const QString note = app.comments()->selection().value(0);
-    app.type(QStringLiteral("typed at once"));
+    app.type(QStringLiteral("typed "));
+    AppDriver::wait(400); // the menu has faded out by now, and the keyboard stays with the note
+    app.type(QStringLiteral("at once"));
     app.key(Qt::Key_Escape);
     AppDriver::until([&] { return app.comments()->info(note).value(QStringLiteral("contents")).toString() == QStringLiteral("typed at once"); }, "its words");
+    app.key(Qt::Key_Escape);
+    app.clickAt(app.main, app.at(0.705, 0.255), Qt::RightButton);
+    app.click(QStringLiteral("Reply"), QAccessible::MenuItem);
+    AppDriver::wait(100);
+    app.type(QStringLiteral("an an"));
+    AppDriver::wait(400);
+    app.type(QStringLiteral("swer"));
+    app.key(Qt::Key_Return, Qt::ControlModifier);
+    AppDriver::until([&] {
+        const QVariantList answers = app.comments()->repliesTo(note);
+        return answers.size() == 1 && answers.first().toMap().value(QStringLiteral("contents")) == QStringLiteral("an answer");
+    }, "the reply");
     app.click(QStringLiteral("Help"), QAccessible::PageTab);
     const auto window = [&](const QString& button, const QString& says) {
         app.click(button);
@@ -319,6 +334,28 @@ void bookmarks(AppDriver& app, const Desk& desk) {
     app.type(QStringLiteral("o"));
     app.key(Qt::Key_Return);
     AppDriver::until([&] { return app.page()->currentPage() == 1; }, "the letter finds One, and Enter goes there");
+    // A name asked for in the menu can be typed slowly: the menu does not take the keyboard back.
+    const auto slowly = [&](const QString& first, const QString& rest) {
+        AppDriver::wait(100);
+        app.key(Qt::Key_A, Qt::ControlModifier);
+        app.type(first);
+        AppDriver::wait(400);
+        app.type(rest);
+        app.key(Qt::Key_Return);
+    };
+    app.rightClick(QStringLiteral("One"));
+    app.click(QStringLiteral("Rename"), QAccessible::MenuItem);
+    slowly(QStringLiteral("Fi"), QStringLiteral("rst"));
+    rowsAre("First/0 Two/0 Three/1");
+    app.rightClick(QStringLiteral("First"));
+    app.click(QStringLiteral("Add Child Bookmark"), QAccessible::MenuItem);
+    slowly(QStringLiteral("In"), QStringLiteral("side"));
+    rowsAre("First/0 Inside/1 Two/0 Three/1");
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return !rows().contains(QStringLiteral("Inside")); }, "the child taken back", 5000);
+    while (rows() != QStringLiteral("One/0 Two/0 Three/1") && model->property("canUndo").toBool()) app.key(Qt::Key_Z, Qt::ControlModifier);
+    rowsAre("One/0 Two/0 Three/1");
     app.click(QStringLiteral("Three"));
     AppDriver::until([&] { return app.page()->currentPage() == 3; }, "a click goes there");
     app.key(Qt::Key_Up);
@@ -902,9 +939,115 @@ void monkey(AppDriver& app, const Desk& desk) {
     require(countIn(desk.book(1)) >= 0 && countIn(desk.book(2)) >= 0, "The books are whole.");
 }
 
+// Every difficult PDF of the test set: opened, written in where it allows that, saved and closed.
+void oddBooks(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    const QString place = desk.folder + QStringLiteral("/odd");
+    QDir{}.mkpath(place);
+    const auto bytes = [](const QString& path) {
+        QFile file{path};
+        require(file.open(QIODevice::ReadOnly), "The file is there: " + path.toStdString());
+        return file.readAll();
+    };
+    // Nothing may be written into these: damaged, locked, restricted or signed.
+    const QStringList untouched{"A007", "A008", "A009", "A010", "A015", "A017", "A018"};
+    int opened = 0;
+    for (const QFileInfo& source : QDir{QStringLiteral(ATLAS_FIXTURE_DIR)}.entryInfoList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name)) {
+        const std::string name = source.fileName().toStdString();
+        const QString copy = place + QLatin1Char('/') + source.fileName();
+        require(QFile::copy(source.filePath(), copy), "A copy of " + name);
+        const QByteArray before = bytes(copy);
+        auto* last = app.page();
+        app.drop({copy}, {app.main->width() / 2, app.main->height() / 2});
+        AppDriver::until([&] { return app.shows(source.completeBaseName(), QAccessible::PageTab); }, "the tab of " + name);
+        AppDriver::until([&] { return app.page() != last || app.says(QStringLiteral("password")) || app.says(QStringLiteral("damaged")); }, "an answer about " + name);
+        AppDriver::wait(500);
+        auto* page = app.page();
+        const bool readable = page && page != last && page->pageCount() > 0 && !page->loading();
+        if (readable) {
+            ++opened;
+            app.key(Qt::Key_End, Qt::ControlModifier);
+            app.key(Qt::Key_Home, Qt::ControlModifier);
+            app.key(Qt::Key_Plus, Qt::ControlModifier | Qt::ShiftModifier); // turned
+            app.key(Qt::Key_A, Qt::ControlModifier);
+            app.key(Qt::Key_C, Qt::ControlModifier);
+            app.key(Qt::Key_Escape);
+            app.page()->addNote(0, 0.4, 0.4);
+            AppDriver::wait(150);
+            app.type(QStringLiteral("odd"));
+            app.key(Qt::Key_Escape);
+            app.key(Qt::Key_Escape);
+            app.key(Qt::Key_S, Qt::ControlModifier);
+            AppDriver::wait(600);
+            if (app.front() != app.main && app.shows(QStringLiteral("Save"), QAccessible::Button) && !untouched.contains(source.fileName().left(4))) {
+                app.click(QStringLiteral("Save"), QAccessible::Button);
+            }
+            AppDriver::wait(1500);
+        }
+        for (int i = 0; i < 4 && app.front() != app.main; ++i) app.key(Qt::Key_Escape);
+        app.leaveFileWindows();
+        if (untouched.contains(source.fileName().left(4))) require(bytes(copy) == before, "Not a byte is changed in " + name);
+        else if (bytes(copy) != before) {
+            QPdfDocument saved;
+            require(saved.load(copy) == QPdfDocument::Error::None, "What was saved opens: " + name);
+        }
+        app.click(source.completeBaseName(), QAccessible::PageTab);
+        app.key(Qt::Key_W, Qt::ControlModifier);
+        AppDriver::wait(400);
+        if (app.front() != app.main) app.click(QStringLiteral("Don't Save"));
+        AppDriver::until([&] { return !app.shows(source.completeBaseName(), QAccessible::PageTab); }, "the closed tab of " + name);
+        std::cout << name << (readable ? " read, " : " refused, ") << (bytes(copy) == before ? "unchanged" : "saved") << std::endl;
+        app.bookIsOpen();
+    }
+    require(opened >= 8, "Most of them can be read, not only " + std::to_string(opened));
+}
+
+// Every menu the program holds, opened one after the other. With ATLAS_KEEP_PICTURES each is photographed.
+void collect(QObject* from, const char* type, QList<QObject*>& found) {
+    if (!from || found.contains(from)) return;
+    if (from->inherits(type)) found << from;
+    for (QObject* child : from->children()) collect(child, type, found);
+    if (auto* item = qobject_cast<QQuickItem*>(from)) {
+        for (QQuickItem* child : item->childItems()) {
+            if (child->parent() != item) collect(child, type, found);
+        }
+    }
+}
+void allMenus(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const QString pictures = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+    int number = 0;
+    const auto open = [&](const char* tab) {
+        app.click(app.word(tab), QAccessible::PageTab);
+        AppDriver::wait(300);
+        QList<QObject*> menus;
+        collect(app.main->contentItem(), "QQuickMenu", menus);
+        collect(app.main, "QQuickMenu", menus);
+        for (const QPointer<QObject> menu : menus) {
+            if (!menu || menu->property("count").toInt() == 0) continue;
+            menu->setProperty("parent", QVariant::fromValue(app.main->contentItem())); // also of a panel that is shut
+            menu->setProperty("x", 300);
+            menu->setProperty("y", 180);
+            QMetaObject::invokeMethod(menu, "open");
+            AppDriver::wait(250);
+            if (!menu || !menu->property("visible").toBool()) continue;
+            ++number;
+            const double wide = menu->property("width").toDouble();
+            const double needs = menu->property("implicitWidth").toDouble();
+            require(wide + 0.5 >= needs, "A menu is narrower than its words: " + app.names());
+            if (!pictures.isEmpty()) app.main->grabWindow().save(QStringLiteral("%1/menu-%2.png").arg(pictures).arg(number, 3, 10, QLatin1Char('0')));
+            QMetaObject::invokeMethod(menu, "close");
+            AppDriver::wait(150);
+        }
+    };
+    open("ribbon.comment");
+    std::cout << "menus opened: " << number << std::endl;
+    require(number >= 20, "The menus are found, not only " + std::to_string(number));
+}
+
 const std::map<QString, void (*)(AppDriver&, const Desk&)> scenarios{
     {QStringLiteral("study"), study}, {QStringLiteral("closing"), closing}, {QStringLiteral("tabs"), tabs},
-    {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus},
+    {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus}, {QStringLiteral("all-menus"), allMenus}, {QStringLiteral("odd-books"), oddBooks},
     {QStringLiteral("words"), words}, {QStringLiteral("searching"), searching}, {QStringLiteral("headings"), headings}, {QStringLiteral("looks"), looks},
     {QStringLiteral("drawing"), drawing}, {QStringLiteral("editing"), editing},
     {QStringLiteral("exchange"), exchange}, {QStringLiteral("reverting"), reverting}, {QStringLiteral("ribbon"), ribbon}, {QStringLiteral("finding"), finding}, {QStringLiteral("tool-keys"), toolKeys},

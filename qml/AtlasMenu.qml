@@ -76,12 +76,21 @@ Menu {
         return Math.min(Math.max(Theme.menuMinimumWidth, widest + leftPadding + rightPadding), Theme.menuMaximumWidth)
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast; easing.type: Easing.OutCubic } }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.fast; easing.type: Easing.InCubic } }
+    // No fade at the end: Qt gives the keyboard back when a menu is gone, and by then a note
+    // or a name opened by the chosen row already has it.
     delegate: AtlasMenuItem {} // rows that open a submenu
     background: TipSurface {}
     contentItem: ListView {
         id: list
-        implicitHeight: contentHeight
+        // The rows themselves are added up: contentHeight is a guess that changes with the height.
+        implicitHeight: {
+            let sum = 0
+            for (let i = 0; i < menu.count; ++i) {
+                const item = menu.itemAt(i)
+                if (item) sum += item.height
+            }
+            return sum
+        }
         model: menu.contentModel
         currentIndex: menu.currentIndex
         clip: true

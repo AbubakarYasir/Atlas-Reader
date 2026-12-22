@@ -566,13 +566,14 @@ qt_add_qml_module(atlas_whole_app_tests
     RESOURCES ${ATLAS_ICON_FILES} assets/fonts/AtlasSansArabic-Regular.ttf assets/fonts/AtlasSansArabic-SemiBold.ttf
         assets/branding/atlas-reader-icon.png assets/branding/atlas-reader-icon-18.svg
 )
-target_compile_definitions(atlas_whole_app_tests PRIVATE ATLAS_VERSION_STRING="${ATLAS_VERSION_STRING}")
+target_compile_definitions(atlas_whole_app_tests PRIVATE ATLAS_VERSION_STRING="${ATLAS_VERSION_STRING}"
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 target_link_libraries(atlas_whole_app_tests PRIVATE atlas_core atlas_app_support atlas_library_ui atlas_reader_ui atlas_bookmark_ui
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Svg Qt6::Test)
 atlas_enable_warnings(atlas_whole_app_tests)
 foreach(scenario IN ITEMS study closing leaving tabs keys tool-keys finding preferences menus file-page
         drop bookmarks comment-list library save-as outside
-        drawing editing exchange reverting ribbon words searching headings looks monkey)
+        drawing editing exchange reverting ribbon words searching headings looks all-menus odd-books monkey)
     string(MAKE_C_IDENTIFIER ${scenario} scenario_name)
     add_test(NAME atlas_whole_app_${scenario_name} COMMAND atlas_whole_app_tests ${scenario})
     set_tests_properties(atlas_whole_app_${scenario_name} PROPERTIES

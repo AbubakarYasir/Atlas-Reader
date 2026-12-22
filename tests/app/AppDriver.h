@@ -114,7 +114,7 @@ public:
         }
         return last;
     }
-    [[nodiscard]] bool shows(const QString& name) const { return static_cast<bool>(find(name)); }
+    [[nodiscard]] bool shows(const QString& name, QAccessible::Role role = QAccessible::NoRole) const { return static_cast<bool>(find(name, role)); }
     // Whether these words stand anywhere on screen, also as a part of a longer text.
     [[nodiscard]] bool says(const QString& words) const {
         for (const Found& one : all(front())) {

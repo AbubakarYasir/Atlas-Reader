@@ -1328,7 +1328,8 @@ var tables = {
         "why.isDefault": "Already the default",
         "why.notInstalled": "This copy is not installed",
         "later.print": "Atlas can't print yet. Printing is planned for a later version.",
-        "later.properties": "Atlas can't show document properties yet. They are planned for a later version."
+        "later.properties": "Atlas can't show document properties yet. They are planned for a later version.",
+        "number.range": "Enter a number from %1 to %2."
     },
 
     ar: {
@@ -2652,7 +2653,8 @@ var tables = {
         "why.isDefault": "هو الافتراضي بالفعل",
         "why.notInstalled": "هذه النسخة غير مثبَّتة",
         "later.print": "لا يستطيع أطلس الطباعة بعد. الطباعة مخطَّط لها في إصدار لاحق.",
-        "later.properties": "لا يعرض أطلس خصائص المستند بعد. وهي مخطَّط لها في إصدار لاحق."
+        "later.properties": "لا يعرض أطلس خصائص المستند بعد. وهي مخطَّط لها في إصدار لاحق.",
+        "number.range": "أدخل رقمًا من %1 إلى %2."
     },
 
     ur: {
@@ -3976,6 +3978,7 @@ var tables = {
         "why.isDefault": "پہلے ہی ڈیفالٹ ہے",
         "why.notInstalled": "یہ کاپی انسٹال نہیں ہے",
         "later.print": "اٹلس ابھی پرنٹ نہیں کر سکتا۔ یہ سہولت آنے والے ورژن میں آئے گی۔",
-        "later.properties": "اٹلس ابھی دستاویز کی خصوصیات نہیں دکھاتا۔ یہ سہولت آنے والے ورژن میں آئے گی۔"
+        "later.properties": "اٹلس ابھی دستاویز کی خصوصیات نہیں دکھاتا۔ یہ سہولت آنے والے ورژن میں آئے گی۔",
+        "number.range": "%1 سے %2 تک کا عدد لکھیں۔"
     }
 }

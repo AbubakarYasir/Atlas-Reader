@@ -64,6 +64,9 @@ Rectangle {
         horizontalAlignment: TextInput.AlignRight
         LayoutMirroring.enabled: false
         inputMethodHints: Qt.ImhFormattedNumbersOnly
+        readonly property string range: I18n.t("number.range", shown(least), shown(most))
+        Accessible.description: range
+        AtlasToolTip { id: outside }
         function shown(number) { return String(Math.round(number * 100) / 100) }
         Binding on text {
             when: !field.activeFocus
@@ -72,6 +75,7 @@ Rectangle {
         }
         function set(number) {
             const fitting = Math.min(most, Math.max(least, number))
+            if (fitting !== number) outside.show(range, 4000)
             entered(fitting)
             text = shown(value)
         }
@@ -293,7 +297,7 @@ Rectangle {
                     LayoutMirroring.enabled: false   // left is left in every language
                     Repeater {
                         model: [{ side: "left", icon: "text_align_left" }, { side: "center", icon: "text_align_center" }, { side: "right", icon: "text_align_right" },
-                                { side: "justify", icon: "arrow_autofit_width" }]
+                                { side: "justify", icon: "text_align_justify" }]
                         delegate: OptionButton {
                             required property var modelData
                             iconName: modelData.icon

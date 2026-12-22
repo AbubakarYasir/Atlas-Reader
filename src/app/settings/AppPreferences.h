@@ -343,6 +343,9 @@ public:
     void setSteadyPen(bool on) { setCommenting(steadyPen_, on); }
     [[nodiscard]] QStringList pinnedFiles() const { return pinnedFiles_; }
     Q_INVOKABLE void setPinned(const QString& path, bool pinned);
+    // The notice that a book has no text to search or copy, closed once, stays closed for that book.
+    Q_INVOKABLE bool textNoticeClosed(const QString& path) const;
+    Q_INVOKABLE void closeTextNotice(const QString& path);
     // Last reading position per file (History): page, zoom, fit, display.
     Q_INVOKABLE QVariantMap positionFor(const QString& path) const;
     // The file was found again elsewhere: its place, unless there is one already.

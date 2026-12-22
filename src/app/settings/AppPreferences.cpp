@@ -794,8 +794,17 @@ void AppPreferences::removeRecentFolder(const QString& folder) {
     emit recentFilesChanged();
 }
 
-static QString positionKey(const QString& path) {
-    return QStringLiteral("positions/") + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+static QString pathHash(const QString& path) { return QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex()); }
+static QString positionKey(const QString& path) { return QStringLiteral("positions/") + pathHash(path); }
+static QString textNoticeKey(const QString& path) { return QStringLiteral("textNotices/") + pathHash(path); }
+
+bool AppPreferences::textNoticeClosed(const QString& path) const {
+    return QSettings{settingsFile_, QSettings::IniFormat}.contains(textNoticeKey(path));
+}
+
+void AppPreferences::closeTextNotice(const QString& path) {
+    if (!persist_ || path.isEmpty()) return;
+    QSettings{settingsFile_, QSettings::IniFormat}.setValue(textNoticeKey(path), 1);
 }
 
 QVariantMap AppPreferences::positionFor(const QString& path) const {
@@ -918,6 +927,7 @@ void AppPreferences::clearHistory() {
     if (persist_) {
         QSettings settings{settingsFile_, QSettings::IniFormat};
         settings.remove(QStringLiteral("positions"));
+        settings.remove(QStringLiteral("textNotices"));
     }
     recentSearches_.clear();
     recentCommands_.clear();
@@ -930,9 +940,8 @@ bool AppPreferences::hasHistory() const {
     if (std::any_of(recentFiles_.cbegin(), recentFiles_.cend(),
                     [this](const QString& path) { return !pinnedFiles_.contains(path); }))
         return true;
-    QSettings settings{settingsFile_, QSettings::IniFormat};
-    settings.beginGroup(QStringLiteral("positions"));
-    return !settings.childKeys().isEmpty();
+    const QStringList kept = QSettings{settingsFile_, QSettings::IniFormat}.childGroups();
+    return kept.contains(QStringLiteral("positions")) || kept.contains(QStringLiteral("textNotices"));
 }
 
 void AppPreferences::overrideLanguage(const QString& language) {

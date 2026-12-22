@@ -118,7 +118,10 @@ int main(int argc, char** argv) {
             require(!prefs.bookView(), "The choice about the book's own view persists.");
             require(prefs.recentLimit() == 10 && !prefs.recentDate(QStringLiteral("C:/Books/newer.pdf")).isEmpty(),
                     "The length of the list and its dates are kept.");
+            prefs.closeTextNotice(book);
+            require(prefs.textNoticeClosed(book) && !prefs.textNoticeClosed(QStringLiteral("C:/Books/25.pdf")), "The notice about missing text is closed for one book.");
             prefs.clearHistory();
+            require(!prefs.textNoticeClosed(book), "Clear History forgets that the notice was closed.");
             require(prefs.recentFiles() == QStringList{QStringLiteral("C:/Books/25.pdf")},
                     "Clear History keeps pinned files only.");
             require(prefs.positionFor(book).isEmpty(), "Clear History forgets reading positions.");

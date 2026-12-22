@@ -1245,7 +1245,7 @@ Rectangle {
                 // ---- banner: the document has no text layer (scanned pages)
                 Rectangle {
                     id: noTextBanner
-                    property bool dismissed: false
+                    property bool dismissed: preferences.textNoticeClosed(tab.sourcePath)
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: vbar.left
@@ -1281,7 +1281,7 @@ Rectangle {
                             implicitWidth: Theme.touch ? 40 : 24; implicitHeight: implicitWidth; iconSize: 12; cornerRadius: 2
                             iconName: "dismiss"
                             text: I18n.t("action.close")
-                            onClicked: noTextBanner.dismissed = true
+                            onClicked: { noTextBanner.dismissed = true; preferences.closeTextNotice(tab.sourcePath) }
                         }
                     }
                 }

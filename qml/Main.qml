@@ -848,6 +848,7 @@ ApplicationWindow {
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onCommandRequested: (command) => root.runCommand(command)
                         onProblemReported: (text) => readerDialogs.showProblem(text)
+                        onTabRemoved: (tab) => readerDialogs.forget(tab)
                         onProblemSolved: (text) => readerDialogs.notices.solved(text)
                     }
                 }

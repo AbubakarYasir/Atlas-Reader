@@ -40,6 +40,17 @@ Item {
         if (saveQuestion.tabs.indexOf(tab) < 0) saveQuestion.tabs = saveQuestion.tabs.concat([tab])
         saveQuestion.open()
     }
+    // A tab that closed while a question about it was open: nothing is left to answer.
+    function forget(tab) {
+        for (const question of [unstoredDialog, saveQuestion]) {
+            if (question.tabs.indexOf(tab) < 0) continue
+            question.tabs = question.tabs.filter(one => one !== tab)
+            if (question.tabs.length > 0) continue
+            question.answered = true
+            question.close()
+        }
+        if (revertQuestion.tab === tab) revertQuestion.close()
+    }
     // Several books: every tab, or (leaving) Atlas itself.
     function askCloseAll(leaving) {
         closeAllQuestion.leaving = leaving

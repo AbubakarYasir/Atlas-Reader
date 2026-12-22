@@ -14,6 +14,7 @@ Item {
     signal problemReported(string text)
     signal problemSolved(string text)
     signal saveCloseRequested(var tab)
+    signal tabRemoved(var tab)
 
     // Ctrl+Tab goes round every tab, the Library (index -1) among them.
     function cycleTab(step) {
@@ -31,6 +32,7 @@ Item {
         Repeater {
             id: tabRepeater
             model: readerController
+            onItemRemoved: (index, item) => reader.tabRemoved(item)
             delegate: ReaderTab {
                 anchors.fill: parent
                 visible: index === readerController.activeIndex

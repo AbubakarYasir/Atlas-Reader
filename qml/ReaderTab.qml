@@ -293,9 +293,10 @@ Rectangle {
             if (!saveRunning) saveOk = true
             readerController.holdOpen(tab.sessionId)
         } else {
-            Qt.callLater(tab.release)
+            letGo.restart()
         }
     }
+    Timer { id: letGo; interval: 0; onTriggered: tab.release() } // it ends with the tab, unlike Qt.callLater
     function release() {
         if (heldOpen) return
         closeAsked = false

@@ -73,7 +73,7 @@ Rectangle {
             AtlasIconButton {
                 implicitWidth: Theme.qatButton
                 implicitHeight: Theme.qatButton
-                iconSize: 16
+                iconSize: 20
                 iconName: "folder_open"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
@@ -87,7 +87,7 @@ Rectangle {
             AtlasIconButton {
                 implicitWidth: Theme.qatButton
                 implicitHeight: Theme.qatButton
-                iconSize: 16
+                iconSize: 20
                 iconName: "save"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
@@ -100,7 +100,7 @@ Rectangle {
             AtlasIconButton {
                 implicitWidth: Theme.qatButton
                 implicitHeight: Theme.qatButton
-                iconSize: 16
+                iconSize: 20
                 iconName: "arrow_undo"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
@@ -113,7 +113,7 @@ Rectangle {
             AtlasIconButton {
                 implicitWidth: Theme.qatButton
                 implicitHeight: Theme.qatButton
-                iconSize: 16
+                iconSize: 20
                 iconName: "arrow_redo"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover
@@ -126,7 +126,7 @@ Rectangle {
             AtlasIconButton {
                 implicitWidth: Theme.qatButton
                 implicitHeight: Theme.qatButton
-                iconSize: 16
+                iconSize: 20
                 iconName: preferences.touchMode ? "tablet" : "hand_left"
                 iconColor: Theme.titleBarText
                 hoverColor: Theme.titleBarHover

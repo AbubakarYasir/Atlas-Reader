@@ -39,12 +39,12 @@ y 190 ├──┬──┬─────────────────�
 |---|---|---|
 | Title bar | 48 px high, 1 px bottom line | `Theme.titleBarHeight` 48 |
 | App mark | 16 px at x 12, vertically centred | |
-| Quick Access Toolbar | 16 px icons, 32 px pitch, starts at x 53 after a 1 px separator at x 40 | `Theme.qatButton` 32 |
+| Quick Access Toolbar | 16 px of drawing (Atlas: 20 px Fluent icon), 32 px pitch, starts at x 53 after a 1 px separator at x 40 | `Theme.qatButton` 32 |
 | File name | 12 px text at x ≈ 358, after a 16 px document icon | |
 | Window buttons | 16 px glyphs on a 42 px pitch (min, max, close), right-aligned | `Theme.captionButton` 42 |
 | Ribbon tab row | 28 px; labels 14 px; 16 px padding each side; selected = accent text + 3 px underline the width of the text, 2 px below the text | `Theme.ribbonTabHeight` 28 |
-| Ribbon command area | 72 px; large button: icon 24 px with 6 px top padding, label 12 px one or two lines, ▾ for menus; min width 42; 8 px side padding; pressed/hover fill, radius 2 | `Theme.ribbonHeight` 72 |
-| Small ribbon button | 24 × 24 with 16 px icon, laid out 2–3 per column (Comment markup, View page layouts, Form fields) | |
+| Ribbon command area | 72 px; large button: 24 to 27 px of drawing with 6 px above it (Atlas: 30 px Fluent icon, which has 3 px free on each side), label 12 px one or two lines, ▾ for menus; min width 42; 8 px side padding; pressed/hover fill, radius 2 | `Theme.ribbonHeight` 72 |
+| Small ribbon button | About 18 px of drawing, two to a column (Comment markup, View page layouts) | 30 × 30 with a 20 px Fluent icon |
 | Group separator | 1 px line, full command-area height, 4 px margin each side | |
 | Ribbon bottom | 4 px padding, 1 px line; collapse ⌃ at right (Ctrl+F11) | |
 | Gap above tab bar | 7 px | |

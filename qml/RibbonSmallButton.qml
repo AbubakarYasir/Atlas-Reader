@@ -2,16 +2,16 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 
-// Small ribbon command (Foxit: 16 px icon in a 24 × 24 target, stacked two or
-// three to a column). The label is the tooltip and the accessible name.
+// Small ribbon command (Foxit: a drawing of about 17 px, stacked two to a
+// column). The label is the tooltip and the accessible name.
 AbstractButton {
     id: control
 
     property string iconName: ""
     property string shortcutHint: ""
 
-    implicitWidth: 26 + (Theme.touch ? 8 : 0)
-    implicitHeight: 24 + (Theme.touch ? 8 : 0)
+    implicitWidth: 30 + (Theme.touch ? 8 : 0)
+    implicitHeight: 30 + (Theme.touch ? 8 : 0)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.role: checkable ? Accessible.CheckBox : Accessible.Button
@@ -35,8 +35,8 @@ AbstractButton {
         IconImage {
             anchors.centerIn: parent
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
-            sourceSize.width: 16
-            sourceSize.height: 16
+            sourceSize.width: 20
+            sourceSize.height: 20
             color: !control.enabled ? Qt.alpha(Theme.ink, 0.38) : control.checked ? Theme.accent : Theme.ink
         }
     }

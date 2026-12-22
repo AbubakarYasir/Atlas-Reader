@@ -11,6 +11,7 @@ AbstractButton {
     property string iconName: ""
     property Menu menu: null
     property string shortcutHint: ""
+    property color swatch: "transparent"   // a tool's own colour, as a bar under the icon
     readonly property bool hasMenu: menu !== null
 
     // Break at the space nearest the middle so the button stays narrow.
@@ -53,11 +54,21 @@ AbstractButton {
         IconImage {
             id: glyph
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 6
+            y: 3   // Fluent icons keep a tenth free all round: 24 px of drawing, 6 px from the top, as in Foxit
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
-            sourceSize.width: 24
-            sourceSize.height: 24
+            sourceSize.width: 30
+            sourceSize.height: 30
             color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+        }
+        Rectangle {
+            visible: control.swatch.a > 0 && control.enabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 30
+            width: 24
+            height: 4
+            color: control.swatch
+            border.width: 1
+            border.color: Theme.controlBorder
         }
         Column {
             anchors.horizontalCenter: parent.horizontalCenter

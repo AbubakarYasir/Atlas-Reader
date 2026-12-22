@@ -742,7 +742,10 @@ Rectangle {
                 text: I18n.t(CommentTools.entry(modelData).key)
                 choice: true
                 on: ribbon.hasDocument && ribbon.viewport.tool === modelData
-                onTriggered: { ribbon.shapeTool = modelData; ribbon.hub.useTool(modelData) }
+                onTriggered: {
+                    ribbon.shapeTool = modelData
+                    if (!on) ribbon.hub.useTool(modelData) // picked from a list, it stays chosen
+                }
             }
         }
     }

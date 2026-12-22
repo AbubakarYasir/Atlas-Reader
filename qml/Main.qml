@@ -238,7 +238,11 @@ ApplicationWindow {
         }
         if (command.indexOf("language:") === 0) { preferences.language = command.slice(9); return }
         if (!view || !tab) return
-        if (command.indexOf("comment:") === 0) { root.currentHub.useTool(parseInt(command.slice(8))); return }
+        if (command.indexOf("comment:") === 0) {
+            const tool = parseInt(command.slice(8))
+            if (root.activeViewport.tool !== tool) root.currentHub.useTool(tool) // asked for by name, it stays chosen
+            return
+        }
         switch (command) {
         case "bookmark": tab.addBookmarkHere(); return // its name is typed next
         case "bookmarksPanel": tab.openPanel("bookmarks"); break

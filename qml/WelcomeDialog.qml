@@ -2,15 +2,15 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// First start (ADR-0011): offers to make Atlas the PDF reader and asks how
-// often to look for updates. Shown once; both stay in Preferences → General.
+// First start (ADR-0011): offers to make Atlas the PDF reader and says that it keeps
+// itself up to date. Shown once, unless the reader wants it again; everything in it is
+// also in Preferences.
 DialogWindow {
     id: dialog
     title: I18n.t("welcome.title")
     bodyWidth: 492
     closePolicy: Popup.CloseOnEscape
-    onClosed: { preferences.welcomeShown = true; updates.checkIfDue() }
-
+    onClosed: updates.checkIfDue()
 
     body: ColumnLayout {
         Accessible.role: Accessible.Dialog
@@ -44,13 +44,25 @@ DialogWindow {
             wrapMode: Text.WordWrap
         }
         FieldGroup {
-            visible: atlasSystem.supported
+            visible: atlasSystem.supported && atlasSystem.installed
             title: I18n.t("defaultApp.group")
             DefaultReaderCard { Layout.fillWidth: true }
         }
-        FieldGroup {
-            title: I18n.t("prefs.updates")
-            UpdateFrequencyPicker { Layout.fillWidth: true; showLabel: false }
+        AtlasCheckBox {
+            Layout.fillWidth: true
+            visible: atlasSystem.installed
+            text: I18n.t("updates.auto")
+            checked: preferences.updateCheckDays > 0 && preferences.installUpdates
+            onToggled: {
+                preferences.installUpdates = checked
+                if (checked && preferences.updateCheckDays === 0) preferences.updateCheckDays = 3
+            }
+        }
+        AtlasCheckBox {
+            Layout.fillWidth: true
+            text: I18n.t("question.notAgain")
+            checked: !preferences.welcomeAgain
+            onToggled: preferences.welcomeAgain = !checked
         }
         AtlasButton {
             id: startButton
@@ -60,5 +72,6 @@ DialogWindow {
             onClicked: dialog.close()
         }
     }
-    onOpened: startButton.forceActiveFocus()
+    // Seen is seen, also when Atlas is ended from outside while it is open.
+    onOpened: { preferences.welcomeShown = true; startButton.forceActiveFocus() }
 }

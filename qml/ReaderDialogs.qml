@@ -25,7 +25,9 @@ Item {
         v.requestWordCount()
     }
     function confirmLink(url) {
+        if (preferences.trustsLink(url) && readerController.openExternalLink(url)) return
         linkDialog.url = url
+        trustSite.checked = false
         linkDialog.open()
     }
     // Closing was asked for while changes could not be stored on this PC.
@@ -186,7 +188,7 @@ Item {
         text: I18n.t(email ? "link.emailBody" : "link.body")
         bodyWidth: 460
         onOpened: openLink.forceActiveFocus(Qt.TabFocusReason)
-        extra: AtlasScrollView {
+        extra: [AtlasScrollView {
             id: urlScroll
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(urlText.implicitHeight, 72)
@@ -206,7 +208,14 @@ Item {
                 LayoutMirroring.enabled: false
                 Accessible.name: text
             }
-        }
+        },
+        AtlasCheckBox {
+            id: trustSite
+            readonly property string site: preferences.siteOf(linkDialog.url)
+            Layout.fillWidth: true
+            visible: site.length > 0
+            text: I18n.t("link.trust", I18n.ltr(site))
+        }]
         AtlasButton {
             id: openLink
             kind: "primary"
@@ -214,6 +223,7 @@ Item {
             onClicked: {
                 if (!readerController.openExternalLink(linkDialog.url))
                     dialogs.showProblem(I18n.t("link.blocked"))
+                else if (trustSite.visible && trustSite.checked) preferences.trustLink(linkDialog.url)
                 linkDialog.close()
             }
         }
@@ -237,6 +247,7 @@ Item {
             tabs = []
             if (answered) return
             readerController.cancelClose()
+            updates.stayOpen()
             dialogs.closeCancelled()
         }
         AtlasButton {

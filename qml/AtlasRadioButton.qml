@@ -7,6 +7,7 @@ RadioButton {
     id: control
     font.family: I18n.uiFamily
     hoverEnabled: true
+    horizontalPadding: 0
     // Foxit and Windows option rows are about 24 px: 2 px above and below the
     // text line, never under the 24 px target (40 px in touch mode).
     topPadding: Theme.touch ? 10 : 2

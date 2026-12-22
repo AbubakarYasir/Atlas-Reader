@@ -129,17 +129,30 @@ Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#AppExe
 ; Default apps opens at Atlas's own page, so one click confirms it. Not during silent updates.
 Filename: "{code:DefaultAppsUri}"; Flags: shellexec nowait; Tasks: defaultapp; Check: not WizardSilent
 Filename: "{app}\{#AppExe}"; Description: "{cm:StartAtlas}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-; An update started from inside Atlas runs silently and starts Atlas again
-; afterwards (/NOLAUNCH=1 skips that, for CI).
+; An update started from inside Atlas runs silently and starts Atlas again afterwards.
+; Atlas adds /NOLAUNCH=1 when the reader has closed it, and so does CI.
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent and RelaunchAfterSilentSetup
 
 ; Uninstall removes only what setup installed and the entries above. The
 ; profile, libraries, bookmarks and backups in %APPDATA% are never touched.
 
 [Code]
+// Atlas started while a silent update runs leaves a note and ends; this name tells it
+// (src/app/platform/UpdateInProgress.cpp). Windows lets go of it when setup ends.
+function InitializeSetup: Boolean;
+begin
+  if WizardSilent then
+    if IsAdminInstallMode then
+      CreateMutex('Global\AtlasReaderUpdating')
+    else
+      CreateMutex('AtlasReaderUpdating');
+  Result := True;
+end;
+
 function RelaunchAfterSilentSetup: Boolean;
 begin
-  Result := ExpandConstant('{param:NOLAUNCH|0}') <> '1';
+  Result := (ExpandConstant('{param:NOLAUNCH|0}') <> '1')
+    or FileExists(ExpandConstant('{userappdata}\Atlas Reader\Atlas Reader Native\open-after-update.txt'));
 end;
 
 function DefaultAppsUri(Param: String): String;

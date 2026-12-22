@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QUrl>
 #include <QStyleHints>
 
 #include <algorithm>
@@ -198,6 +199,12 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         : settings.value(QStringLiteral("autoCheckUpdates"), false).toBool() ? 1 : 3;
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
+    noticedUpdate_ = settings.value(QStringLiteral("noticedUpdate")).toString();
+    triedUpdate_ = settings.value(QStringLiteral("triedUpdate")).toString();
+    installUpdates_ = settings.value(QStringLiteral("installUpdates"), true).toBool();
+    welcomeAgain_ = settings.value(QStringLiteral("welcomeAgain"), false).toBool();
+    askBeforeSave_ = settings.value(QStringLiteral("askBeforeSave"), true).toBool();
+    trustedSites_ = settings.value(QStringLiteral("trustedSites")).toStringList();
     windowPlace_ = settings.value(QStringLiteral("windowPlace")).toRect();
     windowMaximized_ = settings.value(QStringLiteral("windowMaximized"), false).toBool();
     navPanelWidth_ = numberIn(settings, QStringLiteral("navPanelWidth"), 240, 160, 480);
@@ -423,6 +430,63 @@ void AppPreferences::setWelcomeShown(bool value) {
     welcomeShown_ = value;
     save();
     emit welcomeChanged();
+}
+
+void AppPreferences::setWelcomeAgain(bool value) {
+    if (value == welcomeAgain_) return;
+    welcomeAgain_ = value;
+    save();
+    emit welcomeChanged();
+}
+
+void AppPreferences::setInstallUpdates(bool value) {
+    if (value == installUpdates_) return;
+    installUpdates_ = value;
+    save();
+    emit updatesChanged();
+}
+
+void AppPreferences::setNoticedUpdate(const QString& version) {
+    if (version == noticedUpdate_) return;
+    noticedUpdate_ = version;
+    save();
+}
+
+void AppPreferences::setTriedUpdate(const QString& version) {
+    if (version == triedUpdate_) return;
+    triedUpdate_ = version;
+    save();
+}
+
+void AppPreferences::setAskBeforeSave(bool value) {
+    if (value == askBeforeSave_) return;
+    askBeforeSave_ = value;
+    save();
+    emit questionsChanged();
+}
+
+void AppPreferences::setTrustedSites(const QStringList& sites) {
+    if (sites == trustedSites_) return;
+    trustedSites_ = sites;
+    save();
+    emit questionsChanged();
+}
+
+QString AppPreferences::siteOf(const QString& link) const {
+    const QUrl url{link};
+    const QString scheme = url.scheme().toLower();
+    // As the network sees it, so that letters of another script cannot pose as a known site.
+    return scheme == QStringLiteral("https") || scheme == QStringLiteral("http") ? url.host(QUrl::FullyEncoded).toLower() : QString{};
+}
+
+bool AppPreferences::trustsLink(const QString& link) const {
+    const QString site = siteOf(link);
+    return !site.isEmpty() && trustedSites_.contains(site);
+}
+
+void AppPreferences::trustLink(const QString& link) {
+    const QString site = siteOf(link);
+    if (!site.isEmpty() && !trustedSites_.contains(site)) setTrustedSites(trustedSites_ + QStringList{site});
 }
 
 void AppPreferences::setAutoCheckUpdates(bool value) {
@@ -881,6 +945,12 @@ void AppPreferences::save() const {
     settings.remove(QStringLiteral("autoCheckUpdates"));
     settings.setValue(QStringLiteral("lastUpdateCheck"), lastUpdateCheck_.isValid() ? lastUpdateCheck_.toString(Qt::ISODate) : QString{});
     settings.setValue(QStringLiteral("skippedUpdate"), skippedUpdate_);
+    settings.setValue(QStringLiteral("noticedUpdate"), noticedUpdate_);
+    settings.setValue(QStringLiteral("triedUpdate"), triedUpdate_);
+    settings.setValue(QStringLiteral("installUpdates"), installUpdates_);
+    settings.setValue(QStringLiteral("welcomeAgain"), welcomeAgain_);
+    settings.setValue(QStringLiteral("askBeforeSave"), askBeforeSave_);
+    settings.setValue(QStringLiteral("trustedSites"), trustedSites_);
 }
 
 void AppPreferences::applyLayoutDirection() const {

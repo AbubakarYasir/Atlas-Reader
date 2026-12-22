@@ -292,7 +292,7 @@ Rectangle {
                                    : I18n.t("save.reason.notPermitted"))
             return
         }
-        if (!tab.saveAsked || tab.hiddenToAnswer) saveDialog.ask("save")
+        if ((!tab.saveAsked && preferences.askBeforeSave) || tab.hiddenToAnswer) saveDialog.ask("save")
         else tab.runSave(tab.saveRemovesHidden)
     }
     // Save a Copy (Ctrl+Shift+S): bookmarks and comments into a new PDF; works for

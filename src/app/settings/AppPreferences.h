@@ -99,6 +99,12 @@ class AppPreferences final : public QObject {
     // How often Atlas looks for a new version by itself: every 1, 3 (default)
     // or 7 days, or 0 for never (only when Check for Updates is pressed).
     Q_PROPERTY(int updateCheckDays READ updateCheckDays WRITE setUpdateCheckDays NOTIFY updatesChanged)
+    // A new version is installed when Atlas closes; off: it is downloaded and waits.
+    Q_PROPERTY(bool installUpdates READ installUpdates WRITE setInstallUpdates NOTIFY updatesChanged)
+    Q_PROPERTY(bool welcomeAgain READ welcomeAgain WRITE setWelcomeAgain NOTIFY welcomeChanged) // also at the next start
+    // Questions the reader does not want again.
+    Q_PROPERTY(bool askBeforeSave READ askBeforeSave WRITE setAskBeforeSave NOTIFY questionsChanged)
+    Q_PROPERTY(QStringList trustedSites READ trustedSites WRITE setTrustedSites NOTIFY questionsChanged)
     Q_PROPERTY(QDateTime lastUpdateCheck READ lastUpdateCheck NOTIFY updatesChanged)
 
 public:
@@ -209,6 +215,23 @@ public:
     [[nodiscard]] QDateTime lastUpdateCheck() const { return lastUpdateCheck_; }
     void setLastUpdateCheck(const QDateTime& when);
     // A version the user chose to skip; newer ones are still offered.
+    [[nodiscard]] bool installUpdates() const { return installUpdates_; }
+    void setInstallUpdates(bool value);
+    [[nodiscard]] bool welcomeAgain() const { return welcomeAgain_; }
+    void setWelcomeAgain(bool value);
+    [[nodiscard]] bool askBeforeSave() const { return askBeforeSave_; }
+    void setAskBeforeSave(bool value);
+    [[nodiscard]] QStringList trustedSites() const { return trustedSites_; }
+    void setTrustedSites(const QStringList& sites);
+    // The site a web link leads to ("example.com"), empty for anything else.
+    Q_INVOKABLE QString siteOf(const QString& link) const;
+    Q_INVOKABLE bool trustsLink(const QString& link) const;
+    Q_INVOKABLE void trustLink(const QString& link);
+    // The version the reader was told of, and the one setup was last started for.
+    [[nodiscard]] QString noticedUpdate() const { return noticedUpdate_; }
+    void setNoticedUpdate(const QString& version);
+    [[nodiscard]] QString triedUpdate() const { return triedUpdate_; }
+    void setTriedUpdate(const QString& version);
     [[nodiscard]] QString skippedUpdate() const { return skippedUpdate_; }
     void setSkippedUpdate(const QString& version);
     [[nodiscard]] QVariantMap toolStyles() const { return toolStyles_; }
@@ -285,6 +308,7 @@ signals:
     void identityChanged();
     void welcomeChanged();
     void updatesChanged();
+    void questionsChanged();
     void securityChanged();
     void languageChanged();
     void themeChanged();
@@ -387,6 +411,12 @@ private:
     int updateCheckDays_{3};
     QDateTime lastUpdateCheck_;
     QString skippedUpdate_;
+    QString noticedUpdate_;
+    QString triedUpdate_;
+    bool installUpdates_{true};
+    bool welcomeAgain_{};
+    bool askBeforeSave_{true};
+    QStringList trustedSites_;
     bool persist_{true};
     // The user's own choice while a command line one is in use.
     std::optional<QString> savedLanguage_;

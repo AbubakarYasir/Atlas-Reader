@@ -27,10 +27,12 @@ DialogWindow {
         case "downloading": return I18n.t("updates.downloading", Math.round(updates.progress * 100).toLocaleString(I18n.locale, "f", 0))
         case "verifying": return I18n.t("updates.verifying")
         case "downloadFailed": return I18n.t("updates.downloadFailed")
+        case "ready": return I18n.t(updates.installsOnClose ? "updates.readyOnClose" : "updates.ready", I18n.ltr(updates.latestVersion))
         case "installing": return I18n.t("updates.installing")
         }
         return ""
     }
+    onOpened: if (phase === "ready") restartButton.forceActiveFocus()
     onClosed: if (phase === "upToDate" || phase === "failed" || phase === "downloadFailed") updates.cancel()
 
 
@@ -67,7 +69,7 @@ DialogWindow {
             Accessible.name: statusLabel.text
         }
         Label {
-            visible: dialog.phase === "available"
+            visible: dialog.phase === "available" || dialog.phase === "ready"
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignLeft
             text: updates.canInstall ? I18n.t("updates.installHint") : I18n.t("updates.portableHint")
@@ -107,7 +109,15 @@ DialogWindow {
                 }
             }
             AtlasButton {
-                visible: dialog.phase === "available"
+                id: restartButton
+                visible: dialog.phase === "ready"
+                kind: "primary"
+                iconName: "arrow_sync"
+                text: I18n.t("updates.restart")
+                onClicked: updates.downloadAndInstall()
+            }
+            AtlasButton {
+                visible: dialog.phase === "available" || dialog.phase === "ready"
                 text: I18n.t("updates.later")
                 onClicked: dialog.close()
             }
@@ -117,7 +127,7 @@ DialogWindow {
                 onClicked: { updates.cancel(); dialog.close() }
             }
             AtlasButton {
-                visible: !dialog.busy && dialog.phase !== "available"
+                visible: !dialog.busy && dialog.phase !== "available" && dialog.phase !== "ready"
                 kind: "primary"
                 text: I18n.t("action.close")
                 onClicked: dialog.close()

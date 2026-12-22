@@ -110,6 +110,34 @@ are each a few lines, and the result is a single `.exe` people expect.
   release notes.
 - Portable copies get *Open Download Page* instead of installing.
 
+### Updates without a word (owner, 2026-12-22)
+
+"These updates btw should happen silently … in the bg." This replaces the update window
+that opened by itself.
+
+- An automatic check that finds a newer version downloads its setup at low priority,
+  checks the SHA-256 and keeps it. Nothing is shown. A connection that Windows marks
+  as metered is not used.
+- When Atlas is closed, the setup is hashed again and started as the last thing Atlas
+  does, with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOLAUNCH=1`. Atlas stays closed.
+  *Restart to Update* in the Check for Updates window does it at once and opens Atlas again.
+- Not when Windows is shutting down: the setup would be cut off. It is still there the
+  next time, and is not downloaded twice.
+- A version whose setup was started once and did not take is not started by itself again.
+- Atlas started while a silent setup runs leaves the files it was asked to open in
+  `open-after-update.txt` in the profile and ends; setup sees the note and opens Atlas.
+  A note older than a minute means setup is stuck, and Atlas starts.
+- **Copies installed for all users** need an administrator, and Windows asks. That question
+  never comes out of nowhere: the setup is downloaded, one short message says that it is
+  ready, and *Restart to Update* brings the question. A service that updates with full
+  rights would remove it, but not while setups are unsigned.
+- **Portable copies** download nothing; one short message names the new version.
+- Preferences → Updates has the three choices Foxit has: install updates automatically
+  (the default), download and let me choose, do not look. How often stays there too.
+- Risk accepted until N11: a setup that runs without a question is only as safe as the
+  GitHub account that publishes it. The SHA-256 comes from the same place. When the
+  certificate exists, Atlas must check the signature of the setup before running it.
+
 ### Release rule
 
 The installer is compiled in CI only on `main`, on version tags and on

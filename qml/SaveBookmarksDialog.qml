@@ -24,6 +24,7 @@ DialogWindow {
         mode = forMode
         counts = comments.saveCounts()
         removeHidden.checked = false
+        notAgain.checked = false
         preview = bookmarks.savePreview(false)
         open()
     }
@@ -87,6 +88,12 @@ DialogWindow {
                 }
             }
         }
+        AtlasCheckBox {
+            id: notAgain
+            Layout.fillWidth: true
+            visible: dialog.mode === "save" && preferences.askBeforeSave
+            text: I18n.t("question.notAgain")
+        }
         RowLayout {
             id: footer
             Layout.alignment: Qt.AlignRight
@@ -96,7 +103,11 @@ DialogWindow {
                 kind: "primary"
                 text: I18n.t(dialog.mode === "save" ? "save.action" : "save.copyNext")
                 enabled: !dialog.current.refusal || (dialog.current.refusal === "nothingToSave" && (dialog.mode !== "save" || dialog.commentWork || dialog.bookmarks.hiddenCount > 0))
-                onClicked: { dialog.close(); dialog.accepted(removeHidden.checked, dialog.mode) }
+                onClicked: {
+                    if (notAgain.visible && notAgain.checked) preferences.askBeforeSave = false
+                    dialog.close()
+                    dialog.accepted(removeHidden.checked, dialog.mode)
+                }
             }
             AtlasButton { text: I18n.t("prefs.cancel"); onClicked: dialog.close() }
         }

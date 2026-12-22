@@ -495,7 +495,9 @@ ApplicationWindow {
     }
     Connections {
         target: updates
-        function onUpdateFound() { if (!welcomeDialog.visible) updateDialog.open() }
+        function onUpdateNoticed(version, ready) {
+            readerDialogs.showToast(I18n.t(ready ? "updates.readyNotice" : "updates.foundNotice", I18n.ltr(version)))
+        }
     }
     Connections {
         target: Qt.application

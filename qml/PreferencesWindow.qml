@@ -71,9 +71,9 @@ ApplicationWindow {
         { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author",
           settings: ["prefs.identity.name", "prefs.identity.organization", "prefs.identity.email"] },
         { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check",
-          settings: ["prefs.security.recheck", "prefs.security.showStatus"] },
+          settings: ["prefs.security.recheck", "prefs.security.showStatus", "prefs.webLinks"] },
         { id: "updates", key: "prefs.updates", words: "update updater version check github new",
-          settings: ["updates.frequency", "updates.check"] }
+          settings: ["updates.auto", "updates.wait", "updates.howOften", "updates.check"] }
     ]
     // Foxit lists categories alphabetically, in the interface language.
     readonly property var sortedCategories: {
@@ -118,6 +118,9 @@ ApplicationWindow {
         property bool recheckOnReturn
         property bool showDocumentStatus
         property int updateCheckDays
+        property bool installUpdates
+        property bool askBeforeSave
+        property var trustedSites: []
         property string identityName
         property string identityOrganization
         property string identityEmail
@@ -161,6 +164,9 @@ ApplicationWindow {
         draft.recheckOnReturn = preferences.recheckOnReturn
         draft.showDocumentStatus = preferences.showDocumentStatus
         draft.updateCheckDays = preferences.updateCheckDays
+        draft.installUpdates = preferences.installUpdates
+        draft.askBeforeSave = preferences.askBeforeSave
+        draft.trustedSites = preferences.trustedSites.slice()
         draft.identityName = preferences.identityName
         draft.identityOrganization = preferences.identityOrganization
         draft.identityEmail = preferences.identityEmail
@@ -205,6 +211,9 @@ ApplicationWindow {
         || draft.recheckOnReturn !== preferences.recheckOnReturn
         || draft.showDocumentStatus !== preferences.showDocumentStatus
         || draft.updateCheckDays !== preferences.updateCheckDays
+        || draft.installUpdates !== preferences.installUpdates
+        || draft.askBeforeSave !== preferences.askBeforeSave
+        || draft.trustedSites.length !== preferences.trustedSites.length
         || draft.identityName !== preferences.identityName
         || draft.identityOrganization !== preferences.identityOrganization
         || draft.identityEmail !== preferences.identityEmail
@@ -243,6 +252,9 @@ ApplicationWindow {
         preferences.recheckOnReturn = draft.recheckOnReturn
         preferences.showDocumentStatus = draft.showDocumentStatus
         preferences.updateCheckDays = draft.updateCheckDays
+        preferences.installUpdates = draft.installUpdates
+        preferences.askBeforeSave = draft.askBeforeSave
+        preferences.trustedSites = draft.trustedSites
         preferences.identityName = draft.identityName
         preferences.identityOrganization = draft.identityOrganization
         preferences.identityEmail = draft.identityEmail
@@ -467,6 +479,14 @@ ApplicationWindow {
                                         onToggled: draft.rememberPosition = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.rememberPositionHint") }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.saveSetting")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.askBeforeSave")
+                                        checked: draft.askBeforeSave
+                                        onToggled: draft.askBeforeSave = checked
+                                    }
                                 }
                             }
 
@@ -729,13 +749,38 @@ ApplicationWindow {
                                     }
                                     SettingsHint { text: I18n.t("prefs.security.hint") }
                                 }
+                                SettingsGroup { // Foxit: Preferences → Trust Manager
+                                    title: I18n.t("prefs.webLinks")
+                                    SettingsHint { text: I18n.t(draft.trustedSites.length > 0 ? "prefs.webLinks.trusted" : "prefs.webLinks.asks") }
+                                    Repeater {
+                                        model: draft.trustedSites
+                                        delegate: RowLayout {
+                                            id: siteRow
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            spacing: Theme.sm
+                                            Label {
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideMiddle
+                                                horizontalAlignment: Text.AlignLeft
+                                                color: Theme.ink
+                                                text: I18n.ltr(siteRow.modelData)
+                                            }
+                                            AtlasButton {
+                                                text: I18n.t("prefs.webLinks.remove")
+                                                Accessible.name: I18n.t("prefs.webLinks.removeSite", siteRow.modelData)
+                                                onClicked: draft.trustedSites = draft.trustedSites.filter(site => site !== siteRow.modelData)
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             // Updates (Foxit: Preferences → Updater)
                             SettingsPage {
                                 SettingsGroup {
-                                    title: I18n.t("updates.frequency")
-                                    UpdateFrequencyPicker { Layout.fillWidth: true; target: draft; showLabel: false }
+                                    title: I18n.t("prefs.updates")
+                                    UpdateChoices { Layout.fillWidth: true; target: draft }
                                     RowLayout {
                                         Layout.topMargin: Theme.sm
                                         spacing: Theme.md

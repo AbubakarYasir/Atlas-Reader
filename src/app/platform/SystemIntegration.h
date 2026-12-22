@@ -18,6 +18,8 @@ class SystemIntegration final : public QObject, private QAbstractNativeEventFilt
     Q_PROPERTY(bool supported READ supported CONSTANT)
     // Installed by setup (this executable is the one setup registered).
     Q_PROPERTY(bool installed READ installed NOTIFY changed)
+    // By an administrator, for everyone on this computer: an update asks for one again.
+    Q_PROPERTY(bool allUsers READ installedForAllUsers NOTIFY changed)
     // .pdf opens with Atlas for the signed-in user.
     Q_PROPERTY(bool defaultPdfReader READ defaultPdfReader NOTIFY changed)
 

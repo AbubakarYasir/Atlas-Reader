@@ -16,6 +16,7 @@
 #include "app/logging/Logging.h"
 #include "app/platform/SingleInstance.h"
 #include "app/platform/SystemIntegration.h"
+#include "app/platform/UpdateInProgress.h"
 #include "app/platform/WindowFrame.h"
 #include "app/reader/PageThumbnailProvider.h"
 #include "app/reader/BooksSearch.h"
@@ -38,6 +39,8 @@
 #include <QtQml/qqml.h>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QProcess>
+#include <QSessionManager>
 #include <QStandardPaths>
 #include <QDateTime>
 #include <QLocale>
@@ -132,9 +135,8 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss")).toStdString());
 }
 
-} // namespace
-
-int main(int argc, char* argv[]) {
+// `setup` gets the update to install once everything of Atlas has ended.
+int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>& setup) {
     using MetricsClock = atlas::diagnostics::ShellMetrics::Clock;
     const auto processStart = MetricsClock::now();
 
@@ -330,6 +332,8 @@ int main(int argc, char* argv[]) {
         }
     } else {
         if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
+        if (atlas::app::updateInProgress() && atlas::app::leaveForUpdate(profileDirectory, startupFiles)) return EXIT_SUCCESS;
+        startupFiles.append(atlas::app::takeLeftForUpdate(profileDirectory));
         if (!profileLock.tryLock(0) && profileLock.error() == QLockFile::LockFailedError) {
             for (int attempt = 0; attempt < 12; ++attempt) {
                 if (singleInstance.forward(startupFiles)) return EXIT_SUCCESS;
@@ -379,6 +383,9 @@ int main(int argc, char* argv[]) {
     atlas::app::WindowFrame windowFrame;
     atlas::app::UpdateService updates(QGuiApplication::applicationVersion(), preferences, systemIntegration);
 
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, &updates, [&updates](QSessionManager&) { updates.sessionEnds(); },
+                     Qt::DirectConnection);
+
     // Declared after the objects it exposes so it is destroyed first: QML
     // bindings never see a destroyed context object during shutdown.
     // Before the engine, so it outlives every QML binding that reads it.
@@ -422,7 +429,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystem"), &systemIntegration);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasFrame"), &windowFrame);
     engine.rootContext()->setContextProperty(QStringLiteral("updates"), &updates);
-    engine.rootContext()->setContextProperty(QStringLiteral("atlasShowWelcome"), !qaRun && !preferences.welcomeShown());
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasShowWelcome"), !qaRun && (!preferences.welcomeShown() || preferences.welcomeAgain()));
     // Pages panel thumbnails (engine owns the provider).
     auto* thumbnails = new atlas::app::PageThumbnailProvider;
     QObject thumbnailConnections; // destroyed before the engine deletes the provider
@@ -548,5 +555,16 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(effectiveQuitAfterMs, &app, &QCoreApplication::quit);
     }
 
-    return app.exec();
+    const int result = app.exec();
+    if (!qaRun) setup = updates.setupAtExit();
+    return result;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    std::optional<atlas::app::UpdateService::Setup> setup;
+    const int result = run(argc, argv, setup);
+    if (setup) QProcess::startDetached(setup->program, setup->arguments);
+    return result;
 }

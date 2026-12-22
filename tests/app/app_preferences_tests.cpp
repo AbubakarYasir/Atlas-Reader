@@ -214,7 +214,15 @@ int main(int argc, char** argv) {
             migrated.setKeepZoom(true);
             migrated.setTextCursor(true);
             migrated.setSnapshotDpi(5000);
-            migrated.setDefaultZoom(3);
+            migrated.setDefaultZoom(4);
+            require(migrated.handSelectsText() && migrated.webAddresses() && migrated.printedNumbers() && !migrated.scrollLock() && migrated.openingPanel() == 0, "Reading as usual.");
+            migrated.setDefaultZoomPercent(9000);
+            migrated.setDefaultPageDisplay(4);
+            migrated.setOpeningPanel(2);
+            migrated.setHandSelectsText(false);
+            migrated.setWebAddresses(false);
+            migrated.setPrintedNumbers(false);
+            migrated.setScrollLock(true);
             migrated.savePosition(QStringLiteral("C:/books/turned.pdf"), 4, 1.0, 1, 2, false, false, 0.0, 0.0, 3);
             const QRect room = QGuiApplication::primaryScreen()->availableGeometry();
             const QRect middle = migrated.windowPlace(500, 400);
@@ -244,7 +252,9 @@ int main(int argc, char** argv) {
             require(reread.windowMaximized() && reread.windowPlace(500, 400) == QRect(room.x() + 40, room.y() + 30, 620, 510), "The window comes back, and what it was before it was maximised.");
             require(reread.positionFor(QStringLiteral("C:/books/turned.pdf")).value(QStringLiteral("turns")).toInt() == 3, "The page stays turned.");
             require(reread.textCursor(), "The text cursor stays on.");
-            require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 3, "Zoom and picture settings persist, within their limits.");
+            require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 4 && reread.defaultZoomPercent() == 6400, "Zoom and picture settings persist, within their limits.");
+            require(reread.defaultPageDisplay() == 4 && reread.openingPanel() == 2 && !reread.handSelectsText() && !reread.webAddresses() && !reread.printedNumbers() && reread.scrollLock(),
+                    "The choices for reading persist.");
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),
                     "Each book keeps its own reading direction.");

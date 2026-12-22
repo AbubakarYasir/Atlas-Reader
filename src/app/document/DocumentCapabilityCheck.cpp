@@ -78,6 +78,9 @@ document::OpeningView openingView(const qpdfjson::Objects& objects) {
                                   .value(QStringLiteral("/Direction")).toString();
     if (direction == QStringLiteral("/R2L")) view.direction = OpeningView::Direction::rightToLeft;
     else if (direction == QStringLiteral("/L2R")) view.direction = OpeningView::Direction::leftToRight;
+    const QString mode = catalog.value(QStringLiteral("/PageMode")).toString();
+    if (mode == QStringLiteral("/UseOutlines")) view.panel = OpeningView::Panel::bookmarks;
+    else if (mode == QStringLiteral("/UseThumbs")) view.panel = OpeningView::Panel::pages;
     return view;
 }
 
@@ -350,6 +353,8 @@ QVariantMap capabilityMap(const document::CapabilityAssessment& assessment, cons
     }
     if (pdf.opening.direction != document::OpeningView::Direction::unset)
         opening.insert(QStringLiteral("rightToLeft"), pdf.opening.direction == document::OpeningView::Direction::rightToLeft);
+    if (pdf.opening.panel != document::OpeningView::Panel::unset)
+        opening.insert(QStringLiteral("panel"), pdf.opening.panel == document::OpeningView::Panel::pages ? QStringLiteral("pages") : QStringLiteral("bookmarks"));
     return {{QStringLiteral("checked"), true},
             {QStringLiteral("state"), state},
             {QStringLiteral("canEmbedOutline"), assessment.capabilities.canEmbedOutline},

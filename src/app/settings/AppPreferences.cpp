@@ -179,8 +179,14 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     pressureResponse_ = numberIn(settings, QStringLiteral("pressureResponse"), 1, 0, 2);
     steadyPen_ = settings.value(QStringLiteral("steadyPen"), false).toBool();
     penButton_ = numberIn(settings, QStringLiteral("penButton"), 0, 0, 2);
-    defaultPageDisplay_ = numberIn(settings, QStringLiteral("defaultPageDisplay"), 1, 0, 3);
-    defaultZoom_ = numberIn(settings, QStringLiteral("defaultZoom"), 0, 0, 3);
+    defaultPageDisplay_ = numberIn(settings, QStringLiteral("defaultPageDisplay"), 1, 0, 4);
+    defaultZoom_ = numberIn(settings, QStringLiteral("defaultZoom"), 0, 0, 4);
+    defaultZoomPercent_ = numberIn(settings, QStringLiteral("defaultZoomPercent"), 100, 5, 6400);
+    openingPanel_ = numberIn(settings, QStringLiteral("openingPanel"), 0, 0, 4);
+    printedNumbers_ = settings.value(QStringLiteral("printedNumbers"), true).toBool();
+    handSelectsText_ = settings.value(QStringLiteral("handSelectsText"), true).toBool();
+    scrollLock_ = settings.value(QStringLiteral("scrollLock"), false).toBool();
+    webAddresses_ = settings.value(QStringLiteral("webAddresses"), true).toBool();
     defaultReadingDirection_ = numberIn(settings, QStringLiteral("defaultReadingDirection"), 0, 0, 1);
     rememberPosition_ = settings.value(QStringLiteral("rememberPosition"), true).toBool();
     searchMatchCase_ = settings.value(QStringLiteral("searchMatchCase"), false).toBool();
@@ -567,7 +573,7 @@ void AppPreferences::setSkippedUpdate(const QString& version) {
 }
 
 void AppPreferences::setDefaultPageDisplay(int value) {
-    value = std::clamp(value, 0, 3);
+    value = std::clamp(value, 0, 4);
     if (value == defaultPageDisplay_) return;
     defaultPageDisplay_ = value;
     save();
@@ -583,7 +589,7 @@ void AppPreferences::setDefaultReadingDirection(int value) {
 }
 
 void AppPreferences::setDefaultZoom(int value) {
-    value = std::clamp(value, 0, 3);
+    value = std::clamp(value, 0, 4);
     if (value == defaultZoom_) return;
     defaultZoom_ = value;
     save();
@@ -1026,6 +1032,12 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("penButton"), penButton_);
     settings.setValue(QStringLiteral("defaultPageDisplay"), defaultPageDisplay_);
     settings.setValue(QStringLiteral("defaultZoom"), defaultZoom_);
+    settings.setValue(QStringLiteral("defaultZoomPercent"), defaultZoomPercent_);
+    settings.setValue(QStringLiteral("openingPanel"), openingPanel_);
+    settings.setValue(QStringLiteral("printedNumbers"), printedNumbers_);
+    settings.setValue(QStringLiteral("handSelectsText"), handSelectsText_);
+    settings.setValue(QStringLiteral("scrollLock"), scrollLock_);
+    settings.setValue(QStringLiteral("webAddresses"), webAddresses_);
     settings.setValue(QStringLiteral("defaultReadingDirection"), defaultReadingDirection_);
     settings.setValue(QStringLiteral("rememberPosition"), rememberPosition_);
     settings.setValue(QStringLiteral("searchMatchCase"), searchMatchCase_);

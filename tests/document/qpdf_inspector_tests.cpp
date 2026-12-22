@@ -42,7 +42,7 @@ const char* kRoot = R"({"version":2,"qpdf":[{"jsonversion":2},{"obj:1 0 R":{"val
  "/Perms":{"/DocMDP":"9 0 R"}}}}]})";
 
 const char* kBook = R"({"version":2,"qpdf":[{"jsonversion":2},{"obj:1 0 R":{"value":{"/Type":"/Catalog","/Pages":"2 0 R",
- "/PageLayout":"/TwoColumnRight","/ViewerPreferences":"5 0 R"}},"obj:5 0 R":{"value":{"/Direction":"/R2L"}},
+ "/PageLayout":"/TwoColumnRight","/PageMode":"/UseOutlines","/ViewerPreferences":"5 0 R"}},"obj:5 0 R":{"value":{"/Direction":"/R2L"}},
  "obj:7 0 R":{"value":{"/Type":"/Sig","/Name":"u:أبو بكر","/M":"u:D:20261222093000+05'00'","/Reason":"u:Approved"}}}]})";
 
 const char* kTrailer = R"({"version":2,"qpdf":[{"jsonversion":2},{"trailer":{"value":{"/Root":"1 0 R","/Size":10}}}]})";
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
                     && facts.opening.direction == document::OpeningView::Direction::rightToLeft, "The book's own view is read.");
         const auto details = app::capabilityMap({}, facts);
         require(details.value(QStringLiteral("opening")).toMap() == QVariantMap{{QStringLiteral("display"), 3},
-                    {QStringLiteral("coverPage"), true}, {QStringLiteral("rightToLeft"), true}}, "The reader receives it.");
+                    {QStringLiteral("coverPage"), true}, {QStringLiteral("rightToLeft"), true}, {QStringLiteral("panel"), QStringLiteral("bookmarks")}}, "The reader receives it.");
         const auto signature = details.value(QStringLiteral("signatures")).toList().first().toMap();
         require(signature.value(QStringLiteral("by")) == QStringLiteral("أبو بكر") && signature.value(QStringLiteral("reason")) == QStringLiteral("Approved")
                     && signature.value(QStringLiteral("date")) == QStringLiteral("2026-12-22T04:30:00Z")

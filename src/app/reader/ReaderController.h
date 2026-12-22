@@ -105,6 +105,7 @@ public:
     // For file dialogs: a name may hold %, # or ?, and a path may be on a server.
     Q_INVOKABLE static QUrl fileUrl(const QString& path) { return QUrl::fromLocalFile(path); }
     Q_INVOKABLE static QVariantList zoomLevels();
+    Q_INVOKABLE void askFileSize(const QString& path); // answered with fileSizeKnown(): the place may be slow
     Q_INVOKABLE static QString localPath(const QUrl& file) { return file.toLocalFile(); }
     // Opens a web or mail link the user confirmed; other schemes are refused.
     Q_INVOKABLE bool openExternalLink(const QString& url) const;
@@ -133,6 +134,7 @@ public:
     [[nodiscard]] std::optional<RenderSource> renderSource(qulonglong sessionId) const;
 
 signals:
+    void fileSizeKnown(const QString& path, double bytes);
     void released(bool saved);
     void startPageAsked(quint64 sessionId);
     void filesMissing(const QStringList& paths);

@@ -682,7 +682,9 @@ void ReaderViewport::updateToolCursor() {
     const int tool = activeTool();
     const auto shape = [&]() -> std::optional<Qt::CursorShape> {
         switch (tool) {
-        case HandTool: return (gesture_ == Gesture::none || spaceHeld_) && pressed_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
+        case HandTool:
+            if (gesture_ == Gesture::none && (pressed_ ? byHand_ : hoverKind_ == 13)) return Qt::IBeamCursor;
+            return (gesture_ == Gesture::none || spaceHeld_) && pressed_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
         case SelectTool:
         case HighlightTool:
         case UnderlineTool:
@@ -777,7 +779,7 @@ bool ReaderViewport::eventFilter(QObject* watched, QEvent* event) {
 void ReaderViewport::pinch(qreal factor, qreal x, qreal y, qreal dx, qreal dy) {
     if (layout_.pageCount() == 0 || (sincePen_.isValid() && sincePen_.elapsed() < restingHandMs)) return; // a hand resting beside the pen
     if (factor > 0 && factor != 1.0) zoomAround(zoom() * factor, {x, y});
-    if (dx != 0) setContentX(contentX_ - dx);
+    if (dx != 0) scrollSideways(-dx);
     if (dy != 0) scrollBy(-dy);
 }
 
@@ -1148,7 +1150,7 @@ void ReaderViewport::annotationMove(QMouseEvent* event) {
     if (std::hypot(moved.x(), moved.y()) >= QGuiApplication::styleHints()->startDragDistance() / 2.0) dragged_ = true;
     switch (gesture_) {
     case Gesture::pan:
-        setContentX(pressScroll_.x() - moved.x());
+        if (!lockSideways_) setContentX(pressScroll_.x() - moved.x());
         setContentY(pressScroll_.y() - moved.y());
         break;
     case Gesture::stroke:

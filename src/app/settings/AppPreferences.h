@@ -52,6 +52,14 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool searchBookmarks READ searchBookmarks WRITE setSearchBookmarks NOTIFY searchOptionsChanged) // Search panel
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
     Q_PROPERTY(int snapshotDpi READ snapshotDpi WRITE setSnapshotDpi NOTIFY readingDefaultsChanged) // of copied pictures
+    Q_PROPERTY(int defaultZoomPercent READ defaultZoomPercent WRITE setDefaultZoomPercent NOTIFY readingDefaultsChanged) // of defaultZoom 4
+    // What a book opened for the first time does with the panel at the side:
+    // 0 leaves it as it is, 1 closes it, 2 Bookmarks, 3 Pages, 4 Comments.
+    Q_PROPERTY(int openingPanel READ openingPanel WRITE setOpeningPanel NOTIFY readingDefaultsChanged)
+    Q_PROPERTY(bool printedNumbers READ printedNumbers WRITE setPrintedNumbers NOTIFY readingDefaultsChanged) // pages by the numbers the book gives them
+    Q_PROPERTY(bool handSelectsText READ handSelectsText WRITE setHandSelectsText NOTIFY readingDefaultsChanged)
+    Q_PROPERTY(bool scrollLock READ scrollLock WRITE setScrollLock NOTIFY readingDefaultsChanged) // its buttons are in the status bar
+    Q_PROPERTY(bool webAddresses READ webAddresses WRITE setWebAddresses NOTIFY readingDefaultsChanged) // printed ones work as links
     Q_PROPERTY(bool bookView READ bookView WRITE setBookView NOTIFY readingDefaultsChanged) // the layout and direction set in the book
     Q_PROPERTY(bool textCursor READ textCursor WRITE setTextCursor NOTIFY readingDefaultsChanged) // the arrow keys go through the text (F7)
     Q_PROPERTY(bool keepZoom READ keepZoom WRITE setKeepZoom NOTIFY readingDefaultsChanged) // links and bookmarks leave the zoom alone
@@ -183,8 +191,8 @@ public:
     // Right panel: "" hidden or "search".
     [[nodiscard]] QString rightPanel() const { return rightPanel_; }
     void setRightPanel(const QString& panel);
-    // Page Display defaults (Preferences → Page Display): 0 single … 3 continuous facing;
-    // zoom 0 fit width, 1 fit page, 2 actual size.
+    // Page Display defaults (Preferences → Page Display): 0 single … 3 continuous facing, 4 by the shape of the page;
+    // zoom 0 fit width, 1 fit page, 2 actual size, 3 fit height, 4 defaultZoomPercent.
     [[nodiscard]] int defaultPageDisplay() const { return defaultPageDisplay_; }
     void setDefaultPageDisplay(int value);
     [[nodiscard]] int defaultZoom() const { return defaultZoom_; }
@@ -212,6 +220,18 @@ public:
     Q_INVOKABLE void addRecentSearch(const QString& words);
     [[nodiscard]] bool searchWholeWords() const { return searchWholeWords_; }
     void setSearchWholeWords(bool value);
+    [[nodiscard]] int defaultZoomPercent() const { return defaultZoomPercent_; }
+    void setDefaultZoomPercent(int percent) { setReading(defaultZoomPercent_, std::clamp(percent, 5, 6400)); }
+    [[nodiscard]] int openingPanel() const { return openingPanel_; }
+    void setOpeningPanel(int choice) { setReading(openingPanel_, std::clamp(choice, 0, 4)); }
+    [[nodiscard]] bool printedNumbers() const { return printedNumbers_; }
+    void setPrintedNumbers(bool printed) { setReading(printedNumbers_, printed); }
+    [[nodiscard]] bool handSelectsText() const { return handSelectsText_; }
+    void setHandSelectsText(bool on) { setReading(handSelectsText_, on); }
+    [[nodiscard]] bool scrollLock() const { return scrollLock_; }
+    void setScrollLock(bool on) { setReading(scrollLock_, on); }
+    [[nodiscard]] bool webAddresses() const { return webAddresses_; }
+    void setWebAddresses(bool on) { setReading(webAddresses_, on); }
     [[nodiscard]] int snapshotDpi() const { return snapshotDpi_; }
     void setSnapshotDpi(int value);
     [[nodiscard]] bool keepZoom() const { return keepZoom_; }
@@ -386,6 +406,7 @@ signals:
 
 private:
     void trimRecentFiles(QStringList& files) const;
+    template <typename T> void setReading(T& value, T next) { setAnd(value, next, &AppPreferences::readingDefaultsChanged); }
     template <typename T> void setAnd(T& value, T next, void (AppPreferences::*changed)()) {
         if (value == next) return;
         value = next;
@@ -424,6 +445,12 @@ private:
     int rightPanelWidth_{300};
     int defaultPageDisplay_{1};
     int defaultZoom_{};
+    int defaultZoomPercent_{100};
+    int openingPanel_{};
+    bool printedNumbers_{true};
+    bool handSelectsText_{true};
+    bool scrollLock_{};
+    bool webAddresses_{true};
     int defaultReadingDirection_{};
     bool rememberPosition_{true};
     bool searchMatchCase_{};

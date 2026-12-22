@@ -30,7 +30,7 @@ void prepareModule(const QDir& dir) {
     const QDir source(QStringLiteral(ATLAS_QML_DIR));
     QByteArray module = "singleton I18n 1.0 I18n.qml\nsingleton Theme 1.0 Theme.qml\n";
     require(QFile::copy(source.filePath(QStringLiteral("Theme.qml")), dir.filePath(QStringLiteral("Theme.qml"))), "Theme is copied");
-    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch")}) {
+    for (const QString name : {QStringLiteral("MenuCaret"), QStringLiteral("AtlasIconButton"), QStringLiteral("RibbonButton"), QStringLiteral("RibbonSmallButton"), QStringLiteral("PagePinch"), QStringLiteral("AtlasScrollBar")}) {
         require(QFile::copy(source.filePath(name + QStringLiteral(".qml")), dir.filePath(name + QStringLiteral(".qml"))), "component is copied");
         module += (name + QStringLiteral(" 1.0 ") + name + QStringLiteral(".qml\n")).toUtf8();
     }
@@ -51,6 +51,8 @@ ApplicationWindow {
     property var buttons: [icon, large, small]
     property alias page: page
     property alias paper: paper
+    property alias list: list
+    property alias bar: bar
     Row {
         TextInput { id: page; width: 100; height: 40; focus: true }
         AtlasIconButton { id: icon; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
@@ -61,6 +63,11 @@ ApplicationWindow {
             function pinch(factor, x, y, dx, dy) { zoom *= factor }
             width: 200; height: 200
             PagePinch { view: paper }
+        }
+        Flickable {
+            id: list
+            width: 60; height: 200; contentHeight: 2000
+            ScrollBar.vertical: AtlasScrollBar { id: bar }
         }
         RibbonSmallButton { id: small; text: "Hand"; choice: true; on: root.tool === "hand"; onClicked: { root.tool = "hand"; ++root.clicks } }
     }
@@ -118,6 +125,23 @@ int main(int argc, char** argv) {
         }
         QTest::touchEvent(window, screen.get()).release(0, middle - QPoint{80, 0}, window).release(1, middle + QPoint{80, 0}, window);
         require(paper->property("zoom").toDouble() > 1.5, "Two fingers zoom the page.");
+
+        // A press beside the thumb goes one screen, with Shift straight to that place.
+        auto* list = object->property("list").value<QQuickItem*>();
+        auto* bar = object->property("bar").value<QQuickItem*>();
+        const auto beside = [&](double part) { return bar->mapToScene({bar->width() / 2, bar->height() * part}).toPoint(); };
+        const auto at = [&] { return list->property("contentY").toDouble(); };
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside(0.9));
+        require(std::abs(at() - 200) < 2, "One screen down: " + std::to_string(at()));
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside(0.9));
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside(0.02));
+        require(std::abs(at() - 200) < 2, "Down again and one screen up: " + std::to_string(at()));
+        QTest::mousePress(window, Qt::LeftButton, {}, beside(0.95));
+        QTest::qWait(1500);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, beside(0.95));
+        require(at() > 1500 && at() < 1801, "Held, it goes on until the thumb is there: " + std::to_string(at()));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, beside(0.5));
+        require(std::abs(at() - 900) < 60, "With Shift it goes straight there: " + std::to_string(at()));
 
         std::cout << "Button state tests passed\n";
         return 0;

@@ -21,6 +21,13 @@ Rectangle {
     required property var capability     // N5.1 capability check (ReaderController)
 
     readonly property bool ready: status === "ready"
+    property bool slow: false // it has been opening for a while
+    onStatusChanged: slow = false
+    property real fileSize: 0 // in bytes, asked for when the opening is slow
+    Connections {
+        target: readerController
+        function onFileSizeKnown(path, bytes) { if (path === tab.sourcePath) tab.fileSize = bytes }
+    }
     readonly property alias viewport: view
     // The book prints its own page numbers (roman front matter, etc.).
     readonly property bool hasLabels: {
@@ -674,6 +681,7 @@ Rectangle {
     readonly property bool changedOutside: ready && (changedQa || !!capability && capability.checked === true && capability.state === "changed")
     onChangedOutsideChanged: keepOld = false
     property bool goneQa: false    // visual QA (--show gone)
+    property bool thumbQa: false   // visual QA (--show thumb)
     readonly property bool fileGone: ready && (goneQa || !!capability && capability.gone === true)
     function reload() {
         view.forceActiveFocus() // a note being typed is finished first
@@ -685,13 +693,24 @@ Rectangle {
     property bool asksView: false
     onCapabilityChanged: takeBookView()
     function takeBookView() {
-        if (!asksView || !capability || !capability.checked || !capability.opening) return
+        if (!asksView || !view.textReady || !capability || !capability.checked) return
         asksView = false
-        const wanted = capability.opening
+        const wanted = capability.opening || {}
+        const untouched = view.currentPage === 1 && !view.canGoBack
+        if (wanted.panel !== undefined && preferences.openingPanel === 0 && preferences.navPanel === ""
+            && (wanted.panel !== "bookmarks" || view.outline.length > 0)) preferences.navPanel = wanted.panel
         if (wanted.rightToLeft !== undefined) view.rightToLeft = wanted.rightToLeft
-        if (wanted.display === undefined || view.pageDisplay !== preferences.defaultPageDisplay) return
-        view.coverPage = wanted.coverPage
-        view.pageDisplay = wanted.display
+        if (wanted.display !== undefined && view.pageDisplay === defaultDisplay()) {
+            view.coverPage = wanted.coverPage
+            view.pageDisplay = wanted.display
+        }
+        if (untouched && view.openingPlace.page !== undefined) view.openAt(view.openingPlace)
+    }
+    // Automatic: wide pages, such as slides, one at a time, and others in a column.
+    function defaultDisplay() {
+        if (preferences.defaultPageDisplay !== 4) return preferences.defaultPageDisplay
+        const first = view.pageSizePoints(1)
+        return view.pageCount > 1 && first.width > first.height ? 0 : 1
     }
     // For screen readers: where the page and the zoom came to rest.
     property double shownAt: 0
@@ -829,12 +848,14 @@ Rectangle {
             view.showPage(pendingPage)
             Qt.callLater(tab.finishRestore)
         } else {
-            view.pageDisplay = preferences.defaultPageDisplay
+            view.pageDisplay = defaultDisplay()
             view.rightToLeft = preferences.defaultReadingDirection === 1
             if (preferences.defaultZoom === 1) view.fitMode = ReaderViewport.Page
             else if (preferences.defaultZoom === 2) view.actualSize()
             else if (preferences.defaultZoom === 3) view.fitMode = ReaderViewport.Height
+            else if (preferences.defaultZoom === 4) view.zoom = preferences.defaultZoomPercent / 100
             else view.fitMode = ReaderViewport.Width
+            if (preferences.openingPanel > 0) preferences.navPanel = ["", "bookmarks", "pages", "comments"][preferences.openingPanel - 1]
             asksView = preferences.bookView
             takeBookView()
         }
@@ -1069,6 +1090,12 @@ Rectangle {
                     pageShadowColor: Theme.pageShadow
                     PagePinch { view: view }
                     glides: !Theme.reducedMotion
+                    handSelectsText: preferences.handSelectsText
+                    webAddresses: preferences.webAddresses
+                    printedNumbers: preferences.printedNumbers
+                    lockSideways: preferences.scrollLock && AppState.lockSideways
+                    lockUpDown: preferences.scrollLock && AppState.lockUpDown
+                    onTextInfoChanged: tab.takeBookView()
                     HoldTap { // what a right click opens; a drawing finger draws
                         enabled: view.tool <= ReaderViewport.SelectTool || view.tool === ReaderViewport.SelectAnnotationTool
                         onHeld: (point) => view.askForMenu(point.x, point.y)
@@ -1130,6 +1157,21 @@ Rectangle {
                     size: view.contentHeight > 0 ? view.height / view.contentHeight : 1
                     position: view.contentHeight > 0 ? view.contentY / view.contentHeight : 0
                     onPositionChanged: if (pressed) view.contentY = position * view.contentHeight
+                    turn: (screens) => view.scrollByPages(screens)
+                }
+                TipSurface { // where the thumb is being dragged to
+                    visible: vbar.pressed || tab.thumbQa
+                    anchors.right: vbar.left
+                    anchors.rightMargin: Theme.sm
+                    y: Math.max(Theme.xs, Math.min(parent.height - height - Theme.xs, vbar.height * (vbar.visualPosition + vbar.visualSize / 2) - height / 2))
+                    width: thumbPage.implicitWidth + Theme.md * 2
+                    height: thumbPage.implicitHeight + Theme.xs * 2
+                    Label {
+                        id: thumbPage
+                        anchors.centerIn: parent
+                        text: I18n.t("nav.pageOf", I18n.isolate(tab.pageLabel(view.currentPage)), view.pageCount)
+                        color: Theme.ink
+                    }
                 }
                 AtlasScrollBar {
                     anchors.left: parent.left
@@ -1141,6 +1183,7 @@ Rectangle {
                     size: view.contentWidth > 0 ? view.width / view.contentWidth : 1
                     position: view.contentWidth > 0 ? view.contentX / view.contentWidth : 0
                     onPositionChanged: if (pressed) view.contentX = position * view.contentWidth
+                    turn: (screens) => view.contentX += screens * view.width * 0.9
                 }
 
                 AtlasSpinner {
@@ -1227,6 +1270,20 @@ Rectangle {
                     onAdvancedRequested: tab.openSearch()
                 }
 
+                TipSurface { // the middle click that AutoScroll steers from
+                    visible: view.autoScrollSteered
+                    x: view.autoScrollOrigin.x - width / 2
+                    y: view.autoScrollOrigin.y - height / 2
+                    width: Theme.iconButton
+                    height: width
+                    radius: width / 2
+                    IconImage {
+                        anchors.centerIn: parent
+                        source: Theme.icon("my_location")
+                        sourceSize.width: Theme.iconSize; sourceSize.height: Theme.iconSize
+                        color: Theme.ink
+                    }
+                }
                 // AutoScroll indicator
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1241,7 +1298,8 @@ Rectangle {
                     Label {
                         id: autoLabel
                         anchors.centerIn: parent
-                        text: I18n.t(view.autoScrollPaused ? "autoScroll.paused" : "autoScroll.active")
+                        text: view.autoScrollSteered ? I18n.t("autoScroll.steered")
+                            : view.autoScrollPaused ? I18n.t("autoScroll.paused") : I18n.t("autoScroll.active", view.autoScrollStep)
                         color: Theme.raised
                         font.pixelSize: Theme.fontCaption
                     }
@@ -1310,7 +1368,11 @@ Rectangle {
                     }
                     Connections {
                         target: AppState
-                        function onChromeHiddenChanged() { if (AppState.chromeHidden) miniTimer.restart() }
+                        function onChromeHiddenChanged() {
+                            if (!AppState.chromeHidden) return
+                            miniTimer.restart()
+                            if (tab.visible && readerController.rowCount() > 1) tab.toastRequested(I18n.t("view.hiddenTabs"))
+                        }
                     }
                     RowLayout {
                         id: miniRow
@@ -1329,6 +1391,8 @@ Rectangle {
                         AtlasIconButton { iconName: "chevron_right"; mirrorIcon: true; text: I18n.t("nav.nextPage"); onClicked: view.nextPage() }
                         AtlasIconButton { iconName: "zoom_out"; text: I18n.t("zoom.out"); onClicked: view.zoomStep(-1) }
                         AtlasIconButton { iconName: "zoom_in"; text: I18n.t("zoom.in"); onClicked: view.zoomStep(1) }
+                        AtlasIconButton { iconName: "page_fit"; text: I18n.t("zoom.fitPage"); shortcutHint: "Ctrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onClicked: view.fitMode = ReaderViewport.Page }
+                        AtlasIconButton { iconName: "arrow_autofit_width"; text: I18n.t("zoom.fitWidth"); shortcutHint: "Ctrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onClicked: view.fitMode = ReaderViewport.Width }
                         AtlasIconButton { iconName: "search"; text: I18n.t("find.title"); shortcutHint: "Ctrl+F"; onClicked: tab.openFind() }
                         AtlasButton {
                             kind: "quiet"
@@ -1545,6 +1609,23 @@ Rectangle {
                     }
                 }
 
+                StatusButton {
+                    iconName: "arrow_bidirectional_left_right"
+                    visible: preferences.scrollLock
+                    text: I18n.t("view.lockSideways")
+                    choice: true
+                    on: AppState.lockSideways
+                    onClicked: AppState.lockSideways = !AppState.lockSideways
+                }
+                StatusButton {
+                    iconName: "arrow_sort"
+                    visible: preferences.scrollLock
+                    text: I18n.t("view.lockUpDown")
+                    choice: true
+                    on: AppState.lockUpDown
+                    onClicked: AppState.lockUpDown = !AppState.lockUpDown
+                }
+                Rectangle { visible: preferences.scrollLock; width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
                 Repeater { // page display (Foxit status bar)
                     model: [
                         { icon: "document_one_page", key: "cmd.singlePage", mode: 0 },
@@ -1625,6 +1706,8 @@ Rectangle {
                             delegate: AtlasMenuItem {
                                 required property var modelData
                                 text: I18n.isolate((Math.round(modelData * 10000) / 100) + "%")
+                                choice: true
+                                on: view.fitMode === ReaderViewport.None && Math.abs(view.zoom - modelData) < 0.0005
                                 onTriggered: view.zoom = modelData
                             }
                         }
@@ -1656,6 +1739,11 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             busy: tab.status === "loading"
         }
+        Timer {
+            interval: 2000
+            running: tab.visible && tab.status === "loading"
+            onTriggered: { tab.slow = true; readerController.askFileSize(tab.sourcePath) }
+        }
         IconImage {
             Layout.alignment: Qt.AlignHCenter
             visible: tab.status !== "loading"
@@ -1675,12 +1763,14 @@ Rectangle {
         }
         Label {
             Layout.fillWidth: true
-            text: tab.status === "loading" ? I18n.t("reader.state.loading")
+            text: tab.status === "loading" ? !tab.slow || tab.fileSize < 1e8 ? I18n.t("reader.state.loading")
+                    : I18n.t("reader.state.loadingSize", I18n.ltr(I18n.locale.formattedDataSize(tab.fileSize, 0)))
                 : tab.status === "passwordRequired"
                     ? (tab.detail === "incorrect-password" ? I18n.t("reader.state.wrongPassword") : I18n.t("reader.state.password"))
                 : tab.status === "missing" ? I18n.t("reader.state.missing")
                 : tab.status === "noAccess" ? I18n.t("reader.state.noAccess")
                 : tab.status === "unsupportedSecurity" ? I18n.t("reader.state.unsupportedSecurity")
+                : tab.status === "failed" && tab.detail !== "too-large" && tab.detail !== "no-memory" ? I18n.t("reader.state.failed")
                 : I18n.t(tab.detail === "too-large" ? "reader.state.tooLarge" : tab.detail === "no-memory" ? "reader.state.noMemory" : tab.detail === "empty-file" ? "reader.state.empty" : tab.detail === "not-pdf" ? "reader.state.notPdf" : "reader.state.malformed")
             color: tab.detail === "incorrect-password" ? Theme.danger : Theme.muted
             font.family: I18n.uiFamily
@@ -1770,9 +1860,7 @@ Rectangle {
         }
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            visible: tab.status !== "loading" || slow
-            property bool slow: false // a book from a slow place: the opening can be stopped
-            Timer { interval: 2000; running: tab.status === "loading"; onRunningChanged: if (running) parent.slow = false; onTriggered: parent.slow = true }
+            visible: tab.status !== "loading" || tab.slow // a slow opening can be stopped
             AtlasButton {
                 visible: tab.status !== "passwordRequired" && tab.status !== "loading"
                 kind: "primary"
@@ -1855,6 +1943,7 @@ Rectangle {
         AtlasMenuItem { iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }
+        AtlasMenuItem { applies: !pageMenu.marked && view.canGoForward; iconName: "arrow_right"; text: I18n.t("nav.nextView") + "\tAlt+Right"; onTriggered: view.goForward() }
         AtlasMenuSeparator {}
         AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomStep(1) }
         AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomStep(-1) }

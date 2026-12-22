@@ -355,6 +355,10 @@ void ReaderController::sortDropped(const QList<QUrl>& files) {
     });
 }
 
+void ReaderController::askFileSize(const QString& path) {
+    QtConcurrent::run([path] { return static_cast<double>(QFileInfo{path}.size()); }).then(this, [this, path](double bytes) { emit fileSizeKnown(path, bytes); });
+}
+
 void ReaderController::holdOpen(quint64 sessionId) { held_.try_emplace(sessionId, false); }
 
 void ReaderController::announceHeld() {

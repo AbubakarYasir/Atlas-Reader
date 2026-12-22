@@ -38,6 +38,10 @@ struct Pages final : Reader {
         QKeyEvent event{QEvent::KeyPress, key, Qt::NoModifier, text};
         QCoreApplication::sendEvent(&window, &event);
     }
+    void hover(QPointF p) {
+        QMouseEvent event{QEvent::MouseMove, p, window.mapToGlobal(p), Qt::NoButton, Qt::NoButton, {}};
+        QCoreApplication::sendEvent(&window, &event);
+    }
     // How far the page goes by itself in a moment.
     double goes(int ms = 300) {
         const double from = view->contentY();
@@ -98,7 +102,20 @@ void checkAutoScroll(Pages& t) {
     t.view->setZoom(1.5);
     t.view->goToPage(5);
     t.press(Qt::MiddleButton);
-    require(t.view->autoScrolling() && t.goes() > 2, "The middle button starts it.");
+    require(t.view->autoScrolling() && t.view->autoScrollSteered() && same(t.goes(), 0), "The middle button starts it, and the pointer steers.");
+    t.hover({450, 500}); // it comes over the page
+    t.hover({450, 560});
+    const double near = t.goes();
+    t.hover({450, 760});
+    const double far = t.goes();
+    require(near > 2 && far > near * 2, "Further away is faster: " + std::to_string(near) + ", " + std::to_string(far));
+    t.hover({450, 300});
+    require(t.goes() < -10, "Above the place it goes back.");
+    t.press(Qt::MiddleButton);
+    require(!t.view->autoScrolling(), "The middle button ends it.");
+    t.press(Qt::MiddleButton);
+    t.type(Qt::Key_6, QStringLiteral("6"));
+    require(!t.view->autoScrollSteered() && t.view->autoScrollStep() == 6 && t.goes() > 5, "A key for the speed takes over, and the speed can be told.");
     t.type(Qt::Key_0, QStringLiteral("0"));
     const double slow = t.goes();
     t.type(Qt::Key_6, QStringLiteral("٦"));
@@ -119,6 +136,32 @@ void checkAutoScroll(Pages& t) {
     require(t.goes() > 5, "The next time it goes forward.");
     t.type(Qt::Key_Escape);
     require(!t.view->autoScrolling(), "Esc stops it.");
+}
+
+void checkScrollLock(Pages& t) {
+    t.view->setZoom(3.0);
+    t.view->goToPage(3);
+    t.view->setContentX(100);
+    const auto place = [&] { return QPointF{t.view->contentX(), t.view->contentY()}; };
+    const QPointF start = place();
+    t.view->setProperty("lockSideways", true);
+    t.wheel({0, -120}, Qt::ShiftModifier);
+    t.drag({{450, 500}, {380, 440}});
+    require(same(place().x(), start.x()) && place().y() > start.y() + 30, "Locked sideways, it still goes up and down.");
+    t.view->setProperty("lockUpDown", true);
+    const QPointF held = place();
+    t.wheel({0, -120});
+    t.drag({{450, 500}, {380, 440}});
+    t.type(Qt::Key_Down);
+    settle(100);
+    require(place() == held, "Locked both ways, the page stands.");
+    t.view->goToPage(5);
+    require(t.view->currentPage() == 5, "A page asked for is still shown.");
+}
+
+void checkOpening(Pages& t) {
+    t.view->openAt({{QStringLiteral("page"), 6}, {QStringLiteral("fx"), 0.0}, {QStringLiteral("fy"), 0.0}, {QStringLiteral("hasTop"), false}, {QStringLiteral("zoom"), 1.5}});
+    require(t.view->currentPage() == 7 && same(t.view->zoom(), 1.5) && !t.view->canGoBack(), "The book opens at its page and zoom, with nothing to go back to.");
 }
 
 void checkPartInView(Pages& t) {
@@ -148,7 +191,7 @@ int main(int argc, char** argv) {
     QGuiApplication app{argc, argv};
     int failed = 0;
     const std::pair<const char*, void (*)(Pages&)> checks[] = {{"zoom steps", checkZoomSteps}, {"wheel", checkWheel}, {"side buttons", checkSideButtons},
-                                                               {"AutoScroll", checkAutoScroll}, {"part in view", checkPartInView}};
+                                                               {"AutoScroll", checkAutoScroll}, {"part in view", checkPartInView}, {"scroll lock", checkScrollLock}, {"opening", checkOpening}};
     for (const auto& [name, check] : checks) {
         try {
             Pages pages;

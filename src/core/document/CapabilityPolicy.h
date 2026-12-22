@@ -59,6 +59,8 @@ struct OpeningView final {
     bool coverPage{};
     enum class Direction { unset, leftToRight, rightToLeft };
     Direction direction{Direction::unset};
+    enum class Panel { unset, bookmarks, pages };
+    Panel panel{Panel::unset};
 };
 
 struct PdfFacts final {

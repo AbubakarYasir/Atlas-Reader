@@ -779,7 +779,7 @@ Rectangle {
         AtlasMenuItem { iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: ribbon.viewport.zoomStep(1) }
         AtlasMenuItem { iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: ribbon.viewport.zoomStep(-1) }
         AtlasMenuItem {
-            text: I18n.t("cmd.marqueeZoom")
+            text: I18n.t("cmd.marqueeZoom") + "\tAlt+5"
             choice: true
             on: ribbon.hasDocument && ribbon.viewport.tool === ReaderViewport.MarqueeTool
             onTriggered: ribbon.setTool(ReaderViewport.MarqueeTool)

@@ -94,7 +94,7 @@ public slots:
     void cancelScan();
 
 signals:
-    void info(quint64 revision, const QVariantList& outline, const QStringList& pageLabels, bool hasText);
+    void info(quint64 revision, const QVariantList& outline, const QStringList& pageLabels, bool hasText, const QVariantMap& openingPlace);
     void textFound(quint64 revision); // later than info(): the first pages were scans
     void searchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
     // pages: [{page, rects}], in the order of the book.

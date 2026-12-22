@@ -41,7 +41,7 @@ QByteArray pdfOf(const std::vector<QByteArray>& objects) {
 QByteArray book() {
     const auto link = [](const QByteArray& rest) { return "<< /Type /Annot /Subtype /Link /Rect [10 250 110 270] " + rest + " >>"; };
     return pdfOf({
-        "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R /Names << /Dests 10 0 R >> /Dests << /Old [6 0 R /XYZ 10 250 null] >> >>",
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R /Names << /Dests 10 0 R >> /Dests << /Old [6 0 R /XYZ 10 250 null] >> /OpenAction 25 0 R >>",
         "<< /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /MediaBox [0 0 200 300] >>",
         "<< /Type /Page /Parent 2 0 R /Annots 7 0 R >>",
         "<< /Type /Page /Parent 2 0 R >>",
@@ -66,6 +66,7 @@ QByteArray book() {
         link("/Dest [4 0 R /FitR 20 30 120 180]"),
         link("/Dest [5 0 R /XYZ 40 250 0]"),
         link("/Dest [99 0 R /Fit]"),
+        "<< /S /GoTo /D [5 0 R /Fit] >>",
     });
 }
 
@@ -75,8 +76,9 @@ void checkLinks() {
     atlas::app::DocumentTextWorker worker{std::make_shared<std::atomic<quint64>>(0)};
     QVariantList links;
     QVariantList outline;
+    QVariantMap opening;
     QObject::connect(&worker, &atlas::app::DocumentTextWorker::pageLinks, [&](quint64, int, const QVariantList& value) { links = value; });
-    QObject::connect(&worker, &atlas::app::DocumentTextWorker::info, [&](quint64, const QVariantList& value, const QStringList&, bool) { outline = value; });
+    QObject::connect(&worker, &atlas::app::DocumentTextWorker::info, [&](quint64, const QVariantList& value, const QStringList&, bool, const QVariantMap& place) { outline = value; opening = place; });
     worker.open(book(), {}, 1);
     worker.links(0);
     require(links.size() == 10, "Ten links: not the hidden one, nor the one to a page that is not there. Got " + std::to_string(links.size()));
@@ -100,6 +102,7 @@ void checkLinks() {
     require(number(9, "page") == 2 && near4(number(9, "fx"), 250.0 / 300) && near4(number(9, "fy"), 0.2), "A turned page: " + std::to_string(number(9, "fx")) + " " + std::to_string(number(9, "fy")));
 
     require(outline.size() == 1, "One bookmark.");
+    require(opening.value(QStringLiteral("page")).toInt() == 2 && opening.value(QStringLiteral("fit")).toString() == QStringLiteral("page"), "Where the book asks to be opened.");
     const auto chapter = outline.first().toMap();
     require(chapter.value(QStringLiteral("page")).toInt() == 1 && chapter.value(QStringLiteral("hasPoint")).toBool() && near4(chapter.value(QStringLiteral("fy")).toDouble(), 0.5),
             "A bookmark that gives a height only stands at that height.");

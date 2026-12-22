@@ -565,6 +565,8 @@ ApplicationWindow {
             else if (qaShow === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
             else if (qaShow === "close-all") readerDialogs.askCloseAll(false)
             else if (qaShow === "gone" && reader.currentTab) reader.currentTab.goneQa = true
+            else if (qaShow === "thumb" && reader.currentTab) reader.currentTab.thumbQa = true
+            else if (qaShow === "autoscroll" && root.activeViewport) root.activeViewport.toggleAutoScroll()
             else if (qaShow === "email") readerDialogs.confirmLink("mailto:reader@example.org")
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
             else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }

@@ -39,6 +39,8 @@ public:
     // What an entry with /Dest or /A does; empty when it does nothing.
     [[nodiscard]] QVariantMap actionOf(const QJsonObject& entry) const;
     [[nodiscard]] QList<PdfLink> linksOn(int page) const;
+    // Where the book asks to be opened, as place(); empty when it does not say.
+    [[nodiscard]] const QVariantMap& openingPlace() const { return opening_; }
     [[nodiscard]] int pageCount() const { return static_cast<int>(frames_.size()); }
 
 private:
@@ -50,6 +52,7 @@ private:
     QList<QJsonObject> pages_;
     QHash<QString, int> pageOf_;          // by reference
     QHash<QString, QJsonValue> names_;
+    QVariantMap opening_;
 };
 
 // What following it needs: {kind: "place", ...} as above, {kind: "uri", target}, {kind: "named", target},

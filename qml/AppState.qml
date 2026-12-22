@@ -8,6 +8,8 @@ QtObject {
     property string searchScope: "book"
     property string searchFolder: ""
     property var bookHit: null      // a result in another book, for the tab that shows it
+    property bool lockSideways: false // scroll lock, while its buttons are in the status bar
+    property bool lockUpDown: false
     property bool fullScreen: false
     property int savesRunning: 0
     // What F4 and Shift+F4 bring back.

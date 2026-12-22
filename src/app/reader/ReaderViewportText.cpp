@@ -50,6 +50,7 @@ using atlas::reader::TextUnit;
 
 namespace {
 constexpr qreal kDragThreshold = 4.0;
+constexpr qreal kSteerRest = 12.0;    // so near to the middle click AutoScroll stands still
 constexpr qreal kTurnPull = 80.0;     // how far past its end the Hand pulls a page to turn it
 }
 
@@ -72,9 +73,9 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
     connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
-        if (revision != documentRevision_ || !selectedAll_) return;
-        allLines_[page] = rects;
-        update();
+        if (revision != documentRevision_) return;
+        lines_[page] = rects;
+        if (selectedAll_) update();
     });
     connect(textWorker_, &DocumentTextWorker::textCollected, this, [this](quint64 id, const QString& text) {
         if (id != collecting_) return;
@@ -123,19 +124,26 @@ void ReaderViewport::stopTextWorker() {
 }
 
 void ReaderViewport::onTextInfo(quint64 revision, const QVariantList& outline, const QStringList& labels,
-                                bool hasText) {
+                                bool hasText, const QVariantMap& openingPlace) {
     if (revision != documentRevision_) return;
     outline_ = outline;
     pageLabels_ = labels;
+    openingPlace_ = openingPlace;
     collecting_ = 0; // the worker forgot it with the old file
     linksRequested_.clear(); // what was asked of the old file got no answer
-    allAsked_.clear();
+    linesAsked_.clear();
     const bool known = std::exchange(textReady_, true); // the same book, saved by Atlas
     hasText_ = hasText || (known && hasText_);
     if (!known) emit textInfoChanged();
     emit hasTextChanged();
     requestVisibleLinks();
     requestPageText();
+}
+
+void ReaderViewport::setPrintedNumbers(bool on) {
+    if (on == printedNumbers_) return;
+    printedNumbers_ = on;
+    emit textInfoChanged();
 }
 
 // Page-text requests use the top bit so they never collide with selection requests.
@@ -383,16 +391,24 @@ void ReaderViewport::selectAll() {
     clearSelection();
     caret_ = {};
     selectedAll_ = true;
-    requestSelectedLines();
+    requestLines();
     emit selectionChanged();
     update();
 }
 
-void ReaderViewport::requestSelectedLines() {
-    const auto band = selectedAll_ && textWorker_ ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
+void ReaderViewport::setHandSelectsText(bool on) {
+    if (on == handSelectsText_) return;
+    handSelectsText_ = on;
+    requestLines();
+    emit handSelectsTextChanged();
+}
+
+void ReaderViewport::requestLines() {
+    const bool wanted = (selectedAll_ || handSelectsText_) && textWorker_ && textReady_;
+    const auto band = wanted ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
     if (!band) return;
     for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
-        if (!allAsked_.insert(page).second) continue;
+        if (!linesAsked_.insert(page).second) continue;
         QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, revision = documentRevision_, page] { worker->pageLines(revision, page); }, Qt::QueuedConnection);
     }
 }
@@ -414,8 +430,6 @@ void ReaderViewport::clearSelection() {
     selection_.clear();
     selectedText_.clear();
     selectedAll_ = false;
-    allLines_.clear();
-    allAsked_.clear();
     emit selectionChanged();
     update();
 }
@@ -507,7 +521,7 @@ void ReaderViewport::revealCaret() {
 // ----------------------------------------------------------------- links
 
 void ReaderViewport::requestVisibleLinks() {
-    if (selectedAll_) requestSelectedLines();
+    requestLines();
     if (!textWorker_ || !textReady_ || layout_.pageCount() == 0) return;
     const auto band = layout_.pagesInBand(contentY_, height());
     if (!band) return;
@@ -534,6 +548,7 @@ std::optional<ReaderViewport::PageLink> ReaderViewport::linkAt(QPointF itemPos) 
     const QPointF points = contentToPoints(*page, content);
     for (const QVariant& value : it->second) {
         const QVariantMap link = value.toMap();
+        if (!works(link)) continue;
         for (const QVariant& piece : link.value(QStringLiteral("rects")).toList()) {
             if (piece.toRectF().contains(points)) return PageLink{static_cast<int>(*page), link};
         }
@@ -669,6 +684,12 @@ void ReaderViewport::goToPlace(const QVariantMap& place) {
     else jumpToIndex(page);
 }
 
+void ReaderViewport::openAt(const QVariantMap& place) {
+    goToPlace(place);
+    history_.clear();
+    emit historyChanged();
+}
+
 void ReaderViewport::revealPoint(std::size_t page, QPointF points) {
     fitPageFor(page);
     const QRectF target = pointsToContent(page, QRectF{points, QSizeF{1, 1}});
@@ -750,6 +771,20 @@ QPointF ReaderViewport::contentToPoints(std::size_t page, QPointF content) const
     }
 }
 
+// On a line of text, or so near to one that the pointer does not change between two lines.
+bool ReaderViewport::wordsAt(QPointF itemPos) const {
+    const QPointF content = toContent(itemPos);
+    const auto page = pageAtContent(content);
+    const auto lines = page ? lines_.find(static_cast<int>(*page)) : lines_.end();
+    if (lines == lines_.end()) return false;
+    const QPointF points = contentToPoints(*page, content);
+    return std::ranges::any_of(lines->second, [&points](const QVariant& line) {
+        const QRectF box = line.toRectF();
+        const qreal by = std::min(box.width(), box.height()) / 4;
+        return box.adjusted(-by, -by, by, by).contains(points);
+    });
+}
+
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
@@ -759,6 +794,7 @@ void ReaderViewport::setTool(int tool) {
     tool_ = tool;
     forgetCorners();
     markupPending_ = -1;
+    taken_.reset();
     lastDrawing_.clear(); // the next drawing is a new one
     // A click beside a selection only lets go of it. The first click of a tool just picked must do its work.
     if (annotations_ && tool > LassoTool) annotations_->clearSelection();
@@ -794,7 +830,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::MiddleButton || event->button() == Qt::BackButton || event->button() == Qt::ForwardButton) {
         if (!pressed_) {
-            if (event->button() == Qt::MiddleButton) toggleAutoScroll();
+            if (event->button() == Qt::MiddleButton) steerAutoScroll(event->position());
             else if (event->button() == Qt::BackButton) goBack();
             else goForward();
         }
@@ -813,6 +849,8 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     }
     pressed_ = true;
     dragged_ = false;
+    byHand_ = false;
+    dropsTaken_ = std::exchange(taken_, std::nullopt).has_value();
     const bool again = lastClick_.isValid() && lastClick_.elapsed() < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
                        (event->position() - pressPos_).manhattanLength() < 2 * kDragThreshold;
     clicks_ = clicks_ >= 2 && again ? clicks_ + 1 : 1;
@@ -834,17 +872,19 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
+    byHand_ = tool_ == HandTool && handSelectsText_ && !byFinger_ && wordsAt(pressPos_);
+    const bool selects = tool_ == SelectTool || byHand_;
     if (tool_ == HandTool) updateToolCursor();
-    if (tool_ == SelectTool && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
+    if (selects && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
         lastClick_.restart();
         dragUnit_ = clicks_ == 3 ? TextUnit::line : TextUnit::page;
         selectUnit(*pressPage_, pressPoints_, dragUnit_);
-    } else if (tool_ == SelectTool && pressPage_ && event->modifiers().testFlag(Qt::ShiftModifier) && caret_.anchor.valid()) {
+    } else if (selects && pressPage_ && event->modifiers().testFlag(Qt::ShiftModifier) && caret_.anchor.valid()) {
         dragFromCaret_ = true;
         selectTo(pressPos_);
     } else {
-        boxSelecting_ = tool_ == SelectTool && pressPage_ && event->modifiers().testFlag(Qt::AltModifier);
-        if (followsText(tool_)) clearSelection();
+        boxSelecting_ = selects && pressPage_ && event->modifiers().testFlag(Qt::AltModifier);
+        if (followsText(tool_) || byHand_) clearSelection();
     }
     event->accept();
 }
@@ -852,6 +892,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
 // The Hand moves inside the page. In the layouts that show one page at a time a
 // clear pull past its end turns it, once for each drag.
 void ReaderViewport::dragPage(qreal target, QPointF at) {
+    if (lockUpDown_) return;
     if (!singlePageMode() || layout_.rows().empty()) {
         setContentY(target);
         return;
@@ -881,7 +922,7 @@ void ReaderViewport::startGlide() {
 
 void ReaderViewport::glide() {
     const bool moved = std::abs(contentX_ - glideAt_.x()) > 0.5 || std::abs(contentY_ - glideAt_.y()) > 0.5;
-    if (moved || std::hypot(glide_.x(), glide_.y()) < 0.05) {
+    if (moved || lockSideways_ || lockUpDown_ || std::hypot(glide_.x(), glide_.y()) < 0.05) {
         glideTimer_.stop();
         return;
     }
@@ -893,6 +934,7 @@ void ReaderViewport::glide() {
 }
 
 void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
+    pointer_ = event->position();
     if (!pressed_) return;
     if (gesture_ != Gesture::none) {
         annotationMove(event);
@@ -903,9 +945,9 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     if (!dragged_ && std::hypot(delta.x(), delta.y()) < kDragThreshold) return;
     dragged_ = true;
     if (dragUnit_ == TextUnit::page) return;
-    switch (boxSelecting_ ? static_cast<int>(SnapshotTool) : tool_) { // a box, as SnapShot draws it
+    switch (boxSelecting_ ? static_cast<int>(SnapshotTool) : byHand_ ? static_cast<int>(SelectTool) : tool_) { // a box, as SnapShot draws it
     case HandTool:
-        setContentX(pressScroll_.x() - delta.x());
+        if (!lockSideways_) setContentX(pressScroll_.x() - delta.x());
         dragPage(pressScroll_.y() - delta.y(), event->position());
         pull_.emplace_back(pullClock_.elapsed(), event->position());
         while (pull_.size() > 2 && pull_.back().first - pull_.front().first > 100) pull_.pop_front();
@@ -931,6 +973,7 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton && steerFrom_ && (event->position() - *steerFrom_).manhattanLength() > kSteerRest) stopAutoScroll(); // it was held and pulled
     if (event->button() == Qt::MiddleButton || event->button() == Qt::BackButton || event->button() == Qt::ForwardButton) return event->accept();
     if (std::exchange(selectingText_, false)) emit drawingChanged();
     if (!pressed_) return;
@@ -942,15 +985,18 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (tool_ == HandTool) {
         updateToolCursor();
-        if (dragged_) startGlide();
+        if (dragged_ && !byHand_) startGlide();
     }
     if (dragged_ && tool_ != SelectTool && followsText(tool_)) markWhenSelected();
     if (!dragged_) {
         // A click: follow a link (any tool), otherwise put the caret there.
+        if (tool_ == HandTool && handSelectsText_ && !byHand_) clearSelection();
         if (clicks_ > 1 || dragFromCaret_) {
             // the words are chosen already
         } else if (chooseWithTool(event->position())) {
             // a mark of the tool's own kind
+        } else if (tool_ == SnapshotTool && dropsTaken_) {
+            // the click let go of what was taken before
         } else if (pressPage_ && tool_ == SnapshotTool) { // takes the page
             const auto r = layout_.pageRect(*pressPage_);
             copyPicture({r.x, r.y, r.width, r.height});
@@ -986,7 +1032,7 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
         pressed_ = false;
         endGesture(false);
         emit noteRequested(QString::fromStdString(own));
-    } else if (followsText(tool_)) {
+    } else if (followsText(tool_) || byHand_) {
         if (clicks_ >= 3) { // Windows calls the fourth click a double one too
             event->accept();
             return;
@@ -994,9 +1040,9 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
         clicks_ = 2;
         lastClick_.restart();
         if (const auto page = pageAtContent(toContent(event->position()))) {
-            if (tool_ == SelectTool) dragUnit_ = TextUnit::word;
+            if (tool_ == SelectTool || byHand_) dragUnit_ = TextUnit::word;
             selectUnit(*page, contentToPoints(*page, toContent(event->position())), TextUnit::word);
-            if (tool_ != SelectTool) markWhenSelected();
+            if (tool_ != SelectTool && !byHand_) markWhenSelected();
         }
     } else if (tool_ == HandTool || tool_ == SelectAnnotationTool) {
         if (const QString id = annotationAt(event->position().x(), event->position().y()); !id.isEmpty()) {
@@ -1018,6 +1064,8 @@ void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
 }
 
 void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
+    pointer_ = event->position();
+    if (steerFrom_) return;
     if (gesture_ == Gesture::corners) {
         updateCorners(event->position(), event->modifiers());
         return;
@@ -1041,9 +1089,11 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         if (holdsWithTool()) kind = gripAt(event->position()) >= 0 ? 10 : handleAt(event->position());
         if (kind < 0 && !ownKindAt(event->position()).empty()) kind = 11;
     }
+    if (kind < 0 && tool_ == HandTool && handSelectsText_ && !hoveredLink_ && wordsAt(event->position())) kind = 13;
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
-    if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
+    if (kind == 13) updateToolCursor();
+    else if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
     else if (kind == 11) setCursor(Qt::ArrowCursor);
     else if (kind == 8 || kind == 12) setCursor(Qt::PointingHandCursor);
     else if (kind >= 9) setCursor(Qt::SizeAllCursor);
@@ -1051,6 +1101,7 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         constexpr Qt::CursorShape shapes[] = {Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
         setCursor(shapes[(kind + static_cast<int>(std::lround(selectionTurn() / 45))) % 4]);
     }
+    else if (hoveredLink_) setCursor(Qt::PointingHandCursor);
     else updateToolCursor();
 }
 
@@ -1072,6 +1123,8 @@ void ReaderViewport::copyPicture(QRectF content) {
         taken = taken.united(part);
     }
     if (pages.empty()) return;
+    const std::size_t first = pages.front().first;
+    taken_ = {first, QRectF{contentToPoints(first, taken.topLeft()), contentToPoints(first, taken.bottomRight())}.normalized()};
     constexpr double kMostPixels = 64e6; // of one page; larger sheets are drawn less finely
     double scale = snapshotDpi_ / (96.0 * zoom());
     for (const auto& [page, part] : pages) {
@@ -1185,8 +1238,9 @@ int ReaderViewport::pageOfLabel(const QString& label) const {
     bool numeric = false;
     const int number = wanted.toInt(&numeric);
     // A printed label wins over the physical number when both exist ("12" may be page 20).
-    for (int i = 0; i < pageLabels_.size(); ++i) {
-        if (pageLabels_.at(i).compare(wanted, Qt::CaseInsensitive) == 0) return i + 1;
+    const QStringList labels = pageLabels();
+    for (int i = 0; i < labels.size(); ++i) {
+        if (labels.at(i).compare(wanted, Qt::CaseInsensitive) == 0) return i + 1;
     }
     return numeric && number >= 1 && number <= pageCount() ? number : 0;
 }
@@ -1208,17 +1262,61 @@ void ReaderViewport::toggleAutoScroll() {
     emit autoScrollChanged();
 }
 
+// The middle button: the page stands until the pointer leaves the place of the click.
+void ReaderViewport::steerAutoScroll(QPointF from) {
+    steerFrom_ = from;
+    pointer_ = from;
+    toggleAutoScroll();
+    setCursor(Qt::SizeAllCursor);
+}
+
+void ReaderViewport::autoScroll() {
+    qreal speed = autoScrollSpeed_;
+    if (steerFrom_) {
+        const auto pace = [](qreal away) { return std::abs(away) < kSteerRest ? 0.0 : std::copysign(std::min((std::abs(away) - kSteerRest) / 8, 60.0), away); };
+        const QPointF away = pointer_ - *steerFrom_;
+        if (contentWidth() > width()) scrollSideways(pace(away.x()));
+        speed = pace(away.y());
+        if (speed == 0) return;
+    }
+    const qreal before = contentY_;
+    if (singlePageMode() && atRowEnd(speed > 0 ? 1 : -1)) {
+        // A page that is all in view stays for as long as scrolling over it would take.
+        turnPull_ += std::abs(speed);
+        if (turnPull_ < height()) return;
+    }
+    turnPull_ = 0.0;
+    scrollBy(speed);
+    if (!steerFrom_ && qFuzzyCompare(1.0 + before, 1.0 + contentY_)) stopAutoScroll(); // reached the end
+}
+
+namespace {
+constexpr double kSlowest = 0.4;
+constexpr double kFaster = 1.55; // from one number key to the next
+}
+
+int ReaderViewport::autoScrollStep() const {
+    return std::clamp(qRound(std::log(std::abs(autoScrollSpeed_) / kSlowest) / std::log(kFaster)), 0, 9);
+}
+
 // Foxit's keys: Up and Down or 0 to 9 for the speed, minus to turn round, Left and Right
 // for the page, Space to pause. Any other key does what it always does.
 bool ReaderViewport::autoScrollKey(const QKeyEvent* event) {
     if (event->modifiers() & ~Qt::KeypadModifier) return false;
-    const auto setSpeed = [this](double speed) { autoScrollSpeed_ = std::copysign(std::clamp(speed, 0.25, 40.0), autoScrollSpeed_); };
+    const auto setSpeed = [this](double speed) {
+        if (std::exchange(steerFrom_, std::nullopt)) updateToolCursor(); // the keys have it now
+        autoScrollSpeed_ = std::copysign(std::clamp(speed, 0.25, 40.0), autoScrollSpeed_);
+        emit autoScrollChanged();
+    };
     const double speed = std::abs(autoScrollSpeed_);
     const int digit = event->text().isEmpty() ? -1 : event->text().front().digitValue(); // Arabic and Urdu digits too
-    if (digit >= 0) setSpeed(0.4 * std::pow(1.55, digit));
+    if (digit >= 0) setSpeed(kSlowest * std::pow(kFaster, digit));
     else if (event->key() == Qt::Key_Down) setSpeed(speed * 1.4);
     else if (event->key() == Qt::Key_Up) setSpeed(speed / 1.4);
-    else if (event->key() == Qt::Key_Minus) autoScrollSpeed_ = -autoScrollSpeed_;
+    else if (event->key() == Qt::Key_Minus) {
+        autoScrollSpeed_ = -autoScrollSpeed_;
+        setSpeed(speed);
+    }
     else if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right) {
         if ((event->key() == Qt::Key_Right) != rightToLeft()) nextPage();
         else previousPage();
@@ -1233,7 +1331,9 @@ bool ReaderViewport::autoScrollKey(const QKeyEvent* event) {
 void ReaderViewport::stopAutoScroll() {
     if (!autoScrolls_) return;
     autoScrolls_ = false;
+    steerFrom_.reset();
     autoScrollTimer_.stop();
+    updateToolCursor();
     emit autoScrollChanged();
 }
 

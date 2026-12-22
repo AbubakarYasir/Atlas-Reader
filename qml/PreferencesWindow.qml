@@ -118,6 +118,12 @@ ApplicationWindow {
         property bool rememberPosition
         property int defaultPageDisplay
         property int defaultZoom
+        property int defaultZoomPercent
+        property int openingPanel
+        property bool printedNumbers
+        property bool handSelectsText
+        property bool scrollLock
+        property bool webAddresses
         property int defaultReadingDirection
         property bool searchMatchCase
         property bool searchWholeWords
@@ -179,7 +185,8 @@ ApplicationWindow {
         "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes", "noteSigns", "inkChooses",
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
-        "doubleClickClosesTab", "askBeforeCloseAll", "textCursor"
+        "doubleClickClosesTab", "askBeforeCloseAll", "textCursor", "defaultZoomPercent", "openingPanel",
+        "printedNumbers", "handSelectsText", "scrollLock", "webAddresses"
     ]
     readonly property var questions: ["askBeforeSave", "askBeforeClose", "askBeforeCloseAll"]
     function load() {
@@ -434,6 +441,27 @@ ApplicationWindow {
                                         onToggled: draft.singleKeys = checked
                                     }
                                     SettingsHint { text: I18n.t("prefs.singleKeysHint") }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.scrollLock")
+                                        checked: draft.scrollLock
+                                        onToggled: draft.scrollLock = checked
+                                    }
+                                }
+                                SettingsGroup {
+                                    title: I18n.t("prefs.tools")
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.handSelectsText")
+                                        checked: draft.handSelectsText
+                                        onToggled: draft.handSelectsText = checked
+                                    }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.webAddresses")
+                                        checked: draft.webAddresses
+                                        onToggled: draft.webAddresses = checked
+                                    }
                                 }
                                 SettingsGroup {
                                     title: I18n.t("prefs.tabBar")
@@ -554,9 +582,19 @@ ApplicationWindow {
                             // Page Display
                             SettingsPage {
                                 SettingsGroup {
+                                    title: I18n.t("prefs.openingPanel")
+                                    AtlasComboBox {
+                                        Layout.preferredWidth: 220
+                                        name: I18n.t("prefs.openingPanel")
+                                        model: ["prefs.openingPanel.same", "prefs.openingPanel.none", "panel.bookmarks", "panel.pages", "panel.comments"].map((key, value) => ({ value, label: I18n.t(key) }))
+                                        value: draft.openingPanel
+                                        onChosen: (panel) => draft.openingPanel = panel
+                                    }
+                                }
+                                SettingsGroup {
                                     title: I18n.t("prefs.defaultLayout")
                                     Repeater {
-                                        model: ["cmd.singlePage", "cmd.continuous", "cmd.facing", "cmd.continuousFacing"]
+                                        model: ["cmd.singlePage", "cmd.continuous", "cmd.facing", "cmd.continuousFacing", "prefs.layoutByShape"]
                                         delegate: AtlasRadioButton {
                                             required property int index
                                             required property var modelData
@@ -577,6 +615,29 @@ ApplicationWindow {
                                             checked: draft.defaultZoom === index
                                             onClicked: draft.defaultZoom = index
                                         }
+                                    }
+                                    RowLayout {
+                                        spacing: Theme.sm
+                                        AtlasRadioButton {
+                                            text: I18n.t("prefs.zoomPercent")
+                                            checked: draft.defaultZoom === 4
+                                            onClicked: draft.defaultZoom = 4
+                                        }
+                                        AtlasTextField {
+                                            Layout.preferredWidth: 72
+                                            enabled: draft.defaultZoom === 4
+                                            horizontalAlignment: Text.AlignRight
+                                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                            text: draft.defaultZoomPercent
+                                            Accessible.name: I18n.t("prefs.zoomPercent")
+                                            Accessible.description: I18n.t("zoom.range")
+                                            onTextEdited: {
+                                                const percent = I18n.number(text)
+                                                wrong = !(percent >= 5 && percent <= 6400)
+                                                if (!wrong) draft.defaultZoomPercent = Math.round(percent)
+                                            }
+                                        }
+                                        Label { text: "%"; color: Theme.ink }
                                     }
                                     AtlasCheckBox {
                                         Layout.fillWidth: true
@@ -604,6 +665,12 @@ ApplicationWindow {
                                         text: I18n.t("prefs.bookView")
                                         checked: draft.bookView
                                         onToggled: draft.bookView = checked
+                                    }
+                                    AtlasCheckBox {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("prefs.printedNumbers")
+                                        checked: draft.printedNumbers
+                                        onToggled: draft.printedNumbers = checked
                                     }
                                     AtlasCheckBox {
                                         Layout.fillWidth: true

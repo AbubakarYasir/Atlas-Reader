@@ -64,7 +64,7 @@ struct CapabilityCheckResult final {
 
 // For QML: {state, canEmbedOutline, canEmbedAnnotations, canKeepLocalResearch, reasons: [names],
 // inspected, certified, signatures: [{name, signed, page, by, date, reason, location}],
-// opening: {display, coverPage, rightToLeft}, those the book sets}.
+// opening: {display, coverPage, rightToLeft, panel}, those the book sets}.
 [[nodiscard]] QVariantMap capabilityMap(const document::CapabilityAssessment& assessment,
                                         const document::PdfFacts& pdf = {});
 

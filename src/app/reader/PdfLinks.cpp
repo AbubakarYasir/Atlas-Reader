@@ -58,6 +58,11 @@ PdfPlaces::PdfPlaces(qpdfjson::Objects objects, const QJsonObject& catalog, cons
     readNames(objects_.resolve(catalog.value(QStringLiteral("/Names"))).toObject().value(QStringLiteral("/Dests")), seen, 0);
     const QJsonObject old = value(catalog, "/Dests").toObject();
     for (auto name = old.begin(); name != old.end(); ++name) names_.insert(name.key(), name.value());
+    // A place, or an action of which only "go to" counts: a book does nothing else by being opened.
+    const QJsonValue opening = value(catalog, "/OpenAction");
+    const QJsonObject action = opening.toObject();
+    if (opening.isArray()) opening_ = place(opening);
+    else if (value(action, "/S").toString() == QStringLiteral("/GoTo")) opening_ = place(action.value(QStringLiteral("/D")));
 }
 
 void PdfPlaces::readNames(const QJsonValue& node, QSet<QString>& seen, int depth) {

@@ -423,7 +423,7 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     bool hasText = false;
     const int first = std::min(count, 12);
     for (int page = 0; page < first && !hasText; ++page) hasText = pageHasText(page);
-    emit info(revision_, outline, labels, hasText);
+    emit info(revision_, outline, labels, hasText, places_ ? places_->openingPlace() : QVariantMap{});
     if (!hasText && first < count) lookForText(revision_, first);
 }
 
@@ -939,6 +939,7 @@ void DocumentTextWorker::links(int page) {
         if (std::ranges::any_of(taken, [&rect](const QRectF& piece) { return piece.contains(rect.center()) || rect.contains(piece.center()); })) continue;
         taken << rect; // Qt can report the same link twice
         QVariantMap link{{QStringLiteral("rects"), QVariantList{rect}}};
+        if (own) link.insert(QStringLiteral("printed"), true); // an address in the text, not a link of the book
         if (!url.isEmpty()) {
             link.insert(QStringLiteral("kind"), QStringLiteral("uri"));
             link.insert(QStringLiteral("target"), url.toString());

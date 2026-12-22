@@ -78,17 +78,7 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
         scrollBy(std::clamp(past / 4, -40.0, 40.0)); // further out, faster
         selectTo(dragPos_);
     });
-    connect(&autoScrollTimer_, &QTimer::timeout, this, [this] {
-        const qreal before = contentY_;
-        if (singlePageMode() && atRowEnd(autoScrollSpeed_ > 0 ? 1 : -1)) {
-            // A page that is all in view stays for as long as scrolling over it would take.
-            turnPull_ += std::abs(autoScrollSpeed_);
-            if (turnPull_ < height()) return;
-        }
-        turnPull_ = 0.0;
-        scrollBy(autoScrollSpeed_);
-        if (qFuzzyCompare(1.0 + before, 1.0 + contentY_)) stopAutoScroll(); // reached the end
-    });
+    connect(&autoScrollTimer_, &QTimer::timeout, this, &ReaderViewport::autoScroll);
     // Screen readers get the current page's text once the reader settles on a page.
     holdTimer_.setSingleShot(true);
     holdTimer_.setInterval(600);
@@ -424,7 +414,12 @@ bool ReaderViewport::atRowEnd(int direction) const {
     return direction > 0 ? contentY_ >= high - 0.5 : contentY_ <= low + 0.5;
 }
 
+void ReaderViewport::scrollSideways(qreal delta) {
+    if (!lockSideways_) setContentX(contentX_ + delta);
+}
+
 void ReaderViewport::scrollBy(qreal delta) {
+    if (lockUpDown_) return;
     askedPage_.reset();
     if (!singlePageMode() || layout_.rows().empty()) {
         setContentY(contentY_ + delta);
@@ -640,11 +635,15 @@ void ReaderViewport::openDocument() {
     ensureWorker();
     outline_.clear();
     pageLabels_.clear();
+    openingPlace_.clear();
     hasText_ = true;
     textReady_ = false;
     links_.clear();
     dropLinkFocus();
     linksRequested_.clear();
+    lines_.clear();
+    linesAsked_.clear();
+    taken_.reset();
     emit textInfoChanged();
     emit hasTextChanged();
     clearSearch();
@@ -1007,7 +1006,7 @@ void ReaderViewport::wheelEvent(QWheelEvent* event) {
         turnPull_ = 0.0;
     }
     scrollBy(-dy);
-    setContentX(contentX_ - dx);
+    scrollSideways(-dx);
     event->accept();
 }
 
@@ -1025,6 +1024,10 @@ bool ReaderViewport::escape() {
     }
     bool ended = linkFocus_.has_value();
     dropLinkFocus();
+    if (std::exchange(taken_, std::nullopt)) {
+        ended = true;
+        update();
+    }
     if (annotations_ && !annotations_->selected().empty()) {
         annotations_->clearSelection();
         ended = true;
@@ -1129,7 +1132,8 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
                   : event->key() == Qt::Key_Up    ? QPointF{0, -step}
                                                   : QPointF{0, step});
             break;
-        case Qt::Key_C: used = ctrl && annotations_->copySelected(); break;
+        case Qt::Key_C:
+        case Qt::Key_Insert: used = ctrl && annotations_->copySelected(); break;
         case Qt::Key_X: used = ctrl && annotations_->cutSelected(); break;
         default: used = false; break;
         }
@@ -1149,6 +1153,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         if (!ctrl || shift || !annotations_ || currentPage_ < 1 || !annotations_->paste(currentPage_ - 1)) return QQuickItem::keyPressEvent(event);
         break;
     case Qt::Key_C:
+    case Qt::Key_Insert:
         if (!ctrl || !hasSelection()) return QQuickItem::keyPressEvent(event);
         copySelection();
         break;
@@ -1172,7 +1177,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         // Reverse View (right-to-left books): Left turns forward.
         const bool forward = (event->key() == Qt::Key_Right) != rightToLeft();
         if (contentWidth() > width() + 1.0) {
-            setContentX(contentX_ + (event->key() == Qt::Key_Right ? kLineStep : -kLineStep));
+            scrollSideways(event->key() == Qt::Key_Right ? kLineStep : -kLineStep);
         } else if (forward) {
             nextPage();
         } else {
@@ -1469,8 +1474,8 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     }
     if (selectedAll_) {
         for (auto page = band->first; page <= band->last; ++page) {
-            const auto lines = allLines_.find(static_cast<int>(page));
-            if (lines == allLines_.end()) continue;
+            const auto lines = lines_.find(static_cast<int>(page));
+            if (lines == lines_.end()) continue;
             for (const QVariant& r : lines->second) addRect(pointsToContent(page, r.toRectF()).translated(shift), QColor{11, 79, 174, 80});
         }
     }
@@ -1485,15 +1490,16 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         }
     }
     if (const QRectF caret = caretPlace(); !caret.isEmpty() && caretOn_ && hasActiveFocus()) addRect(caret, isDarkPaper(readingColors_) ? Qt::white : Qt::black);
-    if (!rubberBand_.isEmpty()) {
-        addRect(rubberBand_, QColor{11, 79, 174, 40});
-        const QRectF b = rubberBand_;
+    const auto addFrame = [&addRect](const QRectF& b) {
+        addRect(b, QColor{11, 79, 174, 40});
         const QColor edge{11, 79, 174, 220};
         addRect({b.left(), b.top(), b.width(), 1}, edge);
         addRect({b.left(), b.bottom() - 1, b.width(), 1}, edge);
         addRect({b.left(), b.top(), 1, b.height()}, edge);
         addRect({b.right() - 1, b.top(), 1, b.height()}, edge);
-    }
+    };
+    if (!rubberBand_.isEmpty()) addFrame(rubberBand_);
+    if (taken_ && (!singlePageMode() || layout_.rowOf(taken_->first) == singleRow_)) addFrame(pointsToContent(taken_->first, taken_->second).translated(shift));
     if (linkFocus_ && hasActiveFocus() && linkFocus_->page >= static_cast<int>(band->first) && linkFocus_->page <= static_cast<int>(band->last)) {
         // White around black: seen on every paper.
         const auto ring = [&](const QRectF& r, qreal thick, const QColor& color) {

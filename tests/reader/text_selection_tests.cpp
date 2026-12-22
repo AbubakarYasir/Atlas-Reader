@@ -210,11 +210,47 @@ void checkSnapshot() {
     QImage picture = QGuiApplication::clipboard()->image();
     require(std::abs(picture.width() - 600) <= 4 && std::abs(picture.height() - 300) <= 4, "300 dpi: " + std::to_string(picture.width()) + " x " + std::to_string(picture.height()));
     require(near(picture.pixelColor(5, 5), Qt::white), "On white, in night colours too.");
+    const QPointF inside = t.pt(120, 130);
+    const QColor marked = t.pixel(inside);
+    t.click(t.pt(400, 200));
+    require(copied == 1 && t.pixel(inside) != marked, "What was taken stays marked until a click, which takes nothing else.");
     t.click(t.pt(400, 200));
     waitFor([&] { return copied == 2; }, "the page");
     picture = QGuiApplication::clipboard()->image();
     require(std::abs(picture.width() - 2480) <= 4 && std::abs(picture.height() - 3508) <= 4, "A click takes the page.");
     require(near(picture.pixelColor(picture.width() * 6 / 10, picture.height() * 55 / 100), Qt::red), "With the comments on it.");
+}
+
+void checkHand() {
+    Text t;
+    t.view->setTool(View::HandTool);
+    t.view->setZoom(2.0);
+    t.view->showPage(1);
+    settle(200);
+    t.measure();
+    const double before = t.view->contentX() + t.view->contentY();
+    t.drag({t.pt(190, 95), t.pt(62, 60)});
+    require(t.view->contentX() + t.view->contentY() != before && t.words().empty(), "Without the choice the Hand pulls the page.");
+    t.view->setProperty("handSelectsText", true);
+    t.view->showPage(1);
+    t.view->setContentX(0);
+    settle(300);
+    t.measure();
+    const double still = t.view->contentX() + t.view->contentY();
+    t.drag({t.pt(62, 95), t.pt(190, 95)});
+    t.expect("One little fox", "Begun on words it chooses them.");
+    require(t.view->contentX() + t.view->contentY() == still, "And the page stays.");
+    t.clicks(t.pt(110, 95), 2);
+    t.expect("little", "A double click takes the word.");
+    t.click(t.pt(300, 220));
+    t.expect("", "A click beside the words lets go of them.");
+    t.drag({t.pt(300, 240), t.pt(260, 200)});
+    require(t.view->contentX() + t.view->contentY() != still && t.words().empty(), "Beside the words the Hand pulls the page.");
+    t.finger(QEvent::MouseButtonPress, t.pt(150, 95));
+    t.finger(QEvent::MouseMove, t.pt(150, 60));
+    t.finger(QEvent::MouseMove, t.pt(150, 40));
+    t.finger(QEvent::MouseButtonRelease, t.pt(150, 40));
+    t.expect("", "A finger always moves the page.");
 }
 
 void checkArabic() {
@@ -241,7 +277,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

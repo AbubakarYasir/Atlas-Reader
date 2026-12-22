@@ -82,6 +82,9 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(qulonglong documentRevision READ documentRevision NOTIFY documentRevisionChanged)
     Q_PROPERTY(bool currentPageFailed READ currentPageFailed NOTIFY currentPageFailedChanged)
     Q_PROPERTY(QStringList pageLabels READ pageLabels NOTIFY textInfoChanged)
+    Q_PROPERTY(bool printedNumbers MEMBER printedNumbers_ WRITE setPrintedNumbers NOTIFY textInfoChanged) // off: pages are counted from 1
+    Q_PROPERTY(QVariantMap openingPlace MEMBER openingPlace_ NOTIFY textInfoChanged) // where the book asks to be opened, or empty
+    Q_PROPERTY(bool webAddresses MEMBER webAddresses_ NOTIFY webAddressesChanged) // addresses printed in the text are links
     Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
     Q_PROPERTY(int searchFlags READ searchFlags NOTIFY searchChanged)
@@ -97,6 +100,11 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
     // The PDF allows copying text and pictures out of it (its own permission).
     Q_PROPERTY(bool glides MEMBER glides_) // the page moves on after a quick pull of the Hand
+    // The Hand over words chooses them, as the Select tool does; beside them it pulls the page.
+    Q_PROPERTY(bool handSelectsText MEMBER handSelectsText_ WRITE setHandSelectsText NOTIFY handSelectsTextChanged)
+    // Scroll lock: the wheel, the Hand, a finger and the keys leave the page where it is in that direction.
+    Q_PROPERTY(bool lockSideways MEMBER lockSideways_ NOTIFY scrollLockChanged)
+    Q_PROPERTY(bool lockUpDown MEMBER lockUpDown_ NOTIFY scrollLockChanged)
     Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     // Text cursor: the arrow keys go through the text instead of moving the page (F7).
@@ -143,6 +151,10 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool cornersDropped READ cornersDropped NOTIFY drawingChanged) // a shape was given up and can come back
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
     Q_PROPERTY(bool autoScrollPaused READ autoScrollPaused NOTIFY autoScrollChanged)
+    Q_PROPERTY(int autoScrollStep READ autoScrollStep NOTIFY autoScrollChanged) // 0 to 9, the key for this speed
+    // Begun with the middle button: the page goes to where the pointer is from this place, faster further away.
+    Q_PROPERTY(bool autoScrollSteered READ autoScrollSteered NOTIFY autoScrollChanged)
+    Q_PROPERTY(QPointF autoScrollOrigin READ autoScrollOrigin NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredAnnotation READ hoveredAnnotation NOTIFY hoveredAnnotationChanged) // its ID, or ""
     Q_PROPERTY(QString focusedAnnotation MEMBER focusedAnnotation_ NOTIFY focusedAnnotationChanged) // the one Tab has reached, or ""
     // What the link does (PdfPlaces::actionOf); empty when there is none.
@@ -255,7 +267,8 @@ public:
     [[nodiscard]] QVariantList outline() const { return outline_; }
     [[nodiscard]] qulonglong documentRevision() const { return documentRevision_; }
     [[nodiscard]] bool currentPageFailed() const { return currentPage_ > 0 && failedPages_.contains(currentPage_ - 1); }
-    [[nodiscard]] QStringList pageLabels() const { return pageLabels_; }
+    [[nodiscard]] QStringList pageLabels() const { return printedNumbers_ ? pageLabels_ : QStringList{}; }
+    void setPrintedNumbers(bool on);
     [[nodiscard]] bool hasText() const { return hasText_; }
     [[nodiscard]] bool textReady() const { return textReady_; }
     [[nodiscard]] int searchFlags() const { return searchFlags_; }
@@ -337,6 +350,10 @@ public:
     Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrolls_; }
     [[nodiscard]] bool autoScrollPaused() const { return autoScrolls_ && !autoScrollTimer_.isActive(); }
+    [[nodiscard]] int autoScrollStep() const;
+    [[nodiscard]] bool autoScrollSteered() const { return steerFrom_.has_value(); }
+    [[nodiscard]] QPointF autoScrollOrigin() const { return steerFrom_.value_or(QPointF{}); }
+    void setHandSelectsText(bool on);
     [[nodiscard]] QString hoveredAnnotation() const { return hoveredAnnotation_; }
     [[nodiscard]] QVariantMap hoveredLink() const { return hoveredLink_ ? hoveredLink_->link : QVariantMap{}; }
     [[nodiscard]] QRectF hoveredLinkPlace() const { return hoveredLink_ ? linkPlace(*hoveredLink_) : QRectF{}; }
@@ -377,6 +394,7 @@ public:
     Q_INVOKABLE int pageOfLabel(const QString& label) const; // from 1; 0 for none
     // A link's or bookmark's place: {page, fx, fy, hasTop, fit, zoom, box}. It sets the zoom too, unless keepZoom.
     Q_INVOKABLE void goToPlace(const QVariantMap& place);
+    Q_INVOKABLE void openAt(const QVariantMap& place); // the same as the book opens: nothing to go back to
     // Where the reader is now, for "add a bookmark here": {page (zero-based),
     // fx, fy, zoom}. Empty when no document is shown.
     Q_INVOKABLE QVariantMap viewLocation() const;
@@ -425,6 +443,9 @@ signals:
     void selectionChanged();
     void toolChanged();
     void autoScrollChanged();
+    void handSelectsTextChanged();
+    void webAddressesChanged();
+    void scrollLockChanged();
     void hoveredLinkChanged();
     void focusedLinkChanged();
     void pagePictureChanged(int page);
@@ -563,6 +584,7 @@ private:
     bool focusNext(int step);
     void dropLinkFocus();
     [[nodiscard]] QRectF linkPlace(const PageLink& link) const;
+    [[nodiscard]] bool works(const QVariantMap& link) const { return webAddresses_ || !link.contains(QStringLiteral("printed")); }
     static void appendPageShadow(QSGNode* root, const QRectF& page, const QColor& color);
     void askSelection(std::function<void(quint64)> ask);
     void selectUnit(std::size_t page, QPointF at, atlas::reader::TextUnit unit);
@@ -604,7 +626,7 @@ private:
     void recordJump();
     void ensureTextWorker();
     void stopTextWorker();
-    void onTextInfo(quint64 revision, const QVariantList& outline, const QStringList& labels, bool hasText);
+    void onTextInfo(quint64 revision, const QVariantList& outline, const QStringList& labels, bool hasText, const QVariantMap& openingPlace);
     void onSearchBatch(quint64 searchId, const QVariantList& hits, int pagesDone, int pageCount, bool finished);
     void onSelected(quint64 requestId, const QString& text, const QVariantList& pages, const atlas::app::TextCaret& caret);
     [[nodiscard]] bool caretKey(QKeyEvent* event);
@@ -613,7 +635,8 @@ private:
     void revealCaret();
     [[nodiscard]] QRectF caretPlace() const; // item coordinates; empty when none is shown
     void restartCaretBlink();
-    void requestSelectedLines();
+    void requestLines();
+    [[nodiscard]] bool wordsAt(QPointF itemPos) const;
     void onPageLinks(quint64 revision, int page, const QVariantList& links);
     void requestVisibleLinks();
     void requestPageText();
@@ -630,6 +653,9 @@ private:
     void showArea(std::size_t page, const QRectF& points); // as large as the view takes
     void changeLayout(const std::function<void(atlas::reader::LayoutSettings&)>& edit);
     void scrollBy(qreal delta);  // user scrolling; turns the page in single-page modes
+    void scrollSideways(qreal delta);
+    void autoScroll();
+    void steerAutoScroll(QPointF from);
     [[nodiscard]] bool singlePageMode() const;
     void startGlide();
     void glide();
@@ -659,6 +685,8 @@ private:
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
     QVariantList outline_;
     QStringList pageLabels_;
+    bool printedNumbers_{true};
+    QVariantMap openingPlace_;
     bool hasText_{true};
     bool textReady_{};
     QString searchQuery_;
@@ -706,12 +734,16 @@ private:
     int clicks_{};
     QElapsedTimer lastClick_;
     bool selectedAll_{};
-    std::unordered_map<int, QVariantList> allLines_; // of the pages seen while all is selected
-    std::unordered_set<int> allAsked_;
+    std::unordered_map<int, QVariantList> lines_; // of the text on the pages seen, in page points
+    std::unordered_set<int> linesAsked_;
     quint64 collecting_{}; // the copy of the whole book being made, or 0
     quint64 copyRequest_{};
     bool copyJoined_{}; // how the whole book is copied
     bool copyAllowed_{true};
+    bool handSelectsText_{};
+    bool byHand_{};              // this press of the Hand chooses words
+    bool lockSideways_{};
+    bool lockUpDown_{};
     bool glides_{true};
     QTimer glideTimer_;
     QPointF glide_;       // pixels in a millisecond
@@ -723,25 +755,30 @@ private:
     quint64 pictureRequest_{};
     std::unordered_map<int, QVariantList> links_;
     std::unordered_map<int, bool> linksRequested_;
+    bool webAddresses_{true};
     std::optional<PageLink> hoveredLink_;
     std::optional<PageLink> linkFocus_; // reached with Tab
     QString focusedAnnotation_;         // the same for a comment; it is chosen too
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
-    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, 11 one the tool chooses, 12 a sign, -1 none of them
+    int hoverKind_{-1}; // 0-7 a handle, 8 the one that turns, 9 an annotation, 10 a grip, 11 one the tool chooses, 12 a sign, 13 words for the Hand, -1 none of them
     bool spaceHeld_{};  // the Hand for as long as Space is down
     bool spaceUsed_{};  // and it has moved the page
     QPointF pressPos_;
     QPointF pressScroll_;
     std::optional<std::size_t> pressPage_;
     QRectF rubberBand_; // item coordinates, snapshot/marquee
+    std::optional<std::pair<std::size_t, QRectF>> taken_; // the last snapshot, in points of this page, until the next click
+    bool dropsTaken_{};                                   // this click only took its frame away
     QTimer autoScrollTimer_;
     QTimer pageTextTimer_;
     quint64 pageTextRequest_{};
     QString pageText_;
     qreal autoScrollSpeed_{1.5}; // logical px per tick (16 ms); below zero it goes back
     bool autoScrolls_{};         // also while it is paused
+    std::optional<QPointF> steerFrom_;
+    QPointF pointer_;            // where it was last seen over the page
     [[nodiscard]] bool autoScrollKey(const QKeyEvent* event);
     quint64 wordCountRequest_{};
     quint64 headingScan_{};

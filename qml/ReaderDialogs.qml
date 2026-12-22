@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 import QtQuick.Layouts
+import Atlas.Reader
 
 // Reader dialogs (N4.5): Zoom To (Ctrl+M), Word Count, the confirmation shown before a
 // document link opens a web page, and the short messages. Shared by every tab.
@@ -14,6 +15,7 @@ Item {
     function openZoomTo(v) {
         view = v
         zoomField.text = String(Math.round(v.zoom * 100))
+        zoomDialog.fit = v.fitMode
         zoomDialog.open()
         zoomField.forceActiveFocus()
         zoomField.selectAll()
@@ -66,9 +68,15 @@ Item {
         id: zoomDialog
         title: I18n.t("zoom.zoomTo")
         bodyWidth: 260
+        property int fit: ReaderViewport.None // or the percent in the field
         onClosed: if (dialogs.view) dialogs.view.forceActiveFocus()
         function apply() {
             const value = I18n.number(zoomField.text)
+            if (fit !== ReaderViewport.None) {
+                if (dialogs.view) dialogs.view.fitMode = fit
+                close()
+                return
+            }
             if (!(value >= 5 && value <= 6400)) { zoomField.wrong = true; zoomField.forceActiveFocus(); return }
             if (dialogs.view) dialogs.view.zoom = value / 100
             close()
@@ -80,12 +88,12 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
-                Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignLeft; text: I18n.t("zoom.magnification"); color: Theme.ink }
+                AtlasRadioButton { Layout.fillWidth: true; text: I18n.t("zoom.magnification"); checked: zoomDialog.fit === ReaderViewport.None; onClicked: { zoomDialog.fit = ReaderViewport.None; zoomField.forceActiveFocus(); zoomField.selectAll() } }
                 AtlasTextField {
                     id: zoomField
                     Layout.preferredWidth: 90
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    onTextEdited: wrong = false
+                    onTextEdited: { wrong = false; zoomDialog.fit = ReaderViewport.None }
                     horizontalAlignment: Text.AlignRight
                     Accessible.name: I18n.t("zoom.magnification")
                     onAccepted: zoomDialog.apply()
@@ -101,6 +109,18 @@ Item {
                 font.pixelSize: Theme.fontCaption
                 text: I18n.t("zoom.range")
                 onVisibleChanged: if (visible) Accessible.announce(text, Accessible.Polite)
+            }
+            ColumnLayout {
+                spacing: Theme.xs
+                Repeater {
+                    model: [{ key: "zoom.fitPage", fit: ReaderViewport.Page }, { key: "zoom.fitWidth", fit: ReaderViewport.Width }, { key: "zoom.fitHeight", fit: ReaderViewport.Height }]
+                    delegate: AtlasRadioButton {
+                        required property var modelData
+                        text: I18n.t(modelData.key)
+                        checked: zoomDialog.fit === modelData.fit
+                        onClicked: zoomDialog.fit = modelData.fit
+                    }
+                }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight

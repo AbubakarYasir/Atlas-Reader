@@ -187,7 +187,12 @@ Rectangle {
     readonly property bool saveRunning: bookmarkModel.saving || hub.annotations.status === "saving"
     // The last changes could not be stored on this PC; they are only in memory.
     readonly property bool unstored: hub.annotations.notStored || bookmarkModel.notStored
-    readonly property bool heldOpen: saveRunning || unstored || hub.annotations.storing || bookmarkModel.storing
+    // Closing asks whether to save, when the PDF can take it.
+    readonly property bool asksToSave: preferences.askBeforeClose && !readerController.sessionEnding && unsaved && bookmarkModel.editable && hub.annotations.conflictCount === 0
+        && !!capability && capability.checked === true && !fileGone && !changedOutside
+        && (bookmarkModel.unsavedCount === 0 || capability.canEmbedOutline === true)
+        && (hub.annotations.unsavedCount === 0 || capability.canEmbedAnnotations === true)
+    readonly property bool heldOpen: asksToSave || saveRunning || unstored || hub.annotations.storing || bookmarkModel.storing
     property bool closeAsked: false
     onSaveRunningChanged: {
         AppState.savesRunning += saveRunning ? 1 : -1
@@ -214,12 +219,19 @@ Rectangle {
     }
     function retryStore() { hub.annotations.retryStore(); bookmarkModel.retryStore() }
     signal unstoredCloseRequested(var tab)
+    signal saveCloseRequested(var tab)
+    // The question before closing was the question before saving. What was deleted stays in the PDF.
+    function saveToClose() {
+        save(true)
+        return saveRunning
+    }
     Connections {
         target: readerController
         function onCloseWaiting(id) {
             if (id !== tab.sessionId) return
             tab.closeAsked = true
-            tab.askAboutUnstored()
+            if (tab.asksToSave && !tab.unstored && !tab.saveRunning) tab.saveCloseRequested(tab)
+            else tab.askAboutUnstored()
         }
         function onCloseCancelled() { tab.closeAsked = false }
         function onStartPageAsked(id) { if (id === tab.sessionId && tab.restored) tab.goToStartPage() }
@@ -264,7 +276,7 @@ Rectangle {
         }
         return messages[reason] || I18n.t("save.reason.unsafe")
     }
-    function save() {
+    function save(closing) {
         if (!tab.ready || tab.saveRunning) return
         if (!bookmarkModel.editable) {
             tab.problemReported(bookmarksPanel.readOnlyMessage())
@@ -294,7 +306,8 @@ Rectangle {
                                    : I18n.t("save.reason.notPermitted"))
             return
         }
-        if ((!tab.saveAsked && preferences.askBeforeSave) || tab.hiddenToAnswer) saveDialog.ask("save")
+        if (closing) tab.runSave(false)
+        else if ((!tab.saveAsked && preferences.askBeforeSave) || tab.hiddenToAnswer) saveDialog.ask("save")
         else tab.runSave(tab.saveRemovesHidden)
     }
     // Save a Copy (Ctrl+Shift+S): bookmarks and comments into a new PDF; works for
@@ -354,6 +367,7 @@ Rectangle {
     function savedAs(ok, reason, done) {
         saveOk = ok
         if (saveProblem.length > 0) problemSolved(saveProblem)
+        if (!ok && closeAsked) readerController.cancelClose() // it stays, to say why
         saveProblem = ok ? "" : saveMessage(reason)
         if (ok) toastRequested(done)
         else problemReported(saveProblem)
@@ -627,6 +641,8 @@ Rectangle {
     property bool keepOld: false   // the reader closed the message
     readonly property bool changedOutside: ready && (changedQa || !!capability && capability.checked === true && capability.state === "changed")
     onChangedOutsideChanged: keepOld = false
+    property bool goneQa: false    // visual QA (--show gone)
+    readonly property bool fileGone: ready && (goneQa || !!capability && capability.gone === true)
     function reload() {
         view.forceActiveFocus() // a note being typed is finished first
         savePosition()
@@ -656,6 +672,7 @@ Rectangle {
     Timer { id: sayTimer; interval: 700; onTriggered: if (tab.visible) view.Accessible.announce(tab.toSay, Accessible.Polite) }
     function findStep(forward) {
         if (findBar.visible) findBar.step(forward)
+        else if (view.searchHits.length === 0) findBar.again() // the bar was closed, or nothing was looked for yet
         else if (forward) view.findNext()
         else view.findPrevious()
     }
@@ -855,6 +872,7 @@ Rectangle {
         function onCurrentPageChanged() { if (tab.restored) tab.say(I18n.t("nav.pageOf", I18n.isolate(tab.pageLabel(view.currentPage)), view.pageCount)) }
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onLinkRequested(action) { tab.follow(readerController.checkedLink(action, tab.sourcePath)) }
+        function onSearchWrapped(toStart) { tab.toastRequested(I18n.t(toStart ? "find.wrappedToStart" : "find.wrappedToEnd")) }
         function onCopyRefused() { tab.problemReported(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
         function onCaretModeChanged() {
             if (!tab.visible) return
@@ -1180,10 +1198,10 @@ Rectangle {
                     }
                 }
 
-                // ---- the file was changed by another program
+                // ---- the file was changed by another program, or is not there any more
                 Rectangle {
                     anchors { top: parent.top; left: parent.left; right: parent.right }
-                    visible: tab.changedOutside && !tab.keepOld
+                    visible: tab.fileGone || tab.changedOutside && !tab.keepOld
                     height: visible ? changedRow.implicitHeight + Theme.sm * 2 : 0
                     color: Theme.warningSoft
                     Accessible.role: Accessible.AlertMessage
@@ -1203,11 +1221,12 @@ Rectangle {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignLeft
                             wrapMode: Text.WordWrap
-                            text: I18n.t("reader.changedOutside")
+                            text: I18n.t(tab.fileGone ? "reader.gone" : "reader.changedOutside")
                             color: Theme.ink
                         }
-                        AtlasButton { text: I18n.t("action.reload"); enabled: !bookmarkModel.saving; onClicked: tab.reload() }
-                        AtlasIconButton { iconName: "dismiss"; text: I18n.t("action.close"); onClicked: tab.keepOld = true }
+                        AtlasButton { visible: tab.fileGone; text: I18n.t("reader.locate"); onClicked: locateDialog.open() }
+                        AtlasButton { visible: !tab.fileGone; text: I18n.t("action.reload"); enabled: !bookmarkModel.saving; onClicked: tab.reload() }
+                        AtlasIconButton { visible: !tab.fileGone; iconName: "dismiss"; text: I18n.t("action.close"); onClicked: tab.keepOld = true }
                     }
                 }
 
@@ -1367,6 +1386,14 @@ Rectangle {
                 StatusButton { iconName: "chevron_right"; text: I18n.t("nav.nextPage"); shortcutHint: "Ctrl+Page Down"; enabled: view.hasNextPage; onClicked: view.nextPage() }
                 StatusButton { iconName: "arrow_next"; text: I18n.t("nav.lastPage"); shortcutHint: "Ctrl+End"; enabled: view.hasNextPage; onClicked: view.lastPage() }
                 Rectangle { width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
+                StatusButton {
+                    iconName: "eye_off"
+                    visible: !hub.annotations.showAll && hub.annotations.count > 0
+                    text: I18n.t("comments.showAll")
+                    help: I18n.t("comments.hidden")
+                    shortcutHint: "Ctrl+8"
+                    onClicked: hub.annotations.showAll = true
+                }
                 StatusButton { iconName: "arrow_left"; visible: statusArea.roomy; text: I18n.t("nav.previousView"); shortcutHint: "Alt+Left"; enabled: view.canGoBack; onClicked: view.goBack() }
                 StatusButton { iconName: "arrow_right"; visible: statusArea.roomy; text: I18n.t("nav.nextView"); shortcutHint: "Alt+Right"; enabled: view.canGoForward; onClicked: view.goForward() }
 

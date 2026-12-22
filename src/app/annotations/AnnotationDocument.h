@@ -181,6 +181,7 @@ signals:
     void selectionChanged();
     void selectionInfoChanged();
     void showAllChanged();
+    void shownForNew(); // comments were hidden when one was added
     void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
     void unplacedChanged();
@@ -225,6 +226,7 @@ private:
     std::vector<std::string> dragged_;
     bool notStored_{false};
     bool showAll_{true};
+    void showNew();
     int unplaced_{0};
     int damaged_{0};
     QTimer retry_;

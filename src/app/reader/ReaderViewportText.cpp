@@ -294,11 +294,13 @@ void ReaderViewport::showSearchHit(int index) {
 
 void ReaderViewport::findNext() {
     typedFrom_ = -1;
+    if (searchHits_.size() > 1 && searchIndex_ + 1 >= searchHits_.size() && !searching_) emit searchWrapped(true);
     showSearchHit(searchIndex_ + 1);
 }
 
 void ReaderViewport::findPrevious() {
     typedFrom_ = -1;
+    if (searchHits_.size() > 1 && searchIndex_ == 0 && !searching_) emit searchWrapped(false);
     showSearchHit(searchIndex_ - 1);
 }
 

@@ -25,6 +25,7 @@ class ReaderController final : public QAbstractListModel {
     Q_PROPERTY(bool hasSessions READ hasSessions NOTIFY countChanged)
     Q_PROPERTY(bool canReopen READ canReopen NOTIFY closedChanged)
     // How the last start ended: "" as it should, "early", or "atStart", while the books were opening.
+    Q_PROPERTY(bool sessionEnding READ sessionEnding NOTIFY sessionEndingChanged) // Windows is closing: no question may hold it up
     Q_PROPERTY(QString lastEnd READ lastEnd CONSTANT)
     Q_PROPERTY(bool restoreEnabled READ restoreEnabled WRITE setRestoreEnabled NOTIFY restoreEnabledChanged)
 
@@ -53,7 +54,9 @@ public:
     [[nodiscard]] bool hasSessions() const;
     [[nodiscard]] bool restoreEnabled() const;
     [[nodiscard]] QString lastEnd() const { return lastEnd_; }
-    void endsWell() const; // Atlas closes, or Windows does
+    void endsWell() const; // Atlas closes
+    void sessionEnds();    // Windows closes
+    [[nodiscard]] bool sessionEnding() const { return sessionEnding_; }
     void setRestoreEnabled(bool enabled);
 
     Q_INVOKABLE void openLocalFile(const QUrl& file);
@@ -132,6 +135,7 @@ signals:
     void startPageAsked(quint64 sessionId);
     void filesMissing(const QStringList& paths);
     void closeCancelled();
+    void sessionEndingChanged();
     void closeWaiting(quint64 sessionId); // closing it was asked for while it is held
     void activeIndexChanged();
     void countChanged();
@@ -165,6 +169,7 @@ private:
     struct CapabilityState {
         QVariantMap map;
         RevisionStamp baseline;
+        RevisionStamp seen; // the last change that was looked into
         quint64 generation{};
     };
     std::unordered_map<std::uint64_t, CapabilityState> capabilities_;
@@ -189,6 +194,8 @@ private:
     std::unordered_map<std::uint64_t, QString> sessionPasswords_;
     bool restoreEnabled_{true};
     QString lastEnd_;
+    bool sessionEnding_{};
+    bool looking_{};
     bool libraryVisible_{true};
 };
 

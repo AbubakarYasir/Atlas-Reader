@@ -13,6 +13,7 @@ Item {
     signal commandRequested(string command)
     signal problemReported(string text)
     signal problemSolved(string text)
+    signal saveCloseRequested(var tab)
 
     // Ctrl+Tab goes round every tab, the Library (index -1) among them.
     function cycleTab(step) {
@@ -44,6 +45,7 @@ Item {
                 onCommandRequested: (command) => reader.commandRequested(command)
                 onLinkConfirmRequested: (url) => reader.linkConfirmRequested(url)
                 onUnstoredCloseRequested: (tab) => reader.unstoredCloseRequested(tab)
+                onSaveCloseRequested: (tab) => reader.saveCloseRequested(tab)
                 onToastRequested: (text) => reader.toastRequested(text)
                 onProblemReported: (text) => reader.problemReported(text)
                 onProblemSolved: (text) => reader.problemSolved(text)

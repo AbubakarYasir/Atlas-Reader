@@ -382,6 +382,20 @@ int main(int argc, char* argv[]) {
             controller.retryAt(2);
             require(waitForStatus(controller, 2, QStringLiteral("ready")) && comes([&] { return state() == before; }), "Read again, it is the open file.");
 
+            // The file goes while the book is open, and comes back.
+            const auto isGone = [&] { return controller.data(controller.index(2), ReaderController::CapabilityRole).toMap().value(QStringLiteral("gone")).toBool(); };
+            require(!isGone() && QFile::rename(live, live + QStringLiteral(".away")), "The open file can be moved away.");
+            controller.lookAgain(2);
+            require(comes(isGone), "A file that is gone is noticed.");
+            require(QFile::rename(live + QStringLiteral(".away"), live), "It comes back.");
+            require(comes([&] { controller.lookAgain(2); return !isGone(); }), "And that is noticed too.");
+
+            int ends = 0;
+            QObject::connect(&controller, &ReaderController::sessionEndingChanged, [&] { ++ends; });
+            controller.sessionEnds();
+            controller.sessionEnds();
+            require(controller.sessionEnding() && ends == 1, "While Windows closes nothing is asked.");
+
             QStringList gone;
             bool told = false;
             QObject::connect(&controller, &ReaderController::filesMissing, [&](const QStringList& paths) { gone = paths; told = true; });

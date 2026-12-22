@@ -253,7 +253,15 @@ Rectangle {
             font.pixelSize: Theme.fontCaption
             text: panel.annotations.status === "loading" || panel.annotations.status === "none" ? ""
                 : panel.comments.total === 0 ? (notice.text.length > 0 ? "" : I18n.t("comments.empty"))
-                : panel.comments.shown === 0 ? I18n.t("comments.noMatches") : ""
+                : panel.comments.shown > 0 ? ""
+                : panel.filtered && findField.text.length > 0 ? I18n.t("comments.noMatchesBoth")
+                : I18n.t(panel.filtered ? "comments.noMatchesFilter" : "comments.noMatches")
+        }
+        AtlasButton {
+            Layout.leftMargin: Theme.md
+            visible: panel.comments.total > 0 && panel.comments.shown === 0 && (panel.filtered || findField.text.length > 0)
+            text: I18n.t(panel.filtered ? "comments.clearFilter" : "search.clear")
+            onClicked: panel.clearFilters()
         }
         AtlasSpinner {
             Layout.alignment: Qt.AlignHCenter

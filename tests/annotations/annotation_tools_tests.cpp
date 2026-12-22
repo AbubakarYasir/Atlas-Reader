@@ -488,6 +488,26 @@ void checkAcrossPages() {
     const QString first = QString::fromStdString(r.notes->editor().onPage(0).front()->contents);
     const QString second = QString::fromStdString(r.notes->editor().onPage(1).front()->contents);
     require(!first.isEmpty() && !second.isEmpty() && (first + u' ' + second) == words.simplified(), "The words of each page: " + first.toStdString() + " | " + second.toStdString());
+
+    // A mark made while comments are hidden would vanish at once: all are shown again.
+    require(r.notes->undo(), "Start again.");
+    int shown = 0;
+    QString made;
+    QObject::connect(r.notes.get(), &AnnotationDocument::shownForNew, r.view, [&] { ++shown; });
+    QObject::connect(r.view, &View::commentMade, r.view, [&](const QString& id) { made = id; });
+    r.notes->setShowAll(false);
+    r.view->setTool(View::HighlightTool);
+    r.drag({from, to});
+    waitFor([&] { return r.notes->count() == 2; }, "a mark while comments are hidden");
+    require(r.notes->showAll() && shown == 1, "Comments show again, and the reader is told once.");
+    require(!made.isEmpty() && r.notes->selection().contains(made), "The new mark is named, for its note.");
+
+    // Enter opens the note of the one chosen comment.
+    QString asked;
+    QObject::connect(r.view, &View::noteRequested, r.view, [&](const QString& id) { asked = id; });
+    r.notes->select({made.toStdString()});
+    r.key(Qt::Key_Return);
+    require(asked == made, "Enter opens its note.");
 }
 
 // The small picture of a page is made with what Atlas draws there.

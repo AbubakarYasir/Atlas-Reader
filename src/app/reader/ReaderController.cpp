@@ -595,13 +595,31 @@ void ReaderController::lookAgain(int index) {
     const auto& session = model_.sessions().at(static_cast<std::size_t>(index));
     const auto known = capabilities_.find(session.id);
     if (session.state != atlas::reader::OpenState::ready || known == capabilities_.end() || !known->second.baseline.valid()) return;
+    if (std::exchange(looking_, true)) return; // a drive that is off answers late
     const auto id = session.id;
     const RevisionStamp baseline = known->second.baseline;
     QtConcurrent::run([path = pathToQString(session.source)] { return FileFactsProbe::stamp(path); })
         .then(this, [this, id, baseline](const RevisionStamp& now) {
+            looking_ = false;
             const auto found = capabilities_.find(id);
             // A save of Atlas's own has forgotten the baseline meanwhile.
-            if (found != capabilities_.end() && found->second.baseline == baseline && now != baseline) startCapabilityCheck(id);
+            if (found == capabilities_.end() || found->second.baseline != baseline) return;
+            const QString gone = QStringLiteral("gone");
+            const bool wasGone = found->second.map.contains(gone);
+            if (now.valid() == wasGone) {
+                if (wasGone) found->second.map.remove(gone);
+                else found->second.map.insert(gone, true); // the rest still holds for the pages that are open
+                const auto& sessions = model_.sessions();
+                const auto at = std::ranges::find(sessions, id, &atlas::reader::Session::id);
+                const auto row = this->index(static_cast<int>(at - sessions.begin()));
+                if (at != sessions.end()) emit dataChanged(row, row, {CapabilityRole});
+            }
+            // Once for each change: the check reads the whole file.
+            RevisionStamp& seen = found->second.seen;
+            if (now.valid() && now != (seen.valid() ? seen : baseline)) {
+                seen = now;
+                startCapabilityCheck(id);
+            }
         });
 }
 
@@ -610,6 +628,7 @@ void ReaderController::acceptSavedFile(const QString& path) {
     for (std::size_t row = 0; row < model_.sessions().size(); ++row) {
         const auto& session = model_.sessions().at(row);
         if (normalizedSourceKey(pathToQString(session.source)) != key) continue;
+        capabilities_[session.id].seen = {};
         capabilities_[session.id].baseline = {}; // the next check records the saved revision
         if (!model_.markSaved(session.id)) continue;
         startCapabilityCheck(session.id);
@@ -692,6 +711,12 @@ void ReaderController::markRunning(const QString& stage) const {
     QSettings settings{settingsPath(), QSettings::IniFormat};
     if (stage.isEmpty()) settings.remove(QStringLiteral("running"));
     else settings.setValue(QStringLiteral("running"), stage);
+}
+
+void ReaderController::sessionEnds() {
+    endsWell();
+    if (std::exchange(sessionEnding_, true)) return;
+    emit sessionEndingChanged();
 }
 
 void ReaderController::endsWell() const { markRunning({}); }

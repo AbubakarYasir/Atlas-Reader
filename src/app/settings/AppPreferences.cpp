@@ -164,6 +164,8 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         if (const QString stored = QStringLiteral("autoBookmarks/") + key; settings.contains(stored)) choices.insert(key, settings.value(stored));
     }
     autoBookmarks_ = cleanAutoBookmarks(choices);
+    openNewNotes_ = settings.value(QStringLiteral("openNewNotes"), false).toBool();
+    commentBar_ = settings.value(QStringLiteral("commentBar"), true).toBool();
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
     eraserSize_ = numberIn(settings, QStringLiteral("eraserSize"), 12.0, 2.0, 72.0);
@@ -205,6 +207,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     triedUpdate_ = settings.value(QStringLiteral("triedUpdate")).toString();
     installUpdates_ = settings.value(QStringLiteral("installUpdates"), true).toBool();
     welcomeAgain_ = settings.value(QStringLiteral("welcomeAgain"), false).toBool();
+    askBeforeClose_ = settings.value(QStringLiteral("askBeforeClose"), true).toBool();
     askBeforeSave_ = settings.value(QStringLiteral("askBeforeSave"), true).toBool();
     trustedSites_ = settings.value(QStringLiteral("trustedSites")).toStringList();
     windowPlace_ = settings.value(QStringLiteral("windowPlace")).toRect();
@@ -470,6 +473,13 @@ void AppPreferences::setTriedUpdate(const QString& version) {
     if (version == triedUpdate_) return;
     triedUpdate_ = version;
     save();
+}
+
+void AppPreferences::setAskBeforeClose(bool value) {
+    if (value == askBeforeClose_) return;
+    askBeforeClose_ = value;
+    save();
+    emit questionsChanged();
 }
 
 void AppPreferences::setAskBeforeSave(bool value) {
@@ -922,6 +932,8 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("noteTextSize"), noteTextSize_);
     settings.setValue(QStringLiteral("tidyShapes"), tidyShapes_);
     settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
+    settings.setValue(QStringLiteral("openNewNotes"), openNewNotes_);
+    settings.setValue(QStringLiteral("commentBar"), commentBar_);
     for (auto choice = autoBookmarks_.cbegin(); choice != autoBookmarks_.cend(); ++choice)
         settings.setValue(QStringLiteral("autoBookmarks/") + choice.key(), *choice);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);
@@ -963,6 +975,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("installUpdates"), installUpdates_);
     settings.setValue(QStringLiteral("welcomeAgain"), welcomeAgain_);
     settings.setValue(QStringLiteral("askBeforeSave"), askBeforeSave_);
+    settings.setValue(QStringLiteral("askBeforeClose"), askBeforeClose_);
     settings.setValue(QStringLiteral("trustedSites"), trustedSites_);
 }
 

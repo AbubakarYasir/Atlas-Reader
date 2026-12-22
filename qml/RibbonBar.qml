@@ -643,12 +643,19 @@ Rectangle {
     AtlasMenu {
         id: clipboardMenu
         property bool canPaste: false
+        // As Ctrl+C and Ctrl+X: a chosen comment first, else the words.
+        readonly property bool chosen: ribbon.hub !== null && ribbon.hub.annotations.selection.length > 0
         onAboutToShow: canPaste = ribbon.canComment && ribbon.hub.canPaste()
+        AtlasMenuItem {
+            text: I18n.t("action.cut") + "\tCtrl+X"
+            enabled: ribbon.canComment && clipboardMenu.chosen
+            onTriggered: ribbon.hub.annotations.cutSelected()
+        }
         AtlasMenuItem {
             iconName: "copy"
             text: I18n.t("action.copy") + "\tCtrl+C"
-            enabled: ribbon.hasDocument && ribbon.viewport.hasSelection
-            onTriggered: ribbon.viewport.copySelection()
+            enabled: ribbon.hasDocument && (ribbon.viewport.hasSelection || clipboardMenu.chosen)
+            onTriggered: if (!ribbon.hub || !ribbon.hub.annotations.copySelected()) ribbon.viewport.copySelection()
         }
         AtlasMenuItem {
             text: I18n.t("action.copyJoined")

@@ -82,6 +82,8 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(int noteTextSize READ noteTextSize WRITE setNoteTextSize NOTIFY commentingChanged) // in pixels
     Q_PROPERTY(bool tidyShapes READ tidyShapes WRITE setTidyShapes NOTIFY commentingChanged) // the pencil held still makes a rough shape tidy
     Q_PROPERTY(QVariantMap autoBookmarks READ autoBookmarks WRITE setAutoBookmarks NOTIFY commentingChanged) // the last choices of Auto Create Bookmarks
+    Q_PROPERTY(bool openNewNotes READ openNewNotes WRITE setOpenNewNotes NOTIFY commentingChanged)
+    Q_PROPERTY(bool commentBar READ commentBar WRITE setCommentBar NOTIFY commentingChanged) // the small bar at a chosen comment
     Q_PROPERTY(bool wordsInNote READ wordsInNote WRITE setWordsInNote NOTIFY commentingChanged) // the marked words go into the note
     Q_PROPERTY(bool singleKeys READ singleKeys WRITE setSingleKeys NOTIFY commentingChanged)    // one letter chooses a tool
     Q_PROPERTY(qreal eraserSize READ eraserSize WRITE setEraserSize NOTIFY commentingChanged) // points across
@@ -105,6 +107,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool installUpdates READ installUpdates WRITE setInstallUpdates NOTIFY updatesChanged)
     Q_PROPERTY(bool welcomeAgain READ welcomeAgain WRITE setWelcomeAgain NOTIFY welcomeChanged) // also at the next start
     // Questions the reader does not want again.
+    Q_PROPERTY(bool askBeforeClose READ askBeforeClose WRITE setAskBeforeClose NOTIFY questionsChanged)
     Q_PROPERTY(bool askBeforeSave READ askBeforeSave WRITE setAskBeforeSave NOTIFY questionsChanged)
     Q_PROPERTY(QStringList trustedSites READ trustedSites WRITE setTrustedSites NOTIFY questionsChanged)
     Q_PROPERTY(QDateTime lastUpdateCheck READ lastUpdateCheck NOTIFY updatesChanged)
@@ -225,6 +228,8 @@ public:
     void setInstallUpdates(bool value);
     [[nodiscard]] bool welcomeAgain() const { return welcomeAgain_; }
     void setWelcomeAgain(bool value);
+    [[nodiscard]] bool askBeforeClose() const { return askBeforeClose_; }
+    void setAskBeforeClose(bool value);
     [[nodiscard]] bool askBeforeSave() const { return askBeforeSave_; }
     void setAskBeforeSave(bool value);
     [[nodiscard]] QStringList trustedSites() const { return trustedSites_; }
@@ -258,6 +263,10 @@ public:
     void setTidyShapes(bool tidy) { setCommenting(tidyShapes_, tidy); }
     [[nodiscard]] QVariantMap autoBookmarks() const { return autoBookmarks_; }
     void setAutoBookmarks(const QVariantMap& choices);
+    [[nodiscard]] bool openNewNotes() const { return openNewNotes_; }
+    void setOpenNewNotes(bool open) { setCommenting(openNewNotes_, open); }
+    [[nodiscard]] bool commentBar() const { return commentBar_; }
+    void setCommentBar(bool show) { setCommenting(commentBar_, show); }
     [[nodiscard]] bool wordsInNote() const { return wordsInNote_; }
     void setWordsInNote(bool copy) { setCommenting(wordsInNote_, copy); }
     [[nodiscard]] bool singleKeys() const { return singleKeys_; }
@@ -404,6 +413,8 @@ private:
     int noteTextSize_{14};
     bool tidyShapes_{true};
     bool wordsInNote_{false};
+    bool openNewNotes_{false};
+    bool commentBar_{true};
     QVariantMap autoBookmarks_;
     bool singleKeys_{false};
     qreal eraserSize_{12.0};
@@ -423,6 +434,7 @@ private:
     bool installUpdates_{true};
     bool welcomeAgain_{};
     bool askBeforeSave_{true};
+    bool askBeforeClose_{true};
     QStringList trustedSites_;
     bool persist_{true};
     // The user's own choice while a command line one is in use.

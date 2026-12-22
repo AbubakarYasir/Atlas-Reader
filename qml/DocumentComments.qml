@@ -70,6 +70,8 @@ Item {
     Component.onCompleted: attach()
     Connections { target: hub.bookmarks; function onStatusChanged() { hub.attach() } }
 
+    Connections { target: hub.annotations; function onShownForNew() { hub.say(I18n.t("comments.shownForNew")) } }
+
     // ---- each tool draws with its own style
     function useStyle(name) {
         const style = preferences.toolStyles[name]
@@ -95,6 +97,7 @@ Item {
         function onToolChanged() { hub.useStyle(CommentTools.styleOf(hub.view.tool)) }
         function onMarkedTextReady(texts) { comments.addMarkedText(texts); hub.finishCopy() }
         function onNoteRequested(id) { hub.overlay.openNote(id) }
+        function onCommentMade(id) { if (preferences.openNewNotes && !CommentTools.isTyped(annotations.info(id).kind)) hub.overlay.openNote(id) }
         function onAnnotationMenuRequested(id, x, y) { hub.openMenu(id, hub.view, x, y) }
     }
 

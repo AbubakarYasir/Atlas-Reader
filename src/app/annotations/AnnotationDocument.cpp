@@ -303,6 +303,13 @@ void AnnotationDocument::setShowAll(bool show) {
     emit showAllChanged();
 }
 
+// What is drawn while comments are hidden would vanish as the pen is lifted.
+void AnnotationDocument::showNew() {
+    if (showAll_) return;
+    setShowAll(true);
+    emit shownForNew();
+}
+
 QVariantMap AnnotationDocument::selectionInfo() const {
     std::vector<const Annotation*> found;
     for (const auto& id : selection_) {
@@ -486,7 +493,9 @@ std::string AnnotationDocument::add(Annotation annotation) {
     annotation.id = newId();
     annotation.author = utf8(author_);
     std::string id = annotation.id;
-    return finish(editor_.add(std::move(annotation))) ? id : std::string{};
+    if (!finish(editor_.add(std::move(annotation)))) return {};
+    showNew();
+    return id;
 }
 
 QStringList AnnotationDocument::idsWithText() const {
@@ -516,7 +525,9 @@ std::vector<std::string> AnnotationDocument::addAll(std::vector<Annotation> anno
         a.author = utf8(author_);
         ids.push_back(a.id);
     }
-    return finish(editor_.paste(std::move(annotations), 0, 0)) ? ids : std::vector<std::string>{};
+    if (!finish(editor_.paste(std::move(annotations), 0, 0))) return {};
+    showNew();
+    return ids;
 }
 
 bool AnnotationDocument::removeSelected() { return !selection_.empty() && allowed() && finish(editor_.remove(selection_)); }

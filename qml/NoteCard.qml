@@ -266,20 +266,38 @@ Item {
                         }
                     }
                 }
-                AtlasTextField {   // Enter sends it
+                TextArea {   // Ctrl+Enter sends it, as in the panel
                     id: newReply
                     Layout.fillWidth: true
                     Layout.margins: Theme.xs
                     visible: note.annotations.canEdit && (note.replies.length > 0 || area.text.length > 0)
                     placeholderText: I18n.t("comment.writeReply")
                     Accessible.name: placeholderText
+                    Accessible.description: I18n.t("comment.sendKey")
+                    ContextMenu.menu: AtlasTextMenu { id: replyMenu; editor: newReply }
+                    padding: Theme.sm
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    color: Theme.ink
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.accentText
+                    placeholderTextColor: Theme.muted
+                    background: Rectangle {
+                        radius: Theme.radiusSmall
+                        color: Theme.raised
+                        border.width: newReply.activeFocus ? Theme.fieldFocusLine : 1
+                        border.color: newReply.activeFocus ? Theme.focusRing : Theme.controlBorder
+                    }
                     font.family: I18n.contentFamily(text) || I18n.uiFamily
                     font.pixelSize: preferences.noteTextSize
                     function send() {
                         if (text.trim().length > 0 && note.annotations.reply(note.annotationId, text).length > 0) text = ""
                     }
-                    onAccepted: send()
+                    onCursorRectangleChanged: if (activeFocus) note.reveal(newReply, cursorRectangle)
                     onActiveFocusChanged: if (activeFocus) note.reveal(newReply, Qt.rect(0, 0, width, height))
+                    Keys.onPressed: (event) => {
+                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) { event.accepted = true; send() }
+                    }
                     Keys.onEscapePressed: { note.close(); note.view.forceActiveFocus() }
                 }
             }

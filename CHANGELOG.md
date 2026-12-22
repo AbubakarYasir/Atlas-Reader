@@ -24,6 +24,12 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A problem message stays until you close it; the next message stands above it. "Saving…" stays for as long as the save takes, also when Atlas is waiting to close.
 - Atlas starts in the language of Windows when that is English, Arabic or Urdu, and the Welcome window offers all three.
 - A book that another program holds, an empty file, a damaged PDF and a file that is no PDF each have their own message. All of them were called missing or unreadable.
+- Closing a book whose comments or bookmarks are not in its PDF yet asks whether to save, as other PDF programs do. "Don't show this again" turns the question off, and Preferences → Documents brings it back. Atlas keeps the work either way, and Windows shutting down is never held up by it.
+- When the file of an open book is moved, deleted or its drive is unplugged, Atlas says so within a few seconds and offers Locate.
+- A comment made while comments are hidden shows all of them again. A sign in the status bar says when they are hidden, and the panel says whether the search or the filter left nothing to list.
+- F3 also works after the Find bar was closed, and a search that goes past the last match says so.
+- Enter opens the note of a chosen comment. Ctrl+Enter sends a reply in the note and in the panel alike, and Enter starts a new line. The Clipboard menu copies and cuts chosen comments.
+- Preferences → Commenting can open the note of each new highlight or shape, and hide the small toolbar beside a chosen comment.
 - F1 lists the keyboard shortcuts, F4 brings back the panel you used last, Shift+F4 does the same for Search and Format, and a right-click works on the ribbon and the status bar.
 - Updates come in the background and are installed when you close Atlas. No window opens for them. Preferences → Updates can turn this off or let you choose the moment.
 - Import reads the bookmark files (XML) that Foxit exports, with colours, bold and italic.

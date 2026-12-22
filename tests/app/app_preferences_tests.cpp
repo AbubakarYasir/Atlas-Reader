@@ -119,9 +119,13 @@ int main(int argc, char** argv) {
                         && prefs.skippedUpdate().isEmpty(),
                     "A new profile has seen no welcome and checks for updates every 3 days.");
             prefs.setWelcomeShown(true);
-            require(prefs.installUpdates() && prefs.askBeforeSave() && prefs.trustedSites().isEmpty() && !prefs.welcomeAgain(), "What a new profile asks.");
+            require(prefs.installUpdates() && prefs.askBeforeSave() && prefs.askBeforeClose() && prefs.trustedSites().isEmpty() && !prefs.welcomeAgain(), "What a new profile asks.");
             prefs.setInstallUpdates(false);
             prefs.setAskBeforeSave(false);
+            prefs.setAskBeforeClose(false);
+            require(prefs.commentBar() && !prefs.openNewNotes(), "Comments begin as they always did.");
+            prefs.setCommentBar(false);
+            prefs.setOpenNewNotes(true);
             prefs.trustLink(QStringLiteral("https://Shamela.WS/book/1?x=y"));
             prefs.trustLink(QStringLiteral("https://shamela.ws/other"));
             prefs.trustLink(QStringLiteral("mailto:a@shamela.ws"));
@@ -148,7 +152,7 @@ int main(int argc, char** argv) {
                     "Identity persists exactly as typed.");
             require(!prefs.recheckOnReturn() && prefs.showDocumentStatus(), "Security options persist.");
             require(prefs.navPanel() == QStringLiteral("signatures"), "The Signatures panel stays open across restarts.");
-            require(!prefs.installUpdates() && !prefs.askBeforeSave() && prefs.trustsLink(QStringLiteral("https://shamela.ws/x")), "What is not asked again stays so.");
+            require(!prefs.installUpdates() && !prefs.askBeforeSave() && !prefs.askBeforeClose() && !prefs.commentBar() && prefs.openNewNotes() && prefs.trustsLink(QStringLiteral("https://shamela.ws/x")), "What is not asked again stays so.");
             require(prefs.welcomeShown() && prefs.updateCheckDays() == 7 && prefs.skippedUpdate() == QStringLiteral("2.0.0-beta.3")
                         && prefs.lastUpdateCheck() == QDateTime(QDate(2026, 11, 30), QTime(9, 15), QTimeZone::utc()),
                     "Welcome and update choices persist.");

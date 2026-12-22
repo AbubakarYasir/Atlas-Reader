@@ -28,6 +28,11 @@ TipSurface {
         else
             view.findNext()
     }
+    // F3 with nothing found on the page: the last words again, or the bar to write some.
+    function again() {
+        open(field.text.trim() || (preferences.recentSearches[0] || ""))
+        if (field.text.trim().length > 0) { run(); view.forceActiveFocus() }
+    }
     // F3, Shift+F3 and the arrows. New words in the field are looked for first.
     function step(forward) {
         if (forward || field.text.trim() !== view.searchQuery) run()

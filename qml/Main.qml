@@ -145,6 +145,7 @@ ApplicationWindow {
             if (!saved) root.closeAfterSave = false
             else if (root.closeAfterSave && !readerController.held) root.close()
         }
+        function onCloseCancelled() { root.closeAfterSave = false; updates.stayOpen() }
     }
 
     readonly property bool inReader: readerController.activeIndex >= 0
@@ -300,8 +301,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveCopy(false) }
     Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.readMode = false; AppState.fullScreen = false; titleBar.openSearch() } }
-    Shortcut { sequence: "F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(true) }
-    Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null && root.activeViewport.searchHits.length > 0; onActivated: reader.currentTab.findStep(false) }
+    Shortcut { sequence: "F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
+    Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
     Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
@@ -393,7 +394,7 @@ ApplicationWindow {
             item.openPage(requestedPage)
         }
     }
-    ReaderDialogs { id: readerDialogs; z: 50; onCloseCancelled: root.closeAfterSave = false }
+    ReaderDialogs { id: readerDialogs; z: 50 }
     Binding { target: readerDialogs.notices; property: "busyText"; value: AppState.savesRunning === 0 ? "" : I18n.t(root.closeAfterSave ? "save.thenCloses" : "save.saving") }
 
     // Visual QA (--show): open one surface after startup.
@@ -467,6 +468,8 @@ ApplicationWindow {
             else if (qaShow === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
             else if (qaShow === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
             else if (qaShow === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
+            else if (qaShow === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
+            else if (qaShow === "gone" && reader.currentTab) reader.currentTab.goneQa = true
             else if (qaShow === "email") readerDialogs.confirmLink("mailto:reader@example.org")
             else if (qaShow === "link") readerDialogs.confirmLink("https://example.org/atlas")
             else if (qaShow === "selectall" && root.activeViewport) { root.activeViewport.goToPage(4); root.activeViewport.selectAllOnPage() }
@@ -483,6 +486,12 @@ ApplicationWindow {
     }
     AboutDialog { id: aboutDialog }
     ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }
+    Timer { // the drive may go, or another program may move the open file, while it is read
+        interval: 5000
+        repeat: true
+        running: root.inReader && Qt.application.state === Qt.ApplicationActive
+        onTriggered: if (reader.currentTab) reader.currentTab.lookAgain()
+    }
     Connections { // coming back from another program, which may have changed the open file
         target: Qt.application
         function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive && reader.currentTab) reader.currentTab.lookAgain() }
@@ -685,6 +694,7 @@ ApplicationWindow {
                         visible: root.inReader
                         onLinkConfirmRequested: (url) => readerDialogs.confirmLink(url)
                         onUnstoredCloseRequested: (tab) => readerDialogs.askUnstored(tab)
+                        onSaveCloseRequested: (tab) => readerDialogs.askSave(tab)
                         onToastRequested: (text) => readerDialogs.showToast(text)
                         onCommandRequested: (command) => root.runCommand(command)
                         onProblemReported: (text) => readerDialogs.showProblem(text)

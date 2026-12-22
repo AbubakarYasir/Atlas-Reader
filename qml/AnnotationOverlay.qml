@@ -214,7 +214,7 @@ Item {
             return overlay.view.selectionTurnable ? Qt.rect(f.x, f.y - 26, f.width, f.height + 26) : f
         }
         // An open note has the place beside the mark; its Format pane has the colours.
-        visible: overlay.chosen && !(overlay.info.count === 1 && overlay.isNoteOpen(overlay.annotations.selection[0])) && !overlay.view.drawing && !overlay.view.turning && !typing.active && about.y < overlay.height && about.y + about.height > 0
+        visible: preferences.commentBar && overlay.chosen && !(overlay.info.count === 1 && overlay.isNoteOpen(overlay.annotations.selection[0])) && !overlay.view.drawing && !overlay.view.turning && !typing.active && about.y < overlay.height && about.y + about.height > 0
         onVisibleChanged: if (!visible) showColors = false
         Connections { target: overlay.annotations; function onSelectionChanged() { selectionBar.showColors = false } }
         Accessible.role: Accessible.ToolBar

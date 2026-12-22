@@ -30,11 +30,13 @@ Item {
         trustSite.checked = false
         linkDialog.open()
     }
-    // Closing was asked for while changes could not be stored on this PC.
-    signal closeCancelled()
     function askUnstored(tab) {
         if (unstoredDialog.tabs.indexOf(tab) < 0) unstoredDialog.tabs = unstoredDialog.tabs.concat([tab])
         unstoredDialog.open()
+    }
+    function askSave(tab) {
+        if (saveQuestion.tabs.indexOf(tab) < 0) saveQuestion.tabs = saveQuestion.tabs.concat([tab])
+        saveQuestion.open()
     }
     function showToast(text) { notices.say(text) }
     // Why something did not happen, and what to do. It stays until it is closed.
@@ -60,8 +62,8 @@ Item {
         onClosed: if (dialogs.view) dialogs.view.forceActiveFocus()
         function apply() {
             const value = I18n.number(zoomField.text)
-            if (!(value > 0)) { zoomField.wrong = true; zoomField.forceActiveFocus(); return }
-            if (dialogs.view) dialogs.view.zoom = Math.max(0.05, Math.min(64, value / 100))
+            if (!(value >= 5 && value <= 6400)) { zoomField.wrong = true; zoomField.forceActiveFocus(); return }
+            if (dialogs.view) dialogs.view.zoom = value / 100
             close()
         }
         body: ColumnLayout {
@@ -82,6 +84,16 @@ Item {
                     onAccepted: zoomDialog.apply()
                 }
                 Label { text: "%"; color: Theme.ink }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: zoomField.wrong
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.Wrap
+                color: Theme.danger
+                font.pixelSize: Theme.fontCaption
+                text: I18n.t("zoom.range")
+                onVisibleChanged: if (visible) Accessible.announce(text, Accessible.Polite)
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
@@ -236,8 +248,6 @@ Item {
             tabs = []
             if (answered) return
             readerController.cancelClose()
-            updates.stayOpen()
-            dialogs.closeCancelled()
         }
         AtlasButton {
             id: tryAgain
@@ -255,6 +265,33 @@ Item {
             }
         }
         AtlasButton { text: I18n.t("prefs.cancel"); onClicked: unstoredDialog.close() }
+    }
+
+    // ---- closing a book whose comments or bookmarks are not in its PDF yet
+    MessageWindow {
+        id: saveQuestion
+        property var tabs: []
+        property bool answered: false
+        readonly property var names: tabs.filter(tab => tab).map(tab => tab.sourcePath.split(/[\\/]/).pop())
+        title: I18n.t("save.title")
+        text: names.length === 1 ? I18n.t("close.saveOne", I18n.isolate(names[0]))
+            : I18n.t("close.saveMany") + "\n" + names.slice(0, 6).map(name => I18n.isolate(name)).join("\n") + (names.length > 6 ? "\n…" : "")
+        detail: I18n.t("close.kept")
+        extra: AtlasCheckBox { id: closeNotAgain; Layout.fillWidth: true; text: I18n.t("question.notAgain") }
+        onOpened: { answered = false; closeNotAgain.checked = false; saveFirst.forceActiveFocus(Qt.TabFocusReason) }
+        onClosed: { tabs = []; if (!answered) readerController.cancelClose() }
+        function finish(save) {
+            const books = tabs.filter(tab => tab)
+            const ids = books.map(tab => tab.sessionId)
+            answered = true
+            if (save && books.map(tab => tab.saveToClose()).indexOf(false) >= 0) readerController.cancelClose()
+            if (closeNotAgain.checked) preferences.askBeforeClose = false
+            close()
+            if (!save) for (const id of ids) readerController.letClose(id, true)
+        }
+        AtlasButton { id: saveFirst; kind: "primary"; text: I18n.t("save.action"); onClicked: saveQuestion.finish(true) }
+        AtlasButton { text: I18n.t("close.dontSave"); onClicked: saveQuestion.finish(false) }
+        AtlasButton { text: I18n.t("prefs.cancel"); onClicked: saveQuestion.close() }
     }
 
     Notices { id: notices }

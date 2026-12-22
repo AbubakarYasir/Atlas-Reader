@@ -1110,6 +1110,11 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         switch (event->key()) {
         case Qt::Key_Delete:
         case Qt::Key_Backspace: annotations_->removeSelected(); break;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            used = !ctrl && annotations_->selected().size() == 1;
+            if (used) emit noteRequested(QString::fromStdString(annotations_->selected().front()));
+            break;
         case Qt::Key_Left:
         case Qt::Key_Right:
         case Qt::Key_Up:

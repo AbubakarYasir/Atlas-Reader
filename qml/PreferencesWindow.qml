@@ -61,7 +61,7 @@ ApplicationWindow {
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
-          settings: ["prefs.commenting.keepTool", "prefs.commenting.tidyShapes", "prefs.commenting.wordsInNote", "prefs.commenting.noteTextSize", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
+          settings: ["prefs.commenting.keepTool", "prefs.commenting.tidyShapes", "prefs.commenting.wordsInNote", "prefs.commenting.openNewNotes", "prefs.commenting.bar", "prefs.commenting.noteTextSize", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
           settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
@@ -120,12 +120,15 @@ ApplicationWindow {
         property int updateCheckDays
         property bool installUpdates
         property bool askBeforeSave
+        property bool askBeforeClose
         property var trustedSites: []
         property string identityName
         property string identityOrganization
         property string identityEmail
         property bool keepTool
         property bool wordsInNote
+        property bool commentBar
+        property bool openNewNotes
         property bool tidyShapes
         property int noteTextSize
         property var colorNames: ({})
@@ -166,12 +169,15 @@ ApplicationWindow {
         draft.updateCheckDays = preferences.updateCheckDays
         draft.installUpdates = preferences.installUpdates
         draft.askBeforeSave = preferences.askBeforeSave
+        draft.askBeforeClose = preferences.askBeforeClose
         draft.trustedSites = preferences.trustedSites.slice()
         draft.identityName = preferences.identityName
         draft.identityOrganization = preferences.identityOrganization
         draft.identityEmail = preferences.identityEmail
         draft.keepTool = preferences.keepTool
         draft.wordsInNote = preferences.wordsInNote
+        draft.commentBar = preferences.commentBar
+        draft.openNewNotes = preferences.openNewNotes
         draft.tidyShapes = preferences.tidyShapes
         draft.noteTextSize = preferences.noteTextSize
         draft.colorNames = Object.assign({}, preferences.colorNames)
@@ -213,12 +219,15 @@ ApplicationWindow {
         || draft.updateCheckDays !== preferences.updateCheckDays
         || draft.installUpdates !== preferences.installUpdates
         || draft.askBeforeSave !== preferences.askBeforeSave
+        || draft.askBeforeClose !== preferences.askBeforeClose
         || draft.trustedSites.length !== preferences.trustedSites.length
         || draft.identityName !== preferences.identityName
         || draft.identityOrganization !== preferences.identityOrganization
         || draft.identityEmail !== preferences.identityEmail
         || draft.keepTool !== preferences.keepTool
         || draft.wordsInNote !== preferences.wordsInNote
+        || draft.commentBar !== preferences.commentBar
+        || draft.openNewNotes !== preferences.openNewNotes
         || draft.tidyShapes !== preferences.tidyShapes
         || draft.noteTextSize !== preferences.noteTextSize
         || namesDiffer(draft.colorNames, preferences.colorNames)
@@ -254,12 +263,15 @@ ApplicationWindow {
         preferences.updateCheckDays = draft.updateCheckDays
         preferences.installUpdates = draft.installUpdates
         preferences.askBeforeSave = draft.askBeforeSave
+        preferences.askBeforeClose = draft.askBeforeClose
         preferences.trustedSites = draft.trustedSites
         preferences.identityName = draft.identityName
         preferences.identityOrganization = draft.identityOrganization
         preferences.identityEmail = draft.identityEmail
         preferences.keepTool = draft.keepTool
         preferences.wordsInNote = draft.wordsInNote
+        preferences.commentBar = draft.commentBar
+        preferences.openNewNotes = draft.openNewNotes
         preferences.tidyShapes = draft.tidyShapes
         preferences.noteTextSize = draft.noteTextSize
         preferences.colorNames = draft.colorNames
@@ -486,6 +498,11 @@ ApplicationWindow {
                                         text: I18n.t("prefs.askBeforeSave")
                                         checked: draft.askBeforeSave
                                         onToggled: draft.askBeforeSave = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.askBeforeClose")
+                                        checked: draft.askBeforeClose
+                                        onToggled: draft.askBeforeClose = checked
                                     }
                                 }
                             }
@@ -826,6 +843,16 @@ ApplicationWindow {
                                         text: I18n.t("prefs.commenting.wordsInNote")
                                         checked: draft.wordsInNote
                                         onToggled: draft.wordsInNote = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.openNewNotes")
+                                        checked: draft.openNewNotes
+                                        onToggled: draft.openNewNotes = checked
+                                    }
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.commenting.bar")
+                                        checked: draft.commentBar
+                                        onToggled: draft.commentBar = checked
                                     }
                                     RowLayout {
                                         spacing: Theme.md

@@ -846,6 +846,7 @@ void ReaderViewport::finishCorners() {
     const std::string id = annotations_->add(std::move(shape));
     if (!id.empty()) annotations_->select({id});
     toolDone();
+    if (!id.empty()) emit commentMade(QString::fromStdString(id));
 }
 
 // ---- other words for a mark
@@ -1109,6 +1110,7 @@ void ReaderViewport::finishShape() {
     const std::string id = annotations_->add(*live_);
     if (!id.empty()) annotations_->select({id});
     toolDone();
+    if (!id.empty()) emit commentMade(QString::fromStdString(id));
 }
 
 void ReaderViewport::finishSelecting(bool byLasso) {
@@ -1284,7 +1286,9 @@ bool ReaderViewport::markSelection(int tool) {
     std::vector<std::string> ids = annotations_->addAll(std::move(marks));
     if (ids.empty()) return false;
     clearSelection();
+    const QString made = QString::fromStdString(ids.front());
     annotations_->select(std::move(ids));
+    emit commentMade(made);
     return true;
 }
 

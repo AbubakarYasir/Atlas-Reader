@@ -60,6 +60,22 @@ QJsonObject withoutLinks(QJsonObject dict) {
     return dict;
 }
 
+// qpdf writes AES where a PDF with these settings used the older RC4. The password
+// and the permissions stay; the other way round would be a weaker file.
+QJsonObject withStrongerCipher(QJsonObject preservation) {
+    QJsonObject encrypt = preservation.value(QStringLiteral("encrypt")).toObject();
+    QJsonObject filters = encrypt.value(QStringLiteral("/CF")).toObject();
+    for (const QString& name : filters.keys()) {
+        QJsonObject filter = filters.value(name).toObject();
+        if (filter.value(QStringLiteral("/CFM")).toString() != QStringLiteral("/V2")) continue;
+        filter.insert(QStringLiteral("/CFM"), QStringLiteral("/AESV2"));
+        filters.insert(name, filter);
+    }
+    encrypt.insert(QStringLiteral("/CF"), filters);
+    preservation.insert(QStringLiteral("encrypt"), encrypt);
+    return preservation;
+}
+
 // What a bookmark points to besides other bookmarks. The structure tree (/SE) is
 // compared with the rest of the document.
 QJsonObject objectsBehind(QJsonObject dict) {
@@ -366,6 +382,9 @@ QJsonObject QpdfOutlineWriter::preservationOf(const PdfSourceOutline& source, co
     QJsonObject encrypt = objects.resolve(source.trailer.value(QStringLiteral("/Encrypt"))).toObject();
     if (encrypt.value(QStringLiteral("/V")).toInt(0) <= 1 && encrypt.value(QStringLiteral("/Length")).toInt(40) == 40)
         encrypt.remove(QStringLiteral("/Length"));
+    for (const auto* key : {"/OE", "/UE"}) { // written empty where the PDF had none
+        if (encrypt.value(QLatin1String(key)).toString() == QStringLiteral("u:")) encrypt.remove(QLatin1String(key));
+    }
     preservation.insert(QStringLiteral("encrypt"), normalized(encrypt, pageIndex));
     preservation.insert(QStringLiteral("acroform"), normalized(entry("/AcroForm"), pageIndex));
     preservation.insert(QStringLiteral("names"), normalized(entry("/Names"), pageIndex));
@@ -589,7 +608,7 @@ QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, con
 QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourceOutline& after,
                                   const bookmarks::SavePlan& plan) {
     if (!after.ok) return QStringLiteral("validation");
-    if (after.preservation != before.preservation) return QStringLiteral("preservation");
+    if (after.preservation != before.preservation && after.preservation != withStrongerCipher(before.preservation)) return QStringLiteral("preservation");
     if (after.items.size() != static_cast<qsizetype>(plan.items.size())) return QStringLiteral("outlineDiffers");
 
     QHash<QString, int> beforePages;

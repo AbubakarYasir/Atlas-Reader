@@ -11,6 +11,10 @@ constexpr int kQpdfTimeoutMs = 120000;
 
 } // namespace
 
+QByteArray validUtf8(QByteArray json) {
+    return QUtf8StringView{json}.isValidUtf8() ? json : QString::fromUtf8(json).toUtf8();
+}
+
 Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
     Run result;
     if (!password.isEmpty()) arguments << QStringLiteral("--password-file=-");
@@ -27,7 +31,7 @@ Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files
         return result;
     }
     result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
-    result.output = process.readAllStandardOutput();
+    result.output = validUtf8(process.readAllStandardOutput());
     result.errors = process.readAllStandardError();
     return result;
 }

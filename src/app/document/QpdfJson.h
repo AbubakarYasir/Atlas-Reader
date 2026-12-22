@@ -19,6 +19,11 @@ struct Run final {
     [[nodiscard]] bool readable() const noexcept { return exitCode == 0 || exitCode == 3; }
 };
 
+// qpdf prints the names of images as they are, and a PDF made on an Arabic Windows
+// can name one after a folder in the old code page. Qt reads no JSON with such
+// bytes in it. The objects themselves are not affected: qpdf escapes names there.
+[[nodiscard]] QByteArray validUtf8(QByteArray json);
+
 // The password goes through standard input, never the command line.
 [[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
 

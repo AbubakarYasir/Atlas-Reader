@@ -8,6 +8,8 @@
 #include <QImage>
 #include "app/document/DocumentCapabilityCheck.h"
 #include <QPdfBookmarkModel>
+#include "app/document/QpdfJson.h"
+
 #include <QHash>
 #include <QTemporaryDir>
 #include <QFile>
@@ -63,7 +65,7 @@ public:
     }
     [[nodiscard]] qsizetype size() const { return rest_.size() + kept_.size() + entry_.size() + pending_.size(); }
     // The document without its objects, and the objects kept.
-    [[nodiscard]] QJsonObject rest() const { return QJsonDocument::fromJson(rest_ + pending_).object(); }
+    [[nodiscard]] QJsonObject rest() const { return QJsonDocument::fromJson(qpdfjson::validUtf8(rest_ + pending_)).object(); }
     [[nodiscard]] QJsonObject objects() const { return QJsonDocument::fromJson("{" + kept_ + "}").object(); }
 
 private:

@@ -338,25 +338,34 @@ void requireContentsKept(const QString& before, const QString& after, const QStr
 // Optional: ATLAS_LOCAL_PDFS names a folder of real PDFs, copied before use.
 // Files are numbered: names never reach a log.
 void checkLocalFiles() {
-    int number = 0, kept = 0, refused = 0, large = 0;
+    const bool limited = qEnvironmentVariableIsSet("ATLAS_LOCAL_MAX_MB");
+    const qint64 most = (limited ? qEnvironmentVariableIntValue("ATLAS_LOCAL_MAX_MB") : 8) * 1024LL * 1024;
+    int number = 0, kept = 0, refused = 0, failed = 0, large = 0;
     for (const auto& info : QDir{qEnvironmentVariable("ATLAS_LOCAL_PDFS")}.entryInfoList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name)) {
-        const std::string name = "file " + std::to_string(++number);
-        if (info.size() > 8 * 1024 * 1024) { ++large; continue; }
-        Book book{info.absoluteFilePath()};
-        const auto before = book.editor.all(true).size();
-        const auto mine = everyKind(0);
-        for (auto a : mine) book.add(std::move(a));
-        const auto saved = book.save();
-        if (!saved.ok) {
-            ++refused;
-            std::cout << name << " refused: " << saved.reason.toStdString() << '\n';
-            continue;
+        const std::string name = "file " + std::to_string(++number); // never the book's own name
+        if (info.size() > most) { ++large; continue; }
+        try {
+            Book book{info.absoluteFilePath()};
+            const auto before = book.editor.all(true).size();
+            const auto mine = everyKind(0);
+            for (auto a : mine) book.add(std::move(a));
+            const auto saved = book.save();
+            if (!saved.ok) {
+                ++refused;
+                std::cout << name << " refused: " << saved.reason.toStdString() << std::endl;
+                continue;
+            }
+            requireAllSaved(book, before + mine.size(), name);
+            requireContentsKept(info.absoluteFilePath(), book.pdf, {}, name);
+            ++kept;
+        } catch (const std::exception& error) {
+            ++failed;
+            std::cout << name << " failed: " << error.what() << std::endl;
         }
-        requireAllSaved(book, before + mine.size(), name);
-        requireContentsKept(info.absoluteFilePath(), book.pdf, {}, name);
-        ++kept;
     }
-    std::cout << "local files: " << kept << " saved and unchanged inside, " << refused << " refused, " << large << " too large for this check\n";
+    std::cout << "local files: " << kept << " saved and unchanged inside, " << refused << " refused, " << failed << " failed, "
+              << large << " too large for this check\n";
+    require(failed == 0, "every local file that opens is saved whole");
 }
 
 void checkEveryKind(const QString& source, const QString& password = {}) {
@@ -688,6 +697,48 @@ void checkBookmarkKinds() {
     require(kinds(book.pdf) == expected, "Every bookmark is as it was.");
 }
 
+// A PDF made on an Arabic Windows: an image is named after a folder, in the old
+// code page. qpdf prints that name as it is, and Qt then read nothing at all.
+void checkOldCodePageName() {
+    QTemporaryDir dir;
+    const QString raw = dir.filePath(QStringLiteral("raw.pdf"));
+    const QString pdf = dir.filePath(QStringLiteral("named.pdf"));
+    QFile file{raw};
+    require(file.open(QIODevice::WriteOnly), "write");
+    file.write("%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R/Outlines 5 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n"
+               "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Resources<</XObject<</C:#5C#C8#D3#E3#20#C7#E1 4 0 R>>>>>>endobj\n"
+               "4 0 obj<</Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceGray/Length 1>>stream\nA\nendstream endobj\n"
+               "5 0 obj<</Type/Outlines/First 6 0 R/Last 6 0 R/Count 1>>endobj\n6 0 obj<</Title(One)/Parent 5 0 R/Dest[3 0 R/Fit]>>endobj\n"
+               "trailer<</Root 1 0 R/Size 7>>\n%%EOF\n");
+    file.close();
+    static_cast<void>(QProcess::execute(atlas::app::QpdfInspector::locate(), {raw, pdf}));
+    QPdfDocument document;
+    document.load(pdf);
+    QFile bytes{pdf};
+    require(bytes.open(QIODevice::ReadOnly), "read");
+    require(atlas::app::readOutline(document, bytes.readAll()).size() == 1, "The bookmark is read.");
+    checkEveryKind(pdf);
+}
+
+// qpdf writes AES for the RC4 of such PDFs; the password and permissions stay.
+void checkOldCipher() {
+    QTemporaryDir dir;
+    const QString pdf = dir.filePath(QStringLiteral("rc4.pdf"));
+    require(QProcess::execute(atlas::app::QpdfInspector::locate(),
+                              {QStringLiteral("--allow-weak-crypto"), QStringLiteral("--encrypt"), QString{}, QStringLiteral("owner"),
+                               QStringLiteral("128"), QStringLiteral("--force-V4"), QStringLiteral("--extract=n"), QStringLiteral("--"),
+                               fixture("A020_annotations.pdf"), pdf}) == 0,
+            "qpdf protects the copy");
+    Book book{pdf};
+    for (auto a : everyKind(0)) book.add(std::move(a));
+    const auto before = atlas::app::checkDocumentCapabilities(book.pdf, {}, {});
+    const auto saved = book.save();
+    require(saved.ok, "The protected PDF takes the comments it allows: " + saved.reason.toStdString());
+    const auto after = atlas::app::checkDocumentCapabilities(book.pdf, {}, {});
+    require(!before.assessment.capabilities.canCopyText && !after.assessment.capabilities.canCopyText
+                && after.assessment.capabilities.canEmbedAnnotations, "Its permissions are as they were.");
+}
+
 void checkNumbers() {
     atlas::app::PdfSourceOutline source;
     const QByteArray update = atlas::app::QpdfOutlineWriter::updateDocument(
@@ -715,6 +766,8 @@ int main(int argc, char** argv) {
         checkPacked();
         checkNumbers();
         checkBookmarkKinds();
+        checkOldCodePageName();
+        checkOldCipher();
         checkChanges();
         checkFailures();
         checkCopies();

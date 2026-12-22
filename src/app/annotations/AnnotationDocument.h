@@ -47,6 +47,7 @@ class AnnotationDocument : public QObject {
     Q_PROPERTY(int leftCount READ leftCount NOTIFY changed) // of these, the ones the PDF no longer has
     // Atlas's own whose page may have another number since pages were added or removed.
     Q_PROPERTY(int unplacedCount MEMBER unplaced_ NOTIFY unplacedChanged)
+    Q_PROPERTY(int damagedCount MEMBER damaged_ NOTIFY damagedChanged) // stored ones that cannot be read and are not shown
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
     // What the selection has in common: count, kind and page ("" and -1 when mixed), the
     // keys of its look (AnnotationStyle.h) that all of them have, contents, editable, locked,
@@ -144,6 +145,8 @@ public:
     // A new annotation of Atlas's own; the ID, author and time are filled in.
     // Returns its ID, or "" when it was refused.
     std::string add(annotations::Annotation annotation);
+    // Words written for a comment that is gone by now become a note in its place.
+    void addWords(const annotations::Annotation& where, std::string words);
     // Several new ones as one step. Returns their IDs, none when they were refused.
     std::vector<std::string> addAll(std::vector<annotations::Annotation> annotations);
     bool setText(std::vector<annotations::TextEdit> edits);
@@ -181,6 +184,7 @@ signals:
     void stepped(int page); // undo or redo changed something on this page
     void authorChanged();
     void unplacedChanged();
+    void damagedChanged();
     // error: "", or as in ImportedComments, or why nothing can be added.
     void imported(const QString& error, int added, int already, int leftOut, int simplified, int reviewed);
     void refused(const QString& reason);
@@ -198,6 +202,7 @@ private:
     void store();
     void flush();
     void continueSave();
+    [[nodiscard]] bool isHere(const std::string& id) const; // neither gone nor deleted
     bool allowed(); // says so when a save is why not
     void resolveAll(std::vector<std::string> ids, bool keepAtlas);
     bool pasteList(int page, const std::function<annotations::Point(const annotations::Rect&)>& move);
@@ -221,6 +226,7 @@ private:
     bool notStored_{false};
     bool showAll_{true};
     int unplaced_{0};
+    int damaged_{0};
     QTimer retry_;
     std::vector<std::function<void()>> later_; // see afterSave
     void doLater();

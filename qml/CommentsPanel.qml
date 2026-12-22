@@ -218,6 +218,7 @@ Rectangle {
                         : panel.annotations.notStored ? I18n.t("comment.refused.notStored")
                         : panel.annotations.leftCount > 0 ? I18n.t("comments.left", panel.annotations.leftCount)
                         : panel.annotations.unplacedCount > 0 ? I18n.t("comments.unplaced", panel.annotations.unplacedCount)
+                        : panel.annotations.damagedCount > 0 ? I18n.t("comments.damaged", panel.annotations.damagedCount)
                         : panel.annotations.conflictCount > 0 ? I18n.t("comments.conflicts", panel.annotations.conflictCount)
                         : !panel.annotations.showAll ? I18n.t("comments.hidden") : ""
                 }
@@ -234,9 +235,9 @@ Rectangle {
                     AtlasButton { text: I18n.t("comments.removeAll"); enabled: panel.annotations.editable; onClicked: panel.annotations.resolveLeft(false) }
                 }
                 AtlasButton {
-                    visible: panel.held.length === 0 && panel.annotations.leftCount === 0 && panel.annotations.unplacedCount > 0
+                    visible: panel.held.length === 0 && panel.annotations.leftCount === 0 && panel.annotations.unplacedCount + panel.annotations.damagedCount > 0
                     text: I18n.t("action.close")
-                    onClicked: panel.annotations.unplacedCount = 0
+                    onClicked: if (panel.annotations.unplacedCount > 0) panel.annotations.unplacedCount = 0; else panel.annotations.damagedCount = 0
                 }
             }
         }

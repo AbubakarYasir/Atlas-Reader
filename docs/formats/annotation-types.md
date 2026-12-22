@@ -50,4 +50,4 @@ Atlas shows these and leaves them in the PDF as they are. It changes a comment o
 - Comments that belong to a layer, are marked read-only by the program that made them, or answer something Atlas does not list.
 - A comment without the points or area its type needs.
 
-A comment longer than 64 KB stays in the PDF and is not listed. Links, form fields and pop-up windows are not comments.
+A comment longer than 64 KB stays in the PDF as it is; Atlas lists its beginning and does not change it. Links, form fields and pop-up windows are not comments.

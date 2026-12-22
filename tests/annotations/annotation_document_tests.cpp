@@ -4,6 +4,7 @@
 #include "app/annotations/AnnotationDocument.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "app/storage/SqliteProfile.h"
 
 #include <QGuiApplication>
 #include <QDateTime>
@@ -303,6 +304,72 @@ void checkOlderCopy() {
     settle(document);
 }
 
+// A stored comment that cannot be read any more does not take the others with it.
+void checkDamagedRow() {
+    Book book{"A020_annotations.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    std::string highlight;
+    for (const auto* a : document.editor().all()) {
+        if (a->pdfName == "hl-1") highlight = a->id;
+    }
+    document.select({highlight});
+    require(document.styleSelected({{QStringLiteral("color"), QColor{0, 128, 0}}}), "One of the PDF's is changed.");
+    const std::string broken = document.add(stroke(0.1));
+    const std::string first = document.add(stroke(0.3));
+    const std::string second = document.add(stroke(0.5));
+    settle(document);
+    document.detach();
+    service.waitForIdle();
+    {
+        sqlite3* db = atlas::storage::openProfile(book.profile, 6);
+        atlas::storage::execute(db, ("UPDATE annotations SET geometry = x'00' WHERE annotation_id = '" + broken + "'").c_str());
+        atlas::storage::execute(db, ("UPDATE annotation_pdf_versions SET geometry = x'00' WHERE annotation_id = '" + highlight + "'").c_str());
+        atlas::storage::execute(db, ("UPDATE annotations SET draw_order = (SELECT draw_order FROM annotations WHERE annotation_id = '" + first
+                                     + "') WHERE annotation_id = '" + second + "'").c_str());
+        sqlite3_close_v2(db);
+    }
+    open(document, book);
+    require(document.status() == QStringLiteral("ready") && document.property("damagedCount").toInt() == 1, "It is said once.");
+    require(document.count() == 21 && document.editor().find(broken) == nullptr && document.editor().find(first) != nullptr
+                && document.editor().find(second) != nullptr,
+            "The others are there: " + std::to_string(document.count()));
+    require(document.editor().find(highlight)->state == StorageState::conflict && document.editor().pdfVersion(highlight) != nullptr
+                && document.editor().find(highlight)->color == 0x008000FFu,
+            "What the PDF had is read from it again, and the reader chooses.");
+    require(!document.add(stroke(0.7)).empty(), "Drawing goes on.");
+    settle(document);
+    document.detach();
+    open(document, book);
+    require(document.count() == 22 && document.property("damagedCount").toInt() == 0, "Not a second time.");
+}
+
+// Words finished during a save, for a comment that is gone when it is done.
+void checkWordsDuringSave() {
+    Book book{"A020_annotations.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    std::string note;
+    for (const auto* a : document.editor().all()) {
+        if (a->contents == "first thought") note = a->id;
+    }
+    bool ready = false;
+    document.beginSave([&](std::optional<SaveSnapshot>) { ready = true; });
+    waitFor([&] { return ready; }, "the save");
+    const QString id = QString::fromStdString(note);
+    require(document.setContents(id, QStringLiteral("پہلی بات")) && document.reply(id, QStringLiteral("answer")).isEmpty(), "Both wait.");
+    book.put("A001_simple_text.pdf");
+    document.endSave(true);
+    waitFor([&] { return !document.isSaving() && !document.storing(); }, "after the save");
+    const auto all = document.editor().all();
+    require(all.size() == 2 && all[0]->contents == "پہلی بات" && all[1]->contents == "answer" && all[0]->kind == Kind::note,
+            "The words are kept as notes: " + std::to_string(all.size()));
+}
+
 void checkUnreadPdf() {
     Book book{"A008_password_rc4_40.pdf"};
     AnnotationService service{book.profile};
@@ -329,6 +396,8 @@ int main(int argc, char** argv) {
         checkTwoAtOnce();
         checkConflictKept();
         checkOlderCopy();
+        checkDamagedRow();
+        checkWordsDuringSave();
         checkUnreadPdf();
     } catch (const std::exception& error) {
         std::cerr << "Annotation document test failed: " << error.what() << '\n';

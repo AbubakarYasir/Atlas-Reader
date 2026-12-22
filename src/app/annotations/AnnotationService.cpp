@@ -37,13 +37,29 @@ namespace {
 
 std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
 
+// One damaged row does not take the others along. Returns how many comments are not shown for it.
+std::size_t setDamagedAside(SqliteAnnotationStore& store, const std::string& documentId, StoreSnapshot& snapshot) {
+    std::vector<std::string> rows = snapshot.damaged;
+    std::vector<std::string> versions = snapshot.damagedVersions;
+    std::vector<std::string> samePlace;
+    for (const auto& rejected : AnnotationEditor{documentId}.load(snapshot.stored).rejected) {
+        (rejected.inPdfVersions ? versions : rejected.reason == "duplicateOrder" ? samePlace : rows).push_back(rejected.id);
+    }
+    if (rows.empty() && versions.empty() && samePlace.empty()) return 0;
+    store.setAside(documentId, rows, versions, samePlace);
+    snapshot = store.load(documentId);
+    return rows.size();
+}
+
 AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path, const std::string& documentId,
                               const QString& password) {
     using Status = AnnotationOpenResult::Status;
     AnnotationOpenResult result;
     StoreSnapshot snapshot = store.load(documentId);
+    result.setAside = setDamagedAside(store, documentId, snapshot);
     const std::string revision = fileRevision(path);
-    if (!revision.empty() && snapshot.source.revision == revision) {
+    if (!revision.empty() && snapshot.source.revision == revision
+        && snapshot.source.readerVersion == QpdfAnnotationReader::version) {
         result.stored = std::move(snapshot.stored);
         result.status = Status::ready;
         return result;
@@ -57,7 +73,7 @@ AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path,
     }
     ReconcileResult merged = reconcile(snapshot.stored, pdf.annotations, newId, {snapshot.source.pageCount, pdf.pageCount});
     const auto stored = store.replace(documentId, snapshot.stored.revision,
-                                      {merged.annotations, merged.pdfVersions, {revision, pdf.fileId, pdf.pageCount}, {}});
+                                      {merged.annotations, merged.pdfVersions, {revision, pdf.fileId, pdf.pageCount, QpdfAnnotationReader::version}, {}});
     result.stored = {std::move(merged.annotations), std::move(merged.pdfVersions), revision, stored};
     result.added = merged.added;
     result.updated = merged.updated;

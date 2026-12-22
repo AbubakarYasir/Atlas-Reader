@@ -455,6 +455,7 @@ CREATE TABLE annotation_sets (
     source_revision TEXT NOT NULL DEFAULT '',
     source_file_id TEXT NOT NULL DEFAULT '',
     source_page_count INTEGER NOT NULL DEFAULT 0 CHECK (source_page_count >= 0),
+    reader_version INTEGER NOT NULL DEFAULT 0 CHECK (reader_version >= 0),
     updated_utc_ms INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
 );
 CREATE TABLE annotations (

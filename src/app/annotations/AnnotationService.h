@@ -30,6 +30,7 @@ struct AnnotationOpenResult final {
     QString error; // stable reason with pdfUnread
     annotations::StoredAnnotations stored;
     std::size_t added{}, updated{}, removed{}, returned{}, conflicts{}, left{}, unplaced{}; // since the last reading (ReconcileResult)
+    std::size_t setAside{}; // damaged ones that are not shown
 };
 
 struct AnnotationWriteResult final {

@@ -38,7 +38,7 @@ struct PdfReviewMark final {
 
 struct PdfAnnotations final {
     bool ok{false};
-    QString error;       // stable reason when !ok: "qpdfUnavailable", "unreadable", "pageGeometry"
+    QString error;       // stable reason when !ok: "qpdfUnavailable", "unreadable"
     std::string fileId;  // the permanent half of the trailer's /ID in hex, or empty
     std::uint32_t pageCount{};
     std::vector<annotations::PageFrame> frames; // one for each page
@@ -51,6 +51,8 @@ struct PdfAnnotations final {
 
 class QpdfAnnotationReader final {
 public:
+    // Raised when the reader learns to read more, so books read before are read again.
+    static constexpr std::uint32_t version = 1;
     [[nodiscard]] static PdfAnnotations read(const QString& qpdf, const QString& path, const QString& password);
     // Pure: parses qpdf's output. Tested without qpdf.
     [[nodiscard]] static PdfAnnotations parse(const QByteArray& json);

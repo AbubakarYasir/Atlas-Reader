@@ -53,6 +53,7 @@ struct Objects final {
 
 // What of a page is shown: [left, bottom, right, top] of its crop box, no larger than its
 // media box, as it is drawn. Empty when the page has neither.
+// Never empty: a page without a usable size is shown as a Letter page, as the engine shows it.
 [[nodiscard]] QJsonArray pageBox(const Objects& objects, const QJsonObject& page);
 
 } // namespace atlas::app::qpdfjson

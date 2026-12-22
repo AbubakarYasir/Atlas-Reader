@@ -296,6 +296,7 @@ private:
     std::int64_t nextOrder_{};
     std::vector<Entry> undo_;
     std::vector<Entry> redo_;
+    std::vector<Entry> givenUp_; // what could be redone before the last change, for takeBack
     std::optional<Gesture> gesture_;
     std::int64_t revision_{};
     std::uint64_t sequence_{};  // last one given out

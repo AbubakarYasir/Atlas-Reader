@@ -181,28 +181,38 @@ struct SqliteAnnotationStore::Impl final {
         return revision(documentId);
     }
 
-    [[nodiscard]] std::vector<Annotation> live(std::string_view documentId) const {
+    [[nodiscard]] std::vector<Annotation> live(std::string_view documentId, std::vector<std::string>* damaged = nullptr) const {
         Statement statement{db, (std::string{"SELECT "} + sharedColumns + ", storage_state FROM annotations "
                                  "WHERE document_id = ?1 AND deleted_utc_ms IS NULL ORDER BY page_index, draw_order")
                                     .c_str()};
         statement.text(1, documentId);
         std::vector<Annotation> result;
         while (statement.row()) {
-            result.push_back(readShared(statement));
-            result.back().state = storedState(statement.string(sharedColumnCount));
+            try {
+                Annotation a = readShared(statement);
+                a.state = storedState(statement.string(sharedColumnCount));
+                result.push_back(std::move(a));
+            } catch (const std::exception&) {
+                if (damaged == nullptr) throw;
+                damaged->push_back(statement.string(1));
+            }
         }
         return result;
     }
 
-    [[nodiscard]] std::vector<Annotation> pdfVersions(std::string_view documentId) const {
+    [[nodiscard]] std::vector<Annotation> pdfVersions(std::string_view documentId, std::vector<std::string>& damaged) const {
         Statement statement{db, (std::string{"SELECT "} + sharedColumns +
                                  " FROM annotation_pdf_versions WHERE document_id = ?1 ORDER BY annotation_id")
                                     .c_str()};
         statement.text(1, documentId);
         std::vector<Annotation> result;
         while (statement.row()) {
-            result.push_back(readShared(statement));
-            result.back().state = StorageState::embedded;
+            try {
+                result.push_back(readShared(statement));
+                result.back().state = StorageState::embedded;
+            } catch (const std::exception&) {
+                damaged.push_back(statement.string(1));
+            }
         }
         return result;
     }
@@ -328,17 +338,17 @@ StoreSnapshot SqliteAnnotationStore::load(std::string_view documentId) const {
     try {
         StoreSnapshot snapshot;
         {
-            Statement set{impl_->db, "SELECT revision, source_revision, source_file_id, source_page_count "
+            Statement set{impl_->db, "SELECT revision, source_revision, source_file_id, source_page_count, reader_version "
                                      "FROM annotation_sets WHERE document_id = ?1"};
             set.text(1, documentId);
             if (set.row()) {
                 snapshot.stored.revision = set.int64(0);
-                snapshot.source = {set.string(1), set.string(2), unsigned32(set.int64(3))};
+                snapshot.source = {set.string(1), set.string(2), unsigned32(set.int64(3)), unsigned32(set.int64(4))};
                 snapshot.stored.sourceRevision = snapshot.source.revision;
             }
         }
-        snapshot.stored.annotations = impl_->live(documentId);
-        snapshot.stored.pdfVersions = impl_->pdfVersions(documentId);
+        snapshot.stored.annotations = impl_->live(documentId, &snapshot.damaged);
+        snapshot.stored.pdfVersions = impl_->pdfVersions(documentId, snapshot.damagedVersions);
         execute(impl_->db, "COMMIT");
         return snapshot;
     } catch (...) {
@@ -468,17 +478,44 @@ std::int64_t SqliteAnnotationStore::replace(std::string_view documentId, std::in
             if (kept.at(version.id)->state != StorageState::embedded) rows.writeVersion(version);
         }
         Statement source{impl_->db, "UPDATE annotation_sets SET source_revision = ?2, source_file_id = ?3, "
-                                    "source_page_count = ?4 WHERE document_id = ?1"};
+                                    "source_page_count = ?4, reader_version = ?5 WHERE document_id = ?1"};
         source.text(1, documentId);
         source.text(2, commit.source.revision);
         source.text(3, commit.source.fileId);
         source.integer(4, commit.source.pageCount);
+        source.integer(5, commit.source.readerVersion);
         source.run();
         revision = impl_->bumpRevision(documentId);
     }
     impl_->step("replace:beforeCommit");
     transaction.commit();
     return revision;
+}
+
+void SqliteAnnotationStore::setAside(std::string_view documentId, const std::vector<std::string>& rows,
+                                     const std::vector<std::string>& versions, const std::vector<std::string>& samePlace) {
+    std::lock_guard lock{impl_->mutex};
+    Transaction transaction{impl_->db};
+    const auto each = [&](const char* sql, const std::vector<std::string>& ids) {
+        Statement statement{impl_->db, sql};
+        for (const std::string& id : ids) {
+            statement.reset();
+            statement.text(1, documentId);
+            statement.text(2, id);
+            statement.run();
+        }
+    };
+    each("UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 WHERE document_id = ?1 AND annotation_id = ?2", rows);
+    each("DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2", versions);
+    each("UPDATE annotations SET draw_order = (SELECT max(draw_order) + 1 FROM annotations WHERE document_id = ?1) "
+         "WHERE document_id = ?1 AND annotation_id = ?2", samePlace);
+    {
+        Statement again{impl_->db, "UPDATE annotation_sets SET source_revision = '' WHERE document_id = ?1"};
+        again.text(1, documentId);
+        again.run();
+    }
+    static_cast<void>(impl_->bumpRevision(documentId));
+    transaction.commit();
 }
 
 std::vector<std::string> SqliteAnnotationStore::documentsWithLocalWork() const {

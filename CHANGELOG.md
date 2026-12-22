@@ -28,6 +28,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - An interrupted save can be repaired after the book was moved.
 - When an older copy of a PDF comes back, the comments you had saved are kept and Atlas asks what to do with them. Before, they disappeared.
 - Comments stay on their page when another program adds or removes pages.
+- One damaged comment, or one page without a size, no longer hides all the other comments of a book.
+- A very long comment made in another program is listed by its beginning. Before, nothing told you it was there.
+- Words you finish while a save is running are kept as a note when their comment is gone afterwards.
+- Giving up a drag no longer takes away what you could redo.
+- Saving a flattened copy says that hidden comments are left out.
 - A reply whose comment was deleted in another program no longer stops every save. It becomes a note.
 - Deleting or changing a comment that two pages share works, and only on the page you chose.
 - Comments wait while an interrupted save is being settled, so none are lost when the original is restored.

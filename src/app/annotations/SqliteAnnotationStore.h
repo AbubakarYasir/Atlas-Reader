@@ -27,12 +27,15 @@ struct SourceStamp final {
     std::string revision;
     std::string fileId; // the PDF's own permanent /ID, empty when it has none
     std::uint32_t pageCount{};
+    std::uint32_t readerVersion{}; // of the reader that read it
     friend bool operator==(const SourceStamp&, const SourceStamp&) = default;
 };
 
 struct StoreSnapshot final {
     StoredAnnotations stored; // revision 0: nothing stored yet for this document
     SourceStamp source;       // empty revision: the PDF has not been read yet
+    std::vector<std::string> damaged;         // rows that cannot be read, left out here
+    std::vector<std::string> damagedVersions; // the same, of what the PDF had
 };
 
 // Everything the store must hold after reading the PDF or after a verified save.
@@ -72,6 +75,11 @@ public:
     std::int64_t apply(std::string_view documentId, std::int64_t expectedRevision, const AnnotationChange& change);
     // Puts a reconciled or saved set in place of the stored one.
     std::int64_t replace(std::string_view documentId, std::int64_t expectedRevision, const ReplaceCommit& commit);
+
+    // Damaged rows stay in the profile but no longer count, so the others can be used.
+    // Comments that share a place get one of their own. The PDF is read again after this.
+    void setAside(std::string_view documentId, const std::vector<std::string>& rows,
+                  const std::vector<std::string>& versions, const std::vector<std::string>& samePlace);
 
     // Documents with work that is only in Atlas.
     [[nodiscard]] std::vector<std::string> documentsWithLocalWork() const;

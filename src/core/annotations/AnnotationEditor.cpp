@@ -174,6 +174,7 @@ LoadResult AnnotationEditor::load(StoredAnnotations stored) {
     revision_ = stored.revision;
     undo_.clear();
     redo_.clear();
+    givenUp_.clear();
     gesture_.reset();
     confirmed_ = sequence_; // a late answer for an earlier write no longer counts
     unstored_.clear();
@@ -328,7 +329,7 @@ EditResult AnnotationEditor::commit(Entry entry) {
     entry.stamp = nextEditStamp();
     undo_.push_back(std::move(entry));
     if (undo_.size() > maxHistory) undo_.erase(undo_.begin());
-    redo_.clear();
+    givenUp_ = std::exchange(redo_, {});
     return result;
 }
 
@@ -1018,7 +1019,7 @@ EditResult AnnotationEditor::undo() {
 
 EditResult AnnotationEditor::takeBack() {
     EditResult result = undo();
-    if (result.ok) redo_.pop_back();
+    if (result.ok) redo_ = std::exchange(givenUp_, {});
     return result;
 }
 

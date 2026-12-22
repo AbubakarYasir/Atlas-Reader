@@ -145,6 +145,29 @@ void checkReviewMarks() {
     require(second == Review{"completed", "Omar", "", false, "", ""}, "Without a date, and what programs keep for themselves is no status.");
 }
 
+// One page without a size, or one very long comment, does not hide the rest.
+void checkOddPages() {
+    const auto page = [](const QJsonValue& box, const char* note) {
+        QJsonObject dict{{"/Annots", QJsonArray{note}}};
+        if (!box.isUndefined()) dict.insert(QStringLiteral("/MediaBox"), box);
+        return QJsonObject{{"value", dict}};
+    };
+    const auto note = [](const QString& words) {
+        return QJsonObject{{"value", QJsonObject{{"/Subtype", "/Text"}, {"/Rect", QJsonArray{306, 396, 326, 416}}, {"/Contents", "u:" + words}}}};
+    };
+    const QJsonObject objects{{"obj:1 0 R", page(QJsonValue::Undefined, "4 0 R")}, {"obj:2 0 R", page(QJsonArray{0, 0, 0, 0}, "5 0 R")},
+                              {"obj:3 0 R", page(QJsonArray{0, 0, 612, 792}, "6 0 R")},
+                              {"obj:4 0 R", note("first")}, {"obj:5 0 R", note("second")}, {"obj:6 0 R", note(QString(70000, QChar(0x0639)))}};
+    const QJsonArray pages{QJsonObject{{"object", "1 0 R"}}, QJsonObject{{"object", "2 0 R"}}, QJsonObject{{"object", "3 0 R"}}};
+    const auto pdf = QpdfAnnotationReader::parse(QJsonObject{{"pages", pages}, {"qpdf", QJsonArray{QJsonObject{}, objects}}});
+    require(pdf.ok && pdf.annotations.size() == 3, "Every page is read.");
+    require(near(byRef(pdf, "4").rect.left, 0.5) && near(byRef(pdf, "5").rect.bottom, 0.5), "A page without a size is a Letter page.");
+    const Annotation& book = byRef(pdf, "6");
+    require(book.contents.size() <= AnnotationEditor::maxContentsBytes && book.contents.ends_with("\u0639\u2026") && !book.editable
+                && book.kind == Kind::other,
+            "The beginning of a very long comment is listed, and it cannot be changed.");
+}
+
 void checkOtherFiles(const QString& qpdf) {
     const auto file = [](const char* name) { return QStringLiteral(ATLAS_FIXTURE_DIR "/") + QString::fromLatin1(name); };
     const auto links = QpdfAnnotationReader::read(qpdf, file("A003_outlines_links.pdf"), {});
@@ -165,6 +188,7 @@ int main(int argc, char** argv) {
     try {
         checkDates();
         checkReviewMarks();
+        checkOddPages();
         for (const auto* bad : {"", "{}", "[]", "{\"qpdf\":[{},{}]", "{\"qpdf\":[1]}"}) {
             require(!QpdfAnnotationReader::parse(bad).ok, "Damaged output is refused.");
         }

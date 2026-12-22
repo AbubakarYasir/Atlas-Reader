@@ -175,8 +175,14 @@ public:
 
         a.id = "check"; // validate() wants one; the caller gives the real ID
         const bool tooLong = a.contents.size() > AnnotationEditor::maxContentsBytes;
-        if (tooLong) return std::nullopt; // cannot be kept whole, so it stays only in the PDF
-        if (a.kind == Kind::other || !validate(a).empty()) {
+        if (tooLong) { // its beginning is shown; the whole of it stays in the PDF, untouched
+            constexpr std::string_view more = "\u2026";
+            std::size_t end = AnnotationEditor::maxContentsBytes - more.size();
+            while (end > 0 && (static_cast<unsigned char>(a.contents[end]) & 0xC0) == 0x80) --end;
+            a.contents.resize(end);
+            a.contents += more;
+        }
+        if (tooLong || a.kind == Kind::other || !validate(a).empty()) {
             // Not a shape Atlas can hold: a read-only place on the page.
             a.kind = Kind::other;
             a.notDrawn = false; // Atlas has nothing to draw it with
@@ -573,16 +579,10 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         const QJsonArray entries = objects.resolve(dict.value(QStringLiteral("/Annots"))).toArray();
         const QJsonArray box = qpdfjson::pageBox(objects, dict);
         PageFrame frame;
-        const bool usable = !box.isEmpty();
-        if (usable) frame.box = {box.at(0).toDouble(), box.at(1).toDouble(), box.at(2).toDouble(), box.at(3).toDouble()};
+        frame.box = {box.at(0).toDouble(), box.at(1).toDouble(), box.at(2).toDouble(), box.at(3).toDouble()};
         frame.rotate = inherited(objects, dict, QStringLiteral("/Rotate")).toInt(0);
-        out.frames.push_back(usable ? frame : PageFrame{});
+        out.frames.push_back(frame);
         if (entries.isEmpty()) continue;
-        if (!usable) {
-            out.error = QStringLiteral("pageGeometry");
-            out.annotations.clear();
-            return out;
-        }
         const PageReader reader{objects, page, frame};
         for (qsizetype i = 0; i < entries.size(); ++i) {
             if (auto mark = reader.reviewMark(entries.at(i))) out.reviewMarks.push_back(std::move(*mark));

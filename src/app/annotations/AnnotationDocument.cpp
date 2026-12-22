@@ -146,6 +146,7 @@ void AnnotationDocument::detach() {
     setStatus(QStringLiteral("none"));
     if (!pages.isEmpty()) emit pagesChanged(pages);
     setProperty("unplacedCount", 0);
+    setProperty("damagedCount", 0);
     emit changed();
 }
 
@@ -199,6 +200,7 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
         emit pdfFollowed(static_cast<int>(result.added), static_cast<int>(result.updated + result.returned),
                          static_cast<int>(result.removed), static_cast<int>(result.conflicts), static_cast<int>(result.left));
     }
+    if (result.setAside > 0) setProperty("damagedCount", static_cast<int>(result.setAside));
     if (result.unplaced > 0) setProperty("unplacedCount", static_cast<int>(result.unplaced));
     doLater();
     if (later_.empty() && !editor_.hasUnstored()) setNotStored(false);
@@ -221,10 +223,7 @@ bool AnnotationDocument::finish(const EditResult& result) {
     for (const auto& id : result.ids) {
         if (const Annotation* a = editor_.find(id)) pageOf_.insert_or_assign(id, static_cast<int>(a->page));
     }
-    const auto gone = [this](const std::string& id) {
-        const Annotation* a = editor_.find(id);
-        return a == nullptr || a->state == StorageState::locallyHidden;
-    };
+    const auto gone = [this](const std::string& id) { return !isHere(id); };
     if (std::erase_if(selection_, gone) > 0) emit selectionChanged();
     emit pagesChanged(pagesOf(result.ids));
     emit historyChanged();
@@ -375,7 +374,12 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
 }
 
 bool AnnotationDocument::setContents(const QString& id, const QString& text) {
-    if (afterSave([this, id, text] { setContents(id, text); })) return true;
+    if (const Annotation* a = editor_.find(utf8(id)); a != nullptr && isSaving()) {
+        return afterSave([this, id, text, before = *a] {
+            if (isHere(before.id)) setContents(id, text);
+            else if (utf8(text) != before.contents) addWords(before, utf8(text));
+        });
+    }
     return allowed() && finish(editor_.setContents(utf8(id), utf8(text)));
 }
 
@@ -388,12 +392,33 @@ bool AnnotationDocument::setDetails(const QVariantMap& changes) {
 }
 
 bool AnnotationDocument::setText(std::vector<TextEdit> edits) {
-    if (afterSave([this, edits] { setText(edits); })) return true;
+    if (isSaving()) {
+        // Another program may have taken a comment out before the save. Its words are kept as a note.
+        std::vector<Annotation> about;
+        for (const TextEdit& edit : edits) {
+            if (const Annotation* a = editor_.find(edit.id)) about.push_back(*a);
+        }
+        return afterSave([this, edits, about] {
+            auto left = edits;
+            std::erase_if(left, [&](const TextEdit& edit) {
+                if (isHere(edit.id)) return false;
+                const auto before = std::ranges::find(about, edit.id, &Annotation::id);
+                if (before != about.end() && before->contents != edit.contents) addWords(*before, edit.contents);
+                return true;
+            });
+            if (!left.empty()) setText(std::move(left));
+        });
+    }
     return allowed() && finish(editor_.setText(edits));
 }
 
 bool AnnotationDocument::setQuads(const std::string& id, std::vector<Quad> quads) {
     return allowed() && finish(editor_.setQuads(id, std::move(quads)));
+}
+
+bool AnnotationDocument::isHere(const std::string& id) const {
+    const Annotation* a = editor_.find(id);
+    return a != nullptr && a->state != StorageState::locallyHidden;
 }
 
 bool AnnotationDocument::afterSave(std::function<void()> edit) {
@@ -409,20 +434,32 @@ void AnnotationDocument::doLater() {
     emit storedChanged();
 }
 
-QString AnnotationDocument::reply(const QString& id, const QString& text) {
-    if (afterSave([this, id, text] { reply(id, text); })) return {};
-    const Annotation* parent = editor_.find(utf8(id));
-    if (parent == nullptr || text.trimmed().isEmpty()) return {};
-    Annotation answer;
-    answer.kind = Kind::note;
-    answer.page = parent->page;
-    answer.color = parent->color;
-    // Other programs place a reply where its parent is.
-    const Rect at = bounds(*parent);
+// Other programs place a reply where its parent is.
+static Annotation noteAt(const Annotation& where, std::string words) {
+    Annotation note;
+    note.kind = Kind::note;
+    note.page = where.page;
+    note.color = where.color;
+    const Rect at = bounds(where);
     const double left = std::clamp(at.left, 0.0, 0.96);
     const double top = std::clamp(at.top, 0.0, 0.96);
-    answer.rect = {left, top, left + 0.03, top + 0.03};
-    answer.contents = utf8(text);
+    note.rect = {left, top, left + 0.03, top + 0.03};
+    note.contents = std::move(words);
+    return note;
+}
+
+void AnnotationDocument::addWords(const Annotation& where, std::string words) {
+    if (!words.empty()) static_cast<void>(add(noteAt(where, std::move(words))));
+}
+
+QString AnnotationDocument::reply(const QString& id, const QString& text) {
+    const Annotation* parent = editor_.find(utf8(id));
+    if (parent != nullptr && afterSave([this, id, text, about = *parent] {
+            if (isHere(about.id)) reply(id, text);
+            else addWords(about, utf8(text));
+        })) return {};
+    if (parent == nullptr || text.trimmed().isEmpty()) return {};
+    Annotation answer = noteAt(*parent, utf8(text));
     answer.replyTo = parent->id;
     return QString::fromStdString(add(std::move(answer)));
 }

@@ -830,6 +830,12 @@ void checkTakeBackAndCopies() {
     require(editor.load(stored({mark})).ok, "Loads.");
     require(editor.translate(Ids{"pdf"}, 0.1, 0).ok && editor.takeBack().ok, "A drag that is given up.");
     require(near(editor.find("pdf")->rect.left, 0.1) && !editor.canUndo() && !editor.canRedo(), "It leaves no step behind.");
+    require(editor.translate(Ids{"pdf"}, 0.1, 0).ok && editor.undo().ok && editor.canRedo(), "A move that was undone.");
+    require(editor.translate(Ids{"pdf"}, 0, 0.1).ok && editor.takeBack().ok && editor.canRedo() && editor.redo().ok
+                && near(editor.find("pdf")->rect.left, 0.2) && near(editor.find("pdf")->rect.top, 0.1) && editor.undo().ok,
+            "A drag that is given up takes no redo away.");
+    require(editor.translate(Ids{"pdf"}, 0, 0.1).ok && !editor.canRedo() && editor.undo().ok && editor.redo().ok && editor.undo().ok, "A real one does.");
+    require(editor.load(stored({mark})).ok, "Loads again.");
     require(editor.duplicate(Ids{"pdf"}, Ids{"copy"}, 0.05, 0.05).ok, "A copy.");
     const Annotation* copy = editor.find("copy");
     require(editor.setStatus(Ids{"pdf"}, "accepted", "Omar").ok && editor.duplicate(Ids{"pdf"}, Ids{"second"}, 0.05, 0.05).ok

@@ -33,7 +33,7 @@ CheckBox {
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
         radius: Theme.radiusSmall
-        opacity: control.enabled ? 1 : 0.4
+        opacity: control.enabled ? 1 : Theme.greyed
         color: control.checked ? (control.down ? Qt.darker(Theme.accent, 1.15) : Theme.accent)
             : control.down ? Theme.pressed : Theme.raised
         border.width: control.visualFocus ? 2 : 1

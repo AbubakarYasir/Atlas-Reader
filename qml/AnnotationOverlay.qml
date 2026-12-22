@@ -372,7 +372,7 @@ Item {
                         anchors.centerIn: parent
                         width: 14; height: 14; radius: 7
                         color: dot.modelData
-                        opacity: dot.enabled ? 1 : 0.4
+                        opacity: dot.enabled ? 1 : Theme.greyed
                         border.width: 1
                         border.color: Qt.alpha(Theme.ink, 0.35)
                     }

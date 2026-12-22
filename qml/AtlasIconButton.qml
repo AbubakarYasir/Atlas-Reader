@@ -50,7 +50,7 @@ Button {
         sourceSize.width: control.iconSize
         sourceSize.height: control.iconSize
         fillMode: Image.Pad
-        color: !control.enabled ? Qt.alpha(control.iconColor, 0.38)
+        color: !control.enabled ? Qt.alpha(control.iconColor, Theme.greyed)
             : control.on ? Theme.accent : control.iconColor
         mirror: control.mirrored && (control.mirrorIcon || Theme.turnsRound(control.iconName))
     }

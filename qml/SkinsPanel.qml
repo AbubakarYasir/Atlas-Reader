@@ -91,7 +91,7 @@ ColumnLayout {
                         background: Rectangle {
                             radius: width / 2
                             color: Theme.themeColors[swatch.index]
-                            opacity: swatch.enabled ? 1 : 0.35
+                            opacity: swatch.enabled ? 1 : Theme.greyed
                             // As in Foxit, a white tick marks the chosen colour; an ink
                             // border was invisible on the near-black default.
                             IconImage {

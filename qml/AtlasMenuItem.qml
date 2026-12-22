@@ -38,7 +38,7 @@ MenuItem {
     implicitWidth: Math.max(Theme.menuMinimumWidth, implicitContentWidth + leftPadding + rightPadding)
 
     contentItem: Item {
-        opacity: control.enabled ? 1 : 0.38
+        opacity: control.enabled ? 1 : Theme.greyed
         implicitWidth: control.checkColumn + labelText.implicitWidth + control.arrowColumn
             + (keysText.text.length > 0 ? Theme.xxl + keysText.implicitWidth : 0)
         implicitHeight: Math.max(labelText.implicitHeight, keysText.implicitHeight)
@@ -71,7 +71,7 @@ MenuItem {
         x: control.mirrored ? control.width - width - Theme.xs : Theme.xs
         y: (control.height - height) / 2
         visible: marked || control.iconName.length > 0
-        opacity: control.enabled ? 1 : 0.38
+        opacity: control.enabled ? 1 : Theme.greyed
         radius: Theme.radiusSmall
         color: marked && !Theme.highContrast ? (Theme.dark ? Theme.menuLine : Theme.pressed) : "transparent"
         IconImage {

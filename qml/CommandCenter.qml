@@ -417,7 +417,7 @@ Item {
                             source: Theme.icon(row.modelData.icon)
                             mirror: I18n.rtl && Theme.turnsRound(row.modelData.icon)
                             sourceSize.width: 16; sourceSize.height: 16
-                            color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+                            color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -428,7 +428,7 @@ Item {
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignLeft
-                                color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+                                color: row.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
                                 font.family: I18n.contentFamily(row.modelData.title) || I18n.uiFamily
                                 font.pixelSize: Theme.fontBody
                             }

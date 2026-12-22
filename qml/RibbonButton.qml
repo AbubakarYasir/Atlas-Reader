@@ -118,7 +118,7 @@ AbstractButton {
             mirror: control.mirrored && Theme.turnsRound(control.iconName)
             sourceSize.width: 30
             sourceSize.height: 30
-            color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+            color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
         }
         Rectangle {
             visible: control.swatch.a > 0 && control.enabled
@@ -143,7 +143,7 @@ AbstractButton {
                     text: control.lines[0]
                     font.family: I18n.uiFamily
                     font.pixelSize: Theme.fontCaption
-                    color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+                    color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
                 }
                 MenuCaret {
                     visible: control.hasMenu && control.lines[1].length === 0

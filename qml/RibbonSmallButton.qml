@@ -48,7 +48,7 @@ AbstractButton {
             mirror: control.mirrored && Theme.turnsRound(control.iconName)
             sourceSize.width: 20
             sourceSize.height: 20
-            color: !control.enabled ? Qt.alpha(Theme.ink, 0.38) : control.on ? Theme.accent : Theme.ink
+            color: !control.enabled ? Qt.alpha(Theme.ink, Theme.greyed) : control.on ? Theme.accent : Theme.ink
         }
     }
 }

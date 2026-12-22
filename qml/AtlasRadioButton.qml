@@ -30,7 +30,7 @@ RadioButton {
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
         radius: width / 2
-        opacity: control.enabled ? 1 : 0.4
+        opacity: control.enabled ? 1 : Theme.greyed
         color: control.down ? Theme.pressed : Theme.raised
         border.width: control.visualFocus ? 2 : 1
         border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent

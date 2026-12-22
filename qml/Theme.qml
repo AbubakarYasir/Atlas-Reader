@@ -27,6 +27,10 @@ QtObject {
     readonly property bool highContrast: qaHighContrast || Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
     readonly property SystemPalette contrastPalette: SystemPalette { colorGroup: SystemPalette.Active }
 
+    // How much is left of a control that cannot be used now. Contrast themes have a
+    // clear grey for it, so there it stays readable.
+    readonly property real greyed: highContrast ? 0.66 : 0.38
+
     // ---- colour (§4.1). Neutral roles use Foxit's measured skin values
     // (FOXIT_PARITY §2); the accent is Atlas's own. Contrast in DESIGN.md.
     readonly property color canvas: highContrast ? contrastPalette.window : dark ? (dereksol ? "#0b1014" : "#242424") : "#f0f1f5"        // content background

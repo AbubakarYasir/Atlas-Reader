@@ -38,7 +38,7 @@ Button {
     icon.color: contentColor
 
     readonly property color contentColor: !enabled
-        ? (Theme.highContrast ? Theme.ink : Qt.alpha(Theme.ink, 0.38))
+        ? Qt.alpha(Theme.ink, Theme.greyed)
         : kind === "primary" && !outlined ? Theme.accentText
         : kind === "danger" ? Theme.danger
         : Theme.ink
@@ -84,7 +84,7 @@ Button {
         implicitHeight: control.implicitHeight
         radius: Theme.radiusControl
         color: {
-            if (!control.enabled) return control.kind === "primary" && !control.outlined ? Qt.alpha(Theme.accent, 0.35) : "transparent"
+            if (!control.enabled) return control.kind === "primary" && !control.outlined && !Theme.highContrast ? Qt.alpha(Theme.accent, 0.35) : "transparent"
             if (control.kind === "primary" && !control.outlined) return control.down ? Qt.darker(Theme.accent, 1.12) : control.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
             if (control.kind === "danger") return control.down ? Theme.pressed : control.hovered ? Theme.dangerSoft : "transparent"
             if (control.down) return Theme.pressed

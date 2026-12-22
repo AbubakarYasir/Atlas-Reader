@@ -33,8 +33,10 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -100,6 +102,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged) // in searchHits
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(qreal searchProgress READ searchProgress NOTIFY searchChanged)
+    Q_PROPERTY(bool markingHits READ markingHits NOTIFY searchChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchChanged)
     // The PDF allows copying text and pictures out of it (its own permission).
     Q_PROPERTY(bool glides MEMBER glides_) // the page moves on after a quick pull of the Hand
@@ -283,6 +286,7 @@ public:
     void setHighlightAllHits(bool all);
     [[nodiscard]] QVariantList searchHits() const { return searchHits_; }
     [[nodiscard]] bool searchFull() const { return searchHits_.size() >= DocumentTextWorker::kMostHits; }
+    [[nodiscard]] bool markingHits() const { return !markSpots_.empty(); }
     [[nodiscard]] QVariantList searchResults() const { return searchExtras_ + searchHits_; }
     [[nodiscard]] int searchIndex() const { return searchIndex_; }
     [[nodiscard]] bool searching() const { return searching_; }
@@ -325,7 +329,8 @@ public:
     // A page's own frame in the view (zero-based).
     Q_INVOKABLE QRectF pageFrame(int page) const;
     // Search & Highlight: marks every match found so far, as one step. Returns how many.
-    Q_INVOKABLE int markSearchHits(const QVariantList& leftOut = {}); // places in searchHits
+    // leftOut: places in searchHits. Answered by searchHitsMarked, for many results after a while.
+    Q_INVOKABLE void markSearchHits(const QVariantList& leftOut = {});
     [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
     // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool, or ReplaceTextTool.
     Q_INVOKABLE bool markSelection(int tool);
@@ -488,6 +493,7 @@ signals:
     void caretPassed(const QString& text); // what a key went over
     void bookCopying(int pages);
     void bookCopied(int pages);
+    void searchHitsMarked(int count);
     void contextMenuRequested(qreal x, qreal y);
     void annotationsChanged();
     void inkStyleChanged();
@@ -723,10 +729,21 @@ private:
     QRectF covered_;
     void sortHits();
     std::unordered_map<int, std::vector<int>> hitsOn_; // page to places in searchHits_
-    // Its part of a hit: a phrase can go on over the end of a page.
-    [[nodiscard]] static QVariantList hitRects(const QVariantMap& hit, int page) {
-        return hit.value(hit.value(QStringLiteral("page")).toInt() == page ? QStringLiteral("rects") : QStringLiteral("nextRects")).toList();
-    }
+    // A phrase can go on over the end of a page: then it has a second part there.
+    [[nodiscard]] static HitSpot spotOf(const QVariantMap& hit, bool next = false);
+    [[nodiscard]] QVariantList placeOf(const HitSpot& spot) const;
+    std::map<HitSpot, QVariantList> hitPlaces_; // worked out for the pages in view, the hit in turn and those to mark
+    std::set<HitSpot> hitsAsked_;
+    quint64 hitRound_{};
+    bool hitWaits_{}; // the hit in turn is brought into view when its place is known
+    std::vector<HitSpot> markSpots_; // to highlight, when all their places are known
+    atlas::annotations::Annotation markLook_;
+    void forgetHits();
+    void askHits(const std::vector<HitSpot>& spots);
+    void requestHits();
+    void onHitsPlaced(quint64 round, const QList<HitSpot>& spots, const QList<QVariantList>& rects);
+    void bringHitIntoView();
+    void finishMarking();
     QVariantList searchExtras_;
     int searchIndex_{-1};
     bool searching_{};

@@ -521,7 +521,7 @@ private:
     QVariantMap toolStyles_;
     QVariantMap colorNames_;
     QVariantMap savedStyles_;
-    bool keepTool_{true};
+    bool keepTool_{false};
     int noteWidth_{248};
     int noteTextSize_{14};
     bool tidyShapes_{true};

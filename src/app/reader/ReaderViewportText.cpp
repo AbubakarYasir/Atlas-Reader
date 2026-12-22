@@ -72,6 +72,7 @@ void ReaderViewport::ensureTextWorker() {
         requestPageText();
     });
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
+    connect(textWorker_, &DocumentTextWorker::hitsPlaced, this, &ReaderViewport::onHitsPlaced);
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
     connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
         if (revision != documentRevision_) return;
@@ -211,8 +212,7 @@ bool ReaderViewport::showWantedHit() {
 void ReaderViewport::beginSearch(const QString& query, int flags, int fromPage) {
     searchQuery_ = query.trimmed();
     searchFlags_ = flags;
-    searchHits_.clear();
-    hitsOn_.clear();
+    forgetHits();
     searchIndex_ = -1;
     searchProgress_ = 0.0;
     if (!textWorker_ || searchQuery_.isEmpty() || (flags & atlas::reader::kSearchNoText) != 0) {
@@ -239,9 +239,10 @@ void ReaderViewport::onSearchBatch(quint64 searchId, const QVariantList& hits, i
     const auto page = [](const QVariant& hit) { return hit.toMap().value(QStringLiteral("page")).toInt(); };
     for (const QVariant& hit : hits) {
         hitsOn_[page(hit)].push_back(static_cast<int>(searchHits_.size()));
-        if (hit.toMap().contains(QStringLiteral("nextRects"))) hitsOn_[page(hit) + 1].push_back(static_cast<int>(searchHits_.size()));
+        if (hit.toMap().contains(QStringLiteral("nextStart"))) hitsOn_[page(hit) + 1].push_back(static_cast<int>(searchHits_.size()));
         searchHits_.push_back(hit);
     }
+    requestHits();
     searchProgress_ = pageCount > 0 ? static_cast<qreal>(pagesDone) / pageCount : 1.0;
     if (finished) {
         searching_ = false;
@@ -288,11 +289,68 @@ void ReaderViewport::stopSearch() {
     emit searchChanged();
 }
 
+void ReaderViewport::forgetHits() {
+    searchHits_.clear();
+    hitsOn_.clear();
+    hitPlaces_.clear();
+    hitsAsked_.clear();
+    hitWaits_ = false;
+    ++hitRound_;
+    if (!markSpots_.empty() && textWorker_) // it need not go on with these
+        QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, round = hitRound_] { worker->placeHits(round, {}); }, Qt::QueuedConnection);
+    markSpots_.clear();
+}
+
+HitSpot ReaderViewport::spotOf(const QVariantMap& hit, bool next) {
+    const auto value = [&](const char16_t* key) { return hit.value(QString::fromUtf16(key)).toInt(); };
+    if (next) return {value(u"page") + 1, value(u"nextStart"), value(u"nextLength")};
+    return {value(u"page"), value(u"start"), value(u"length")};
+}
+
+QVariantList ReaderViewport::placeOf(const HitSpot& spot) const {
+    const auto known = hitPlaces_.find(spot);
+    return known != hitPlaces_.end() ? known->second : QVariantList{};
+}
+
+void ReaderViewport::askHits(const std::vector<HitSpot>& spots) {
+    QList<HitSpot> asked;
+    for (const HitSpot& spot : spots) if (hitsAsked_.insert(spot).second) asked << spot;
+    if (asked.isEmpty() || !textWorker_) return;
+    QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, round = hitRound_, asked] { worker->placeHits(round, asked); }, Qt::QueuedConnection);
+}
+
+void ReaderViewport::requestHits() {
+    if (searchHits_.isEmpty()) return;
+    const auto band = layout_.pagesInBand(contentY_, height());
+    if (!band) return;
+    std::vector<HitSpot> spots;
+    for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
+        const auto on = hitsOn_.find(page);
+        if (on == hitsOn_.end()) continue;
+        for (const int at : on->second) {
+            const QVariantMap hit = searchHits_.at(at).toMap();
+            spots.push_back(spotOf(hit, spotOf(hit).page != page));
+        }
+    }
+    askHits(spots);
+}
+
+void ReaderViewport::onHitsPlaced(quint64 round, const QList<HitSpot>& spots, const QList<QVariantList>& rects) {
+    if (round != hitRound_) return;
+    for (qsizetype i = 0; i < spots.size(); ++i) hitPlaces_[spots.at(i)] = rects.at(i);
+    if (hitWaits_ && searchIndex_ >= 0 && hitPlaces_.contains(spotOf(searchHits_.at(searchIndex_).toMap()))) {
+        bringHitIntoView();
+        emit searchChanged(); // the Find bar looks where the hit is
+    }
+    if (!markSpots_.empty()) finishMarking();
+    update();
+}
+
 QRectF ReaderViewport::searchHitPlace() const {
     if (searchIndex_ < 0 || searchIndex_ >= searchHits_.size()) return {};
     const QVariantMap hit = searchHits_.at(searchIndex_).toMap();
     const auto page = static_cast<std::size_t>(hit.value(QStringLiteral("page")).toInt());
-    const QVariantList rects = hit.value(QStringLiteral("rects")).toList();
+    const QVariantList rects = placeOf(spotOf(hit));
     if (rects.isEmpty() || page >= layout_.pageCount() || (singlePageMode() && layout_.rowOf(page) != singleRow_)) return {};
     return pointsToContent(page, rects.first().toRectF()).translated(-contentX_, -contentY_);
 }
@@ -301,11 +359,23 @@ void ReaderViewport::showSearchHit(int index) {
     if (searchHits_.isEmpty()) return;
     index = ((index % searchHits_.size()) + searchHits_.size()) % searchHits_.size();
     searchIndex_ = index;
-    const QVariantMap hit = searchHits_.at(index).toMap();
-    const int page = hit.value(QStringLiteral("page")).toInt();
-    const QVariantList rects = hit.value(QStringLiteral("rects")).toList();
-    if (page >= 0 && static_cast<std::size_t>(page) < layout_.pageCount()) {
+    const HitSpot spot = spotOf(searchHits_.at(index).toMap());
+    if (static_cast<std::size_t>(spot.page) < layout_.pageCount()) {
         if (typedFrom_ < 0) recordJump();
+        hitWaits_ = true;
+        if (hitPlaces_.contains(spot)) bringHitIntoView();
+        else askHits({spot});
+    }
+    emit searchChanged();
+    update();
+}
+
+void ReaderViewport::bringHitIntoView() {
+    hitWaits_ = false;
+    const HitSpot spot = spotOf(searchHits_.at(searchIndex_).toMap());
+    const int page = spot.page;
+    const QVariantList rects = placeOf(spot);
+    if (static_cast<std::size_t>(page) < layout_.pageCount()) {
         if (!rects.isEmpty()) {
             const auto target = static_cast<std::size_t>(page);
             const bool otherRow = singlePageMode() && layout_.rowOf(target) != singleRow_;
@@ -325,7 +395,6 @@ void ReaderViewport::showSearchHit(int index) {
             jumpToIndex(static_cast<std::size_t>(page));
         }
     }
-    emit searchChanged();
     update();
 }
 
@@ -346,8 +415,7 @@ void ReaderViewport::clearSearch() {
     typedFrom_ = -1;
     wantedHit_ = {-1, 0};
     searchQuery_.clear();
-    searchHits_.clear();
-    hitsOn_.clear();
+    forgetHits();
     searchExtras_.clear();
     searchIndex_ = -1;
     searching_ = false;
@@ -433,6 +501,7 @@ void ReaderViewport::setHandSelectsText(bool on) {
 }
 
 void ReaderViewport::requestLines() {
+    requestHits();
     const auto band = textWorker_ && textReady_ ? layout_.pagesInBand(contentY_, height()) : std::nullopt;
     if (!band) return;
     for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
@@ -1169,7 +1238,7 @@ void ReaderViewport::updateHover(QPointF at, bool rested) {
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
     if (kind == 13) updateToolCursor();
-    else if (kind == 10 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
+    else if (kind == 10 && !onlySelected()->quads.empty()) setCursor(Qt::SizeHorCursor);
     else if (kind == 9 || kind == 11) setCursor(Qt::ArrowCursor);
     else if (kind == 8 || kind == 12) setCursor(Qt::PointingHandCursor);
     else if (kind >= 10) setCursor(Qt::SizeAllCursor);

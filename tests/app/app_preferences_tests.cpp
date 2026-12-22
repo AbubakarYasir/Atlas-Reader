@@ -283,7 +283,7 @@ int main(int argc, char** argv) {
             };
             {
                 atlas::app::AppPreferences prefs{ini};
-                require(prefs.keepTool() && prefs.joinStrokesMs() == 2000, "Tools stay chosen and quick strokes join, as in Foxit.");
+                require(!prefs.keepTool() && prefs.joinStrokesMs() == 2000, "After one comment the Hand is back, and quick strokes join, as in Foxit.");
                 require(style(prefs, "typewriter").value(QStringLiteral("fontSize")).toDouble() == 9.0
                             && style(prefs, "typewriter").value(QStringLiteral("color")).value<QColor>() == QColor(0, 0, 255),
                         "Typed text starts blue, 9 pt.");

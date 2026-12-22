@@ -165,7 +165,7 @@ public:
     // Several new ones as one step. Returns their IDs, none when they were refused.
     std::vector<std::string> addAll(std::vector<annotations::Annotation> annotations);
     bool setText(std::vector<annotations::TextEdit> edits);
-    bool setQuads(const std::string& id, std::vector<annotations::Quad> quads);
+    bool setQuads(const std::string& id, std::vector<annotations::Quad> quads, const std::optional<annotations::Rect>& caret = {});
     // One more stroke for a drawing made a moment ago; false when it cannot take it.
     bool addStroke(const std::string& id, annotations::Stroke stroke);
     // Moves and resizes the selection while it is dragged. Each call starts from

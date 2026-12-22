@@ -201,7 +201,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     QVariantMap names;
     for (const QString& entry : settings.value(QStringLiteral("colorNames")).toStringList()) names.insert(entry.left(7), entry.mid(8));
     colorNames_ = cleanColorNames(names);
-    keepTool_ = settings.value(QStringLiteral("keepTool"), true).toBool();
+    keepTool_ = settings.value(QStringLiteral("keepTool"), false).toBool();
     noteWidth_ = numberIn(settings, QStringLiteral("noteWidth"), noteWidth_, 180, 800);
     noteTextSize_ = numberIn(settings, QStringLiteral("noteTextSize"), noteTextSize_, 10, 32);
     tidyShapes_ = settings.value(QStringLiteral("tidyShapes"), true).toBool();

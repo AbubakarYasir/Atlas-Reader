@@ -393,23 +393,23 @@ int main(int argc, char** argv) {
             require(!viewport->searching() && viewport->searchHits().isEmpty(), "Cancelled long search stays empty.");
         }
         viewport->find(QStringLiteral("page 42"), 2);
-        require(waitFor([&] { return !viewport->searching(); }), "Search must finish.");
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }), "Search must finish.");
         require(viewport->searchHits().size() == 1 && viewport->currentPage() == 42,
                 "Search must find the single match and show its page.");
         viewport->find(QStringLiteral("PAGE"), 0);
-        require(waitFor([&] { return !viewport->searching(); }), "Search must finish.");
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }), "Search must finish.");
         require(viewport->searchHits().size() == kPages, "Case-insensitive search must find every page.");
         viewport->clearSearch();
         viewport->setPageDisplay(0);
         viewport->goToPage(3);
         viewport->find(QStringLiteral("page 42"), 2);
-        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42,
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }) && viewport->currentPage() == 42,
                 "In Single Page view a search shows the page of its match.");
         viewport->clearSearch();
         viewport->setPageDisplay(1);
         viewport->goToPage(20);
         viewport->find(QStringLiteral("page"), 0);
-        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 20,
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }) && viewport->currentPage() == 20,
                 "A search starts at the page being read, not at the start of the book.");
         viewport->find(QStringLiteral("PAGE"), 1);
         require(waitFor([&] { return !viewport->searching(); }) && viewport->searchHits().isEmpty(),
@@ -417,19 +417,20 @@ int main(int argc, char** argv) {
         // Typed letter by letter, the search starts at the same page each time and is one step back.
         viewport->goToPage(20);
         for (const auto* typed : {"pa", "pag", "page"}) viewport->findTyped(QString::fromLatin1(typed), 0);
-        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 20, "While typing, from where it began.");
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }) && viewport->currentPage() == 20, "While typing, from where it began.");
         viewport->findTyped(QStringLiteral("page 33"), 2);
-        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 33, "On to page 33.");
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }) && viewport->currentPage() == 33, "On to page 33.");
         viewport->goBack();
         require(viewport->currentPage() == 20, "One step back is where the typing began.");
         viewport->findAt(QStringLiteral("page"), 0, 41, 0);
-        require(waitFor([&] { return !viewport->searching(); }) && viewport->currentPage() == 42 && viewport->searchHits().at(viewport->searchIndex()).toMap().value(QStringLiteral("page")).toInt() == 41,
+        require(waitFor([&] { return !viewport->searching() && !viewport->searchHitPlace().isEmpty(); }) && viewport->currentPage() == 42 && viewport->searchHits().at(viewport->searchIndex()).toMap().value(QStringLiteral("page")).toInt() == 41,
                 "A result chosen elsewhere is the current one.");
         // A result that the Find bar would cover is brought out from under it.
         viewport->clearSearch();
         viewport->find(QStringLiteral("page"), 0);
         require(waitFor([&] { return !viewport->searching(); }), "The search ends.");
         viewport->showSearchHit(20);
+        require(waitFor([&] { return !viewport->searchHitPlace().isEmpty(); }), "Its place is looked up.");
         const QRectF shownAt = viewport->searchHitPlace();
         require(!shownAt.isEmpty() && viewport->boundingRect().contains(shownAt), "Where the result is.");
         viewport->setProperty("covered", shownAt.adjusted(-5, -20, 200, 10));

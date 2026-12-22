@@ -61,23 +61,49 @@ std::u16string toU16(const QString& text) {
 
 // The engine gives a box for every letter or word. Those that stand beside each other make a line;
 // a gap much wider than the line is high divides two columns.
-QVariantList rectsOf(const QPdfSelection& selection) {
+bool besideEachOther(const QRectF& one, const QRectF& other) {
+    const qreal low = std::min(one.height(), other.height());
+    const qreal high = std::max(one.height(), other.height());
+    const qreal shared = std::min(one.bottom(), other.bottom()) - std::max(one.top(), other.top());
+    const qreal gap = std::max(one.left(), other.left()) - std::min(one.right(), other.right());
+    if (gap >= 1.5 * high) return false;
+    if (shared >= low / 2) return true;
+    return low < 0.6 * high && shared > -high / 4 && gap > -high; // a comma or a quotation mark at the end of what is there
+}
+std::vector<QRectF> piecesOf(const QPdfSelection& selection) {
     std::vector<QRectF> lines;
     for (const QPolygonF& polygon : selection.bounds()) {
         const QRectF box = polygon.boundingRect();
         if (box.isEmpty()) continue;
-        if (!lines.empty()) {
-            QRectF& line = lines.back();
-            const qreal shared = std::min(line.bottom(), box.bottom()) - std::max(line.top(), box.top());
-            const qreal gap = std::max(line.left(), box.left()) - std::min(line.right(), box.right());
-            if (shared >= std::min(line.height(), box.height()) / 2 && gap < 1.5 * std::max(line.height(), box.height())) {
-                line |= box;
-                continue;
+        if (!lines.empty() && besideEachOther(lines.back(), box)) lines.back() |= box;
+        else lines.push_back(box);
+    }
+    // A vowel sign can come after the next word. It belongs to the line it stands in.
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        for (std::size_t j = i + 1; j < lines.size();) {
+            const QRectF both = lines[i] & lines[j];
+            const qreal low = std::min(lines[i].height(), lines[j].height());
+            const qreal high = std::max(lines[i].height(), lines[j].height());
+            if (both.width() > 0 && both.height() >= 0.6 * low && (lines[i] | lines[j]).height() <= 1.2 * high) {
+                lines[i] |= lines[j];
+                lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(j));
+                j = i + 1;
+            } else {
+                ++j;
             }
         }
-        lines.push_back(box);
     }
-    return {lines.begin(), lines.end()};
+    return lines;
+}
+
+// The boxes hug the letters. A line without a "g" or without a capital gets the room for them.
+QRectF withRoom(QRectF line, std::u16string_view text) {
+    if (std::ranges::any_of(text, [](char16_t c) { return c >= 0x370; })) return line; // other scripts reach both ways
+    const auto has = [&](std::u16string_view letters) { return text.find_first_of(letters) != std::u16string_view::npos; };
+    const bool high = has(u"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789bdfhklt()[]{}/|");
+    if (!has(u"gjpqyQ()[]{}/|,;")) line.setBottom(line.bottom() + line.height() * (high ? 0.29 : 0.4));
+    if (!high) line.setTop(line.top() - line.height() * 0.3);
+    return line;
 }
 
 // Validate raw tree links before Qt constructs its eager bookmark model. Qt's
@@ -404,6 +430,7 @@ void DocumentTextWorker::close() {
     bytes_.clear();
     places_.reset();
     textPage_ = -1;
+    pageLines_.clear();
     pageText_.clear();
     collectId_ = 0;
     collected_.clear();
@@ -493,11 +520,10 @@ void DocumentTextWorker::searchSlice(quint64 searchId) {
                 search_.reset();
                 return;
             }
-            const QPdfSelection hit = document_->getSelectionAtIndex(
-                page, static_cast<int>(match.start), static_cast<int>(match.length));
             QVariantMap entry = snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length));
             entry.insert(QStringLiteral("page"), page);
-            entry.insert(QStringLiteral("rects"), rectsOf(hit));
+            entry.insert(QStringLiteral("start"), static_cast<int>(match.start));
+            entry.insert(QStringLiteral("length"), static_cast<int>(match.length));
             search_->batch.push_back(entry);
             if (--search_->room == 0) break;
         }
@@ -505,13 +531,12 @@ void DocumentTextWorker::searchSlice(quint64 searchId) {
             search_->ahead = page + 1;
             search_->text = document_->getAllText(page + 1).text();
             for (const auto& over : atlas::reader::findOverPages(words, toU16(search_->text), search_->needle, search_->options)) {
-                const auto rects = [&](int on, const atlas::reader::TextMatch& part) {
-                    return rectsOf(document_->getSelectionAtIndex(on, static_cast<int>(part.start), static_cast<int>(part.length)));
-                };
                 QVariantMap entry = snippetOver(text, over.onFirst, search_->text, over.onNext);
                 entry.insert(QStringLiteral("page"), page);
-                entry.insert(QStringLiteral("rects"), rects(page, over.onFirst));
-                entry.insert(QStringLiteral("nextRects"), rects(page + 1, over.onNext));
+                entry.insert(QStringLiteral("start"), static_cast<int>(over.onFirst.start));
+                entry.insert(QStringLiteral("length"), static_cast<int>(over.onFirst.length));
+                entry.insert(QStringLiteral("nextStart"), static_cast<int>(over.onNext.start));
+                entry.insert(QStringLiteral("nextLength"), static_cast<int>(over.onNext.length));
                 search_->batch.push_back(entry);
                 if (--search_->room == 0) break;
             }
@@ -534,6 +559,22 @@ void DocumentTextWorker::searchSlice(quint64 searchId) {
     }
     // Links, selection and the page's text asked for meanwhile go first.
     QMetaObject::invokeMethod(this, [this, searchId] { searchSlice(searchId); }, Qt::QueuedConnection);
+}
+
+void DocumentTextWorker::placeHits(quint64 round, const QList<HitSpot>& spots) {
+    if (round < placing_ || closing()) return;
+    placing_ = round;
+    if (spots.isEmpty()) return;
+    QList<QVariantList> rects;
+    const auto started = std::chrono::steady_clock::now();
+    while (rects.size() < spots.size() && (rects.isEmpty() || std::chrono::steady_clock::now() - started < std::chrono::milliseconds{40})) {
+        const HitSpot& spot = spots.at(rects.size());
+        rects << (document_ && spot.page < document_->pageCount() ? bandsOf(spot.page, document_->getSelectionAtIndex(spot.page, spot.start, spot.length))
+                                                                  : QVariantList{});
+    }
+    emit hitsPlaced(round, spots.first(rects.size()), rects);
+    if (const auto left = spots.sliced(rects.size()); !left.isEmpty())
+        QMetaObject::invokeMethod(this, [this, round, left] { placeHits(round, left); }, Qt::QueuedConnection);
 }
 
 // The tab is closing: what is under way is of no use any more.
@@ -595,6 +636,73 @@ const std::u16string& DocumentTextWorker::textOf(int page) {
     return pageText_;
 }
 
+const std::vector<QRectF>& DocumentTextWorker::linesOf(int page) {
+    if (const auto known = pageLines_.find(page); known != pageLines_.end()) return known->second;
+    if (pageLines_.size() >= 64) pageLines_.clear();
+    std::vector<QRectF>& lines = pageLines_[page];
+    const std::u16string& text = textOf(page);
+    std::vector<atlas::reader::TextMatch> rows;
+    for (std::size_t next = 0; next < text.size();) {
+        const auto row = atlas::reader::lineAt(text, next);
+        next = std::max(next, row.start + row.length) + 1;
+        if (std::ranges::any_of(std::u16string_view{text}.substr(row.start, row.length), [](char16_t c) { return !QChar::isSpace(c); })) rows.push_back({row.start, row.length});
+    }
+    const auto wordsOf = [&](const atlas::reader::TextMatch& row) { return std::u16string_view{text}.substr(row.start, row.length); };
+    // All of them at once, which is quick. Which words a piece holds is plain when each row of
+    // text is one piece; else only the low ones are asked for theirs.
+    lines = piecesOf(document_->getAllText(page));
+    if (lines.size() == rows.size()) {
+        for (std::size_t i = 0; i < rows.size(); ++i) lines[i] = withRoom(lines[i], wordsOf(rows[i]));
+        return lines;
+    }
+    if (rows.size() > 12) {
+        std::vector<qreal> heights;
+        for (const QRectF& line : lines) heights.push_back(line.height());
+        const auto middle = heights.begin() + static_cast<std::ptrdiff_t>(heights.size() / 2);
+        std::ranges::nth_element(heights, middle);
+        for (QRectF& line : lines) {
+            if (line.height() > 0.9 * *middle) continue;
+            const qreal in = std::min(line.width(), line.height()) / 4;
+            const QPdfSelection words = document_->getSelection(page, {line.left() + in, line.center().y()}, {line.right() - in, line.center().y()});
+            if (words.isValid()) line = withRoom(line, toU16(words.text()));
+        }
+        return lines;
+    }
+    lines.clear();
+    for (const auto& row : rows)
+        for (const QRectF& piece : piecesOf(document_->getSelectionAtIndex(page, static_cast<int>(row.start), static_cast<int>(row.length))))
+            lines.push_back(withRoom(piece, wordsOf(row)));
+    return lines;
+}
+
+// What is chosen, found or marked covers its lines from top to bottom, whatever letters are in it.
+QVariantList DocumentTextWorker::bandsOf(int page, const QPdfSelection& part) {
+    const std::vector<QRectF>& lines = linesOf(page);
+    std::vector<qreal> heights;
+    for (const QRectF& line : lines) heights.push_back(line.height());
+    const auto middle = heights.begin() + static_cast<std::ptrdiff_t>(heights.size() / 2);
+    if (!heights.empty()) std::ranges::nth_element(heights, middle);
+    const qreal usual = heights.empty() ? 0 : *middle;
+    QVariantList bands;
+    for (QRectF piece : piecesOf(part)) {
+        const QRectF* around = nullptr;
+        qreal most = piece.height() / 2;
+        for (const QRectF& line : lines) {
+            const qreal shared = std::min(line.bottom(), piece.bottom()) - std::max(line.top(), piece.top());
+            if (shared < most || line.right() <= piece.left() || line.left() >= piece.right()) continue;
+            most = shared;
+            around = &line;
+        }
+        // Not when a letter much larger than the rest stands in the line.
+        if (around != nullptr && (around->height() <= 2.2 * piece.height() || around->height() <= 1.6 * usual)) {
+            piece.setTop(around->top());
+            piece.setBottom(around->bottom());
+        }
+        bands << piece;
+    }
+    return bands;
+}
+
 QRectF DocumentTextWorker::boxOf(int page, std::size_t start, std::size_t length) const {
     return document_->getSelectionAtIndex(page, static_cast<int>(start), static_cast<int>(length)).boundingRectangle();
 }
@@ -620,8 +728,7 @@ QRectF DocumentTextWorker::caretAt(TextSpot spot) {
         const QRectF box = boxOf(spot.page, letter, 1);
         if (box.isEmpty()) return {};
         const bool right = after != atlas::reader::rightToLeftAt(text, letter);
-        QRectF whole = boxOf(spot.page, line.start, line.length);
-        if (whole.height() > 3 * box.height() || !whole.intersects(box)) whole = box; // a line in two places
+        const QRectF whole = bandsOf(spot.page, document_->getSelectionAtIndex(spot.page, static_cast<int>(letter), 1)).value(0, box).toRectF();
         return {right ? box.right() : box.left(), whole.top(), 0, whole.height()};
     };
     QRectF caret;
@@ -646,7 +753,7 @@ void DocumentTextWorker::emitSelection(quint64 requestId, TextSpot anchor, TextS
         const QPdfSelection part = document_->getSelectionAtIndex(on, from, to - from);
         if (!part.isValid() || part.text().isEmpty()) continue;
         text.push_back(part.text());
-        pages.push_back(QVariantMap{{QStringLiteral("page"), on}, {QStringLiteral("rects"), rectsOf(part)}, {QStringLiteral("text"), part.text()}});
+        pages.push_back(QVariantMap{{QStringLiteral("page"), on}, {QStringLiteral("rects"), bandsOf(on, part)}, {QStringLiteral("text"), part.text()}});
     }
     emit selected(requestId, text.join(u'\n'), pages, {anchor, head, caretAt(head), goalX, passed});
 }
@@ -668,7 +775,7 @@ void DocumentTextWorker::select(quint64 requestId, int page, QPointF from, int h
             const bool leftwards = atlas::reader::rightToLeftAt(textOf(page), static_cast<std::size_t>(first.letter));
             const bool back = std::abs(to.y() - from.y()) > height / 2 ? to.y() < from.y() : (to.x() < from.x()) != leftwards;
             const TextSpot head = back ? first : last;
-            emit selected(requestId, part.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), rectsOf(part)}, {QStringLiteral("text"), part.text()}}},
+            emit selected(requestId, part.text(), {QVariantMap{{QStringLiteral("page"), page}, {QStringLiteral("rects"), bandsOf(page, part)}, {QStringLiteral("text"), part.text()}}},
                           {back ? last : first, head, caretAt(head), -1, {}});
             return;
         }
@@ -897,7 +1004,8 @@ void DocumentTextWorker::moveCaret(quint64 requestId, TextSpot anchor, TextSpot 
 
 void DocumentTextWorker::pageLines(quint64 revision, int page) {
     if (!document_ || revision != revision_ || page < 0 || page >= document_->pageCount()) return;
-    emit pageLinesReady(revision, page, rectsOf(document_->getAllText(page)));
+    const std::vector<QRectF>& lines = linesOf(page);
+    emit pageLinesReady(revision, page, {lines.begin(), lines.end()});
 }
 
 void DocumentTextWorker::collectText(quint64 collectId) {

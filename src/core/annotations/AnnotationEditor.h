@@ -190,7 +190,8 @@ public:
     EditResult group(std::span<const std::string> ids);
     EditResult ungroup(std::span<const std::string> ids);
     // Other words for a mark on text, or another way of marking the same ones.
-    EditResult setQuads(std::string_view id, std::vector<Quad> quads);
+    // `caret`: where the mark for new words goes with them.
+    EditResult setQuads(std::string_view id, std::vector<Quad> quads, const std::optional<Rect>& caret = {});
     EditResult setMarkup(std::span<const std::string> ids, Kind kind);
     // Locked ones refuse everything but this, hiding and replies ("locked").
     EditResult setLocked(std::span<const std::string> ids, bool locked);

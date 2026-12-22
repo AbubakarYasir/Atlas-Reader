@@ -106,6 +106,7 @@ Item {
     Connections {
         target: hub.view
         function onToolChanged() { hub.useStyle(CommentTools.styleOf(hub.view.tool)) }
+        function onSearchHitsMarked(count) { hub.say(I18n.t("comments.markedHits", count)) }
         function onMarkedTextReady(texts) { comments.addMarkedText(texts); hub.finishCopy() }
         function onNoteRequested(id, again) { if (again && hub.overlay.isNoteOpen(id)) hub.overlay.closeNote(id); else hub.overlay.openNote(id) }
         function onCommentMade(id) { if (preferences.openNewNotes && !CommentTools.isTyped(annotations.info(id).kind)) hub.overlay.openNote(id) }
@@ -159,9 +160,8 @@ Item {
     }
     function markHits(leftOut) {
         useStyle("highlight")
-        const count = view.markSearchHits(leftOut)
+        view.markSearchHits(leftOut)
         useStyle(CommentTools.styleOf(view.tool))
-        if (count > 0) say(I18n.t("comments.markedHits", count))
     }
 
     // ---- the words under a mark

@@ -34,6 +34,7 @@ void writeLines(const QString& path) {
     painter.drawText(300, 340, QStringLiteral("Eight"));
     painter.drawText(QRect{60, 400, 475, 40}, Qt::AlignRight, QStringLiteral("قال الشيخ كلاما"));
     painter.drawText(60, 600, QStringLiteral("See www.example.org or a@example.org"));
+    painter.drawText(60, 700, QStringLiteral("Cats, dogs, birds"));
     writer.newPage();
     painter.drawText(60, 100, QStringLiteral("Last page"));
 }
@@ -341,11 +342,27 @@ void checkNewWords() {
     const auto info = t.notes->selectionInfo();
     require(info.value(QStringLiteral("onWords")).toBool() && !info.value(QStringLiteral("markup")).toBool() && info.value(QStringLiteral("movable")).toInt() == 0,
             "Its words can be copied; it is not moved by hand.");
+    const QVariantList ends = t.view->property("selectionGrips").toList();
+    require(ends.size() == 2, "Replaced words have an end to drag on each side.");
+    t.drag({t.view->mapToScene(ends[1].toPointF()), t.pt(135, 95)});
+    const auto now = [&] { return *t.notes->editor().find(replace.id); };
+    waitFor([&] { return now().quads.front().topRight.x > end + 0.01; }, "longer words");
+    require(std::abs((now().rect.left + now().rect.right) / 2 - now().quads.front().topRight.x) < 0.003, "The mark for the new words goes with the end.");
+    require(t.notes->undo() && now().quads.front().topRight.x == end && now().rect == replace.rect, "One step takes both back.");
     t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
     t.click(t.pt(96, 95)); // after "One"
     const Annotation insert = made(2, "A click puts the mark there.");
     require(insert.kind == Kind::caret && insert.quads.empty() && insert.color == 0xEC5EC1FF, "Without struck words.");
     require(std::abs((insert.rect.left + insert.rect.right) / 2 - end) < 0.02 && std::abs(insert.rect.top - replace.rect.top) < 0.004, "Between the letters, on the same line.");
+    t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
+    t.click(t.pt(107, 698)); // behind the comma
+    require(made(3, "Behind a comma.").rect.height() > insert.rect.height() - 0.001, "The mark is as large there as anywhere.");
+    t.pen(View::HighlightTool, Qt::yellow, 1);
+    t.drag({t.pt(58, 695), t.pt(230, 695)});
+    waitFor([&] { return t.notes->editor().all().size() == 4; }, "the highlight");
+    require(t.notes->editor().find(t.notes->selected().front())->quads.size() == 1, "Commas do not break a line in pieces.");
+    require(t.notes->undo() && t.notes->undo(), "Back to two.");
+    asked.clear();
     t.pen(View::InsertTextTool, QColor{0xEC, 0x5E, 0xC1}, 1);
     t.click(t.pt(450, 220));
     const Annotation loose = made(3, "Beside the words it goes where the click was.");
@@ -360,6 +377,35 @@ void checkNewWords() {
     const Annotation arabic = made(4, "A double click marks the word.");
     require((arabic.rect.left + arabic.rect.right) / 2 < arabic.quads.front().topRight.x - 0.01, "In Arabic the mark stands at the left end.");
     require(t.notes->undo() && t.notes->editor().all().size() == 3, "One step back.");
+}
+
+void checkMarkedHits() {
+    Text t;
+    int told = 0;
+    QObject::connect(t.view, &View::searchHitsMarked, [&](int count) { told = count; });
+    const auto look = [&](const char* words) {
+        t.view->find(QString::fromLatin1(words), 0);
+        waitFor([&] { return !t.view->searching(); }, "the search");
+    };
+    look("o");
+    const auto hits = static_cast<int>(t.view->searchHits().size());
+    require(hits > 3, "Several results.");
+    t.pen(View::HighlightTool, Qt::green, 1);
+    t.view->markSearchHits({0, 2});
+    require(t.view->markingHits() && t.notes->editor().all().empty(), "Their places are looked up first.");
+    waitFor([&] { return told > 0; }, "the marks");
+    require(told == hits - 2 && t.notes->editor().all().size() == static_cast<std::size_t>(told) && !t.view->markingHits(), "All but those left out.");
+    for (const auto* mark : t.notes->editor().all())
+        require(mark->kind == atlas::annotations::Kind::highlight && mark->color == 0x00FF00FF && mark->quads.size() == 1, "Each one over its letter, in the colour of the tool.");
+    require(t.notes->undo() && t.notes->editor().all().empty(), "One step takes them all out.");
+    // Another search ends it: nothing is marked that is no longer shown.
+    told = 0;
+    look("e");
+    t.view->markSearchHits();
+    look("Apples");
+    settle(400);
+    require(told == 0 && t.notes->editor().all().empty() && !t.view->markingHits(), "A new search leaves the old results alone.");
+    require(!t.view->searchHitPlace().isEmpty(), "And shows its own.");
 }
 
 void checkArabic() {
@@ -386,7 +432,7 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
-                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
+                                                         {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"marked hits", checkMarkedHits}, {"addresses", checkAddresses},   {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {
             check();

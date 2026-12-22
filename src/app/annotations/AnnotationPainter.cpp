@@ -182,14 +182,15 @@ void addMarkup(std::vector<PaintedShape>& shapes, const Annotation& a, const QCo
         }
         const QPointF up = tl - bl; // towards the top of the letters
         const double height = std::hypot(up.x(), up.y());
-        const double thickness = std::max(0.5, height / 16.0);
-        const double level = a.kind == Kind::strikeout || a.kind == Kind::caret ? 0.42 : 0.06;
+        // As thick as Foxit draws them, and where: through the middle, or along the lower edge.
+        const double thickness = std::max(0.5, height / 8.0);
+        const double level = a.kind == Kind::strikeout || a.kind == Kind::caret ? 0.5 : 0;
         const QLineF base{bl + up * level, br + (tr - br) * level};
         path.moveTo(base.p1());
         if (a.kind == Kind::squiggly) {
-            const double step = std::max(1.0, height / 8.0);
+            const double step = std::max(1.0, height / 4.0);
             const int steps = std::max(1, static_cast<int>(base.length() / step));
-            for (int i = 1; i <= steps; ++i) path.lineTo(base.pointAt(double(i) / steps) + (i % 2 ? up * 0.08 : QPointF{}));
+            for (int i = 1; i <= steps; ++i) path.lineTo(base.pointAt(double(i) / steps) - (i % 2 ? up / 4 : QPointF{}));
         } else {
             path.lineTo(base.p2());
         }

@@ -482,8 +482,8 @@ bool AnnotationDocument::setText(std::vector<TextEdit> edits) {
     return allowed() && finish(editor_.setText(edits));
 }
 
-bool AnnotationDocument::setQuads(const std::string& id, std::vector<Quad> quads) {
-    return allowed() && finish(editor_.setQuads(id, std::move(quads)));
+bool AnnotationDocument::setQuads(const std::string& id, std::vector<Quad> quads, const std::optional<Rect>& caret) {
+    return allowed() && finish(editor_.setQuads(id, std::move(quads), caret));
 }
 
 bool AnnotationDocument::isHere(const std::string& id) const {

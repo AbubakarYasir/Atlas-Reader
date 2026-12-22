@@ -75,6 +75,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Select All colours each line as one band, not letter by letter.
 - Replace Text and Insert Text mark a proof: drag over words to strike them out, or click where words are missing, and type the new ones. Each is one comment, kept in the PDF as Foxit and Acrobat keep theirs, and those made there are now read and changed in Atlas.
 - In PDFs that give every letter a box of its own, a selection, a search result and a text mark now cover whole lines evenly.
+- Searching for a common word in a long book takes about a second instead of half a minute (15,916 results in 457 pages: 1.1 s, before 33 s). Where the results stand is worked out for the pages in view.
+- Marks, selected words and search results cover their line from top to bottom, whatever letters are in it, and vowel signs no longer show as darker spots.
+- Strikeout, underline and squiggly are as thick as Foxit draws them, and at the same height.
+- The two ends of words marked with Replace Text can be dragged, as with a highlight.
+- After one comment the Hand is back, as in Foxit. Keep Tool Selected, in Manage Comments and in Preferences, keeps the tool; the pencil, highlighter and eraser always stay.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

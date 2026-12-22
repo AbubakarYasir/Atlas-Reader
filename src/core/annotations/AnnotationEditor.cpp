@@ -923,13 +923,14 @@ EditResult AnnotationEditor::ungroup(std::span<const std::string> ids) {
     return commit(std::move(entry));
 }
 
-EditResult AnnotationEditor::setQuads(std::string_view id, std::vector<Quad> quads) {
+EditResult AnnotationEditor::setQuads(std::string_view id, std::vector<Quad> quads, const std::optional<Rect>& caret) {
     const std::string ids[] = {std::string{id}};
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
-    if (!isTextMarkup(selected.front()->kind)) return refuse("notText");
+    if (selected.front()->quads.empty() || quads.empty()) return refuse("notText");
     Annotation changed = *selected.front();
     changed.quads = std::move(quads);
+    if (caret && changed.kind == Kind::caret) changed.rect = *caret;
     if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
     Entry entry{EditKind::resize, {}};
     edit(entry, *selected.front(), std::move(changed));

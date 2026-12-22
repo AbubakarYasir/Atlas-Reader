@@ -18,7 +18,7 @@ Rect paintedArea(const Annotation& a, PageSize size) {
             tallest = std::max(tallest, std::max(std::abs(q.bottomLeft.x - q.topLeft.x) * size.width,
                                                  std::abs(q.bottomLeft.y - q.topLeft.y) * size.height));
         }
-        reach += tallest / 4;
+        reach += tallest * 0.35; // a wavy line hangs below its words
     } else {
         reach += hasEnds(a.kind) || isCallout(a) ? 1.0 + lineEndSize(a.width) + a.width : a.width / 2.0;
         reach += cloudReach(a);

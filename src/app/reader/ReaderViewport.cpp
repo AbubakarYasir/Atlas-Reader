@@ -1468,7 +1468,8 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     for (const auto& [page, h] : hitsHere) {
         const bool current = h == searchIndex_;
         if (!current && !highlightAllHits_) continue;
-        for (const QVariant& r : hitRects(searchHits_.at(h).toMap(), page)) {
+        const QVariantMap hit = searchHits_.at(h).toMap();
+        for (const QVariant& r : placeOf(spotOf(hit, spotOf(hit).page != page))) {
             const QRectF at = pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift);
             addRect(at, current ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90});
             if (!current) continue;

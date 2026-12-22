@@ -337,10 +337,10 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md
-            visible: panel.several ? booksSearch.running : panel.searching
+            visible: panel.several ? booksSearch.running : panel.searching || panel.view.markingHits
             indeterminate: panel.several && booksSearch.booksTotal === 0
             value: panel.several ? booksSearch.booksDone / Math.max(1, booksSearch.booksTotal) : panel.view.searchProgress
-            Accessible.name: I18n.t("find.searching")
+            Accessible.name: I18n.t(panel.view.markingHits ? "comments.highlightResults" : "find.searching")
         }
         AtlasButton {
             Layout.leftMargin: Theme.sm
@@ -387,6 +387,7 @@ Rectangle {
             visible: done && !panel.ticking
             AtlasButton {
                 visible: panel.canMark && !panel.several && panel.view.searchHits.length > 0
+                enabled: !panel.view.markingHits
                 iconName: "highlight"
                 text: I18n.t("comments.highlightResults")
                 onClicked: { panel.leftOut = []; panel.ticking = true }

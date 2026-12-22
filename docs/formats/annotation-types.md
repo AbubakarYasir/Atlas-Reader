@@ -41,7 +41,7 @@ Each one is written with its own drawing (`/AP`), so other programs show it as A
 
 A locked comment refuses every change except unlocking, hiding and replies.
 
-Replace Text and Insert Text go with the marks on text, but their place is not dragged: delete one and make it again.
+Replace Text goes with the marks on text: its two ends are dragged, and the caret follows. Insert Text stays where it was put.
 
 ## Shown only
 

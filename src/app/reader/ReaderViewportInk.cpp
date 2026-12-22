@@ -163,6 +163,13 @@ struct MarkEnd final {
     Point grip;
     Point letter;
 };
+// After the last of the words that are replaced.
+Rect caretAfter(const std::vector<Quad>& quads, bool rightToLeft, PageSize size) {
+    const Quad& q = quads.back();
+    const Rect line = unite(rectBetween(q.topLeft, q.bottomRight), rectBetween(q.topRight, q.bottomLeft));
+    return caretOnLine((rightToLeft ? line.left : line.right) * size.width, line.top * size.height, line.bottom * size.height, size.width, size.height);
+}
+
 std::array<MarkEnd, 2> markEnds(const Annotation& mark) {
     const auto box = [](const Quad& q) { return unite(rectBetween(q.topLeft, q.bottomRight), rectBetween(q.topRight, q.bottomLeft)); };
     const Rect first = box(mark.quads.front());
@@ -544,7 +551,7 @@ QVariantList ReaderViewport::selectionGrips() const {
         return {};
     }
     QVariantList out;
-    if (isTextMarkup(a->kind)) {
+    if (!a->quads.empty()) {
         for (const MarkEnd& end : markEnds(*a)) out << itemPoint(a->page, end.grip);
     } else {
         for (const Point& p : gripsOf(*a)) out << itemPoint(a->page, p);
@@ -632,7 +639,7 @@ void ReaderViewport::setNoteSigns(bool show) {
 // Where a mark on words ends, at the higher end of a line, else on the shape at the top right.
 QRectF ReaderViewport::signPlace(const Annotation& a) const {
     QPointF middle;
-    if (isTextMarkup(a.kind)) {
+    if (!a.quads.empty()) {
         const MarkEnd end = markEnds(a)[1];
         middle = itemPoint(a.page, {end.grip.x, 2 * end.letter.y - end.grip.y});
     } else if (a.kind == Kind::line || a.kind == Kind::arrow) {
@@ -879,7 +886,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
             const Annotation& a = *onlySelected();
             gesturePage_ = a.page;
             gestureHandle_ = grip;
-            if (!isTextMarkup(a.kind)) {
+            if (a.quads.empty()) {
                 setGesture(Gesture::grip);
                 return true;
             }
@@ -1133,6 +1140,7 @@ void ReaderViewport::remarkWhenSelected() {
     if (!annotations_ || id.empty()) return;
     const Annotation* mark = annotations_->editor().find(id);
     std::vector<Quad> quads;
+    std::optional<Rect> caret;
     for (const SelectedLines& part : selection_) {
         if (mark == nullptr || part.page != static_cast<int>(mark->page)) continue;
         const PageSize size = pageSize(mark->page);
@@ -1142,9 +1150,10 @@ void ReaderViewport::remarkWhenSelected() {
             quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
                                                      onPage({r.right() / size.width, r.bottom() / size.height}))));
         }
+        if (!quads.empty()) caret = caretAfter(quads, part.text.isRightToLeft(), size);
     }
     clearSelection();
-    if (!quads.empty()) annotations_->setQuads(id, std::move(quads));
+    if (!quads.empty()) annotations_->setQuads(id, std::move(quads), caret);
 }
 
 void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifiers) {
@@ -1570,9 +1579,7 @@ bool ReaderViewport::markSelection(int tool) {
             if (&part != &selection_.back()) {
                 mark.kind = Kind::strikeout; // the new words come after the last page of it
             } else {
-                const Rect last = unite(rectBetween(mark.quads.back().topLeft, mark.quads.back().bottomRight), rectBetween(mark.quads.back().topRight, mark.quads.back().bottomLeft));
-                mark.rect = caretOnLine((part.text.isRightToLeft() ? last.left : last.right) * size.width, last.top * size.height, last.bottom * size.height,
-                                        size.width, size.height);
+                mark.rect = caretAfter(mark.quads, part.text.isRightToLeft(), size);
             }
         } else if (wordsInNote_) mark.contents = atlas::bookmarks::clipUtf8(part.text.normalized(QString::NormalizationForm_KC).simplified().toStdString(),
                                                                           AnnotationEditor::maxContentsBytes);
@@ -1634,28 +1641,50 @@ QVariantMap ReaderViewport::pasteSpot(qreal x, qreal y) const {
     return {{QStringLiteral("page"), static_cast<int>(*page)}, {QStringLiteral("fx"), std::clamp(p.x, 0.02, 0.8)}, {QStringLiteral("fy"), std::clamp(p.y, 0.02, 0.95)}};
 }
 
-int ReaderViewport::markSearchHits(const QVariantList& leftOut) {
-    if (!annotations_) return 0;
-    std::vector<Annotation> marks;
+void ReaderViewport::markSearchHits(const QVariantList& leftOut) {
+    if (!annotations_ || !markSpots_.empty()) return;
+    const QSet<int> out = [&] {
+        QSet<int> places;
+        for (const QVariant& place : leftOut) places.insert(place.toInt());
+        return places;
+    }();
     for (qsizetype i = 0; i < searchHits_.size(); ++i) {
-        if (leftOut.contains(static_cast<int>(i))) continue;
+        if (out.contains(static_cast<int>(i))) continue;
         const QVariantMap hit = searchHits_.at(i).toMap();
-        const int first = hit.value(QStringLiteral("page")).toInt();
-        for (int page = first; page <= first + (hit.contains(QStringLiteral("nextRects")) ? 1 : 0); ++page) {
-            if (page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) continue;
-            Annotation mark = styled(Kind::highlight, static_cast<std::size_t>(page));
-            const PageSize size = pageSize(mark.page);
-            for (const QVariant& rect : hitRects(hit, page)) {
-                const QRectF r = rect.toRectF();
-                if (r.isEmpty()) continue;
-                mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
-                                                              onPage({r.right() / size.width, r.bottom() / size.height}))));
-            }
-            if (!mark.quads.empty()) marks.push_back(std::move(mark));
-        }
+        markSpots_.push_back(spotOf(hit));
+        if (hit.contains(QStringLiteral("nextStart"))) markSpots_.push_back(spotOf(hit, true));
     }
+    if (markSpots_.empty()) return;
+    markLook_ = styled(Kind::highlight, 0);
+    askHits(markSpots_);
+    finishMarking();
+}
+
+void ReaderViewport::finishMarking() {
+    const auto placed = std::ranges::count_if(markSpots_, [this](const HitSpot& spot) { return hitPlaces_.contains(spot); });
+    if (placed < std::ssize(markSpots_)) {
+        searchProgress_ = static_cast<qreal>(placed) / static_cast<qreal>(markSpots_.size());
+        emit searchChanged();
+        return;
+    }
+    std::vector<Annotation> marks;
+    for (const HitSpot& spot : std::exchange(markSpots_, {})) {
+        if (static_cast<std::size_t>(spot.page) >= layout_.pageCount()) continue;
+        Annotation mark = markLook_;
+        mark.page = static_cast<std::uint32_t>(spot.page);
+        const PageSize size = pageSize(mark.page);
+        for (const QVariant& rect : placeOf(spot)) {
+            const QRectF r = rect.toRectF();
+            if (r.isEmpty()) continue;
+            mark.quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
+                                                          onPage({r.right() / size.width, r.bottom() / size.height}))));
+        }
+        if (!mark.quads.empty()) marks.push_back(std::move(mark));
+    }
+    searchProgress_ = 1.0;
+    emit searchChanged();
     const auto count = static_cast<int>(marks.size());
-    return annotations_->addAll(std::move(marks)).empty() ? 0 : count;
+    if (annotations_ && !annotations_->addAll(std::move(marks)).empty()) emit searchHitsMarked(count);
 }
 
 // As wide as its longest line, up to the page's edge, where it wraps. `corner` is

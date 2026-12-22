@@ -438,8 +438,11 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
             if (page->second[i].before == place->second) plan.places.emplace(a.id, std::pair{a.page, i});
         }
     }
-    for (const Annotation& a : work.creations) {
-        if (!a.replyTo.empty() && !plan.places.contains(a.replyTo)) plan.refusal = QStringLiteral("annotationMismatch");
+    for (const auto* list : {&work.creations, &work.overrides}) {
+        for (const Annotation& a : *list) {
+            const bool lost = (list == &work.creations && !a.replyTo.empty() && !plan.places.contains(a.replyTo)) || (!a.group.empty() && !plan.places.contains(a.group));
+            if (lost) plan.refusal = QStringLiteral("annotationMismatch");
+        }
     }
     return plan;
 }
@@ -465,6 +468,16 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             list << ref;
         }
     }
+    const auto setGroup = [&](QJsonObject& dict, const Annotation& a) {
+        if (!a.group.empty() && a.group != a.id) {
+            const auto& [page, place] = plan.places.at(a.group);
+            dict.insert(QStringLiteral("/IRT"), refs[page].at(static_cast<qsizetype>(place)));
+            dict.insert(QStringLiteral("/RT"), QStringLiteral("/Group"));
+        } else if (source.objects.resolve(dict.value(QStringLiteral("/RT"))).toString() == QStringLiteral("/Group")) {
+            dict.remove(QStringLiteral("/IRT"));
+            dict.remove(QStringLiteral("/RT"));
+        }
+    };
     for (const auto& [page, entries] : plan.pages) {
         const PageFrame frame = frameOf(source, page);
         const QJsonArray annots = annotsOf(source, page);
@@ -500,6 +513,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             const Annotation& a = *entry.atlas;
             if (entry.before && !a.editable) { // its look is not Atlas's to write
                 setLock(dict, a);
+                setGroup(dict, a);
                 putObject(out, ref, dict);
                 continue;
             }
@@ -517,6 +531,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             // The name Atlas finds it by again, unless it has one other programs know.
             if (a.pdfName.empty()) dict.insert(QStringLiteral("/NM"), pdfText(a.id));
             setWords(dict, a);
+            setGroup(dict, a);
             if (dict.contains(QStringLiteral("/RC")) && before != listed.end() && before->second->contents != a.contents)
                 dict.remove(QStringLiteral("/RC")); // the old words, formatted
             if (keepDrawing) {
@@ -549,6 +564,10 @@ StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotat
         if (const auto parent = names.find(a.replyTo); !a.replyTo.empty() && parent != names.end()) {
             dict.insert(QStringLiteral("/IRT"), parent->second);
             dict.insert(QStringLiteral("/RT"), QStringLiteral("/R"));
+        }
+        if (const auto first = names.find(a.group); a.group != a.id && first != names.end()) {
+            dict.insert(QStringLiteral("/IRT"), first->second);
+            dict.insert(QStringLiteral("/RT"), QStringLiteral("/Group"));
         }
         setWords(dict, a);
         const QString ref = refOf(next++);
@@ -617,6 +636,15 @@ QString QpdfAnnotationWriter::annotationsDiffer(const AnnotationSavePlan& plan, 
             const auto parent = byRef.find(now.replyTo);
             const auto& [page, index] = plan.places.at(wanted->replyTo);
             if (parent == byRef.end() || parent->second != Place{page, static_cast<std::uint32_t>(index)}) return QStringLiteral("reply");
+        }
+        if (wanted != nullptr) {
+            const auto first = byRef.find(now.group);
+            const bool alone = wanted->group.empty();
+            if (alone != now.group.empty()) return QStringLiteral("group");
+            if (!alone) {
+                const auto& [page, index] = plan.places.at(wanted->group);
+                if (first == byRef.end() || first->second != Place{page, static_cast<std::uint32_t>(index)}) return QStringLiteral("group");
+            }
         }
         return {};
     };

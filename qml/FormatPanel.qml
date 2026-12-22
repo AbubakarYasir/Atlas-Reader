@@ -37,6 +37,11 @@ Rectangle {
         else annotations.styleSelected(changes)
     }
 
+    readonly property bool arrangeable: selected && changeable && info.movable > 0
+    readonly property bool metric: Qt.locale().measurementSystem === Locale.MetricSystem
+    readonly property real pointsPerUnit: metric ? 72 / 25.4 : 72
+    readonly property string unit: I18n.t(metric ? "comment.unit.mm" : "comment.unit.inch")
+
     color: Theme.panel
     Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
 
@@ -68,7 +73,7 @@ Rectangle {
         function set(number) {
             const fitting = Math.min(most, Math.max(least, number))
             entered(fitting)
-            text = shown(fitting)
+            text = shown(value)
         }
         onEditingFinished: {
             if (text === shown(value)) return
@@ -78,6 +83,31 @@ Rectangle {
         }
         Keys.onUpPressed: set(value + (value < 4 ? 0.5 : 1))
         Keys.onDownPressed: set(value - (value <= 4 ? 0.5 : 1))
+    }
+
+    component MeasureField: ColumnLayout {
+        property alias caption: name.text
+        property alias value: measure.value
+        property alias least: measure.least
+        signal entered(real number)
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        spacing: 2
+        Caption { id: name; elide: Text.ElideRight }
+        NumberField {
+            id: measure
+            Layout.fillWidth: true
+            least: panel.metric ? 1 : 0.05
+            most: 1440
+            Accessible.name: name.text
+            onEntered: (number) => parent.entered(number)
+        }
+    }
+    component ArrangeButton: AtlasIconButton {
+        implicitWidth: Theme.touch ? 40 : 28
+        implicitHeight: Theme.touch ? 36 : 28
+        iconSize: 16
+        cornerRadius: Theme.radiusSmall
     }
 
     ColumnLayout {
@@ -426,6 +456,82 @@ Rectangle {
                         color: Theme.ink
                         font.pixelSize: Theme.fontCaption
                         Layout.preferredWidth: 36
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; visible: panel.arrangeable; color: Theme.spacing }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: panel.arrangeable && (panel.view.selectionSizable || panel.view.selectionTurnable)
+                    spacing: Theme.sm
+                    MeasureField {
+                        caption: I18n.t("comment.sizeWidth", panel.unit)
+                        visible: panel.view.selectionSizable
+                        enabled: panel.view.selectionSize.width > 0
+                        value: panel.view.selectionSize.width / panel.pointsPerUnit
+                        onEntered: (number) => panel.view.sizeSelection(number * panel.pointsPerUnit, panel.view.selectionSize.height)
+                    }
+                    MeasureField {
+                        caption: I18n.t("comment.sizeHeight", panel.unit)
+                        visible: panel.view.selectionSizable
+                        enabled: panel.view.selectionSize.height > 0
+                        value: panel.view.selectionSize.height / panel.pointsPerUnit
+                        onEntered: (number) => panel.view.sizeSelection(panel.view.selectionSize.width, number * panel.pointsPerUnit)
+                    }
+                    MeasureField {   // pencil and lines keep no angle: they turn by this much
+                        caption: I18n.t("comment.turnBy")
+                        visible: panel.view.selectionTurnable
+                        least: -360
+                        value: panel.view.selectionTurn
+                        onEntered: (number) => panel.view.turnSelection(number - panel.view.selectionTurn)
+                    }
+                }
+
+                Caption { visible: panel.arrangeable; text: I18n.t("comment.centerOnPage") }
+                Row {
+                    visible: panel.arrangeable
+                    spacing: 2
+                    LayoutMirroring.enabled: false
+                    Repeater {
+                        model: CommentTools.pageCenters
+                        delegate: ArrangeButton {
+                            required property var modelData
+                            iconName: modelData.icon
+                            text: I18n.t(modelData.key)
+                            onClicked: panel.annotations.alignSelected(modelData.how, true)
+                        }
+                    }
+                }
+                Caption { visible: panel.arrangeable; text: I18n.t("comment.align") }
+                Row {
+                    visible: panel.arrangeable
+                    spacing: 2
+                    LayoutMirroring.enabled: false
+                    Repeater {
+                        model: CommentTools.aligns
+                        delegate: ArrangeButton {
+                            required property var modelData
+                            enabled: panel.info.movable > 1 && panel.info.page >= 0
+                            iconName: modelData.icon
+                            text: I18n.t("comment.align." + modelData.how)
+                            onClicked: panel.annotations.alignSelected(modelData.how)
+                        }
+                    }
+                }
+                Caption { visible: panel.arrangeable; text: I18n.t("comment.distribute") }
+                Row {
+                    visible: panel.arrangeable
+                    spacing: 2
+                    LayoutMirroring.enabled: false
+                    Repeater {
+                        model: [{ down: false, key: "comment.distributeAcross", icon: "arrow_autofit_width" }, { down: true, key: "comment.distributeDown", icon: "arrow_autofit_height" }]
+                        delegate: ArrangeButton {
+                            required property var modelData
+                            enabled: panel.info.movable > 2 && panel.info.page >= 0
+                            iconName: modelData.icon
+                            text: I18n.t(modelData.key)
+                            onClicked: panel.annotations.distributeSelected(modelData.down)
+                        }
                     }
                 }
             }

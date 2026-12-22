@@ -112,9 +112,16 @@ QtObject {
         return iso.length === 0 || isNaN(date.getTime()) ? "" : date.toLocaleString(I18n.locale, Locale.ShortFormat)
     }
 
+    readonly property var aligns: [
+        { how: "left", icon: "align_left" }, { how: "center", icon: "align_center_horizontal" }, { how: "right", icon: "align_right" },
+        { how: "top", icon: "align_top" }, { how: "middle", icon: "align_center_vertical" }, { how: "bottom", icon: "align_bottom" }]
+    readonly property var pageCenters: [
+        { how: "center", key: "comment.centerAcross", icon: "align_center_horizontal" },
+        { how: "middle", key: "comment.centerDown", icon: "align_center_vertical" }, { how: "both", key: "comment.centerBoth", icon: "my_location" }]
+
     // Why something was refused, for the reader; "" when there is nothing to say.
     function refusal(reason) {
-        const known = ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "locked", "eraserInkOnly", "loading", "saving", "storageError"]
+        const known = ["notDrawings", "severalReplies", "readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "locked", "eraserInkOnly", "loading", "saving", "storageError"]
         const quiet = ["busy", "noChange", "nothingToUndo", "nothingToRedo", "nothingSelected", "empty", "notErasing", "none"]
         if (quiet.indexOf(reason) >= 0) return ""
         return I18n.t("comment.refused." + (known.indexOf(reason) >= 0 ? reason : "other"))

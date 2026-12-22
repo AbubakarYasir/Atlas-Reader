@@ -159,6 +159,9 @@ struct Annotation final {
     // annotation and never drawn. A fresh reading of a PDF has the object reference
     // here ("12 0 R") until reconcile() knows the ID.
     std::string replyTo;
+    // Comments of one page that are chosen, moved and deleted together have the ID of one of
+    // them here, that one too. A fresh reading has its object reference, like replyTo.
+    std::string group;
     // Where the PDF keeps it; both empty for Atlas's own. An annotation written
     // inside the page's /Annots array has no object reference, only its index.
     std::string pdfRef;       // "12 0 R"

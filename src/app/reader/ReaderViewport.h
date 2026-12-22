@@ -129,6 +129,10 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionTurnable READ selectionTurnable NOTIFY selectionFrameChanged)
     Q_PROPERTY(qreal selectionTurn READ selectionTurn NOTIFY selectionFrameChanged) // degrees, of the only one selected
+    Q_PROPERTY(bool selectionSizable READ selectionSizable NOTIFY selectionFrameChanged) // by numbers: a line too
+    // The size on the page in points, and the one the others are lined up with, when there are several.
+    Q_PROPERTY(QSizeF selectionSize READ selectionSize NOTIFY selectionFrameChanged)
+    Q_PROPERTY(QRectF selectionLead READ selectionLead NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool turning READ turning NOTIFY selectionFrameChanged) // the round handle is being dragged
     Q_PROPERTY(int turnedTo READ turnedTo NOTIFY selectionFrameChanged) // and how far, in degrees
     Q_PROPERTY(QVariantList selectionOutlines READ selectionOutlines NOTIFY selectionFrameChanged) // rectangles in the view
@@ -279,9 +283,13 @@ public:
     [[nodiscard]] bool selectionResizable() const;
     [[nodiscard]] bool selectionTurnable() const;
     [[nodiscard]] qreal selectionTurn() const;
+    [[nodiscard]] bool selectionSizable() const;
+    [[nodiscard]] QSizeF selectionSize() const;
+    [[nodiscard]] QRectF selectionLead() const;
     [[nodiscard]] bool turning() const { return gesture_ == Gesture::turn && dragged_; }
     [[nodiscard]] int turnedTo() const { return turnedTo_; }
     Q_INVOKABLE bool turnSelection(qreal degrees); // clockwise
+    Q_INVOKABLE bool sizeSelection(qreal width, qreal height); // in points; its top left corner stays, if the page has room
     // What is drawn round the selected ones: each line of a mark on words, each one of several.
     [[nodiscard]] QVariantList selectionOutlines() const;
     // The points of the one selected that can be moved by themselves: a line's ends, a

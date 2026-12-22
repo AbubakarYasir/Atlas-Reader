@@ -951,7 +951,8 @@ void checkShapesAndLooks() {
             "Three boxes.");
     const Ids three{"a", "b", "c"};
     const auto at = [&page](const char* id) { return page.find(id)->rect; };
-    require(page.align(three, Align::left).ok && near(at("b").left, 0.1) && near(at("c").left, 0.1) && near(at("c").width(), 0.1), "One left edge.");
+    require(page.align(three, Align::left).ok && near(at("a").left, 0.8) && near(at("b").left, 0.8) && near(at("c").left, 0.8) && near(at("a").width(), 0.1),
+            "All along the left edge of the last one chosen.");
     require(page.undo().ok && near(at("c").left, 0.8), "One step for all.");
     require(page.distribute(three, false).ok && near(at("b").left - at("a").right, at("c").left - at("b").right) && near(at("a").left, 0.1)
                 && near(at("c").right, 0.9),
@@ -959,6 +960,47 @@ void checkShapesAndLooks() {
     require(!page.distribute(Ids{"a", "b"}, true).ok, "Two have only one gap.");
     require(page.matchSize(three, SameSize::height).ok && near(at("a").height(), 0.2) && near(at("a").width(), 0.1), "As high as the last one chosen.");
     require(page.align(Ids{"a"}, Align::center, true).ok && near(at("a").left, 0.45), "In the middle of the page.");
+    require(page.align(Ids{"a"}, Align::both, true).ok && near(at("a").top, 0.4), "Down the page too.");
+
+    // A group is lined up, copied and mended as one.
+    AnnotationEditor grouped("doc-1");
+    for (const auto& [id, left] : {std::pair{"a", 0.1}, std::pair{"b", 0.3}, std::pair{"c", 0.6}}) {
+        require(grouped.add(box(id, Kind::rectangle, {left, 0.1 + left / 2, left + 0.1, 0.2 + left / 2})).ok, "A box.");
+    }
+    require(grouped.group(Ids{"b", "a"}).ok && grouped.groupOf("a") == Ids{"a", "b"} && grouped.groupOf("c") == Ids{"c"}, "Two are a group.");
+    require(grouped.align(Ids{"a", "b", "c"}, Align::right).ok && near(grouped.find("b")->rect.right, 0.7) && near(grouped.find("a")->rect.right, 0.5),
+            "Its two keep their distance.");
+    require(grouped.align(Ids{"a", "b"}, Align::left).reason == "nothingSelected", "Alone it has nothing to be lined up with.");
+    require(grouped.duplicate(Ids{"a", "b"}, Ids{"a2", "b2"}, 0, 0.1).ok && grouped.groupOf("a2") == Ids{"a2", "b2"}, "The copies are a group of their own.");
+    require(grouped.remove(Ids{"a"}).ok && grouped.find("b")->group.empty(), "One alone is no group.");
+    require(grouped.undo().ok && grouped.groupOf("b").size() == 2 && grouped.ungroup(Ids{"a", "b"}).ok && grouped.groupOf("b").size() == 1, "And apart again.");
+
+    // Pencil drawings become one.
+    AnnotationEditor pencil("doc-1");
+    const auto drawn = [&pencil](const char* id, double top, const char* words) {
+        Annotation a;
+        a.id = id;
+        a.kind = Kind::ink;
+        a.width = 2;
+        a.contents = words;
+        a.strokes = {Stroke{{{0.1, top}, {0.3, top}}, {}}};
+        require(pencil.add(a).ok, "A drawing.");
+    };
+    const auto answered = [&pencil](const char* id, const char* to) {
+        Annotation reply = box(id, Kind::note, {0.1, 0.1, 0.12, 0.12});
+        reply.replyTo = to;
+        require(pencil.add(reply).ok, "A reply.");
+    };
+    drawn("one", 0.1, "first");
+    drawn("two", 0.2, "");
+    drawn("three", 0.3, "third");
+    answered("said", "two");
+    require(pencil.combine(Ids{"three", "one", "two"}).ok && pencil.size() == 2, "Three drawings are one, and its reply.");
+    require(pencil.find("two")->strokes.size() == 3 && near(pencil.find("two")->strokes[0].points[0].y, 0.1) && pencil.find("two")->contents == "first\nthird",
+            "All their lines and words, in the one that was answered.");
+    require(pencil.undo().ok && pencil.size() == 4 && pencil.find("two")->strokes.size() == 1, "One step.");
+    answered("said too", "one");
+    require(pencil.combine(Ids{"one", "two"}).reason == "severalReplies" && pencil.combine(Ids{"one"}).reason == "nothingSelected", "No reply is lost.");
 
     // Locked: nothing but unlocking.
     require(page.setLocked(Ids{"b"}, true).ok, "Locked.");

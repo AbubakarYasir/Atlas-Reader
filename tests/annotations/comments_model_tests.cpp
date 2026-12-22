@@ -257,6 +257,10 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
     require(result.added == 1 && result.leftOut == 1 && isNew("rich words\nsecond").dash == std::vector<float>{4.0f}, "Rich words and dashes.");
     require(imported(target, written(folder + QStringLiteral("/page.xfdf"), QByteArray{xfdf}.replace("page=\"0\"", "page=\"9\""))).error == QStringLiteral("pages"),
             "For pages that are not there.");
+    const QByteArray pair = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
+                            "<square page=\"0\" rect=\"300,100,400,150\" color=\"#00FF00\" name=\"g2\" inreplyto=\"g1\" replyType=\"group\"><contents>one of two</contents></square>"
+                            "<circle page=\"0\" rect=\"300,200,400,250\" color=\"#00FF00\" name=\"g1\"/></annots></xfdf>";
+    require(imported(target, written(folder + QStringLiteral("/pair.xfdf"), pair)).added == 2 && target.editor().groupOf(isNew("one of two").id).size() == 2, "A group is read.");
     // Two readers say the same of one comment; an answer stands on another page, before what it answers.
     const QByteArray talk = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><annots>"
                             "<text page=\"1\" rect=\"100,700,120,720\" name=\"r1\" inreplyto=\"q\" title=\"Ali\"><contents>agreed</contents></text>"
@@ -468,6 +472,18 @@ void check(const QString& folder) {
             answers += xml.attributes().hasAttribute(QStringLiteral("inreplyto")) ? 1 : 0;
         }
         require(error.isEmpty() && !xml.hasError() && written == own + 4 && answers == 1 + 4, "XFDF is whole: " + std::to_string(written));
+        // A group stays one in all three.
+        QStringList shapes;
+        for (const auto* a : document.editor().onPage(0)) if (a->editable && (a->kind == Kind::rectangle || a->kind == Kind::ellipse)) shapes << QString::fromStdString(a->id);
+        document.choose(shapes);
+        require(shapes.size() > 1 && document.groupSelected(), "Shapes in a group.");
+        const auto among = static_cast<qsizetype>(shapes.size() - 1);
+        require(exported(model, folder + QStringLiteral("/group.fdf"), QStringLiteral("fdf"), QStringLiteral("all"), error).count("/RT /Group") == among
+                    && exported(model, folder + QStringLiteral("/group.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error).count("replyType=\"group\"") == among
+                    && exported(model, folder + QStringLiteral("/group.json"), QStringLiteral("json"), QStringLiteral("all"), error).count("\"group\":") == among + 1,
+                "The group is written.");
+        require(document.undo(), "Apart again.");
+        document.clearSelection();
         exported(model, pdf, QStringLiteral("json"), QStringLiteral("all"), error);
         require(error == QStringLiteral("isPdf"), "Never over the book.");
         exported(model, folder + QStringLiteral("/no such folder/x.json"), QStringLiteral("json"), QStringLiteral("all"), error);

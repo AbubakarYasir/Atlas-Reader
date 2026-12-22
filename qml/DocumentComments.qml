@@ -292,8 +292,9 @@ Item {
         function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
         readonly property var info: annotations.selectionInfo
         readonly property bool reply: (about.replyTo || "").length > 0
-        readonly property bool several: !reply && info.count > 1
+        readonly property bool several: !reply && info.units > 1
         readonly property bool changeable: reply ? about.editable === true : info.editable === true
+        readonly property bool arrangeable: !reply && changeable && info.movable > 0
         readonly property bool isMark: !reply && info.markup === true
         AtlasMenuItem {
             applies: !menu.several && menu.changeable && (CommentTools.isTyped(menu.about.kind) || menu.reply)
@@ -364,15 +365,15 @@ Item {
         }
         AtlasMenu {
             title: I18n.t("comment.align")
-            applies: menu.info.movable > 1 && menu.info.page >= 0 && menu.changeable && !menu.reply
+            applies: menu.arrangeable
+            enabled: menu.info.movable > 1 && menu.info.page >= 0
             Repeater {
-                model: [["left", "align_left"], ["center", "align_center_horizontal"], ["right", "align_right"],
-                        ["top", "align_top"], ["middle", "align_center_vertical"], ["bottom", "align_bottom"]]
+                model: CommentTools.aligns
                 delegate: AtlasMenuItem {
                     required property var modelData
-                    iconName: modelData[1]
-                    text: I18n.t("comment.align." + modelData[0])
-                    onTriggered: annotations.alignSelected(modelData[0])
+                    iconName: modelData.icon
+                    text: I18n.t("comment.align." + modelData.how)
+                    onTriggered: annotations.alignSelected(modelData.how)
                 }
             }
             AtlasMenuSeparator {}
@@ -381,7 +382,8 @@ Item {
         }
         AtlasMenu {
             title: I18n.t("comment.size")
-            applies: menu.info.movable > 1 && menu.changeable && !menu.reply
+            applies: menu.arrangeable
+            enabled: menu.info.movable > 1
             AtlasMenuItem { text: I18n.t("comment.sameWidth"); onTriggered: annotations.matchSelected("width") }
             AtlasMenuItem { text: I18n.t("comment.sameHeight"); onTriggered: annotations.matchSelected("height") }
             AtlasMenuItem { text: I18n.t("comment.sameSize"); onTriggered: annotations.matchSelected("both") }
@@ -394,9 +396,33 @@ Item {
         }
         AtlasMenu {
             title: I18n.t("comment.centerOnPage")
-            applies: menu.info.movable > 0 && menu.changeable && !menu.reply
-            AtlasMenuItem { iconName: "align_center_horizontal"; text: I18n.t("comment.centerAcross"); onTriggered: annotations.alignSelected("center", true) }
-            AtlasMenuItem { iconName: "align_center_vertical"; text: I18n.t("comment.centerDown"); onTriggered: annotations.alignSelected("middle", true) }
+            applies: menu.arrangeable
+            Repeater {
+                model: CommentTools.pageCenters
+                delegate: AtlasMenuItem {
+                    required property var modelData
+                    iconName: modelData.icon
+                    text: I18n.t(modelData.key)
+                    onTriggered: annotations.alignSelected(modelData.how, true)
+                }
+            }
+        }
+        AtlasMenuItem {
+            applies: menu.arrangeable
+            enabled: menu.several && menu.info.page >= 0
+            text: I18n.t("comment.group")
+            onTriggered: { annotations.groupSelected(); menu.giveBack() }
+        }
+        AtlasMenuItem {
+            applies: !menu.reply && menu.info.grouped === true && menu.info.removable === true
+            text: I18n.t("comment.ungroup")
+            onTriggered: { annotations.ungroupSelected(); menu.giveBack() }
+        }
+        AtlasMenuItem {
+            applies: menu.arrangeable && menu.info.kind === "ink"
+            enabled: menu.several && menu.info.page >= 0
+            text: I18n.t("comment.combine")
+            onTriggered: { annotations.combineSelected(); menu.giveBack() }
         }
         AtlasMenuItem {
             applies: !menu.reply && menu.info.lockable === true

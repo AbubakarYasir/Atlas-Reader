@@ -204,6 +204,10 @@ void checkTurning() {
     require(shape().turn == 0.0f && shape().rect.height() * 842 > shape().rect.width() * 595 * 2, "On its side.");
     require(r.notes->undo() && std::abs(shape().turn - 45) < 0.01 && r.notes->undo() && shape().turn == 0.0f, "Each turn is a step.");
     require(r.view->turnSelection(90) && r.notes->undo(), "From the menu too.");
+    // By numbers, in points on the page.
+    require(r.view->sizeSelection(100, 50) && std::abs(r.view->selectionSize().width() - 100) < 0.01 && std::abs(shape().rect.left - 0.3) < 0.001, "As large as was typed.");
+    require(r.view->sizeSelection(5000, 50) && shape().rect.left == 0 && shape().rect.right == 1, "Never larger than the page.");
+    require(r.notes->undo() && r.notes->undo(), "Each is a step.");
 }
 
 void checkSelecting() {
@@ -214,6 +218,20 @@ void checkSelecting() {
     require(r.view->tool() == View::HandTool, "And the Hand comes back.");
     const std::string id = r.notes->selected().front();
     const auto rect = [&] { return r.notes->editor().find(id)->rect; };
+
+    // One click chooses a whole group, and it moves together.
+    r.pen(View::RectangleTool, Qt::red, 4);
+    r.drag({r.at(0.5, 0.6), r.at(0.7, 0.7)});
+    const std::string second = r.notes->selected().front();
+    r.notes->select({id, second});
+    require(!r.view->selectionLead().isEmpty() && r.notes->groupSelected() && r.view->selectionLead().isEmpty(), "Grouped, they are one.");
+    r.notes->clearSelection();
+    r.drag({r.at(0.55, 0.6), r.at(0.55, 0.65)});
+    require(r.notes->selected().size() == 2 && std::abs(rect().top - 0.35) < 0.01, "Dragged by one of them.");
+    r.notes->toggleChosen(QString::fromStdString(id));
+    require(r.notes->selected().empty(), "And left out together.");
+    for (int i = 0; i < 3; ++i) require(r.notes->undo(), "Back to one shape.");
+    r.notes->select({id});
 
     // Move it by its edge, away from the handles.
     r.drag({r.at(0.25, 0.3), r.at(0.45, 0.5)});

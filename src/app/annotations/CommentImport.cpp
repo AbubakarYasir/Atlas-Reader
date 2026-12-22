@@ -347,6 +347,7 @@ std::optional<Annotation> fromJson(const QJsonObject& item) {
     if (a.id.empty() || page < 0 || !kindFromName(text("kind"), a.kind) || a.kind == Kind::other) return std::nullopt;
     a.page = static_cast<std::uint32_t>(page);
     a.replyTo = text("replyTo");
+    if (a.replyTo.empty()) a.group = text("group");
     a.contents = text("contents");
     a.author = text("author");
     a.subject = text("subject");

@@ -92,6 +92,11 @@ Rectangle {
             view.forceActiveFocus()
             view.focusedAnnotation = first
         }
+        else if (action === "arrange") {
+            hub.annotations.selectPage(0)
+            hub.annotations.choose(hub.annotations.selection.filter(id => { const about = hub.annotations.info(id); return about.editable && ["rectangle", "ellipse"].indexOf(about.kind) >= 0 }))
+            preferences.rightPanel = "format"
+        }
         else if (action === "corners") { view.tool = ReaderViewport.PolygonTool; view.cornersMenuRequested(200, 160) }
         else if (action === "filter") commentsPanel.openFilter()
         else if (action === "turned") {

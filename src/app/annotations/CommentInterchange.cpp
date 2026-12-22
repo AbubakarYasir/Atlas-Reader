@@ -210,7 +210,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
         attribute("date", text("/M"));
         if (dict.contains(QStringLiteral("/IRT"))) {
             attribute("inreplyto", text("/IRT"));
-            attribute("replyType", QStringLiteral("reply"));
+            attribute("replyType", dict.value(QStringLiteral("/RT")).toString() == QStringLiteral("/Group") ? QStringLiteral("group") : QStringLiteral("reply"));
         }
         writeBorder(dict, attribute);
         if (a->kind == Kind::note) attribute("icon", QStringLiteral("Comment"));

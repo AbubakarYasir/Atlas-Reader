@@ -169,8 +169,10 @@ public:
         const QJsonValue answers = dict.value(QStringLiteral("/IRT"));
         const bool reply = a.kind == Kind::note && isRef(answers)
                            && value(dict, "/RT").toString(QStringLiteral("/R")) == QStringLiteral("/R");
+        const bool grouped = isRef(answers) && value(dict, "/RT").toString() == QStringLiteral("/Group");
         if (reply) a.replyTo = utf8(answers.toString());
-        a.editable = complete && (reply || !dict.contains(QStringLiteral("/IRT"))) && !hasUnknownLook(dict)
+        if (grouped) a.group = utf8(answers.toString());
+        a.editable = complete && (reply || grouped || !dict.contains(QStringLiteral("/IRT"))) && !hasUnknownLook(dict)
                      && (flags & flagReadOnly) == 0;
 
         a.id = "check"; // validate() wants one; the caller gives the real ID
@@ -536,6 +538,24 @@ void settleReviews(PdfAnnotations& out) {
     }
 }
 
+// One of a group names another of it: find the first, which names nobody, and call them all after it.
+void settleGroups(std::vector<Annotation>& annotations) {
+    std::unordered_map<std::string, Annotation*> byRef;
+    for (Annotation& a : annotations) if (!a.pdfRef.empty()) byRef.emplace(a.pdfRef, &a);
+    for (Annotation& a : annotations) {
+        std::string first = a.group;
+        for (std::size_t step = 0; !first.empty(); ++step) {
+            const auto found = byRef.find(first);
+            // Nothing Atlas lists, a reply, on another page, or a ring: no group.
+            if (found == byRef.end() || !found->second->replyTo.empty() || found->second->page != a.page || step > byRef.size()) first.clear();
+            else if (found->second->group.empty() || found->second->group == first) break;
+            else first = found->second->group;
+        }
+        a.group = first;
+        if (!first.empty()) byRef.at(first)->group = first;
+    }
+}
+
 } // namespace
 
 std::string QpdfAnnotationReader::isoDate(const QString& pdfDate) {
@@ -595,6 +615,7 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         }
     }
     settleReviews(out);
+    settleGroups(out.annotations);
     out.ok = true;
     return out;
 }

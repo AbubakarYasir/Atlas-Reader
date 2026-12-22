@@ -49,6 +49,10 @@ constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
     return state == StorageState::localOnly || state == StorageState::pendingEmbed;
 }
 
+// reply_to holds the one a comment belongs to, as /IRT does in a PDF: the one it answers, or
+// with this before it the one its group is named after.
+constexpr std::string_view groupMark = "group:";
+
 // The columns both tables share, in the order bindShared and readShared use.
 constexpr const char* sharedColumns =
     "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
@@ -78,7 +82,7 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     statement.text(18, a.pdfName);
     statement.real(19, a.fontSize);
     statement.integer(20, a.hiddenInPdf ? 1 : 0);
-    statement.text(21, a.replyTo);
+    statement.text(21, a.group.empty() ? a.replyTo : std::string{groupMark} + a.group);
     statement.integer(22, a.notDrawn ? 1 : 0);
     statement.integer(23, a.fill);
     statement.text(24, dashText(a.dash));
@@ -125,7 +129,9 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     a.pdfName = row.string(17);
     a.fontSize = static_cast<float>(row.real(18));
     a.hiddenInPdf = row.int64(19) != 0;
-    a.replyTo = row.string(20);
+    const std::string belongs = row.string(20);
+    if (belongs.starts_with(groupMark)) a.group = belongs.substr(groupMark.size());
+    else a.replyTo = belongs;
     a.notDrawn = row.int64(21) != 0;
     a.fill = unsigned32(row.int64(22));
     if (auto dash = dashFromText(row.string(23))) a.dash = std::move(*dash);

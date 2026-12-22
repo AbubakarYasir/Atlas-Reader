@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -326,6 +327,13 @@ QVariantMap AnnotationDocument::selectionInfo() const {
     if (found.empty()) return {};
     const Annotation& first = *found.front();
     const std::string_view shown = shownKindName(first);
+    std::set<std::string> units; // a group counts as one
+    std::set<std::string> movable;
+    for (const Annotation* a : found) {
+        const std::string& unit = a->group.empty() ? a->id : a->group;
+        units.insert(unit);
+        if (!isTextMarkup(a->kind)) movable.insert(unit);
+    }
     const auto all = [&found](auto&& test) { return std::all_of(found.begin(), found.end(), [&](const Annotation* a) { return test(*a); }); };
     QVariantMap out = styleOf(first);
     for (const Annotation* a : found) {
@@ -338,7 +346,9 @@ QVariantMap AnnotationDocument::selectionInfo() const {
         {QStringLiteral("page"), all([&](const Annotation& a) { return a.page == first.page; }) ? static_cast<int>(first.page) : -1},
         {QStringLiteral("contents"), qs(first.contents)},
         {QStringLiteral("markup"), all([](const Annotation& a) { return isTextMarkup(a.kind); })},
-        {QStringLiteral("movable"), static_cast<int>(std::ranges::count_if(found, [](const Annotation* a) { return !isTextMarkup(a->kind); }))},
+        {QStringLiteral("movable"), static_cast<int>(movable.size())},
+        {QStringLiteral("units"), static_cast<int>(units.size())},
+        {QStringLiteral("grouped"), std::ranges::any_of(found, [](const Annotation* a) { return !a->group.empty(); })},
         {QStringLiteral("locked"), std::ranges::any_of(found, [](const Annotation* a) { return a->locked; })},
         {QStringLiteral("lockable"), canEdit() && all([](const Annotation& a) { return a.state != StorageState::conflict; })},
         {QStringLiteral("removable"), canEdit() && all([](const Annotation& a) { return !a.locked && a.state != StorageState::conflict; })},
@@ -484,7 +494,15 @@ bool AnnotationDocument::remove(const QString& id) {
     return allowed() && finish(editor_.remove(ids));
 }
 
-void AnnotationDocument::select(std::vector<std::string> ids) {
+void AnnotationDocument::select(std::vector<std::string> chosen) {
+    std::vector<std::string> ids; // with the rest of each group, the one asked for last
+    std::unordered_set<std::string> known;
+    for (std::string& id : chosen) {
+        if (known.contains(id)) continue;
+        for (std::string& other : editor_.groupOf(id)) if (other != id && known.insert(other).second) ids.push_back(std::move(other));
+        known.insert(id);
+        ids.push_back(std::move(id));
+    }
     if (ids == selection_) return;
     QSet<int> pages = pagesOf(selection_);
     selection_ = std::move(ids);
@@ -597,7 +615,8 @@ void AnnotationDocument::choose(const QStringList& ids) {
 
 void AnnotationDocument::toggleChosen(const QString& id) {
     std::vector<std::string> now = selection_;
-    if (std::erase(now, utf8(id)) == 0) {
+    const std::vector<std::string> group = editor_.groupOf(utf8(id));
+    if (std::erase_if(now, [&group](const std::string& one) { return std::ranges::find(group, one) != group.end(); }) == 0) {
         const Annotation* a = editor_.find(utf8(id));
         if (a == nullptr || !a->replyTo.empty() || a->hidden) return;
         now.push_back(a->id);
@@ -730,7 +749,7 @@ bool AnnotationDocument::selectPage(int page) {
 bool AnnotationDocument::alignSelected(const QString& how, bool onPage) {
     static const QHash<QString, Align> names{{QStringLiteral("left"), Align::left}, {QStringLiteral("center"), Align::center},
                                              {QStringLiteral("right"), Align::right}, {QStringLiteral("top"), Align::top},
-                                             {QStringLiteral("middle"), Align::middle}, {QStringLiteral("bottom"), Align::bottom}};
+                                             {QStringLiteral("middle"), Align::middle}, {QStringLiteral("bottom"), Align::bottom}, {QStringLiteral("both"), Align::both}};
     const auto found = names.find(how);
     return found != names.end() && allowed() && finish(editor_.align(selection_, *found, onPage));
 }
@@ -741,6 +760,11 @@ bool AnnotationDocument::matchSelected(const QString& what) {
     const SameSize size = what == QStringLiteral("width") ? SameSize::width : what == QStringLiteral("height") ? SameSize::height : SameSize::both;
     return allowed() && finish(editor_.matchSize(selection_, size));
 }
+
+bool AnnotationDocument::combineSelected() { return allowed() && finish(editor_.combine(selection_)); }
+
+bool AnnotationDocument::groupSelected() { return allowed() && finish(editor_.group(selection_)); }
+bool AnnotationDocument::ungroupSelected() { return allowed() && finish(editor_.ungroup(selection_)); }
 
 bool AnnotationDocument::markSelectedAs(const QString& kind) {
     Kind wanted{};

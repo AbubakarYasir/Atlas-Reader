@@ -91,7 +91,7 @@ struct TextEdit final {
     TextLook look;
 };
 
-enum class Align : std::uint8_t { left, center, right, top, middle, bottom };
+enum class Align : std::uint8_t { left, center, right, top, middle, bottom, both }; // both: center and middle
 enum class SameSize : std::uint8_t { width, height, both };
 
 // A document's annotations as the store has them.
@@ -125,7 +125,7 @@ struct SaveSnapshot final {
     std::vector<Annotation> creations; // LocalOnly and PendingEmbed
     std::vector<Annotation> overrides;
     std::vector<Annotation> deletions;
-    std::vector<Annotation> answered; // unchanged ones of the PDF that a new reply answers
+    std::vector<Annotation> answered; // unchanged ones of the PDF that a new reply answers or a group is named after
     std::string refusal; // empty when a save may go ahead
 };
 
@@ -172,12 +172,17 @@ public:
     EditResult rotate(std::span<const std::string> ids, double degrees, PageSize page);
     // One point of a line, a polygon, a polyline or a callout (gripsOf).
     EditResult movePoint(std::string_view id, std::size_t index, Point to);
-    // Along the selection's own edge or middle; onPage: along the page's.
+    // Along the edge or the middle of the last one chosen; onPage: along the page's.
     EditResult align(std::span<const std::string> ids, Align how, bool onPage = false);
     // Even gaps between three or more; the outer two stay.
     EditResult distribute(std::span<const std::string> ids, bool down);
     // As large as the last one chosen.
     EditResult matchSize(std::span<const std::string> ids, SameSize what);
+    // Several pencil drawings of one page as one, with the look of the lowest and the words of all.
+    EditResult combine(std::span<const std::string> ids);
+    // Chosen, moved and deleted together from now on; groups among them become one.
+    EditResult group(std::span<const std::string> ids);
+    EditResult ungroup(std::span<const std::string> ids);
     // Other words for a mark on text, or another way of marking the same ones.
     EditResult setQuads(std::string_view id, std::vector<Quad> quads);
     EditResult setMarkup(std::span<const std::string> ids, Kind kind);
@@ -225,6 +230,8 @@ public:
     [[nodiscard]] const std::string& sourceRevision() const { return sourceRevision_; }
     [[nodiscard]] std::uint64_t undoStamp() const noexcept { return canUndo() ? undo_.back().stamp : 0; }
     [[nodiscard]] std::uint64_t redoStamp() const noexcept { return canRedo() ? redo_.back().stamp : 0; }
+    // It and the others of its group in drawing order; only itself when it is in none.
+    [[nodiscard]] std::vector<std::string> groupOf(std::string_view id) const;
     // Every reply to it, and to those, deleted ones left out.
     [[nodiscard]] std::vector<const Annotation*> repliesTo(std::string_view id) const;
     [[nodiscard]] std::vector<const Annotation*> repliesTo(std::unordered_set<std::string_view> thread) const; // to any of these, without them
@@ -279,7 +286,8 @@ private:
     void change(const Annotation& current, Annotation changed);
     // Deletes: Atlas's own for good, the PDF's until the next save.
     void takeOut(const Annotation& annotation);
-    EditResult place(std::span<const std::string> ids, const std::function<void(std::vector<Rect>&)>& arrange);
+    // A group counts as one, and there must be `least`.
+    EditResult place(std::span<const std::string> ids, std::size_t least, const std::function<void(std::vector<Rect>&)>& arrange);
     // Records and changes, unless nothing would be different.
     void edit(Entry& entry, const Annotation& current, Annotation changed);
     EditResult insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy,
@@ -287,6 +295,8 @@ private:
     // For what is said beside a comment, whatever its kind or lock.
     EditResult setBeside(std::span<const std::string> ids, const std::function<void(Annotation&)>& change);
     EditResult commit(Entry entry);
+    // After some of a group are gone: another gives the group its name, and one alone is in none.
+    void mendGroups(Entry& entry);
     EditResult apply(const Entry& entry, bool forward);
     // Numbers a change to these IDs and returns it for the store.
     AnnotationChange record(const std::vector<std::string>& ids);

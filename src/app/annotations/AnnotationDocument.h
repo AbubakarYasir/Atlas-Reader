@@ -108,6 +108,9 @@ public:
     // how: left, center, right, top, middle, bottom.
     Q_INVOKABLE bool alignSelected(const QString& how, bool onPage = false);
     Q_INVOKABLE bool distributeSelected(bool down);
+    Q_INVOKABLE bool combineSelected(); // pencil drawings of one page become one
+    Q_INVOKABLE bool groupSelected();
+    Q_INVOKABLE bool ungroupSelected();
     Q_INVOKABLE bool matchSelected(const QString& what); // width, height, both: like the one chosen last
     Q_INVOKABLE bool markSelectedAs(const QString& kind); // highlight, underline, strikeout, squiggly
     Q_INVOKABLE bool lockSelected(bool locked);

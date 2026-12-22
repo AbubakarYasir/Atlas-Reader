@@ -153,6 +153,17 @@ Item {
             }
         }
     }
+    Repeater {   // the one the others are lined up with
+        model: overlay.chosen && !typing.active && overlay.view.selectionLead.width + overlay.view.selectionLead.height > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : []
+        delegate: Handle {
+            required property var modelData
+            readonly property rect lead: overlay.view.selectionLead
+            x: lead.x + lead.width * modelData[0] - width / 2
+            y: lead.y + lead.height * modelData[1] - height / 2
+            color: overlay.edge
+            border.color: "#ffffff"
+        }
+    }
     Repeater {   // a line's ends, a polygon's corners, a callout's tip, the ends of a mark
         model: overlay.chosen && !typing.active ? overlay.view.selectionGrips : []
         delegate: Handle {
@@ -247,6 +258,12 @@ Item {
                 width: 16; height: 3
                 color: overlay.info.color !== undefined ? overlay.info.color : "transparent"
             }
+        }
+        BarButton {
+            visible: !selectionBar.showColors && overlay.info.editable === true && overlay.info.count > 1 && overlay.info.kind === "ink" && overlay.info.page >= 0
+            iconName: "square_multiple"
+            text: I18n.t("comment.combine")
+            onClicked: overlay.annotations.combineSelected()
         }
         BarButton {
             visible: !selectionBar.showColors && overlay.info.editable === true

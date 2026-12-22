@@ -52,7 +52,7 @@ struct PdfAnnotations final {
 class QpdfAnnotationReader final {
 public:
     // Raised when the reader learns to read more, so books read before are read again.
-    static constexpr std::uint32_t version = 1;
+    static constexpr std::uint32_t version = 2;
     [[nodiscard]] static PdfAnnotations read(const QString& qpdf, const QString& path, const QString& password);
     // Pure: parses qpdf's output. Tested without qpdf.
     [[nodiscard]] static PdfAnnotations parse(const QByteArray& json);

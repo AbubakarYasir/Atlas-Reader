@@ -82,6 +82,7 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
             if (!value.isEmpty()) item.insert(QString::fromLatin1(key), value);
         };
         text("replyTo", qs(a.replyTo));
+        text("group", qs(a.group));
         text("contents", qs(a.contents));
         text("markedText", marked.value(qs(a.id)));
         text("author", qs(a.author));

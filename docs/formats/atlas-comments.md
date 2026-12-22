@@ -28,6 +28,7 @@ A comment:
 | `color` | always | `#rrggbb`. |
 | `opacity` | always | 0 to 1. |
 | `replyTo` | replies | `id` of the comment it answers. It may be missing from a file of selected comments. |
+| `group` | grouped comments | The same text for all comments of one group on a page: the `id` of one of them. |
 | `contents` | when written | The note. |
 | `markedText` | text marks | The words under the mark. Left out when the PDF does not allow copying. |
 | `author`, `created`, `modified` | when known | Times are ISO 8601. |

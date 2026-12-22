@@ -125,6 +125,9 @@
                 "replyTo": {
                     "type": "string"
                 },
+                "group": {
+                    "type": "string"
+                },
                 "contents": {
                     "type": "string"
                 },

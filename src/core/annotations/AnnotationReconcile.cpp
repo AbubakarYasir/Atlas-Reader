@@ -205,6 +205,22 @@ void freeReplies(std::vector<Annotation>& annotations, std::vector<Annotation>& 
     for (Annotation& a : pdfVersions) free(a);
 }
 
+// Those of a group stand on one page and are named after one of them; one alone is in none.
+void mendGroups(std::vector<Annotation>& annotations) {
+    std::unordered_map<std::string, std::vector<Annotation*>> groups;
+    std::unordered_map<std::string, const Annotation*> byId;
+    for (Annotation& a : annotations) {
+        byId.emplace(a.id, &a);
+        if (!a.group.empty() && a.state != StorageState::locallyHidden) groups[a.group].push_back(&a);
+    }
+    for (auto& [name, members] : groups) {
+        const auto named = std::ranges::find(members, name, &Annotation::id);
+        const Annotation* first = named != members.end() ? *named : *std::ranges::min_element(members, {}, &Annotation::order);
+        const auto together = std::ranges::count(members, first->page, &Annotation::page);
+        for (Annotation* a : members) a->group = together > 1 && a->page == first->page ? first->id : std::string{};
+    }
+}
+
 // Pairs each old annotation with the one in the new reading that is it. A pair
 // is made only when nothing else fits as well: a wrong pair would show one
 // annotation's changes on another.
@@ -435,9 +451,9 @@ ReconcileResult reconcile(const StoredAnnotations& earlier, const std::vector<An
             break;
         case StorageState::localOverride:
         case StorageState::conflict:
-            if (sameLook(current, pdf)) {
+            if (sameLook(current, pdf) && current.group == was.group) {
                 result.annotations.push_back(std::move(pdf)); // both say the same now
-            } else if (unchanged && current.state == StorageState::localOverride) {
+            } else if ((unchanged || sameLook(current, pdf)) && current.state == StorageState::localOverride) {
                 Annotation changed = current;
                 changed.pdfRef = pdf.pdfRef;
                 changed.pdfIndex = pdf.pdfIndex;
@@ -499,6 +515,23 @@ ReconcileResult reconcile(const StoredAnnotations& earlier, const std::vector<An
     for (Annotation& a : result.annotations) nameParent(a);
     for (Annotation& a : result.pdfVersions) nameParent(a);
     freeReplies(result.annotations, result.pdfVersions);
+    const auto nameGroup = [&idOf](Annotation& a) {
+        if (!isObjectRef(a.group)) return;
+        const auto first = idOf.find(a.group);
+        a.group = first == idOf.end() ? std::string{} : first->second;
+    };
+    for (Annotation& a : result.annotations) nameGroup(a);
+    for (Annotation& a : result.pdfVersions) nameGroup(a);
+    mendGroups(result.annotations);
+    // One that was only put into a group or taken out is in the PDF that way by now.
+    std::unordered_map<std::string, Annotation*> changes;
+    for (Annotation& a : result.annotations) if (a.state == StorageState::localOverride) changes.emplace(a.id, &a);
+    std::erase_if(result.pdfVersions, [&changes](const Annotation& version) {
+        const auto change = changes.find(version.id);
+        if (change == changes.end() || change->second->group != version.group || !sameLook(*change->second, version)) return false;
+        *change->second = version;
+        return true;
+    });
     // Atlas's own reply goes with the comment it answers when that is on another page.
     std::unordered_map<std::string, std::uint32_t> pageOf;
     for (const Annotation& a : result.annotations) pageOf.emplace(a.id, a.page);

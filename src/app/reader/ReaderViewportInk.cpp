@@ -383,8 +383,12 @@ QRectF ReaderViewport::textSelectionFrame() const {
 }
 
 bool ReaderViewport::selectionResizable() const {
-    if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty()) return false;
-    if (const Annotation* only = onlySelected(); only != nullptr && (only->kind == Kind::line || only->kind == Kind::arrow)) return false; // by its ends
+    const Annotation* only = onlySelected();
+    return selectionSizable() && (only == nullptr || (only->kind != Kind::line && only->kind != Kind::arrow)); // those by their ends
+}
+
+bool ReaderViewport::selectionSizable() const {
+    if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty() || !selectionBounds()) return false;
     return std::all_of(annotations_->selected().begin(), annotations_->selected().end(), [this](const std::string& id) {
         const Annotation* a = annotations_->editor().find(id);
         return a != nullptr && a->editable && !a->locked && a->state != StorageState::conflict && !isTextMarkup(a->kind) && a->kind != Kind::note;
@@ -413,6 +417,44 @@ bool ReaderViewport::turnSelection(qreal degrees) {
     annotations_->endDrag(true);
     emit selectionFrameChanged();
     return true;
+}
+
+QSizeF ReaderViewport::selectionSize() const {
+    int page = -1;
+    const auto box = selectionBounds(&page);
+    if (!box || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return {};
+    const PageSize size = pageSize(static_cast<std::size_t>(page));
+    return {box->width() * size.width, box->height() * size.height};
+}
+
+bool ReaderViewport::sizeSelection(qreal width, qreal height) {
+    int page = -1;
+    const auto from = selectionBounds(&page);
+    if (!selectionSizable() || !from || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount()) return false;
+    const PageSize size = pageSize(static_cast<std::size_t>(page));
+    const auto fitted = [](double low, double was, double wanted) {
+        if (!(was > 0)) return std::pair{low, low}; // a flat line has no height to change
+        const double length = std::min(wanted, 1.0);
+        const double start = std::clamp(low, 0.0, 1.0 - length);
+        return std::pair{start, start + length};
+    };
+    const auto [left, right] = fitted(from->left, from->width(), width / size.width);
+    const auto [top, bottom] = fitted(from->top, from->height(), height / size.height);
+    annotations_->dragTo(*from, Rect{left, top, right, bottom});
+    annotations_->endDrag(true);
+    emit selectionFrameChanged();
+    return true;
+}
+
+QRectF ReaderViewport::selectionLead() const {
+    if (!annotations_ || annotations_->selected().size() < 2) return {};
+    const Annotation* a = annotations_->editor().find(annotations_->selected().back());
+    if (a == nullptr || pageFrame(static_cast<int>(a->page)).isEmpty()) return {};
+    const std::vector<std::string> group = annotations_->editor().groupOf(a->id);
+    if (group.size() >= annotations_->selected().size()) return {}; // nothing else to line up
+    Rect box{};
+    for (const std::string& id : group) box = unite(box, bounds(*annotations_->editor().find(id)));
+    return toItem(a->page, box);
 }
 
 QPointF ReaderViewport::upright(QPointF at, QPointF middle) const {
@@ -826,10 +868,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
             const std::string id = hit.toStdString();
             const bool already = std::find(selected.begin(), selected.end(), id) != selected.end();
             if ((event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)) && !hit.isEmpty()) {
-                auto ids = selected;
-                if (already) std::erase(ids, id);
-                else ids.push_back(id);
-                annotations_->select(std::move(ids));
+                annotations_->toggleChosen(hit);
             } else if (!already && !within) {
                 annotations_->select({id});
             }

@@ -648,6 +648,50 @@ void checkReviews() {
     require(left.reviewMarks.size() == 2 * (all.size() - gone), "And what was said of it goes too: " + std::to_string(left.reviewMarks.size()));
 }
 
+// Groups as other programs write them: every comment but the first names the first.
+void checkGroups() {
+    Book book{fixture("A020_annotations.pdf")};
+    const auto shape = [&book](double left) {
+        Annotation a = basic(Kind::rectangle, 0, 0xE5484DFF);
+        a.rect = {left, 0.8, left + 0.1, 0.9};
+        return book.add(a);
+    };
+    const std::string own = shape(0.1);
+    const std::string other = shape(0.3);
+    std::string theirs;
+    for (const Annotation* a : book.editor.onPage(0)) if (a->kind == Kind::ellipse && a->editable) theirs = a->id;
+    require(!theirs.empty(), "The PDF has an oval.");
+    const auto count = book.editor.all(true).size();
+    const std::vector<std::string> three{own, other, theirs};
+    book.run(book.editor.group(three));
+    auto saved = book.save();
+    require(saved.ok, "A group is saved: " + saved.reason.toStdString());
+    requireAllSaved(book, count, "A group");
+    require(book.editor.groupOf(other).size() == 3 && book.editor.find(other)->editable, "It is one after a save, and can be changed.");
+    // Read by someone who knows nothing of it but the file.
+    const auto fresh = reconcile({}, book.read(book.pdf).annotations, newId);
+    AnnotationEditor stranger{"doc"};
+    require(stranger.load({fresh.annotations, fresh.pdfVersions, {}, 0}).ok, "Loads.");
+    std::size_t members = 0;
+    for (const Annotation* a : stranger.all()) members += stranger.groupOf(a->id).size() == 3 ? 1 : 0;
+    require(members == 3, "Three belong together in the file.");
+    // The one it is named after goes: the others stay a group.
+    const std::string name = book.editor.find(own)->group;
+    book.run(book.editor.remove(std::span{&name, 1}));
+    saved = book.save();
+    require(saved.ok, "Saved without the first: " + saved.reason.toStdString());
+    requireAllSaved(book, count - 1, "Two left");
+    std::vector<std::string> left;
+    for (const std::string& id : three) if (id != name) left.push_back(id);
+    require(book.editor.groupOf(left.front()).size() == 2, "Two are still one group.");
+    book.run(book.editor.ungroup(left));
+    saved = book.save();
+    require(saved.ok, "Saved apart: " + saved.reason.toStdString());
+    requireAllSaved(book, count - 1, "Apart");
+    const auto apart = book.read(book.pdf);
+    require(std::ranges::all_of(apart.annotations, [](const Annotation& a) { return a.group.empty(); }), "No group is left in the file.");
+}
+
 void checkFailures() {
     const std::vector<std::string> before{"space", "write", "verify", "reopen", "backup", "beforeReplace", "replacementHash",
                                           "replace", "afterReplace", "reindex", "commitOverlay"};
@@ -1107,6 +1151,7 @@ int main(int argc, char** argv) {
         checkOldCipher();
         checkChanges();
         checkReviews();
+        checkGroups();
         checkFailures();
         checkSharedComment();
         checkOtherKind();

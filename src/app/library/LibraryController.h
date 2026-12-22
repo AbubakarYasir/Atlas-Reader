@@ -79,6 +79,8 @@ public:
     // The lists again from the database (a book was just opened on its own).
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void rescan();
+    // Stops looking at this folder (SqliteLibraryIndex::removeRoot); a scan that runs is ended first.
+    Q_INVOKABLE void removeRoot(const QString& rootId);
     Q_INVOKABLE void setFavorite(const QString& documentId, bool favorite);
     Q_INVOKABLE void openInReader(const QString& documentId);
     // N5.3 Command Center: books whose title, author or file name match, from
@@ -110,6 +112,7 @@ private:
     void runOnWorker(std::function<void()> task);
     void reportWorkerError(const QString& key, const QString& detail);
     void startScan();
+    void takeOutFolders(bool scanAgain);
     void beginScan(std::vector<atlas::index::LibraryScanRoot> roots);
     void setScanPreparationFailed(const QString& message);
     [[nodiscard]] static QString availabilityName(atlas::document::Availability availability);
@@ -127,6 +130,7 @@ private:
     QThread workerThread_;
     QObject* workerContext_{};
     std::atomic_bool cancelled_{};
+    std::vector<std::string> removals_; // folders to take out as soon as no scan runs
     std::vector<atlas::index::LibraryRecord> records_;
     std::set<std::string> favoriteIds_;
     QVariantList pendingProposals_;

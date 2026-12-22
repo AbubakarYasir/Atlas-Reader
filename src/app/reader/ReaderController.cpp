@@ -280,6 +280,10 @@ void ReaderController::showInFolderAt(int index) const {
 
 void ReaderController::showPathInFolder(const QString& path) const {
     if (path.isEmpty() || !QFileInfo::exists(path)) return;
+    if (QFileInfo{path}.isDir()) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        return;
+    }
 #ifdef Q_OS_WIN
     // Explorer opens the folder with the file selected; nothing is executed.
     QProcess::startDetached(QStringLiteral("explorer.exe"),

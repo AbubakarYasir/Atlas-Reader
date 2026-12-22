@@ -8,6 +8,16 @@ Item {
     id: library
 
     signal addFolderRequested()
+    function askRemoveFolder(folder) {
+        removeFolderDialog.folder = folder
+        removeFolderDialog.open()
+    }
+    RemoveFolderDialog { id: removeFolderDialog }
+    // Visual QA (--show library-folder-menu, library-folder-remove)
+    function foldersQa(ask) {
+        if (ask) askRemoveFolder(libraryController.roots[0])
+        else folderMenu.openFor(folderList.itemAtIndex(0))
+    }
     property bool gridMode: false
     property alias searchField: searchField
 
@@ -149,6 +159,7 @@ Item {
                     }
                 }
                 ListView {
+                    id: folderList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -169,7 +180,37 @@ Item {
                         detail: modelData.availability === "available" ? "" : I18n.t("library.folderOffline")
                         selected: libraryController.selectedRootId === modelData.id
                         Accessible.description: modelData.path
+                        ToolTip.visible: hovered && !folderMenu.visible
+                        ToolTip.delay: Theme.tipDelay
+                        ToolTip.text: I18n.ltr(modelData.path)
                         onClicked: libraryController.selectedRootId = modelData.id
+                        Keys.onDeletePressed: library.askRemoveFolder(modelData)
+                        Keys.onMenuPressed: folderMenu.openFor(this)
+                        Keys.onPressed: (event) => {
+                            if (event.key !== Qt.Key_F10 || !(event.modifiers & Qt.ShiftModifier)) return
+                            folderMenu.openFor(this)
+                            event.accepted = true
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (point) => folderMenu.openFor(parent, point.position)
+                        }
+                    }
+                    AtlasMenu {
+                        id: folderMenu
+                        property var folder: null
+                        function openFor(row, point) {
+                            folder = row.modelData
+                            popup(row, point ? point.x : Theme.sm, point ? point.y : row.height)
+                        }
+                        AtlasMenuItem { iconName: "folder_open"; text: I18n.t("library.openFolder"); onTriggered: readerController.showPathInFolder(folderMenu.folder.path) }
+                        AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(folderMenu.folder.path) }
+                        AtlasMenuSeparator {}
+                        AtlasMenuItem {
+                            iconName: "delete"
+                            text: I18n.t("library.removeFolder") + "\tDel"
+                            onTriggered: library.askRemoveFolder(folderMenu.folder)
+                        }
                     }
                 }
                 AtlasButton {

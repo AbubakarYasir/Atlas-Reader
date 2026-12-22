@@ -17,7 +17,6 @@ namespace {
 
 constexpr int applicationId = 0x41544C53; // "ATLS"
 constexpr int currentSchemaVersion = 6;
-constexpr int maxSearchResults = 1000;
 
 [[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path) {
     const auto utf8 = path.generic_u8string();
@@ -35,17 +34,6 @@ constexpr int maxSearchResults = 1000;
         utf8.push_back(static_cast<char8_t>(static_cast<unsigned char>(byte)));
     }
     return std::filesystem::path{utf8};
-}
-
-[[nodiscard]] std::string safeFtsPhrase(std::string_view query) {
-    std::string result{"\""};
-    result.reserve(query.size() + 2);
-    for (const char value : query) {
-        if (value == '"') result += "\"\"";
-        else result.push_back(value);
-    }
-    result.push_back('"');
-    return result;
 }
 
 // What the Library shows for a book right now. `documents.availability` is what
@@ -449,7 +437,12 @@ CREATE TABLE bookmark_node_tags (
         // changed or deleted in Atlas, so it can be put back. The repository
         // (app/annotations/SqliteAnnotationStore) owns all access.
         // The bookmarks' base also learns which PDF it was read from.
+        // Books are found by their folded names now (core/index/BookSearch), not by this table.
         constexpr const char* migration6 = R"sql(
+DROP TRIGGER documents_fts_insert;
+DROP TRIGGER documents_fts_delete;
+DROP TRIGGER documents_fts_update;
+DROP TABLE documents_fts;
 ALTER TABLE bookmark_base_snapshots ADD COLUMN file_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookmark_base_snapshots ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0 CHECK (page_count >= 0);
 CREATE TABLE annotation_sets (
@@ -646,6 +639,46 @@ std::vector<LibraryRootRecord> SqliteLibraryIndex::roots() const {
         });
     }
     return result;
+}
+
+void SqliteLibraryIndex::removeRoot(const std::string& rootId) {
+    if (rootId.empty() || rootId.starts_with("atlas:")) throw std::invalid_argument("This is not a library folder.");
+    std::scoped_lock lock{impl_->mutex};
+    transaction(impl_->db, [&] {
+        const auto run = [&](const char* sql) {
+            Statement statement{impl_->db, sql};
+            statement.bindText(1, rootId);
+            statement.run();
+        };
+        ensureBuiltInRoots(impl_->db);
+        execute(impl_->db, "CREATE TEMP TABLE IF NOT EXISTS leaving(document_id TEXT PRIMARY KEY)");
+        execute(impl_->db, "DELETE FROM temp.leaving");
+        run("INSERT INTO temp.leaving SELECT DISTINCT document_id FROM document_locations WHERE root_id = ?1");
+        run("DELETE FROM reconciliation_proposals WHERE previous_root_id = ?1 OR candidate_root_id = ?1");
+        // To the innermost other folder that holds the file.
+        run("UPDATE OR IGNORE document_locations AS l SET (root_id, last_seen_scan_generation) = "
+            "(SELECT r.root_id, r.last_completed_scan_generation FROM library_roots r "
+            " WHERE r.root_id <> ?1 AND r.root_id NOT LIKE 'atlas:%' "
+            " AND substr(l.source_path, 1, length(rtrim(r.source_path, '/')) + 1) = rtrim(r.source_path, '/') || '/' "
+            " ORDER BY length(r.source_path) DESC LIMIT 1) "
+            "WHERE l.root_id = ?1 AND EXISTS (SELECT 1 FROM library_roots r "
+            " WHERE r.root_id <> ?1 AND r.root_id NOT LIKE 'atlas:%' "
+            " AND substr(l.source_path, 1, length(rtrim(r.source_path, '/')) + 1) = rtrim(r.source_path, '/') || '/')");
+        run("UPDATE OR IGNORE document_locations AS l SET root_id = 'atlas:opened-files', last_seen_scan_generation = 0 "
+            "WHERE l.root_id = ?1 "
+            "AND NOT EXISTS (SELECT 1 FROM document_locations o WHERE o.document_id = l.document_id AND o.root_id <> ?1) "
+            "AND EXISTS (SELECT 1 FROM documents d WHERE d.document_id = l.document_id "
+            " AND (d.is_favorite = 1 OR d.last_opened_utc_ms IS NOT NULL "
+            "  OR EXISTS (SELECT 1 FROM bookmark_overlays b WHERE b.document_id = d.document_id) "
+            "  OR EXISTS (SELECT 1 FROM annotation_sets a WHERE a.document_id = d.document_id)))");
+        run("DELETE FROM document_locations WHERE root_id = ?1");
+        execute(impl_->db, "DELETE FROM reconciliation_proposals WHERE document_id IN (SELECT document_id FROM temp.leaving) "
+                           "AND document_id NOT IN (SELECT document_id FROM document_locations)");
+        execute(impl_->db, "DELETE FROM documents WHERE document_id IN (SELECT document_id FROM temp.leaving) "
+                           "AND document_id NOT IN (SELECT document_id FROM document_locations)");
+        run("DELETE FROM library_roots WHERE root_id = ?1");
+        if (sqlite3_changes(impl_->db) != 1) throw std::invalid_argument("The requested library folder does not exist.");
+    });
 }
 
 std::int64_t SqliteLibraryIndex::beginRootScan(std::string rootId) {
@@ -1171,59 +1204,6 @@ void SqliteLibraryIndex::recordOpened(std::string documentId, std::int64_t opene
     if (sqlite3_changes(impl_->db) != 1) {
         throw std::invalid_argument("The requested library record does not exist.");
     }
-}
-
-void SqliteLibraryIndex::rebuildSearchIndex() {
-    std::scoped_lock lock{impl_->mutex};
-    execute(impl_->db, "INSERT INTO documents_fts(documents_fts) VALUES('rebuild')");
-}
-
-std::vector<LibraryRecord> SqliteLibraryIndex::search(std::string query) const {
-    return searchWith(std::move(query), false);
-}
-
-std::vector<LibraryRecord> SqliteLibraryIndex::searchPrefix(std::string query) const {
-    return searchWith(std::move(query), true);
-}
-
-std::vector<LibraryRecord> SqliteLibraryIndex::searchInRoot(std::string query, std::string rootId) const {
-    return searchWith(std::move(query), false, std::move(rootId));
-}
-
-std::vector<LibraryRecord> SqliteLibraryIndex::searchWith(std::string query, bool prefix, std::string rootId) const {
-    if (query.empty()) return {};
-    std::scoped_lock lock{impl_->mutex};
-    Statement statement{impl_->db,
-        "SELECT d.document_id, d.title, d.author, " ATLAS_EFFECTIVE_AVAILABILITY ", "
-        "(SELECT l.source_path FROM document_locations l WHERE l.document_id = d.document_id ORDER BY l.location_id LIMIT 1) "
-        "FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
-        "WHERE documents_fts MATCH ?1 AND (?2 = '' OR EXISTS (SELECT 1 FROM document_locations l "
-        " WHERE l.document_id = d.document_id AND " ATLAS_INSIDE_ROOT(2) ")) ORDER BY rank LIMIT ?3"};
-    // A quoted phrase, optionally with a prefix on its last word (FTS5 `"…"*`).
-    statement.bindText(1, safeFtsPhrase(query) + (prefix ? "*" : ""));
-    statement.bindText(2, rootId);
-    statement.bindInteger(3, maxSearchResults);
-
-    std::vector<LibraryRecord> result;
-    for (;;) {
-        const int step = sqlite3_step(statement.get());
-        if (step == SQLITE_DONE) break;
-        if (step != SQLITE_ROW) fail(impl_->db, "Searching the library index", step);
-        const auto* id = sqlite3_column_text(statement.get(), 0);
-        const auto* title = sqlite3_column_text(statement.get(), 1);
-        const auto* author = sqlite3_column_text(statement.get(), 2);
-        const auto* availability = sqlite3_column_text(statement.get(), 3);
-        const auto* path = sqlite3_column_text(statement.get(), 4);
-        result.push_back({
-            id == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(id)},
-            pathFromUtf8(path),
-            title == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(title)},
-            author == nullptr ? std::string{} : std::string{reinterpret_cast<const char*>(author)},
-            parseAvailability(availability),
-        });
-        if (result.size() == static_cast<std::size_t>(maxSearchResults)) break;
-    }
-    return result;
 }
 
 std::vector<std::string> SqliteLibraryIndex::documentsAtPath(const std::filesystem::path& source) const {

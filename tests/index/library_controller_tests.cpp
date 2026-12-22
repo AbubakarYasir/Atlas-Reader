@@ -49,6 +49,32 @@ int main(int argc, char** argv) {
         require(library.rowCount() == 1, "A search in Favorites stays in Favorites.");
         library.setProperty("viewMode", static_cast<int>(LibraryController::AllBooks));
         require(waitFor([&] { return library.rowCount() == 3; }), "All books are searched again.");
+        // By name as a reader sorts, and one folder can be taken out while a scan runs.
+        library.setProperty("query", QString{});
+        {
+            atlas::index::SqliteLibraryIndex index{database};
+            std::filesystem::create_directories(root / "volumes");
+            index.registerRoot({"volumes", root / "volumes", atlas::index::LibraryRootAvailability::available, 0, std::nullopt, 0});
+            for (const char* name : {"Volume 10", "volume 2", "باب", "أدب", "تاريخ"}) {
+                const QString file = QString::fromUtf8(name) + QStringLiteral(".pdf");
+                QFile made{folder.filePath(QStringLiteral("volumes/") + file)};
+                require(made.open(QIODevice::WriteOnly), "A file.");
+                index.upsertRecord({name, root / "volumes" / file.toStdWString(), "", "", atlas::document::Availability::available}, "volumes");
+            }
+        }
+        library.setProperty("selectedRootId", QStringLiteral("volumes"));
+        require(waitFor([&] { return library.rowCount() == 5; }), "The folder's books.");
+        QStringList names;
+        for (int row = 0; row < 5; ++row) names.append(library.data(library.index(row), LibraryController::FileStemRole).toString());
+        const auto before = [&](const QString& a, const QString& b) { return names.indexOf(a) < names.indexOf(b); };
+        require(before(QStringLiteral("volume 2"), QStringLiteral("Volume 10")), "Volume 2 comes before volume 10.");
+        require(before(QStringLiteral("Volume 10"), QStringLiteral("أدب")), "Arabic is not mixed in among the Latin letters.");
+        require(before(QStringLiteral("أدب"), QStringLiteral("باب")) && before(QStringLiteral("باب"), QStringLiteral("تاريخ")), "Arabic by its alphabet.");
+        library.rescan();
+        library.removeRoot(QStringLiteral("volumes"));
+        require(library.selectedRootId().isEmpty(), "The folder is no longer shown.");
+        require(waitFor([&] { return !library.scanning() && library.rootCount() == 1 && library.rowCount() == 3; }), "It is gone and the rest stays.");
+        require(QFile::exists(folder.filePath(QStringLiteral("volumes/Volume 10.pdf"))), "No file is touched.");
         std::cout << "library controller tests passed\n";
         return 0;
     } catch (const std::exception& error) {

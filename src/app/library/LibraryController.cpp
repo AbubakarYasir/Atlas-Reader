@@ -1,7 +1,9 @@
 #include "app/library/LibraryController.h"
 
 #include "app/index/LibraryMetadataPolicy.h"
+#include "core/index/BookSearch.h"
 
+#include <QCollator>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -15,6 +17,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 namespace atlas::app {
 namespace {
@@ -31,6 +34,30 @@ namespace {
     const auto bytes = value.toUtf8();
     return std::filesystem::path{std::string{bytes.constData(), static_cast<std::size_t>(bytes.size())}};
 #endif
+}
+
+// By the name shown, as a reader sorts: Volume 2 before Volume 10, Arabic by its alphabet.
+[[nodiscard]] std::vector<atlas::index::LibraryRecord> byName(std::vector<atlas::index::LibraryRecord> books) {
+    QCollator order;
+    order.setNumericMode(true);
+    order.setCaseSensitivity(Qt::CaseInsensitive);
+    // Not QCollator::sortKey: on Windows its keys put Arabic among the Latin letters.
+    std::vector<std::pair<QString, std::size_t>> names;
+    names.reserve(books.size());
+    for (std::size_t i = 0; i < books.size(); ++i) {
+        const auto stem = QString::fromStdU16String(books[i].source.stem().u16string());
+        names.emplace_back(atlas::index::libraryPrimaryDisplayName(stem, QString::fromUtf8(books[i].title)), i);
+    }
+    std::ranges::stable_sort(names, [&order](const auto& a, const auto& b) { return order.compare(a.first, b.first) < 0; });
+    std::vector<atlas::index::LibraryRecord> sorted;
+    sorted.reserve(books.size());
+    for (const auto& name : names) sorted.push_back(std::move(books[name.second]));
+    return sorted;
+}
+
+// Sorting every book for each letter typed would be slow, so only those found are.
+[[nodiscard]] std::vector<atlas::index::LibraryRecord> found(std::vector<atlas::index::LibraryRecord> books, const std::string& query) {
+    return atlas::index::searchBooks(byName(atlas::index::searchBooks(std::move(books), query)), query);
 }
 
 } // namespace
@@ -70,6 +97,7 @@ LibraryController::LibraryController(std::filesystem::path databasePath, QObject
         requestRefresh();
         emit scanningChanged();
         emit statusChanged();
+        if (!removals_.empty()) takeOutFolders(true); // the scan was cut short for them
     });
     runOnWorker([this] { checkOpenedFiles(); });
     requestRefresh();
@@ -245,6 +273,27 @@ void LibraryController::addRoot(const QUrl& folder) {
 
 void LibraryController::rescan() { startScan(); }
 
+void LibraryController::removeRoot(const QString& rootId) {
+    if (rootId.isEmpty()) return;
+    if (rootId == selectedRootId_) setSelectedRootId({});
+    removals_.push_back(toUtf8(rootId));
+    if (scanning()) cancelled_.store(true);
+    else takeOutFolders(false);
+}
+
+void LibraryController::takeOutFolders(bool scanAgain) {
+    runOnWorker([this, scanAgain, folders = std::exchange(removals_, {})] {
+        try {
+            for (const auto& folder : folders) index_.removeRoot(folder);
+        } catch (const std::exception& error) { reportWorkerError(QStringLiteral("error.librarySave"), QString::fromUtf8(error.what())); }
+        checkOpenedFiles();
+        QMetaObject::invokeMethod(this, [this, scanAgain] {
+            requestRefresh();
+            if (scanAgain) startScan();
+        }, Qt::QueuedConnection);
+    });
+}
+
 void LibraryController::setFavorite(const QString& documentId, bool favorite) {
     const auto id = toUtf8(documentId);
     runOnWorker([this, id, favorite] {
@@ -262,7 +311,7 @@ void LibraryController::findBooks(const QString& text, int requestId, int limit)
         QVariantList books;
         try {
             if (!query.empty()) {
-                for (const auto& record : index_.searchPrefix(query)) {
+                for (const auto& record : found(index_.allRecords(), query)) {
                     if (books.size() >= static_cast<qsizetype>(cap)) break;
                     books.append(QVariantMap{{QStringLiteral("documentId"), QString::fromUtf8(record.id)},
                                              {QStringLiteral("title"), QString::fromUtf8(record.title)},
@@ -340,18 +389,11 @@ void LibraryController::requestRefresh() {
         } snapshot;
 
         try {
-            if (!query.isEmpty()) {
-                snapshot.records = index_.searchInRoot(toUtf8(query), toUtf8(selectedRootId));
-                // Favorites and Recent are searched too, not left.
-                if (viewMode == Favorites || viewMode == Recent) {
-                    std::set<std::string> shown;
-                    for (const auto& book : viewMode == Favorites ? index_.favorites() : index_.recentlyOpened()) shown.insert(book.id);
-                    std::erase_if(snapshot.records, [&shown](const auto& book) { return !shown.contains(book.id); });
-                }
-            } else if (viewMode == Favorites) snapshot.records = index_.favorites();
-            else if (viewMode == Recent) snapshot.records = index_.recentlyOpened();
-            else if (!selectedRootId.isEmpty()) snapshot.records = index_.recordsForRoot(toUtf8(selectedRootId));
-            else snapshot.records = index_.allRecords();
+            snapshot.records = viewMode == Recent ? index_.recentlyOpened()
+                : viewMode == Favorites          ? index_.favorites()
+                                                 : index_.recordsForRoot(toUtf8(selectedRootId));
+            if (!query.isEmpty()) snapshot.records = found(std::move(snapshot.records), toUtf8(query));
+            else if (viewMode != Recent) snapshot.records = byName(std::move(snapshot.records));
 
             for (const auto& favorite : index_.favorites()) snapshot.favoriteIds.insert(favorite.id);
             for (const auto& root : index_.roots()) {
@@ -440,6 +482,11 @@ void LibraryController::startScan() {
 
 void LibraryController::beginScan(std::vector<atlas::index::LibraryScanRoot> roots) {
     scanPreparationPending_ = false;
+    if (!removals_.empty()) {
+        emit scanningChanged();
+        takeOutFolders(true);
+        return;
+    }
     if (roots.empty()) {
         statusKey_ = QStringLiteral("noRoots");
         emit statusChanged();
@@ -467,6 +514,7 @@ void LibraryController::setScanPreparationFailed(const QString& message) {
     emit statusChanged();
     emit scanningChanged();
     emit operationError(QStringLiteral("error.scan"));
+    if (!removals_.empty()) takeOutFolders(false);
 }
 
 QString LibraryController::availabilityName(atlas::document::Availability availability) {

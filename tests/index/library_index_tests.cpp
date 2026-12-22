@@ -1,5 +1,6 @@
 #include "app/index/ProfileCopies.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 
 #include <sqlite3.h>
 
@@ -10,6 +11,7 @@
 #include <iterator>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -70,7 +72,7 @@ void executeRaw(sqlite3* db, const char* sql) {
     return db;
 }
 
-void checkSchemaAndFts() {
+void checkSchema() {
     TemporaryDirectory temporary;
     const auto databasePath = temporary.path() / "profile.sqlite3";
     require(sqlite3_compileoption_used("ENABLE_FTS5") != 0, "The pinned SQLite build must enable FTS5.");
@@ -86,27 +88,21 @@ void checkSchemaAndFts() {
         index.recordOpened("book-ar", 1000);
         index.recordOpened("book-en", 2000);
 
-        // unicode61 tokenizes Arabic but does not stem inflected forms.
-        require(index.search("القراءة").size() == 1, "FTS5 must find Arabic metadata.");
-        require(index.search("کتاب").size() == 1, "FTS5 must find Urdu metadata.");
-        require(index.search("research").size() == 1, "FTS5 must find English metadata.");
+        require(atlas::index::searchBooks(index.allRecords(), "القراءة").size() == 1, "An Arabic title.");
+        require(atlas::index::searchBooks(index.allRecords(), "کتاب").size() == 1, "An Urdu title.");
+        require(atlas::index::searchBooks(index.allRecords(), "research").size() == 1, "An English title.");
         require(index.favorites().size() == 1 && index.favorites().front().id == "book-ar", "Favorites must round-trip through the repository.");
         require(index.recentlyOpened().size() == 2 && index.recentlyOpened().front().id == "book-en", "Recents must sort by persisted open time.");
 
         index.upsertRecord({"book-en", temporary.path() / "مكتبتي" / "research.pdf", "Updated Atlas Research", "Atlas Author", atlas::document::Availability::available}, "root-ar");
-        require(index.search("research").front().title == "Updated Atlas Research", "Updating metadata must update the FTS index.");
-        require(index.search("Updated").size() == 1, "New metadata must be searchable.");
-        require(index.search("Updated Atlas").size() == 1,
+        require(atlas::index::searchBooks(index.allRecords(), "research").front().title == "Updated Atlas Research", "A new title is found.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated").size() == 1, "New metadata must be searchable.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated Atlas").size() == 1,
             "A multi-word library query must match the corresponding metadata phrase.");
-        require(index.search("Research\"").size() == 1,
-            "User punctuation must be escaped rather than interpreted as invalid FTS syntax.");
-        require(index.search("").empty(), "An empty query must not scan the entire index.");
-        require(index.search("Updated Atlas Res").empty() && index.searchPrefix("Updated Atlas Res").size() == 1,
-            "Prefix search finds an unfinished last word; ordinary search does not.");
-        require(index.searchPrefix("Research\"").size() == 1 && index.searchPrefix("").empty(),
-            "Prefix search escapes punctuation and ignores empty queries.");
-        index.rebuildSearchIndex();
-        require(index.search("Updated").size() == 1, "The derived search table must support a complete rebuild.");
+        require(atlas::index::searchBooks(index.allRecords(), "Research\"").size() == 1,
+            "Punctuation in the query does not hide a book.");
+        require(atlas::index::searchBooks(index.allRecords(), "").empty(), "An empty query must not scan the entire index.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated Atlas Res").size() == 1, "An unfinished last word is enough.");
         require(index.roots().size() == 1, "The root repository must return the configured root.");
         bool rootIdentityConflict = false;
         try {
@@ -124,7 +120,7 @@ void checkSchemaAndFts() {
         const auto roots = reopened.roots();
         require(roots.size() == 1 && roots.front().availability == atlas::index::LibraryRootAvailability::offline,
             "An offline root must remain in the database after reopening.");
-        require(reopened.search("القراءة").size() == 1, "Arabic FTS results must survive reopening.");
+        require(atlas::index::searchBooks(reopened.allRecords(), "القراءة").size() == 1, "Arabic titles are found after reopening.");
         const auto arabicBook = temporary.path() / "مكتبتي" / "مدخل.pdf";
         require(reopened.documentsAtPath(arabicBook) == std::vector<std::string>{"book-ar"},
             "An indexed path resolves to exactly its document.");
@@ -143,7 +139,7 @@ void checkSchemaAndFts() {
             identityConflict = true;
         }
         require(identityConflict, "A path already belonging to another document must not silently be reassigned.");
-        require(reopened.search("Different").empty(), "A conflicting identity write must roll back the newly inserted document.");
+        require(atlas::index::searchBooks(reopened.allRecords(), "Different").empty(), "A conflicting identity write must roll back the newly inserted document.");
     }
 }
 
@@ -216,7 +212,7 @@ void checkScanGenerationSafety() {
         require(root.availability == atlas::index::LibraryRootAvailability::partiallyAvailable
                 && root.lastCompletedScanUtcMs == 1234,
             "A partial scan must preserve the preceding successful completion time.");
-        require(index.search("Preserved").size() == 1,
+        require(atlas::index::searchBooks(index.allRecords(), "Preserved").size() == 1,
             "A partial scan must not delete an indexed book.");
 
         const auto cancelledGeneration = index.beginRootScan("root");
@@ -232,13 +228,13 @@ void checkScanGenerationSafety() {
                 && root.availability == atlas::index::LibraryRootAvailability::partiallyAvailable
                 && root.lastCompletedScanUtcMs == 1234,
             "An interrupted scan must preserve the last known root state after restart.");
-        require(reopened.search("Preserved").size() == 1,
+        require(atlas::index::searchBooks(reopened.allRecords(), "Preserved").size() == 1,
             "An interrupted scan must preserve indexed books after restart.");
         reopened.finishRootScan("root", 3, atlas::index::LibraryRootAvailability::offline);
         root = reopened.roots().front();
         require(root.availability == atlas::index::LibraryRootAvailability::offline
                 && root.lastCompletedScanUtcMs == 1234
-                && reopened.search("Preserved").size() == 1,
+                && atlas::index::searchBooks(reopened.allRecords(), "Preserved").size() == 1,
             "An offline result must preserve both books and prior successful-scan evidence.");
     }
 }
@@ -265,8 +261,8 @@ void checkBooksInUnreachableFoldersAreNotShownAsAvailable() {
     require(stateOf("kept") == atlas::document::Availability::available, "A book the scan saw stays available.");
     require(stateOf("gone") == atlas::document::Availability::missing,
         "A book a complete scan did not find must be shown as missing, not available.");
-    require(index.recordsForRoot("root").size() == 2 && index.search("Gone").size() == 1
-            && index.search("Gone").front().availability == atlas::document::Availability::missing,
+    require(index.recordsForRoot("root").size() == 2 && atlas::index::searchBooks(index.allRecords(), "Gone").size() == 1
+            && atlas::index::searchBooks(index.allRecords(), "Gone").front().availability == atlas::document::Availability::missing,
         "A missing book stays in the Library and in search, with its state.");
 
     // A book added after that scan was observed now and is available.
@@ -351,7 +347,7 @@ void checkDurableReconciliation() {
                 && proposal.mayRelinkAutomatically
                 && proposal.state == atlas::index::ReconciliationProposalState::pending,
             "A completed scan plus preserved filesystem identity must create a reviewable safe-move proposal.");
-        require(index.search("Durable").front().source == oldPath,
+        require(atlas::index::searchBooks(index.allRecords(), "Durable").front().source == oldPath,
             "Creating a reconciliation proposal must not mutate the document location.");
     }
 
@@ -362,7 +358,7 @@ void checkDurableReconciliation() {
                 && pending.front().state == atlas::index::ReconciliationProposalState::pending,
             "A reviewable reconciliation proposal must survive restart before application.");
         reopened.applyReconciliation("move-1");
-        const auto result = reopened.search("Durable");
+        const auto result = atlas::index::searchBooks(reopened.allRecords(), "Durable");
         require(result.size() == 1 && result.front().id == "book" && result.front().source == movedPath,
             "Applying a proven move must retain the stable document ID at the new path.");
         require(reopened.reconciliationProposals().front().state == atlas::index::ReconciliationProposalState::applied,
@@ -399,7 +395,7 @@ void checkDurableReconciliation() {
         } catch (const std::runtime_error&) {
             applyRejected = true;
         }
-        require(applyRejected && index.search("Offline").front().source == source,
+        require(applyRejected && atlas::index::searchBooks(index.allRecords(), "Offline").front().source == source,
             "An ambiguous proposal must be rejected without changing the indexed location.");
         index.dismissReconciliation("ambiguous-1");
         require(index.reconciliationProposals().front().state == atlas::index::ReconciliationProposalState::dismissed,
@@ -521,9 +517,80 @@ void checkCopiesAndDamage() {
 
 } // namespace
 
+void checkBookSearch() {
+    using namespace atlas::index;
+    const auto book = [](const char* id, const char* file, const char* title, const char* author) {
+        return LibraryRecord{id, std::filesystem::path{std::u8string{reinterpret_cast<const char8_t*>(file)}}, title, author, atlas::document::Availability::available};
+    };
+    const std::vector<LibraryRecord> books{
+        book("bukhari", "صحيح البخاري.pdf", "", "محمد بن إسماعيل"),
+        book("urdu", "کتاب الأدب ۲.pdf", "", ""),
+        book("english", "Sahih_al-Bukhari_v10.pdf", "Ṣaḥīḥ al-Bukhārī", "Muhammad ibn Ismāʿīl"),
+        book("usul", "Usul.pdf", "Reading the Sahih", "A. Author"),
+        book("deep", "Insahihment.pdf", "", ""),
+    };
+    const auto ids = [&](std::string_view query) {
+        std::string found;
+        for (const auto& record : atlas::index::searchBooks(books, query)) found += record.id + " ";
+        return found;
+    };
+    require(ids("بخاري") == "bukhari " && ids("البخارى") == "bukhari " && ids("اسماعيل صحيح") == "bukhari ", "Any spelling, any order, the author too.");
+    require(ids("كتاب الادب") == "urdu " && ids("ادب 2") == "urdu ", "An Urdu file name from an Arabic keyboard, and any digits.");
+    require(ids("ismail bukhari") == "english " && ids("BUKHARI 10") == "english ", "Without the accents.");
+    require(ids("sahih") == "english usul deep ", "First what starts with it, then where a word does, then the rest.");
+    require(ids("pdf").empty() && ids("  ").empty() && ids("?!").empty() && ids("sahih nothing").empty(), "Nothing for these.");
+}
+
+void checkFolderRemoval() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto shelf = temporary.path() / "shelf";
+    const auto inner = shelf / "inner";
+    SqliteLibraryIndex index{temporary.path() / "profile.sqlite3"};
+    index.registerRoot({"shelf", shelf, LibraryRootAvailability::available});
+    index.registerRoot({"inner", inner, LibraryRootAvailability::available});
+    index.registerRoot({"other", temporary.path() / "shelf two", LibraryRootAvailability::available});
+    const auto add = [&](const char* id, const std::filesystem::path& file, const char* root) {
+        index.upsertRecord({id, file, id, "", atlas::document::Availability::available}, root);
+    };
+    add("plain", shelf / "plain.pdf", "shelf");
+    add("starred", shelf / "starred.pdf", "shelf");
+    add("read", shelf / "read.pdf", "shelf");
+    add("nested", inner / "nested.pdf", "shelf"); // stored once, under the outer folder
+    add("twice", shelf / "twice.pdf", "shelf");
+    add("twice", temporary.path() / "shelf two" / "twice.pdf", "other");
+    add("elsewhere", temporary.path() / "shelf two" / "elsewhere.pdf", "other");
+    index.setFavorite("starred", true);
+    index.recordOpened("read", 1000);
+
+    index.removeRoot("shelf");
+    std::set<std::string> left;
+    for (const auto& record : index.allRecords()) left.insert(record.id);
+    require(left == std::set<std::string>{"starred", "read", "nested", "twice", "elsewhere"}, "Only the untouched book leaves.");
+    require(index.roots().size() == 2 && index.recordsForRoot("inner").size() == 1 && index.recordsForRoot("other").size() == 2, "The other folders keep theirs.");
+    require(index.openedFiles().size() == 2 && index.favorites().size() == 1 && index.recentlyOpened().size() == 1, "The reader's books stay as opened files.");
+    for (const auto& record : index.allRecords()) require(record.availability == atlas::document::Availability::available, "And none shows as missing: " + record.id);
+
+    // Added again, the folder takes its books back.
+    index.registerRoot({"again", shelf, LibraryRootAvailability::available});
+    const auto generation = index.beginRootScan("again");
+    require(index.adoptOpenedFile("again", shelf / "read.pdf", generation) == "read", "The same book, with its history.");
+    for (const char* wrong : {"shelf", "", "atlas:opened-files"}) {
+        bool refused = false;
+        try {
+            index.removeRoot(wrong);
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        require(refused && index.openedFiles().size() == 1, "Not a folder of the library.");
+    }
+}
+
 int main() {
     try {
-        checkSchemaAndFts();
+        checkSchema();
+        checkBookSearch();
+        checkFolderRemoval();
         checkFilenameOrdering();
         checkScanGenerationSafety();
         checkBooksInUnreachableFoldersAreNotShownAsAvailable();

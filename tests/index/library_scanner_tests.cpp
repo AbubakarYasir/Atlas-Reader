@@ -2,6 +2,7 @@
 #include "app/index/LibraryScanService.h"
 #include "app/index/NativeLibraryEnumerator.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 
 #include <algorithm>
 #include <atomic>
@@ -265,7 +266,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
     require(newFiles.size() == 3
             && std::count(newFiles.begin(), newFiles.end(), std::filesystem::path{"root/sub/shared.pdf"}) == 1,
         "The new-file callback must receive bounded deduplicated discoveries.");
-    require(index.search("Known").size() == 1 && index.search("new").empty(),
+    require(atlas::index::searchBooks(index.allRecords(), "Known").size() == 1 && atlas::index::searchBooks(index.allRecords(), "new").empty(),
         "Scanning must preserve known books and must not invent document IDs for new paths.");
 
     const auto roots = index.roots();
@@ -300,7 +301,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
             && parent->availability == LibraryRootAvailability::available
             && parent->lastCompletedScanUtcMs == 5000,
         "A cancelled scan must advance its generation without replacing the last trusted root outcome.");
-    require(index.search("Known").size() == 1,
+    require(atlas::index::searchBooks(index.allRecords(), "Known").size() == 1,
         "Cancellation must never remove an existing indexed book.");
 
     cancelled.store(false);
@@ -318,7 +319,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
             && replacement->kind == DiscoveredLibraryFileKind::replacementAtKnownPath
             && replacement->previousDocumentId == "known",
         "A different filesystem object at a known path must be published as a replacement candidate.");
-    require(index.search("Known").front().source == std::filesystem::path{"root/known.pdf"},
+    require(atlas::index::searchBooks(index.allRecords(), "Known").front().source == std::filesystem::path{"root/known.pdf"},
         "Detecting a same-path replacement must not silently reassign or delete the preceding book.");
 }
 

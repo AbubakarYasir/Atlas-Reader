@@ -143,13 +143,16 @@ target_link_libraries(atlas_file_identity PUBLIC atlas_core)
 atlas_enable_warnings(atlas_file_identity)
 
 add_library(atlas_library_index STATIC
+    src/core/index/BookSearch.cpp
+    src/core/index/BookSearch.h
+    src/core/index/LibraryRecord.h
     src/app/index/ProfileCopies.cpp
     src/app/index/ProfileCopies.h
     src/app/index/SqliteLibraryIndex.cpp
     src/app/index/SqliteLibraryIndex.h
 )
 target_include_directories(atlas_library_index PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(atlas_library_index PUBLIC atlas_core atlas_document_identity unofficial::sqlite3::sqlite3)
+target_link_libraries(atlas_library_index PUBLIC atlas_core atlas_document_identity atlas_reader_viewport unofficial::sqlite3::sqlite3)
 atlas_enable_warnings(atlas_library_index)
 
 add_library(atlas_bookmark_store STATIC
@@ -353,7 +356,7 @@ set(ATLAS_QML_FILES
     qml/AtlasButton.qml qml/AtlasIconButton.qml qml/AtlasTextField.qml qml/AtlasSearchField.qml qml/SidebarItem.qml
     qml/TitleBar.qml qml/LibraryView.qml qml/ReaderView.qml qml/ReaderTab.qml
     qml/RibbonButton.qml qml/RibbonBar.qml qml/DocumentTabBar.qml qml/Backstage.qml
-    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasToolTip.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/PagePinch.qml qml/BookmarkPropertiesDialog.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/OptionButton.qml qml/AtlasComboBox.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
+    qml/SkinsPanel.qml qml/PreferencesWindow.qml qml/DialogWindow.qml qml/SettingsHeading.qml qml/AboutDialog.qml qml/PagesPanel.qml qml/BookmarksPanel.qml qml/SignaturesPanel.qml qml/CommandCenter.qml qml/AutoBookmarksDialog.qml qml/SaveBookmarksDialog.qml qml/ExportBookmarksDialog.qml qml/ImportBookmarksDialog.qml qml/AtlasCheckBox.qml qml/AtlasRadioButton.qml qml/AtlasMenu.qml qml/AtlasMenuItem.qml qml/AtlasMenuSeparator.qml qml/AtlasTextMenu.qml qml/AtlasToolButton.qml qml/AtlasSpinner.qml qml/DifferentBookDialog.qml qml/RemoveFolderDialog.qml qml/HelpCard.qml qml/TipSurface.qml qml/AtlasToolTip.qml qml/AtlasScrollBar.qml qml/AtlasScrollView.qml qml/MenuCaret.qml qml/PanelsMenu.qml qml/PanelSplitter.qml qml/PagePinch.qml qml/BookmarkPropertiesDialog.qml qml/CommentTools.qml qml/ColorSwatches.qml qml/OptionButton.qml qml/AtlasComboBox.qml qml/NoteCard.qml qml/AnnotationOverlay.qml qml/CommentsPanel.qml qml/FormatPanel.qml qml/DocumentComments.qml qml/FindBar.qml qml/SearchPanel.qml qml/ReaderDialogs.qml qml/RibbonSmallButton.qml
     qml/DefaultReaderCard.qml qml/WelcomeDialog.qml qml/UpdateDialog.qml qml/UpdateFrequencyPicker.qml
 )
 # A QML file left out of the list builds, and then the app does not start.

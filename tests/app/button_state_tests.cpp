@@ -112,8 +112,10 @@ int main(int argc, char** argv) {
         const std::unique_ptr<QPointingDevice> screen{QTest::createTouchDevice()};
         const QPoint middle = paper->mapToScene({100, 100}).toPoint();
         QTest::touchEvent(window, screen.get()).press(0, middle - QPoint{20, 0}, window).press(1, middle + QPoint{20, 0}, window);
-        for (int out = 25; out <= 80; out += 5)
+        for (int out = 25; out <= 80; out += 5) {
             QTest::touchEvent(window, screen.get()).move(0, middle - QPoint{out, 0}, window).move(1, middle + QPoint{out, 0}, window);
+            QTest::qWait(16); // as fingers do; moves inside one frame become a single one
+        }
         QTest::touchEvent(window, screen.get()).release(0, middle - QPoint{80, 0}, window).release(1, middle + QPoint{80, 0}, window);
         require(paper->property("zoom").toDouble() > 1.5, "Two fingers zoom the page.");
 

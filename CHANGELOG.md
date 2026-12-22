@@ -69,6 +69,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Search in all open documents, in the library's folders or in any folder. The results stand under the name of each book; a click opens the book at the place. It can be stopped, and says how many files it could not search.
 - Search for an exact phrase, for all of the words on one page or for any of them. The digits 12, ١٢ and ۱۲ find each other, sahih finds ṣaḥīḥ, and hidden signs in the text no longer break a match. "Match diacritics" asks for the exact spelling.
 - Find shows results while you type and offers your last ten searches. The result in turn has a line round it, so it can be told without the colour.
+- The Library finds Arabic and Urdu titles however they are spelled, the words of a query in any order, and part of a word: بخاري finds البخاري. Volume 2 comes before volume 10, and Arabic names follow the alphabet.
+- A folder can be taken out of the Library (right-click it, or Del). No file is deleted, and books you opened or marked keep their bookmarks and comments.
 - Search can include bookmarks and comments. They come first in the results, each with its icon.
 - Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.
 - A bookmark has a Properties window for its name, notes and tags.

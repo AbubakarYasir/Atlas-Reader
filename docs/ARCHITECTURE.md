@@ -101,7 +101,7 @@ Reading and writing are separate capabilities. A reading session may hold immuta
 
 ## 8. Database
 
-SQLite is a local projection and search store, not an authority over portable PDF data. Migrations and schema, a read/search pool, a serialized writer queue, repository interfaces, FTS indexes, identity and availability tables, local bookmark overlay (N5) and app-local state. Scans publish progressively. **Only a successfully enumerated folder may delete records.**
+SQLite is a local projection and search store, not an authority over portable PDF data. Migrations and schema, a read/search pool, a serialized writer queue, repository interfaces, identity and availability tables, local bookmark overlay (N5) and app-local state. Scans publish progressively. **Only a successfully enumerated folder may delete records.**
 
 ## 9. Platform ports
 

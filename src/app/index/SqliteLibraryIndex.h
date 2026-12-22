@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/index/ILibraryIndex.h"
+#include "core/index/LibraryRecord.h"
 #include "core/index/DocumentIdentityReconciler.h"
 
 #include <filesystem>
@@ -83,10 +83,10 @@ struct IndexedLocationRecord final {
 
 // SQLite-backed persistence adapter. SQLite and its statements stay private to
 // this application-layer implementation; callers use Atlas-owned index types.
-class SqliteLibraryIndex final : public ILibraryIndex {
+class SqliteLibraryIndex final {
 public:
     explicit SqliteLibraryIndex(std::filesystem::path databasePath);
-    ~SqliteLibraryIndex() override;
+    ~SqliteLibraryIndex();
 
     SqliteLibraryIndex(const SqliteLibraryIndex&) = delete;
     SqliteLibraryIndex& operator=(const SqliteLibraryIndex&) = delete;
@@ -95,6 +95,10 @@ public:
     void registerRoot(LibraryRootRecord root);
     void setRootAvailability(std::string rootId, LibraryRootAvailability availability);
     [[nodiscard]] std::vector<LibraryRootRecord> roots() const;
+    // The folder is no longer looked at. No file is touched. Books that are also in another
+    // library folder go with it; books the reader opened, marked or wrote in stay as opened
+    // files, with all their work; the rest leave the library.
+    void removeRoot(const std::string& rootId);
 
     // Scan generations prevent an older/cancelled scan from overwriting the
     // outcome of a newer scan. Only a complete scan may provide a completion
@@ -141,12 +145,6 @@ public:
     void dismissReconciliation(std::string proposalId);
     void setFavorite(std::string documentId, bool favorite);
     void recordOpened(std::string documentId, std::int64_t openedAtUtcMs);
-    void rebuildSearchIndex();
-    [[nodiscard]] std::vector<LibraryRecord> search(std::string query) const override;
-    // Only the books in this folder and the folders inside it.
-    [[nodiscard]] std::vector<LibraryRecord> searchInRoot(std::string query, std::string rootId) const;
-    // As search(), but the last word may be incomplete (type-as-you-go).
-    [[nodiscard]] std::vector<LibraryRecord> searchPrefix(std::string query) const;
     [[nodiscard]] std::vector<LibraryRecord> favorites() const;
     // N5.3: the documents indexed at exactly this path (generic UTF-8 form). If
     // none match exactly, an ASCII case-insensitive match is tried (Windows
@@ -192,7 +190,6 @@ public:
     void setDocumentAvailability(std::string documentId, atlas::document::Availability availability);
 
 private:
-    [[nodiscard]] std::vector<LibraryRecord> searchWith(std::string query, bool prefix, std::string rootId = {}) const;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -27,14 +27,16 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Reading position | Restore last view settings when reopening | استعادة إعدادات العرض الأخيرة عند إعادة الفتح | دوبارہ کھولنے پر آخری منظر کی ترتیبات بحال کریں |
 | Bookmark (one / many) | Bookmark · Bookmarks | إشارة مرجعية · الإشارات المرجعية | بُک مارک · بُک مارکس |
 | Outline from the PDF | bookmarks in the PDF | الإشارات المرجعية في ملف PDF | پی ڈی ایف کے بُک مارکس |
+| Side panel | panel | لوحة | پینل |
+| Pages from right to left | Reverse View | العرض من اليمين إلى اليسار | الٹا منظر |
 | Page thumbnails panel | Pages | الصفحات | صفحات |
 | Find in this document (Ctrl+F) | Find | بحث | تلاش |
 | Search across documents | Search (opens Advanced Search) | البحث المتقدم | اعلیٰ تلاش |
 | Library | Library | المكتبة | لائبریری |
 | Screen capture tool | Snapshot | لقطة | اسنیپ شاٹ |
-| Document tab | tab | تبويب | ٹیب |
-| Zoom choices | Fit Width · Fit Page · Actual Size | ملاءمة العرض · ملاءمة الصفحة · الحجم الفعلي | چوڑائی کے مطابق · پورا صفحہ · اصل سائز |
-| Page layouts | Single Page · Continuous · Facing · Continuous Facing | صفحة واحدة · مستمر · متقابلة · متقابلة مستمرة | ایک صفحہ · مسلسل · آمنے سامنے · مسلسل آمنے سامنے |
+| Document tab | tab | علامة تبويب | ٹیب |
+| Zoom choices | Fit Width · Fit Page · Actual Size | ملاءمة مع العرض · ملاءمة مع الصفحة · الحجم الفعلي | چوڑائی کے مطابق · پورا صفحہ · اصل سائز |
+| Page layouts | Single Page · Continuous · Facing · Continuous Facing | صفحة واحدة · تمرير مستمر · صفحتان متقابلتان · صفحتان متقابلتان بتمرير مستمر | ایک صفحہ · مسلسل · آمنے سامنے · مسلسل آمنے سامنے |
 | Annotation (N6) | Comment | تعليق | تبصرہ |
 | Highlight (N6) | Highlight | تمييز | نمایاں کریں |
 | Note (N6) | Note | ملاحظة | نوٹ |
@@ -49,10 +51,10 @@ One word per concept, in every screen, tooltip, menu and message. English follow
 | Shape with a cloudy border | Cloud | سحابة | بادل |
 | What became of a comment | Set Status | تعيين الحالة | حیثیت مقرر کریں |
 | Looks kept for a tool | My Styles | أنماطي | میرے انداز |
-| Copy with comments in the page | Flattened Copy | نسخة مدمجة | ضم شدہ نقل |
+| Copy with comments in the page | Flattened Copy | نسخة بتعليقات مدمجة | ضم شدہ نقل |
 | Arrow keys go through the text (F7) | Text Cursor | مؤشر النص | متن کا کرسر |
 | The file format | PDF | PDF · ملف PDF | پی ڈی ایف |
-| Pen settings | Pressure sensitivity · Stroke smoothing | حساسية الضغط · تنعيم الخطوط | دباؤ کی حساسیت · لکیروں کی ہمواری |
+| Pen settings | Pressure sensitivity · Stroke smoothing | حساسية الضغط · تنعيم خطوط القلم | دباؤ کی حساسیت · لکیروں کی ہمواری |
 | Updates | Check for Updates | التحقق من التحديثات | اپ ڈیٹس چیک کریں |
 | Default reader | Default PDF Reader | قارئ PDF الافتراضي | ڈیفالٹ پی ڈی ایف ریڈر |
 | Protection | Security | الأمان | سیکیورٹی |

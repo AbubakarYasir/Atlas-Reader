@@ -105,7 +105,7 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
     case ProfileProblem::newer:
         return say(language,
             QStringLiteral("Your library was last used with a newer version of Atlas Reader. Install that version or a later one. Nothing was changed."),
-            QStringLiteral("استُخدمت مكتبتك آخر مرة بإصدار أحدث من أطلس. ثبّت ذلك الإصدار أو ما بعده. لم يتغير شيء."),
+            QStringLiteral("استُخدمت مكتبتك آخر مرة بإصدار أحدث من أطلس. ثبّت ذلك الإصدار أو ما بعده. لم يتغيّر شيء."),
             QStringLiteral("آپ کی لائبریری آخری بار اٹلس کے نئے ورژن میں استعمال ہوئی تھی۔ وہی ورژن یا اس کے بعد کا انسٹال کریں۔ کچھ بھی تبدیل نہیں ہوا۔"));
     case ProfileProblem::busy:
         return say(language,
@@ -125,7 +125,7 @@ bool settleProfile(const std::filesystem::path& database, const atlas::index::Pr
     const bool wanted = copy
         ? say(language,
             QStringLiteral("The Atlas library file is damaged.\n\nStart with the copy from %1? Bookmarks and comments added since then and not saved in the PDFs will be missing. The damaged file is kept.").arg(day),
-            QStringLiteral("ملف مكتبة أطلس تالف.\n\nهل تريد البدء بالنسخة المحفوظة في %1؟ ستغيب الإشارات والتعليقات التي أُضيفت بعدها ولم تُحفظ في ملفات PDF. يبقى الملف التالف محفوظًا.").arg(day),
+            QStringLiteral("ملف مكتبة أطلس تالف.\n\nهل تريد البدء بالنسخة المحفوظة في %1؟ ستغيب الإشارات المرجعية والتعليقات التي أُضيفت بعدها ولم تُحفظ في ملفات PDF. يبقى الملف التالف محفوظًا.").arg(day),
             QStringLiteral("اٹلس کی لائبریری فائل خراب ہو گئی ہے۔\n\nکیا %1 کی نقل سے شروع کریں؟ اس کے بعد کے وہ بُک مارکس اور تبصرے اس میں نہیں ہوں گے جو پی ڈی ایف میں محفوظ نہیں ہوئے۔ خراب فائل بھی رکھی جائے گی۔").arg(day), Ask::yes)
         : say(language,
             QStringLiteral("The Atlas library file is damaged, and there is no copy of it.\n\nStart with an empty library? Your PDFs are not touched. The damaged file is kept."),

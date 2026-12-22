@@ -11,6 +11,7 @@ Correctness here means more than "doesn't crash". A fast build is still unaccept
 | Contract | Every implementation of a port meets shared expectations | PDF adapters normalize pages, rotation, boxes and destinations identically |
 | Integration | Real subsystem chains | Folder → scan → SQLite → search; open → render → navigate; overlay → reconcile → safe save → reopen; external change → conflict; backup → clean profile → restore |
 | GUI | Qt Test / QML tests on behavior, focus, state and semantics | Not brittle pixel positions |
+| Whole program | The real start, windows and files, driven by the names a screen reader speaks (`tests/app/`) | One sitting per way of working: mark and save, close with unsaved work, bookmarks by keyboard, Save As, a file moved away. A user who clicks and types at random, in three languages, with dark, touch and small windows. Any interface error fails it |
 | Manual / hardware | Only where automation can't prove it | Pen latency, Narrator flow, printing, high-DPI/multi-monitor, HDD/external drives, Arabic visual correctness, installer |
 
 ## 2. PDF fixtures

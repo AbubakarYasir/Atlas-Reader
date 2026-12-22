@@ -1,0 +1,992 @@
+// The whole program, started as the reader starts it, with its real screens: every
+// scenario is one sitting at the desk. Run without a name it lists them.
+
+#define main atlasReaderMain
+#include "app/main.cpp"
+#undef main
+
+#include "AppDriver.h"
+#include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/QpdfAnnotationReader.h"
+
+#include <QNetworkProxy>
+#include <QPageSize>
+#include <QPdfBookmarkModel>
+#include <QPdfDocument>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QTemporaryDir>
+
+#include <algorithm>
+#include <map>
+#include <random>
+
+namespace {
+
+using namespace atlas::testing;
+using View = atlas::app::ReaderViewport;
+using atlas::annotations::Kind;
+
+QStringList screenFaults; // what the interface itself complained about
+QtMessageHandler laterHandler{};
+void listen(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+    // A list of a tab that is being closed: Qt says so and nothing is lost.
+    if (message.contains(QStringLiteral("Cannot create delegate"))) return;
+    if (message.contains(QStringLiteral("qrc:/qt/qml/AtlasReader")) || message.contains(QStringLiteral("polish() loop"))) screenFaults << message;
+    if (laterHandler) laterHandler(type, context, message);
+}
+
+void writeBook(const QString& path, const QStringList& pages) {
+    QPdfWriter writer{path};
+    writer.setPageSize(QPageSize{QPageSize::A4});
+    writer.setResolution(72);
+    QPainter painter{&writer};
+    QFont font{QStringLiteral("Arial")};
+    font.setPixelSize(30);
+    painter.setFont(font);
+    for (qsizetype i = 0; i < pages.size(); ++i) {
+        if (i > 0) writer.newPage();
+        painter.drawText(QRect{60, 60, 480, 300}, Qt::AlignLeft | Qt::TextWordWrap, pages[i]);
+    }
+}
+
+struct Desk {
+    QString folder;
+    [[nodiscard]] QString book(int which) const { return folder + QStringLiteral("/book %1.pdf").arg(which); }
+};
+
+QString title(int which) { return QStringLiteral("book %1").arg(which); }
+
+int countIn(const QString& path) {
+    const auto reading = atlas::app::QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), path, {});
+    require(reading.ok, "The file on the disk is a whole PDF.");
+    return static_cast<int>(reading.annotations.size());
+}
+
+// Marks words, writes a note, saves, closes and opens again.
+void study(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Highlight"));
+    app.drag({app.at(0.12, 0.09), app.at(0.5, 0.09)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a highlight");
+    require(app.page()->tool() == View::HandTool, "The Hand is back after one mark.");
+    app.key(Qt::Key_Escape);
+    app.click(QStringLiteral("Note"));
+    app.clickAt(app.main, app.at(0.7, 0.25));
+    app.type(QStringLiteral("حاشیہ my note"));
+    AppDriver::until([&] { return app.comments()->count() == 2; }, "a note");
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return countIn(desk.book(1)) == 2; }, "both in the file", 30000);
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::wait(200);
+    app.key(Qt::Key_W, Qt::ControlModifier);
+    AppDriver::wait(300);
+    if (app.front() != app.main) app.click(QStringLiteral("Don't Save"));
+    AppDriver::until([&] { return app.page() == nullptr; }, "the closed tab");
+    app.key(Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+    app.bookIsOpen();
+    require(app.page()->pageCount() == 3, "Ctrl+Shift+T brings the book back.");
+}
+
+// Every answer to "save before closing?".
+void closing(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    const auto draw = [&](double y) {
+        const int before = app.comments()->count();
+        app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+        app.click(QStringLiteral("Pencil"));
+        app.drag({app.at(0.2, y), app.at(0.6, y)});
+        AppDriver::until([&] { return app.comments()->count() == before + 1; }, "a drawing");
+        AppDriver::wait(1200); // the next line would join this one
+    };
+    draw(0.2);
+    app.key(Qt::Key_W, Qt::ControlModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "the question");
+    app.click(QStringLiteral("Cancel"));
+    require(app.page() != nullptr && app.comments()->count() == 1, "Cancel keeps the book open.");
+    app.key(Qt::Key_W, Qt::ControlModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "the question again");
+    app.click(QStringLiteral("Don't Save"));
+    AppDriver::until([&] { return app.page() == nullptr; }, "closed without saving");
+    require(countIn(desk.book(1)) == 0, "The file is as it was.");
+    app.key(Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+    app.bookIsOpen();
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "Atlas kept the drawing");
+    draw(0.28);
+    app.key(Qt::Key_W, Qt::ControlModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "the question a third time");
+    app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return app.page() == nullptr; }, "saved and closed", 30000);
+    require(countIn(desk.book(1)) == 2, "Both drawings are in the file.");
+}
+
+// Several books: tabs by key, by menu, brought back, and all closed.
+void tabs(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.drop({desk.book(2), desk.book(3)}, {app.main->width() / 2, app.main->height() / 2});
+    AppDriver::until([&] { return app.shows(title(2)) && app.shows(title(3)); }, "both dropped books");
+    app.bookIsOpen();
+    app.key(Qt::Key_Tab, Qt::ControlModifier);
+    app.bookIsOpen();
+    app.click(title(2), QAccessible::PageTab);
+    app.bookIsOpen();
+    require(app.page()->pageCount() == 2, "The second book is in front.");
+    app.rightClick(title(2), QAccessible::PageTab);
+    app.click(QStringLiteral("Close Others"));
+    AppDriver::until([&] { return !app.shows(title(1)) && !app.shows(title(3)); }, "the others closed");
+    AppDriver::wait(400); // the menu has faded out
+    app.key(Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+    AppDriver::until([&] { return app.shows(title(1)) || app.shows(title(3)); }, "one brought back");
+}
+
+// The keys that change the whole window, each there and back.
+void keys(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const auto ribbon = [&] { return app.shows(QStringLiteral("Highlight")); };
+    require(ribbon(), "The ribbon is there.");
+    app.key(Qt::Key_H, Qt::ControlModifier);
+    AppDriver::until([&] { return !ribbon(); }, "Read Mode");
+    require(app.shows(title(1)), "Read Mode keeps the tabs.");
+    app.key(Qt::Key_Escape);
+    AppDriver::until(ribbon, "back from Read Mode");
+    app.key(Qt::Key_F11);
+    AppDriver::until([&] { return app.main->visibility() == QWindow::FullScreen; }, "Full Screen");
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.main->visibility() != QWindow::FullScreen && ribbon(); }, "back from Full Screen");
+    const auto width = [&] { return app.page()->width(); };
+    const double before = width();
+    app.key(Qt::Key_F4);
+    AppDriver::until([&] { return width() < before - 50; }, "F4 opens the panel");
+    app.key(Qt::Key_F4);
+    AppDriver::until([&] { return width() > before - 5; }, "F4 closes it");
+    app.key(Qt::Key_End, Qt::ControlModifier);
+    AppDriver::until([&] { return app.page()->currentPage() == 3; }, "the last page");
+    app.key(Qt::Key_Home, Qt::ControlModifier);
+    AppDriver::until([&] { return app.page()->currentPage() == 1; }, "the first page");
+    const double zoom = app.page()->zoom();
+    app.key(Qt::Key_Plus, Qt::ControlModifier);
+    require(app.page()->zoom() > zoom, "Ctrl and plus make the page larger.");
+    app.key(Qt::Key_1, Qt::ControlModifier);
+    AppDriver::wait(200);
+    require(std::abs(app.page()->zoom() - 1.0) < 0.01, "Ctrl+1 is the actual size.");
+    app.key(Qt::Key_F, Qt::ControlModifier);
+    app.type(QStringLiteral("second"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.page()->property("searchHits").toList().size() == 1 && app.page()->currentPage() == 2; }, "the word on page 2");
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Escape);
+}
+
+// Preferences: found by typing, kept by OK, thrown away by Cancel.
+void preferences(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.key(Qt::Key_K, Qt::ControlModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "the Preferences window");
+    const QString choice = QStringLiteral("Keep the tool selected after each comment");
+    app.click(QStringLiteral("Commenting"));
+    const bool was = app.find(choice).state.checked;
+    app.click(choice);
+    require(app.find(choice).state.checked != was, "The box is ticked.");
+    app.click(QStringLiteral("Cancel"));
+    AppDriver::until([&] { return app.front() == app.main; }, "closed");
+    app.key(Qt::Key_K, Qt::ControlModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "open again");
+    app.click(QStringLiteral("Commenting"));
+    require(app.find(choice).state.checked == was, "Cancel threw it away.");
+    app.click(choice);
+    app.click(QStringLiteral("OK"));
+    AppDriver::until([&] { return app.front() == app.main; }, "closed with OK");
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Note"));
+    app.clickAt(app.main, app.at(0.7, 0.25));
+    app.key(Qt::Key_Escape);
+    require(app.page()->tool() == View::NoteTool, "And the setting works at once.");
+}
+
+// The commands of the menus on the page, the tabs and the panels do what they say.
+void menus(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.clickAt(app.main, app.at(0.7, 0.25), Qt::RightButton);
+    app.click(QStringLiteral("Add Note Here"));
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a note from the menu");
+    const QString note = app.comments()->selection().value(0);
+    app.type(QStringLiteral("typed at once"));
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.comments()->info(note).value(QStringLiteral("contents")).toString() == QStringLiteral("typed at once"); }, "its words");
+    app.click(QStringLiteral("Help"), QAccessible::PageTab);
+    const auto window = [&](const QString& button, const QString& says) {
+        app.click(button);
+        AppDriver::until([&] { return app.front() != app.main && app.says(says); }, button.toStdString() + " opens");
+        app.key(Qt::Key_Escape);
+        AppDriver::until([&] { return app.front() == app.main; }, button.toStdString() + " closes with Esc");
+    };
+    window(QStringLiteral("About Atlas Reader"), QStringLiteral("Atlas Reader"));
+    app.key(Qt::Key_O, Qt::ControlModifier);
+    AppDriver::until([&] { return AppDriver::isFileWindow(app.front()); }, "the window for choosing a file");
+    app.leaveFileWindows();
+    require(!AppDriver::isFileWindow(app.front()), "It is shut.");
+    window(QStringLiteral("Check for Updates"), QStringLiteral("Atlas Reader Updates"));
+    window(QStringLiteral("Keyboard Shortcuts"), QStringLiteral("Ctrl"));
+}
+
+// The File page by keyboard: Down and Up go round its commands and come back.
+void filePage(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("File"), QAccessible::PageTab);
+    const auto here = [&] {
+        for (const Found& one : AppDriver::all(app.main)) {
+            if (one.state.focused && one.role == QAccessible::MenuItem) return one.name;
+        }
+        return QString{};
+    };
+    AppDriver::until([&] { app.key(Qt::Key_Tab); return !here().isEmpty(); }, "a command with the keyboard");
+    const QString first = here();
+    QStringList seen{first};
+    for (int step = 0; step < 30; ++step) {
+        app.key(Qt::Key_Down);
+        if (here() == first) break;
+        require(!here().isEmpty(), "The keyboard stays in the list after " + seen.last().toStdString());
+        seen << here();
+    }
+    require(seen.size() > 5 && here() == first, "Down goes round: " + seen.join(u',').toStdString());
+    app.key(Qt::Key_Up);
+    require(here() == seen.last(), "Up from the first is the last: " + here().toStdString());
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return here().isEmpty(); }, "Esc leaves the File page");
+    // After a command of the File page that was called off, the keyboard is at the book again.
+    app.click(QStringLiteral("File"), QAccessible::PageTab);
+    app.click(QStringLiteral("Save a Copy…"));
+    AppDriver::until([&] { return AppDriver::isFileWindow(app.front()); }, "the window for the copy");
+    app.leaveFileWindows();
+    require(app.keyWindow() == app.main, "Back in the window.");
+    AppDriver::until([&] {
+        const QQuickItem* at = app.main->activeFocusItem();
+        return at && at->isVisible();
+    }, "the keyboard on something that is seen", 3000);
+}
+
+// A model's rows as "title/depth" and the like.
+QStringList rowsOf(const QAbstractItemModel* model, const QByteArray& first, const QByteArray& second = {}) {
+    const QHash<int, QByteArray> names = model->roleNames();
+    QStringList rows;
+    for (int row = 0; row < model->rowCount(); ++row) {
+        const auto place = model->index(row, 0);
+        QString text = place.data(names.key(first)).toString();
+        if (!second.isEmpty()) text += QLatin1Char('/') + place.data(names.key(second)).toString();
+        rows << text;
+    }
+    return rows;
+}
+
+// A table of contents made by keyboard, then used.
+void bookmarks(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Bookmarks"), QAccessible::NoRole);
+    atlas::app::BookmarkModel* model = nullptr;
+    for (QQuickItem* up = app.page(); up && !model; up = up->parentItem()) model = up->findChild<atlas::app::BookmarkModel*>();
+    require(model != nullptr, "The book has bookmarks.");
+    AppDriver::until([&] { return model->status() == QStringLiteral("editable"); }, "the bookmarks");
+    const auto rows = [&] { return rowsOf(model, "title", "depth").join(QLatin1Char(' ')); };
+    const auto rowsAre = [&](const char* wanted) { AppDriver::until([&] { return rows() == QLatin1String(wanted); }, std::string{wanted} + ", there is " + rows().toStdString(), 5000); };
+    app.key(Qt::Key_F2); // nothing to rename yet
+    const auto add = [&](const QString& name) {
+        app.key(Qt::Key_B, Qt::ControlModifier);
+        app.key(Qt::Key_A, Qt::ControlModifier);
+        app.type(name);
+        app.key(Qt::Key_Return);
+    };
+    add(QStringLiteral("One"));
+    rowsAre("One/0");
+    app.page()->goToPage(2);
+    add(QStringLiteral("Two"));
+    app.page()->goToPage(3);
+    add(QStringLiteral("Three"));
+    rowsAre("One/0 Two/0 Three/0");
+    app.key(Qt::Key_Right, Qt::AltModifier | Qt::ShiftModifier);
+    rowsAre("One/0 Two/0 Three/1");
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    rowsAre("One/0 Two/0 Three/0");
+    app.key(Qt::Key_Y, Qt::ControlModifier);
+    rowsAre("One/0 Two/0 Three/1");
+    app.key(Qt::Key_F2);
+    app.type(QStringLiteral("thrown away"));
+    app.key(Qt::Key_Escape);
+    rowsAre("One/0 Two/0 Three/1");
+    app.type(QStringLiteral("o"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.page()->currentPage() == 1; }, "the letter finds One, and Enter goes there");
+    app.click(QStringLiteral("Three"));
+    AppDriver::until([&] { return app.page()->currentPage() == 3; }, "a click goes there");
+    app.key(Qt::Key_Up);
+    app.key(Qt::Key_Left);
+    rowsAre("One/0 Two/0");
+    app.key(Qt::Key_Right);
+    rowsAre("One/0 Two/0 Three/1");
+    app.key(Qt::Key_Delete);
+    rowsAre("One/0");
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    rowsAre("One/0 Two/0 Three/1");
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return model->unsavedCount() == 0 && !model->saving(); }, "the save", 30000);
+    QPdfDocument saved;
+    require(saved.load(desk.book(1)) == QPdfDocument::Error::None, "The file opens.");
+    QPdfBookmarkModel outline;
+    outline.setDocument(&saved);
+    require(outline.rowCount() == 2 && outline.rowCount(outline.index(1, 0)) == 1, "The same tree is in the PDF.");
+}
+
+// The Comments panel by mouse and keyboard.
+void commentList(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    const auto note = [&](double y, const QString& words) {
+        app.click(QStringLiteral("Note"));
+        app.clickAt(app.main, app.at(0.55, y));
+        app.type(words);
+        app.key(Qt::Key_Escape);
+        app.key(Qt::Key_Escape);
+    };
+    note(0.12, QStringLiteral("first thing"));
+    note(0.2, QStringLiteral("second thing"));
+    note(0.28, QStringLiteral("third thing"));
+    AppDriver::until([&] { return app.comments()->count() == 3; }, "three notes");
+    app.click(QStringLiteral("Comments"));
+    AppDriver::until([&] { return app.says(QStringLiteral("second thing")); }, "the list");
+    app.click(QStringLiteral("first thing"));
+    AppDriver::until([&] { return app.comments()->selection().size() == 1; }, "one chosen");
+    const QString chosen = app.comments()->selection().value(0);
+    app.key(Qt::Key_Down);
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.comments()->selection() != QStringList{chosen} && app.comments()->selection().size() == 1; }, "Down and Enter choose the next");
+    app.click(QStringLiteral("first thing"));
+    app.key(Qt::Key_Down, Qt::ShiftModifier);
+    AppDriver::until([&] { return app.comments()->selection().size() == 2; }, "Shift+Down chooses two");
+    app.key(Qt::Key_Delete);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "both deleted");
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 3; }, "both back with one Undo");
+    app.click(QStringLiteral("Find in comments"));
+    app.type(QStringLiteral("third"));
+    AppDriver::until([&] { return !app.says(QStringLiteral("second thing")) && app.says(QStringLiteral("third thing")); }, "the list shows what was typed");
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.says(QStringLiteral("second thing")); }, "Esc empties the field");
+}
+
+// A folder dropped on Atlas becomes a part of the Library.
+void library(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.drop({desk.folder + QStringLiteral("/shelf")}, {app.main->width() / 2, app.main->height() / 2});
+    AppDriver::until([&] { return app.page() == nullptr && app.shows(QStringLiteral("prayer")) && app.shows(QStringLiteral("travel")); }, "the books of the folder", 20000);
+    app.key(Qt::Key_F, Qt::ControlModifier);
+    app.type(QStringLiteral("trav"));
+    AppDriver::until([&] { return !app.shows(QStringLiteral("prayer")) && app.shows(QStringLiteral("travel")); }, "the search");
+    const Found book = app.find(QStringLiteral("travel"));
+    app.doubleClickAt(app.main->mapFromGlobal(book.place.center()));
+    app.bookIsOpen();
+    require(app.page()->pageCount() == 1, "A double click opens it.");
+    app.click(QStringLiteral("Library"), QAccessible::PageTab);
+    AppDriver::until([&] { return app.page() == nullptr; }, "the Library again");
+}
+
+// Finding, and what Esc, F3 and F6 do at each moment.
+void finding(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Pencil"));
+    app.key(Qt::Key_F, Qt::ControlModifier);
+    app.type(QStringLiteral("page"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.page()->searchHits().size() == 2; }, "two results");
+    AppDriver::until([&] { return app.page()->currentPage() == 2; }, "the first");
+    app.key(Qt::Key_F3);
+    AppDriver::until([&] { return app.page()->currentPage() == 3; }, "F3 the next");
+    app.key(Qt::Key_F3, Qt::ShiftModifier);
+    AppDriver::until([&] { return app.page()->currentPage() == 2; }, "Shift+F3 the one before");
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.page()->searchHits().isEmpty(); }, "Esc closes the Find bar");
+    require(app.page()->tool() == View::PencilTool, "The tool is still in the hand.");
+    app.key(Qt::Key_Escape);
+    require(app.page()->tool() == View::HandTool, "The next Esc puts it away.");
+
+    // F6 goes round the window and comes back to the page.
+    QStringList stops;
+    for (int i = 0; i < 14; ++i) {
+        app.key(Qt::Key_F6);
+        for (const Found& one : AppDriver::all(app.main)) {
+            if (one.state.focused) stops << one.name;
+        }
+        if (app.page()->hasActiveFocus() && i > 0) break;
+    }
+    require(app.page()->hasActiveFocus() && stops.size() >= 4, "F6 goes from part to part: " + stops.join(u',').toStdString());
+
+    // A command found by typing its name.
+    app.key(Qt::Key_Q, Qt::AltModifier);
+    app.type(QStringLiteral("two pages"));
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Q, Qt::AltModifier);
+    app.type(QStringLiteral("strikeout"));
+    AppDriver::wait(300);
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.page()->tool() == View::StrikeoutTool; }, "the command that was found");
+}
+
+// The keys of the tools, also as single letters, and none of them while typing.
+void toolKeys(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const auto toolIs = [&](int wanted, const std::string& what) { AppDriver::until([&] { return app.page()->tool() == wanted; }, what, 3000); };
+    app.page()->forceActiveFocus();
+    app.key(Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
+    toolIs(View::ReplaceTextTool, "Ctrl+Shift+R");
+    app.key(Qt::Key_I, Qt::ShiftModifier);
+    toolIs(View::InsertTextTool, "Shift+I");
+    app.key(Qt::Key_6, Qt::AltModifier);
+    toolIs(View::SelectTool, "Alt+6");
+    app.key(Qt::Key_3, Qt::AltModifier);
+    toolIs(View::HandTool, "Alt+3");
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Typewriter"));
+    app.clickAt(app.main, app.at(0.15, 0.2));
+    app.type(QStringLiteral("she hid it here"));
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "typed words");
+    require(app.page()->tool() == View::HandTool, "And no letter chose a tool.");
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_F8);
+    AppDriver::until([&] { return app.comments()->selection().size() == 1; }, "F8 goes to the comment");
+    require(app.comments()->info(app.comments()->selection().value(0)).value(QStringLiteral("contents")).toString() == QStringLiteral("she hid it here"), "Letters were words.");
+    app.key(Qt::Key_Delete);
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "Delete");
+}
+
+// Leaving with unsaved work in two books: one question for both.
+void leaving(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    const auto draw = [&] {
+        app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+        app.click(QStringLiteral("Pencil"));
+        app.drag({app.at(0.2, 0.2), app.at(0.6, 0.2)});
+        AppDriver::until([&] { return app.comments()->count() == 1; }, "a drawing");
+        app.key(Qt::Key_Escape);
+        AppDriver::wait(300);
+    };
+    draw();
+    app.drop({desk.book(2)}, {app.main->width() / 2, app.main->height() / 2});
+    AppDriver::until([&] { return app.page() && app.page()->pageCount() == 2; }, "the second book");
+    app.bookIsOpen();
+    draw();
+    app.key(Qt::Key_W, Qt::ControlModifier | Qt::ShiftModifier);
+    AppDriver::until([&] { return app.front() != app.main; }, "a question");
+    if (app.says(QStringLiteral("Close all"))) {
+        app.click(QStringLiteral("Close All Tabs"));
+        AppDriver::until([&] { return app.front() != app.main && app.says(QStringLiteral("save the changes")); }, "the question about saving");
+    }
+    require(app.says(QStringLiteral("book 1")) && app.says(QStringLiteral("book 2")), "It names both books. There is: " + app.names());
+    app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return app.page() == nullptr; }, "both saved and closed", 40000);
+    require(countIn(desk.book(1)) == 1 && countIn(desk.book(2)) == 1, "Both files have their drawing.");
+}
+
+// Save As makes a new file and goes on in it; the old one stays as it was.
+void saveAs(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Pencil"));
+    app.drag({app.at(0.2, 0.2), app.at(0.6, 0.2)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a drawing");
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+    AppDriver::until([&] { return app.front() != app.main || AppDriver::isFileWindow(app.main); }, "Save As");
+    if (!AppDriver::isFileWindow(app.front())) app.click(QStringLiteral("Save As…"));
+    const QString target = desk.folder + QStringLiteral("/a new name.pdf");
+    app.chooseFile(QStringLiteral("a new name.pdf"));
+    AppDriver::until([&] { return QFileInfo::exists(target) && app.shows(QStringLiteral("a new name")); }, "the new file is open", 30000);
+    app.bookIsOpen();
+    require(countIn(target) == 1 && countIn(desk.book(1)) == 0, "The drawing is in the new file only.");
+    require(!app.shows(title(1)), "The new one is in the old one's place.");
+}
+
+// The file goes away, and comes back changed, while it is open.
+void outside(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Pencil"));
+    app.drag({app.at(0.2, 0.2), app.at(0.6, 0.2)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a drawing");
+    app.key(Qt::Key_Escape);
+    const QString away = desk.folder + QStringLiteral("/moved.pdf");
+    require(QFile::rename(desk.book(1), away), "An open book can be moved.");
+    AppDriver::until([&] { return app.says(QStringLiteral("no longer at its place")); }, "the notice", 20000);
+    require(app.comments()->count() == 1, "The drawing is kept.");
+    require(QFile::rename(away, desk.book(1)), "And moved back.");
+    AppDriver::until([&] { return !app.says(QStringLiteral("no longer at its place")); }, "the notice goes", 20000);
+    require(app.comments()->count() == 1, "The drawing is still there.");
+}
+
+// Every tool of the Comment tab makes its own comment, and all of them are in the saved file.
+void drawing(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    int made = 0;
+    const auto one = [&](const QString& what, const std::function<void()>& hand) {
+        hand();
+        ++made;
+        AppDriver::until([&] { return app.comments()->count() == made; }, what.toStdString());
+        app.key(Qt::Key_Escape);
+        app.key(Qt::Key_Escape);
+        AppDriver::wait(150);
+        app.comments()->select({});
+    };
+    for (const char* mark : {"Highlight", "Underline", "Strikeout", "Squiggly"}) {
+        const QString name = QString::fromLatin1(mark);
+        one(name, [&] { app.click(name); app.drag({app.at(0.12, 0.09), app.at(0.5, 0.09)}); });
+    }
+    one(QStringLiteral("Replace Text"), [&] {
+        app.click(QStringLiteral("Replace Text"));
+        app.drag({app.at(0.12, 0.09), app.at(0.3, 0.09)});
+        app.type(QStringLiteral("better words"));
+    });
+    one(QStringLiteral("Area Highlight"), [&] { app.click(QStringLiteral("Area Highlight")); app.drag({app.at(0.1, 0.14), app.at(0.2, 0.18)}); });
+    double x = 0.1;
+    for (const char* shape : {"Rectangle", "Oval", "Arrow", "Line", "Cloud", "Polygon", "Polyline", "Arc"}) {
+        const QString name = QString::fromLatin1(shape);
+        one(name, [&] {
+            app.click(QStringLiteral("Drawing"));
+            AppDriver::wait(250);
+            // The button is in two parts: the upper draws the last shape, the lower opens the menu.
+            const QRect button = app.find(QStringLiteral("Drawing")).place;
+            app.clickAt(app.main, app.main->mapFromGlobal(QPoint{button.center().x(), button.bottom() - 6}));
+            AppDriver::wait(250);
+            app.click(name);
+            AppDriver::wait(250);
+            if (name != QStringLiteral("Cloud") && name != QStringLiteral("Polygon") && name != QStringLiteral("Polyline")) {
+                app.drag({app.at(x, 0.2), app.at(x + 0.07, 0.24)});
+                return;
+            }
+            for (const auto& corner : {app.at(x, 0.2), app.at(x + 0.07, 0.2), app.at(x + 0.04, 0.24)}) { // corner by corner
+                app.clickAt(app.main, corner);
+                AppDriver::wait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+            }
+            app.key(Qt::Key_Return);
+        });
+        x += 0.09;
+    }
+    one(QStringLiteral("Textbox"), [&] {
+        app.click(QStringLiteral("Textbox"));
+        app.drag({app.at(0.1, 0.26), app.at(0.3, 0.29)});
+        app.type(QStringLiteral("متن box"));
+        app.key(Qt::Key_Escape); // the words are a comment when the typing ends
+    });
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return countIn(desk.book(1)) == made; }, "all in the file", 30000);
+}
+
+// One comment moved, copied, doubled, cut, and every step taken back.
+void editing(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Drawing"));
+    app.drag({app.at(0.2, 0.16), app.at(0.4, 0.2)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a comment");
+    app.key(Qt::Key_Escape);
+    app.clickAt(app.main, app.at(0.2, 0.18));
+    AppDriver::until([&] { return app.comments()->selection().size() == 1; }, "chosen by a click");
+    const QString id = app.comments()->selection().value(0);
+    const auto left = [&] { return app.comments()->editor().find(id.toStdString())->rect.left; };
+    const double start = left();
+    for (int i = 0; i < 5; ++i) app.key(Qt::Key_Right);
+    require(left() > start, "The arrow keys move it.");
+    const double moved = left();
+    const QPoint from = app.at(0.2, 0.18) + QPoint{5, 0}; // on its line
+    app.drag({from, from + QPoint{60, 20}});
+    require(left() > moved, "The mouse moves it.");
+    app.key(Qt::Key_C, Qt::ControlModifier);
+    app.key(Qt::Key_V, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 2; }, "pasted");
+    app.key(Qt::Key_X, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "cut");
+    int steps = 0;
+    while (app.comments()->count() > 0 || steps == 0) {
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        require(++steps < 20, "Undo comes to the beginning.");
+    }
+    for (int i = 0; i < steps; ++i) app.key(Qt::Key_Y, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "Redo comes to the end again");
+    require(left() > moved, "Everything that was done is done again.");
+}
+
+// Comments sent to a file by one reader and taken in by another.
+void exchange(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Note"));
+    app.clickAt(app.main, app.at(0.6, 0.2));
+    app.type(QStringLiteral("سوال: which edition?"));
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a note");
+    for (const char* kind : {"xfdf", "fdf", "atlas-comments.json"}) {
+        const QString name = QStringLiteral("notes.") + QString::fromLatin1(kind);
+        app.key(Qt::Key_L, Qt::ControlModifier);
+        app.chooseFile(name);
+        AppDriver::until([&] { return QFileInfo::exists(desk.folder + QLatin1Char('/') + name); }, "the file " + name.toStdString());
+        AppDriver::wait(200);
+        app.page()->forceActiveFocus();
+        app.comments()->select(std::vector{app.comments()->editor().all().front()->id});
+        app.key(Qt::Key_Delete);
+        AppDriver::until([&] { return app.comments()->count() == 0; }, "deleted");
+        app.drop({desk.folder + QLatin1Char('/') + name}, {app.main->width() / 2, app.main->height() / 2});
+        AppDriver::until([&] { return app.comments()->count() == 1; }, "back from " + name.toStdString());
+        require(app.comments()->editor().all().front()->contents == QStringLiteral("سوال: which edition?").toStdString(), "The same words from " + name.toStdString());
+        AppDriver::wait(200);
+    }
+}
+
+// Revert asks first, and one Undo brings everything back.
+void reverting(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Area Highlight"));
+    app.drag({app.at(0.2, 0.16), app.at(0.4, 0.2)});
+    app.key(Qt::Key_B, Qt::ControlModifier);
+    app.type(QStringLiteral("mine"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.comments()->count() == 1 && app.shows(QStringLiteral("mine")); }, "a comment and a bookmark");
+    app.click(QStringLiteral("File"), QAccessible::PageTab);
+    app.click(QStringLiteral("Revert"));
+    AppDriver::until([&] { return app.front() != app.main; }, "the question");
+    app.click(QStringLiteral("Revert"), QAccessible::Button);
+    AppDriver::until([&] { return app.comments()->count() == 0 && !app.shows(QStringLiteral("mine")); }, "as the file is");
+    app.page()->forceActiveFocus();
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 1 && app.shows(QStringLiteral("mine")); }, "all of it back with one Undo");
+}
+
+// The ribbon without a mouse, and its collapsed form.
+void ribbon(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const auto here = [&] {
+        for (const Found& one : AppDriver::all(app.main)) {
+            if (one.state.focused) return one.name;
+        }
+        return QString{};
+    };
+    app.page()->forceActiveFocus();
+    app.key(Qt::Key_F10);
+    require(here() == QStringLiteral("Home"), "F10 goes to the tab in front, not " + here().toStdString());
+    app.key(Qt::Key_Right);
+    app.key(Qt::Key_Right);
+    require(here() == QStringLiteral("Comment"), "Right goes from tab to tab, not to " + here().toStdString());
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.shows(QStringLiteral("Squiggly")); }, "the Comment tab");
+    app.key(Qt::Key_Tab);
+    const QString first = here();
+    require(first != QStringLiteral("Comment"), "Tab goes into the commands.");
+    app.key(Qt::Key_Right);
+    require(here() != first && !here().isEmpty(), "Right goes from command to command.");
+    app.key(Qt::Key_F10);
+    require(app.page()->hasActiveFocus(), "F10 again goes back to the page.");
+    app.key(Qt::Key_F11, Qt::ControlModifier);
+    AppDriver::until([&] { return !app.shows(QStringLiteral("Squiggly")); }, "the collapsed ribbon", 5000);
+    const double zoom = app.page()->zoom();
+    const double scrolled = app.page()->contentY();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    AppDriver::until([&] { return app.shows(QStringLiteral("Squiggly")); }, "the ribbon for one command", 5000);
+    require(app.page()->zoom() == zoom && app.page()->contentY() == scrolled, "The page does not move for it.");
+    app.click(QStringLiteral("Squiggly"));
+    AppDriver::until([&] { return !app.shows(QStringLiteral("Squiggly")); }, "gone after the command", 5000);
+    require(app.page()->tool() == View::SquigglyTool, "And the command has run.");
+    app.key(Qt::Key_F11, Qt::ControlModifier);
+}
+
+// Words chosen in every way a reader does it, and taken along with Ctrl+C.
+void words(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const auto taken = [&](const QString& wanted, const std::string& how) {
+        QGuiApplication::clipboard()->clear();
+        app.key(Qt::Key_C, Qt::ControlModifier);
+        AppDriver::until([&] { return QGuiApplication::clipboard()->text().simplified() == wanted; }, how, 5000);
+    };
+    app.click(QStringLiteral("Select Text"));
+    app.doubleClickAt(app.at(0.16, 0.09));
+    taken(QStringLiteral("Reading"), "a double click takes the word");
+    app.clickAt(app.main, app.at(0.8, 0.3));
+    app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)});
+    taken(QStringLiteral("Reading at the desk"), "a drag takes the line");
+    app.key(Qt::Key_A, Qt::ControlModifier);
+    taken(QStringLiteral("Reading at the desk The second page The last page"), "Ctrl+A takes the book");
+    app.key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+    require(app.page()->selectedText().isEmpty(), "Ctrl+Shift+A lets go.");
+    app.clickAt(app.main, app.at(0.125, 0.09));
+    for (int i = 0; i < 7; ++i) app.key(Qt::Key_Right, Qt::ShiftModifier);
+    taken(QStringLiteral("Reading"), "Shift+arrows go on from the click");
+}
+
+// The Search panel: results, going to one, and marking them all.
+void searching(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.key(Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    app.type(QStringLiteral("the"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.shows(QStringLiteral("Results: 3")); }, "three results");
+    app.click(QStringLiteral("Highlight Results"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("Highlight (3)")); }, "all of them ticked");
+    app.click(QStringLiteral("Highlight (3)"));
+    AppDriver::until([&] { return app.comments()->count() == 3; }, "three highlights");
+    app.page()->forceActiveFocus();
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "one Undo for all of them");
+    app.key(Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    app.key(Qt::Key_A, Qt::ControlModifier);
+    app.type(QStringLiteral("nowhere"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.says(QStringLiteral("No results")); }, "nothing found");
+    app.key(Qt::Key_F4, Qt::ShiftModifier);
+    AppDriver::until([&] { return !app.says(QStringLiteral("No results")); }, "Shift+F4 closes the panel");
+}
+
+// Bookmarks made from the lines of the book.
+void headings(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Bookmarks"));
+    app.click(QStringLiteral("Bookmark Options"));
+    AppDriver::wait(250);
+    app.click(QStringLiteral("Auto Create Bookmarks…"));
+    AppDriver::until([&] { return app.front() != app.main; }, "the window");
+    app.click(QStringLiteral("Lines that begin with"));
+    app.type(QStringLiteral("The"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.says(QStringLiteral("The second page")) && app.says(QStringLiteral("The last page")); }, "the lines found");
+    if (app.front() != app.main) app.click(QStringLiteral("OK"));
+    AppDriver::until([&] { return app.front() == app.main && app.shows(QStringLiteral("The second page")) && app.shows(QStringLiteral("The last page")); }, "both in the panel");
+    app.click(QStringLiteral("The last page"));
+    AppDriver::until([&] { return app.page()->currentPage() == 3; }, "a click goes to its page");
+}
+
+// A shape gets another look from the Format panel, and a name from its Properties.
+void looks(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Drawing"));
+    app.drag({app.at(0.2, 0.16), app.at(0.4, 0.2)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a rectangle");
+    const auto shape = [&] { return app.comments()->editor().all().front(); };
+    if (app.comments()->selection().isEmpty()) app.clickAt(app.main, app.at(0.2, 0.18));
+    AppDriver::until([&] { return app.comments()->selection().size() == 1; }, "chosen");
+    app.click(QStringLiteral("Format"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("Dashes")); }, "the Format panel");
+    const auto before = *shape();
+    app.click(QStringLiteral("Dashes"));
+    AppDriver::until([&] { return shape()->dash != before.dash; }, "a dashed line");
+    const auto dashed = *shape();
+    for (const Found& one : AppDriver::all(app.main)) { // of the line, not of the inside
+        if (one.name != QStringLiteral("Blue") || one.about != QStringLiteral("Color")) continue;
+        app.clickAt(app.main, app.main->mapFromGlobal(one.place.center()));
+        break;
+    }
+    AppDriver::until([&] { return shape()->color != dashed.color; }, "another colour");
+    app.clickAt(app.main, app.at(0.2, 0.18), Qt::RightButton);
+    AppDriver::wait(250);
+    app.click(QStringLiteral("Properties…"));
+    AppDriver::until([&] { return app.front() != app.main; }, "the Properties");
+    app.click(QStringLiteral("Subject"));
+    app.key(Qt::Key_A, Qt::ControlModifier);
+    app.type(QStringLiteral("proof"));
+    app.click(QStringLiteral("OK"));
+    AppDriver::until([&] { return shape()->subject == "proof"; }, "the new subject");
+    for (int i = 0; i < 3; ++i) app.key(Qt::Key_Z, Qt::ControlModifier);
+    require(shape()->subject != "proof" && shape()->dash == before.dash && shape()->color == before.color, "Three steps back it is as it was.");
+}
+
+// Comments of another reader dropped on the open book.
+void drop(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    const QString path = desk.folder + QStringLiteral("/from a friend.xfdf");
+    QFile file{path};
+    require(file.open(QIODevice::WriteOnly), "write");
+    file.write(R"(<?xml version="1.0" encoding="UTF-8"?><xfdf xmlns="http://ns.adobe.com/xfdf/"><annots>)"
+               R"(<text page="1" rect="100,700,120,720" name="a-1" title="Friend" color="#FFFF00"><contents>Look here</contents></text>)"
+               R"(</annots></xfdf>)");
+    file.close();
+    const QPoint middle{app.main->width() / 2, app.main->height() / 2};
+    app.drop({path}, middle, [&] { require(app.shows(QStringLiteral("Drop to import into this book")), "The window says that they go into this book. There is: " + app.names()); });
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "the comment");
+    app.drop({desk.book(2)}, middle, [&] { require(app.shows(QStringLiteral("Drop to open")), "A book is opened."); });
+    AppDriver::until([&] { return app.shows(title(2)); }, "the book");
+}
+
+// Someone in a hurry: anything on screen is clicked, right-clicked, dragged and typed
+// into, in no order and without waiting. Nothing may break, and the book on the disk
+// stays a whole PDF.
+int monkeySeed = 4;
+int monkeySteps = 400;
+void monkey(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.drop({desk.book(2)}, {600, 400});
+    app.bookIsOpen();
+    std::mt19937 dice{static_cast<unsigned>(monkeySeed)};
+    const auto roll = [&](int below) { return static_cast<int>(dice() % static_cast<unsigned>(below)); };
+    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{
+        {Qt::Key_Escape, {}}, {Qt::Key_Escape, {}}, {Qt::Key_Return, {}}, {Qt::Key_Tab, {}}, {Qt::Key_Tab, Qt::ShiftModifier}, {Qt::Key_Space, {}},
+        {Qt::Key_Down, {}}, {Qt::Key_Up, {}}, {Qt::Key_Left, {}}, {Qt::Key_Right, {}}, {Qt::Key_Home, {}}, {Qt::Key_End, {}}, {Qt::Key_PageDown, {}},
+        {Qt::Key_Delete, {}}, {Qt::Key_Backspace, {}}, {Qt::Key_F2, {}}, {Qt::Key_F3, {}}, {Qt::Key_F4, {}}, {Qt::Key_F4, Qt::ShiftModifier}, {Qt::Key_F5, {}},
+        {Qt::Key_F6, {}}, {Qt::Key_F7, {}}, {Qt::Key_F8, {}}, {Qt::Key_F10, {}}, {Qt::Key_F11, {}}, {Qt::Key_Menu, {}}, {Qt::Key_F10, Qt::ShiftModifier},
+        {Qt::Key_Z, Qt::ControlModifier}, {Qt::Key_Z, Qt::ControlModifier}, {Qt::Key_Y, Qt::ControlModifier}, {Qt::Key_A, Qt::ControlModifier},
+        {Qt::Key_C, Qt::ControlModifier}, {Qt::Key_X, Qt::ControlModifier}, {Qt::Key_V, Qt::ControlModifier}, {Qt::Key_S, Qt::ControlModifier},
+        {Qt::Key_B, Qt::ControlModifier}, {Qt::Key_F, Qt::ControlModifier}, {Qt::Key_H, Qt::ControlModifier}, {Qt::Key_K, Qt::ControlModifier},
+        {Qt::Key_W, Qt::ControlModifier}, {Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier}, {Qt::Key_Tab, Qt::ControlModifier},
+        {Qt::Key_Plus, Qt::ControlModifier}, {Qt::Key_Minus, Qt::ControlModifier}, {Qt::Key_1, Qt::ControlModifier}, {Qt::Key_2, Qt::ControlModifier},
+        {Qt::Key_Q, Qt::AltModifier}, {Qt::Key_F1, {}}, {Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier}, {Qt::Key_I, Qt::ShiftModifier}};
+    // These leave Atlas. The words of the language it speaks just now: that can be changed too.
+    QStringList leaves;
+    const auto learn = [&] {
+        leaves.clear();
+        for (const char* key : {"tab.showInFolder", "backstage.exit", "defaultApp.set"}) leaves << app.word(key);
+    };
+    learn();
+    const QStringList words{QStringLiteral("page"), QStringLiteral("کتاب"), QStringLiteral("قرأ"), QStringLiteral("12"), QStringLiteral("a\"<&>"), QStringLiteral("e")};
+    const auto outside = [&](const QString& name) { return std::ranges::any_of(leaves, [&](const QString& one) { return name.contains(one); }); };
+    require(leaves.size() == 3, "Atlas's words are known.");
+    for (int step = 0; step < monkeySteps; ++step) {
+        std::string did;
+        QQuickWindow* window = app.front();
+        learn();
+        const auto things = AppDriver::all(window);
+        const int what = roll(100);
+        if (what < 58 && !things.empty()) {
+            const Found& one = things[static_cast<std::size_t>(roll(static_cast<int>(things.size())))];
+            const QPoint place = window->mapFromGlobal(one.place.center());
+            const bool closesAtlas = window == app.main && place.y() < 40 && one.name == app.word("window.close");
+            const bool overExit = std::ranges::any_of(things, [&](const Found& other) { return outside(other.name) && other.place.contains(one.place.center()); });
+            if (overExit || closesAtlas || !QRect({}, window->size()).contains(place)) continue;
+            const auto button = roll(8) == 0 ? Qt::RightButton : Qt::LeftButton;
+            did = (button == Qt::RightButton ? "right click on " : "click on ") + one.name.left(60).toStdString();
+            app.trace(step, did);
+            QTest::mouseMove(window, place);
+            QTest::mouseClick(window, button, roll(10) == 0 ? Qt::ControlModifier : Qt::NoModifier, place);
+        } else if (what < 82) {
+            const auto [key, held] = keys[roll(static_cast<int>(keys.size()))];
+            if (std::ranges::any_of(things, [&](const Found& one) { return one.state.focused && outside(one.name); })) app.key(Qt::Key_Escape);
+            did = "key " + QKeySequence{static_cast<int>(key) | static_cast<int>(held)}.toString().toStdString();
+            app.trace(step, did);
+            QTest::keyClick(app.keyWindow(), key, held);
+        } else if (what < 88) {
+            const QString& word = words[roll(static_cast<int>(words.size()))];
+            did = "types " + word.toStdString();
+            app.trace(step, did);
+            app.type(word);
+        } else if (what < 97 && window == app.main && app.page()) {
+            const auto spot = [&] { return QPoint{roll(app.main->width()), 150 + roll(app.main->height() - 200)}; };
+            const std::vector<QPoint> path{spot(), spot(), spot()};
+            did = "drags";
+            app.trace(step, did);
+            app.drag(path, roll(6) == 0 ? Qt::ShiftModifier : Qt::NoModifier);
+        } else {
+            did = "wheel";
+            app.trace(step, did);
+            app.wheel({200 + roll(800), 200 + roll(500)}, roll(7) - 3, roll(4) == 0 ? Qt::ControlModifier : Qt::NoModifier);
+        }
+        AppDriver::wait(roll(5) == 0 ? 150 : 5);
+        app.leaveFileWindows();
+        require(screenFaults.isEmpty(), "After step " + std::to_string(step) + " (" + did + "): " + screenFaults.join(u'\n').toStdString());
+        require(app.main->isVisible(), "The window went away after step " + std::to_string(step) + " (" + did + ")");
+    }
+    // Back to rest: nothing runs on, and both files are whole.
+    AppDriver::wait(1500);
+    require(countIn(desk.book(1)) >= 0 && countIn(desk.book(2)) >= 0, "The books are whole.");
+}
+
+const std::map<QString, void (*)(AppDriver&, const Desk&)> scenarios{
+    {QStringLiteral("study"), study}, {QStringLiteral("closing"), closing}, {QStringLiteral("tabs"), tabs},
+    {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus},
+    {QStringLiteral("words"), words}, {QStringLiteral("searching"), searching}, {QStringLiteral("headings"), headings}, {QStringLiteral("looks"), looks},
+    {QStringLiteral("drawing"), drawing}, {QStringLiteral("editing"), editing},
+    {QStringLiteral("exchange"), exchange}, {QStringLiteral("reverting"), reverting}, {QStringLiteral("ribbon"), ribbon}, {QStringLiteral("finding"), finding}, {QStringLiteral("tool-keys"), toolKeys},
+    {QStringLiteral("leaving"), leaving}, {QStringLiteral("save-as"), saveAs}, {QStringLiteral("outside"), outside}, {QStringLiteral("bookmarks"), bookmarks},
+    {QStringLiteral("comment-list"), commentList}, {QStringLiteral("library"), library}, {QStringLiteral("file-page"), filePage}, {QStringLiteral("monkey"), monkey}};
+
+QString chosen;
+Desk desk;
+int outcome = 1;
+
+void sit() {
+    if (!scenarios.contains(chosen)) return; // writing the books
+    laterHandler = qInstallMessageHandler(listen);
+    QNetworkProxy::setApplicationProxy({QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 9}); // no network from a test
+    QTimer::singleShot(0, qApp, [] {
+        std::optional<AppDriver> app;
+        try {
+            app.emplace();
+            scenarios.at(chosen)(*app, desk);
+            require(screenFaults.isEmpty(), "The interface complained: " + screenFaults.join(u'\n').toStdString());
+            std::cout << chosen.toStdString() << " passed" << std::endl;
+            outcome = 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Whole app test failed (" << chosen.toStdString() << "): " << error.what() << std::endl;
+            // How the screen looked then, for whoever reads this.
+            const QString pictures = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+            if (app && !pictures.isEmpty()) {
+                int number = 0;
+                for (QQuickWindow* window : AppDriver::windows()) window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(pictures, chosen).arg(++number));
+                std::cerr << "On screen: " << app->names() << std::endl;
+            }
+        }
+        QCoreApplication::exit(outcome);
+    });
+}
+void whenStarted() { QTimer::singleShot(0, qApp, sit); }
+Q_COREAPP_STARTUP_FUNCTION(whenStarted)
+
+} // namespace
+
+int main(int argc, char** argv) {
+    chosen = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString{};
+    if (argc > 2 && chosen == QStringLiteral("write-books")) {
+        QGuiApplication writer{argc, argv}; // text needs a font, and a font needs an application
+        desk.folder = QString::fromLocal8Bit(argv[2]);
+        QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
+        writeBook(desk.book(1), {QStringLiteral("Reading at the desk"), QStringLiteral("The second page"), QStringLiteral("The last page")});
+        writeBook(desk.book(2), {QStringLiteral("Another book"), QStringLiteral("Its end")});
+        writeBook(desk.book(3), {QStringLiteral("One page")});
+        QDir{}.mkpath(desk.folder + QStringLiteral("/shelf"));
+        writeBook(desk.folder + QStringLiteral("/shelf/prayer.pdf"), {QStringLiteral("On prayer"), QStringLiteral("More")});
+        writeBook(desk.folder + QStringLiteral("/shelf/travel.pdf"), {QStringLiteral("On travel")});
+        return 0;
+    }
+    if (!scenarios.contains(chosen)) {
+        for (const auto& [name, unused] : scenarios) std::cout << name.toStdString() << '\n';
+        return 2;
+    }
+    QTemporaryDir folder;
+    desk.folder = QDir::fromNativeSeparators(folder.path());
+    // In a process of its own: a second application in one process has no accessibility.
+    if (QProcess::execute(QString::fromLocal8Bit(argv[0]), {QStringLiteral("write-books"), desk.folder}) != 0) return 3;
+    const QString profile = desk.folder + QStringLiteral("/profile");
+    QDir{}.mkpath(profile);
+    {
+        atlas::app::AppPreferences first{profile + QStringLiteral("/preferences.ini")};
+        first.setWelcomeShown(true);
+        first.setUpdateCheckDays(0); // no network
+    }
+    // monkey [language] [seed] [steps]
+    const QByteArray language = argc > 2 ? argv[2] : "en";
+    if (argc > 3) monkeySeed = std::atoi(argv[3]);
+    if (argc > 4) monkeySteps = std::atoi(argv[4]);
+    // Every fourth of them has a dark screen for fingers, every fourth a small window.
+    const bool dark = monkeySeed % 4 == 1;
+    const bool narrow = monkeySeed % 4 == 2;
+    if (dark) atlas::app::AppPreferences{profile + QStringLiteral("/preferences.ini")}.setTouchMode(true);
+    QList<QByteArray> words{argv[0], "--language", language, "--theme", dark ? "dark" : "light",
+                            "--window-width", narrow ? "760" : "1280", "--window-height", narrow ? "560" : "860",
+                            "--profile-directory", profile.toLocal8Bit(), desk.book(1).toLocal8Bit()};
+    std::vector<char*> pointers;
+    for (QByteArray& word : words) pointers.push_back(word.data());
+    const int ended = atlasReaderMain(static_cast<int>(pointers.size()), pointers.data());
+    return ended == 0 ? outcome : ended;
+}

@@ -93,6 +93,11 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Windows that open beside the page (Summarize Comments, Auto Create Bookmarks, the comment filter, the list of what a PDF forbids) tell a screen reader their name and where the focus is.
 - When one of Atlas's own files is missing, the Bookmarks panel says so and no longer calls the PDF damaged.
 - Arrows for exporting, importing, going back and undoing point the right way in Arabic and Urdu, the same in the ribbon, the menus and the title bar search.
+- Add Note Here in the page's menu makes a note again, and Check for Updates opens its window. Up and Down in the File page could freeze Atlas; they go round the list now. After a command of the File page is called off, the keys work in the book at once.
+- The page of a search result, link, bookmark or comment you go to is the current page, also while the page before it is still partly in view.
+- Files with comments or bookmarks held over a book say that they will go into that book.
+- Closing a book while a question about it is open closes the question too.
+- A shape picked in the Drawing menu stays chosen when it was already in use. A screen reader hears whether a colour is for the line, the border or the inside.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

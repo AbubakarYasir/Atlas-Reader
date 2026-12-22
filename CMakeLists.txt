@@ -554,6 +554,31 @@ foreach(screen IN ITEMS library library-search:a reader menu:page bookmarks-menu
         FAIL_REGULAR_EXPRESSION "qrc:/qt/qml/AtlasReader" TIMEOUT 60)
 endforeach()
 
+# The whole program driven by its own screens (tests/app/AppDriver.h): main.cpp and the
+# same QML, without the compiled cache, which would only make the build longer.
+qt_add_executable(atlas_whole_app_tests tests/app/whole_app_tests.cpp tests/app/AppDriver.h)
+qt_add_qml_module(atlas_whole_app_tests
+    URI AtlasReader
+    VERSION 1.0
+    NO_CACHEGEN NO_LINT NO_GENERATE_QMLTYPES NO_PLUGIN
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/whole-app/AtlasReader
+    QML_FILES ${ATLAS_QML_FILES} qml/i18n/Strings.js
+    RESOURCES ${ATLAS_ICON_FILES} assets/fonts/AtlasSansArabic-Regular.ttf assets/fonts/AtlasSansArabic-SemiBold.ttf
+        assets/branding/atlas-reader-icon.png assets/branding/atlas-reader-icon-18.svg
+)
+target_compile_definitions(atlas_whole_app_tests PRIVATE ATLAS_VERSION_STRING="${ATLAS_VERSION_STRING}")
+target_link_libraries(atlas_whole_app_tests PRIVATE atlas_core atlas_app_support atlas_library_ui atlas_reader_ui atlas_bookmark_ui
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Svg Qt6::Test)
+atlas_enable_warnings(atlas_whole_app_tests)
+foreach(scenario IN ITEMS study closing leaving tabs keys tool-keys finding preferences menus file-page
+        drop bookmarks comment-list library save-as outside
+        drawing editing exchange reverting ribbon words searching headings looks monkey)
+    string(MAKE_C_IDENTIFIER ${scenario} scenario_name)
+    add_test(NAME atlas_whole_app_${scenario_name} COMMAND atlas_whole_app_tests ${scenario})
+    set_tests_properties(atlas_whole_app_${scenario_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 180)
+endforeach()
+
 add_executable(atlas_reader_session_tests tests/reader/reader_session_model_tests.cpp)
 target_link_libraries(atlas_reader_session_tests PRIVATE atlas_reader_session)
 atlas_enable_warnings(atlas_reader_session_tests)

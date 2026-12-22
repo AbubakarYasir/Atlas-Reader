@@ -648,7 +648,7 @@ void ReaderViewport::openDocument() {
     links_.clear();
     dropLinkFocus();
     linksRequested_.clear();
-    lines_.clear();
+    textAreas_.clear();
     linesAsked_.clear();
     taken_.reset();
     emit textInfoChanged();
@@ -1488,9 +1488,9 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     }
     if (selectedAll_) {
         for (auto page = band->first; page <= band->last; ++page) {
-            const auto lines = lines_.find(static_cast<int>(page));
-            if (lines == lines_.end()) continue;
-            for (const QVariant& r : lines->second) addRect(pointsToContent(page, r.toRectF()).translated(shift), QColor{11, 79, 174, 80});
+            const auto lines = textAreas_.find(static_cast<int>(page));
+            if (lines == textAreas_.end()) continue;
+            for (const QRectF& line : lines->second) addRect(pointsToContent(page, line).translated(shift), QColor{11, 79, 174, 80});
         }
     }
     // The sign of a note: a small sheet with two lines, seen on every paper.

@@ -94,7 +94,6 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::selected, this, &ReaderViewport::onSelected);
     connect(textWorker_, &DocumentTextWorker::pageLinesReady, this, [this](quint64 revision, int page, const QVariantList& rects) {
         if (revision != documentRevision_) return;
-        lines_[page] = rects;
         textAreas_[page] = linesFrom(rects);
         if (selectedAll_) update();
     });

@@ -761,8 +761,7 @@ private:
     int clicks_{};
     QElapsedTimer lastClick_;
     bool selectedAll_{};
-    std::unordered_map<int, QVariantList> lines_; // of the text on the pages seen, in page points
-    std::unordered_map<int, std::vector<QRectF>> textAreas_; // the same as whole lines
+    std::unordered_map<int, std::vector<QRectF>> textAreas_; // lines of the text on the pages seen, in page points
     std::unordered_set<int> linesAsked_;
     quint64 collecting_{}; // the copy of the whole book being made, or 0
     quint64 copyRequest_{};

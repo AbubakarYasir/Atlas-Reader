@@ -166,7 +166,7 @@ struct Reader {
     [[nodiscard]] QColor pixel(QPointF p) {
         settle(30);
         const QImage image = window.grabWindow();
-        return image.pixelColor((p * image.devicePixelRatio()).toPoint());
+        return image.pixelColor((p * image.width() / window.width()).toPoint()); // the picture may not know its own scale
     }
     void pen(int tool, QColor color, double width, double opacity = 1.0) {
         view->setTool(tool);

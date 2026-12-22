@@ -188,6 +188,7 @@ void checkWholeBook() {
     require(t.view->hasSelection() && t.view->selectedText().isEmpty(), "Ctrl+A selects the book.");
     settle(200);
     require(!near(t.pixel(t.pt(68, 93)), Qt::white), "It shows on the page.");
+    require(!near(t.pixel(t.pt(100, 98)), Qt::white), "Each line as one band, also between its words.");
     t.press(Qt::Key_C, Qt::ControlModifier);
     waitFor([&] { return copied > 0; }, "the copy");
     const QString text = QGuiApplication::clipboard()->text();

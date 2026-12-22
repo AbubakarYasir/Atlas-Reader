@@ -54,6 +54,7 @@ class BookmarkModel : public QAbstractListModel {
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     // N5.4: Save into the PDF (ADR-0009).
     Q_PROPERTY(bool saving READ saving NOTIFY statusChanged)
+    Q_PROPERTY(bool storing READ storing NOTIFY storedChanged)
     Q_PROPERTY(bool notStored READ notStored NOTIFY storedChanged) // the last write failed; it is tried again
     Q_PROPERTY(bool exchanging READ exchanging NOTIFY statusChanged)
     Q_PROPERTY(int unsavedCount READ unsavedCount NOTIFY countsChanged)
@@ -112,10 +113,12 @@ public:
     [[nodiscard]] bool busy() const;
     [[nodiscard]] bool saving() const { return saving_ || queuedSave_.has_value(); }
     [[nodiscard]] bool notStored() const { return notStored_; }
+    // Something is still on its way to storage: the book stays open until then.
+    [[nodiscard]] bool storing() const { return !writes_.empty() || recovering_; }
     Q_INVOKABLE void retryStore() { writeNext(); }
     // What a bookmark that goes to no page does: {} for nothing, or {kind, target}:
     // "uri" (a web or email address), "named" (NextPage, PrevPage, FirstPage, LastPage),
-    // "pdf" (a file that is there), "missing" (its name), "blocked".
+    // "pdf" (a file that is there, with a zero-based page or -1), "missing" (its name), "blocked".
     Q_INVOKABLE QVariantMap actionOf(int row) const;
     [[nodiscard]] int unsavedCount() const;
     [[nodiscard]] QString documentId() const { return QString::fromStdString(libraryId_); }
@@ -303,8 +306,10 @@ private:
     struct PendingWrite final {
         std::int64_t expectedRevision{};
         bookmarks::OverlayChangeSet change;
+        std::string renamed; // the bookmark this gave a new title
     };
     std::vector<PendingWrite> writes_;
+    void repeatEdits(const std::vector<PendingWrite>& lost);
     void setNotStored(bool failed);
     bool notStored_{false};
     QTimer retry_;

@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <map>
+#include <string>
 #include <utility>
 
 namespace atlas::app {
@@ -80,16 +82,37 @@ AnnotationOpenResult openBook(SqliteAnnotationStore& store, const QString& path,
     return result;
 }
 
+// Two documents on the same file number their new comments alike. Later ones go on
+// top of what is stored, in the order they had.
+AnnotationChange onTop(const SqliteAnnotationStore& store, const std::string& documentId, AnnotationChange change) {
+    std::map<std::pair<std::uint32_t, decltype(Annotation::order)>, std::string> places;
+    std::map<std::uint32_t, decltype(Annotation::order)> highest;
+    for (const Annotation& a : store.load(documentId).stored.annotations) {
+        places.insert_or_assign({a.page, a.order}, a.id);
+        highest[a.page] = std::max(highest[a.page], a.order);
+    }
+    std::ranges::sort(change.upserts, {}, &Annotation::order);
+    for (Annotation& a : change.upserts) {
+        const auto [place, free] = places.try_emplace({a.page, a.order}, a.id);
+        if (!free && place->second != a.id) a.order = highest[a.page] + 1;
+        highest[a.page] = std::max(highest[a.page], a.order);
+    }
+    return change;
+}
+
 AnnotationWriteResult writeChange(SqliteAnnotationStore& store, const std::string& documentId, std::int64_t expected,
-                                  const AnnotationChange& change) {
+                                  const AnnotationChange& change, bool mayMove = true) {
     AnnotationWriteResult result;
     try {
         result.revision = store.apply(documentId, expected, change);
         result.ok = true;
     } catch (const StoreRuleViolation& violation) {
         result.reason = violation.reason();
+        if (mayMove && result.reason == "duplicateOrder")
+            return writeChange(store, documentId, expected, onTop(store, documentId, change), false);
     } catch (const StoreRevisionConflict&) {
         result.reason = "revisionConflict";
+        result.revision = store.load(documentId).stored.revision;
     } catch (const std::exception&) {
         result.reason = "storageError";
     }
@@ -171,9 +194,8 @@ void AnnotationService::flush(const std::string& documentId, std::int64_t revisi
     post([documentId, revision, change = std::move(change)](Storage& storage) {
         try {
             auto& store = storage.open();
-            if (writeChange(store, documentId, revision, change).reason == "revisionConflict") {
-                static_cast<void>(writeChange(store, documentId, revision + 1, change));
-            }
+            const auto first = writeChange(store, documentId, revision, change);
+            if (first.reason == "revisionConflict") static_cast<void>(writeChange(store, documentId, first.revision, change));
         } catch (const std::exception&) {
         }
     });

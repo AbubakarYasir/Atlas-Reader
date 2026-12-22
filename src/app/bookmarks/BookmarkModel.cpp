@@ -475,7 +475,7 @@ void BookmarkModel::saveCopy(const QUrl& target, bool removeHidden, AnnotationDo
     }
     comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = attached_, comments = QPointer<AnnotationDocument>{comments},
                          input = std::move(input), path, finish](std::optional<annotations::SaveSnapshot> work) {
-        if (comments && work && work->refusal.empty()) comments->endSave(false); // the copy has its own list: editing goes on
+        if (comments && (!work || work->refusal.empty())) comments->endSave(false); // the copy has its own list: editing goes on
         if (!self || asked != self->attached_ || !self->service_) return;
         if (work && !work->refusal.empty()) {
             finish(false, QString::fromStdString(work->refusal));
@@ -503,7 +503,7 @@ void BookmarkModel::save(bool removeHidden, AnnotationDocument* comments) {
     comments->beginSave([self = QPointer<BookmarkModel>{this}, asked = generation_,
                          comments = QPointer<AnnotationDocument>{comments}](std::optional<annotations::SaveSnapshot> work) {
         if (!self || asked != self->generation_ || !self->queuedSave_) {
-            if (comments && work && work->refusal.empty()) comments->endSave(false);
+            if (comments && (!work || work->refusal.empty())) comments->endSave(false);
             return;
         }
         self->queuedSave_->work = std::move(work);
@@ -529,7 +529,7 @@ void BookmarkModel::dropSave(const QueuedSave& save, const QString& reason) {
     emit historyChanged();
     emit saveFinished(false, reason, false, 0, 0, 0);
     // Only what this save held: a refused one may have met another save at work.
-    if (save.comments && save.work && save.work->refusal.empty()) save.comments->endSave(false);
+    if (save.comments && save.ready && (!save.work || save.work->refusal.empty())) save.comments->endSave(false);
 }
 
 void BookmarkModel::startSave(QueuedSave save) {
@@ -565,13 +565,14 @@ void BookmarkModel::startSave(QueuedSave save) {
             finish();
             return;
         }
-        if (outcome.ok) lastOutline_ = outcome.outline;
         // The PDF changed: show exactly what is stored now (undo history starts over).
-        service_->reload(documentId_, this, [this, generation, finish, comments](std::optional<bookmarks::OverlaySnapshot> snapshot) {
+        service_->reload(documentId_, this, [this, generation, finish, comments, outcome](std::optional<bookmarks::OverlaySnapshot> snapshot) {
             if (generation != generation_) {
                 if (comments) comments->endSave(true);
                 return;
             }
+            // The list and what its bookmarks do belong together.
+            if (outcome.ok) lastOutline_ = snapshot ? outcome.outline : QVariantList{};
             if (snapshot) {
                 adoptSnapshot(std::move(snapshot->nodes), std::move(snapshot->base), snapshot->revision);
             } else {
@@ -741,7 +742,7 @@ void BookmarkModel::detach() {
     libraryId_.clear();
     path_.clear();
     writes_.clear();
-    if (const auto dropped = std::exchange(queuedSave_, std::nullopt); dropped && dropped->comments && dropped->work && dropped->work->refusal.empty())
+    if (const auto dropped = std::exchange(queuedSave_, std::nullopt); dropped && dropped->comments && dropped->ready && (!dropped->work || dropped->work->refusal.empty()))
         dropped->comments->endSave(false);
     retry_.stop();
     setNotStored(false);
@@ -1041,7 +1042,8 @@ void BookmarkModel::persist(const bookmarks::EditResult& result) {
     // Confirm at once with the revision this change will produce; the write
     // follows on the worker in order.
     editor_->confirm(expected + 1);
-    writes_.push_back({expected, {result.change.upserts, result.change.removals, result.change.restores}});
+    writes_.push_back({expected, {result.change.upserts, result.change.removals, result.change.restores}, {}});
+    emit storedChanged();
     writeNext();
 }
 
@@ -1074,14 +1076,19 @@ QVariantMap BookmarkModel::actionOf(int row) const {
         return known.contains(target) ? action : made("blocked", target);
     }
     if (kind != QStringLiteral("file")) return made("blocked", {});
+    const int page = action.value(QStringLiteral("page"), -1).toInt();
     // Only a PDF, opened by Atlas itself and never run. A server named by the PDF
-    // is not contacted: that alone would tell it who is reading.
+    // is not contacted: that alone would tell it who is reading. A drive letter is
+    // fine even for a network drive: the reader connected that one.
     QString name = QDir::fromNativeSeparators(target);
     if (name.startsWith(QStringLiteral("//")) || !name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return made("blocked", name);
     static const QRegularExpression drive{QStringLiteral("^/([A-Za-z])/")}; // the PDF way to write C:/
     name.replace(drive, QStringLiteral("\\1:/"));
     const QString file = QDir::cleanPath(QFileInfo{path_}.absoluteDir().absoluteFilePath(name));
-    return QFileInfo{file}.isFile() ? made("pdf", file) : made("missing", QFileInfo{name}.fileName());
+    if (!QFileInfo{file}.isFile()) return made("missing", QFileInfo{name}.fileName());
+    QVariantMap open = made("pdf", file);
+    open.insert(QStringLiteral("page"), page);
+    return open;
 }
 
 void BookmarkModel::writeNext() {
@@ -1108,7 +1115,8 @@ void BookmarkModel::writeNext() {
                             return;
                         }
                         writes_.erase(writes_.begin());
-                        setNotStored(false);
+                        if (writes_.empty()) setNotStored(false);
+                        emit storedChanged();
                         writeNext();
                         emit historyChanged();
                         startQueuedSave();
@@ -1116,8 +1124,8 @@ void BookmarkModel::writeNext() {
 }
 
 void BookmarkModel::recoverFromFailedWrite(const QString& reason) {
-    // Drop the queued changes and show exactly what is stored.
-    writes_.clear();
+    // Show exactly what is stored, then make the new bookmarks and titles again.
+    const auto lost = std::exchange(writes_, {});
     setNotStored(false);
     if (const auto dropped = std::exchange(queuedSave_, std::nullopt)) dropSave(*dropped, QStringLiteral("overlayChanged"));
     const auto generation = ++generation_;
@@ -1125,17 +1133,44 @@ void BookmarkModel::recoverFromFailedWrite(const QString& reason) {
     emit statusChanged();
     emit historyChanged();
     service_->reload(documentId_, this,
-                     [this, generation, reason](std::optional<bookmarks::OverlaySnapshot> snapshot) {
+                     [this, generation, reason, lost](std::optional<bookmarks::OverlaySnapshot> snapshot) {
                          if (generation != generation_) return;
                          recovering_ = false;
+                         emit storedChanged();
                          emit statusChanged();
                          if (!snapshot) {
                              setStatus(QStringLiteral("readOnly"), QStringLiteral("storageError"));
                              return;
                          }
                          adoptSnapshot(std::move(snapshot->nodes), std::move(snapshot->base), snapshot->revision);
+                         if (reason == QStringLiteral("revisionConflict")) repeatEdits(lost);
                          emit reloaded(reason);
                      });
+}
+
+// The same file, open under another path, stored something first. New bookmarks and
+// titles are what the reader typed, so they are made again on top of it; a move or a
+// deletion is easily done again and may not fit any more.
+void BookmarkModel::repeatEdits(const std::vector<PendingWrite>& lost) {
+    std::unordered_map<std::string, std::string> madeAgain; // old ID to new
+    for (const auto& write : lost) {
+        for (const auto& node : write.change.upserts) {
+            if (node.baseKey || editor_->find(node.id) != nullptr || madeAgain.contains(node.id)) continue;
+            std::optional<std::string> parent = node.parentId;
+            if (parent && madeAgain.contains(*parent)) parent = madeAgain.at(*parent);
+            if (parent && editor_->find(*parent) == nullptr) parent.reset();
+            auto result = editor_->create(parent, editor_->children(parent).size(), node.title, node.location);
+            const std::string id = result.nodeId;
+            if (run(std::move(result), id) >= 0) madeAgain.emplace(node.id, id);
+        }
+        if (write.renamed.empty()) continue;
+        const auto again = madeAgain.find(write.renamed);
+        const std::string id = again == madeAgain.end() ? write.renamed : again->second;
+        const auto named = std::ranges::find(write.change.upserts, write.renamed, &BookmarkNode::id);
+        const auto* node = editor_->find(id);
+        if (node != nullptr && named != write.change.upserts.end() && node->title != named->title)
+            run(editor_->rename(id, named->title), id);
+    }
 }
 
 int BookmarkModel::addBookmark(int row, bool asChild, const QString& title, const QVariantMap& location) {
@@ -1213,7 +1248,10 @@ int BookmarkModel::rename(int row, const QString& title) {
     }
     if (fromUtf8(node->title) == title) return row;
     const auto id = node->id;
-    return run(editor_->rename(id, toUtf8(title)), id);
+    const auto queued = writes_.size();
+    const int focus = run(editor_->rename(id, toUtf8(title)), id);
+    if (writes_.size() > queued) writes_.back().renamed = id;
+    return focus;
 }
 
 int BookmarkModel::setDestination(int row, const QVariantMap& location) {

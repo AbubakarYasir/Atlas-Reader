@@ -79,6 +79,26 @@ void settle(const AnnotationDocument& document) {
     waitFor([&] { return !document.editor().hasUnstored(); }, "storing");
 }
 
+// The same file open under two paths: what is drawn in either one is stored.
+void checkTwoAtOnce() {
+    Book book{"A001_simple_text.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument one, two;
+    for (auto* document : {&one, &two}) {
+        document->setService(&service);
+        open(*document, book);
+    }
+    for (int i = 0; i < 5; ++i) {
+        require(!one.add(stroke(0.1)).empty() && !two.add(stroke(0.4)).empty(), "Both are drawn in.");
+        waitFor([&] { return !one.storing() && !two.storing(); }, "both");
+    }
+    require(!one.notStored() && !two.notStored(), "Neither is stuck.");
+    AnnotationDocument again;
+    again.setService(&service);
+    open(again, book);
+    require(again.count() == 10, "Every stroke is stored.");
+}
+
 void checkBook() {
     Book book{"A020_annotations.pdf"};
     std::string mine;
@@ -200,6 +220,7 @@ int main(int argc, char** argv) {
     }
     try {
         checkBook();
+        checkTwoAtOnce();
         checkConflictKept();
         checkUnreadPdf();
     } catch (const std::exception& error) {

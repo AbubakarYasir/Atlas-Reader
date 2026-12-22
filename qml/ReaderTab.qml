@@ -167,19 +167,41 @@ Rectangle {
     readonly property bool saveRunning: bookmarkModel.saving || hub.annotations.status === "saving"
     // The last changes could not be stored on this PC; they are only in memory.
     readonly property bool unstored: hub.annotations.notStored || bookmarkModel.notStored
-    readonly property bool heldOpen: saveRunning || unstored
-    onSaveRunningChanged: if (saveRunning) saveOk = false
-    onUnstoredChanged: if (unstored && !saveRunning) saveOk = true
+    readonly property bool heldOpen: saveRunning || unstored || hub.annotations.storing || bookmarkModel.storing
+    property bool closeAsked: false
+    onSaveRunningChanged: {
+        if (saveRunning) saveOk = false
+        else askAboutUnstored()
+    }
+    onUnstoredChanged: askAboutUnstored()
     onHeldOpenChanged: {
-        const id = tab.sessionId
-        if (heldOpen) readerController.holdOpen(id)
-        else Qt.callLater(() => readerController.letClose(id, tab.saveOk))
+        if (heldOpen) {
+            if (!saveRunning) saveOk = true
+            readerController.holdOpen(tab.sessionId)
+        } else {
+            Qt.callLater(tab.release)
+        }
+    }
+    function release() {
+        if (heldOpen) return
+        closeAsked = false
+        readerController.letClose(tab.sessionId, tab.saveOk)
+    }
+    // Closing was asked for, and storing the last changes turned out to fail.
+    function askAboutUnstored() {
+        if (closeAsked && unstored && !saveRunning) unstoredCloseRequested(tab)
     }
     function retryStore() { hub.annotations.retryStore(); bookmarkModel.retryStore() }
     signal unstoredCloseRequested(var tab)
     Connections {
         target: readerController
-        function onCloseWaiting(id) { if (id === tab.sessionId && tab.unstored && !tab.saveRunning) tab.unstoredCloseRequested(tab) }
+        function onCloseWaiting(id) {
+            if (id !== tab.sessionId) return
+            tab.closeAsked = true
+            tab.askAboutUnstored()
+        }
+        function onCloseCancelled() { tab.closeAsked = false }
+        function onStartPageAsked(id) { if (id === tab.sessionId && tab.restored) tab.goToStartPage() }
     }
     property string qaSave: ""              // visual QA: save after Auto Create ("ask" or "confirm")
     SaveBookmarksDialog {
@@ -582,6 +604,15 @@ Rectangle {
             else if (preferences.defaultZoom === 2) view.actualSize()
             else view.fitMode = ReaderViewport.Width
         }
+        goToStartPage()
+    }
+    // The page a bookmark in another book named.
+    function goToStartPage() {
+        const page = readerController.takeStartPage(tab.sessionId)
+        if (page < 0) return
+        pendingPage = Math.min(view.pageCount, page + 1)
+        view.goToPage(pendingPage)
+        Qt.callLater(tab.finishRestore)
     }
     function finishRestore() {
         if (pendingPage < 0) return

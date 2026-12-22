@@ -482,6 +482,7 @@ void ReaderViewport::openDocument() {
     links_.clear();
     linksRequested_.clear();
     emit textInfoChanged();
+    emit hasTextChanged();
     clearSearch();
     clearSelection();
     history_.clear();

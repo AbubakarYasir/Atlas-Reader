@@ -80,7 +80,7 @@ Rectangle {
     // A bookmark that opens something else than a page of this book.
     function act(action) {
         if (action.kind === "uri") linkRequested(action.target)
-        else if (action.kind === "pdf") readerController.openLocalPath(action.target)
+        else if (action.kind === "pdf") readerController.openLocalPathAt(action.target, action.page)
         else if (action.kind === "missing") toastRequested(I18n.t("bookmarks.action.missing", action.target))
         else if (action.kind === "blocked") toastRequested(I18n.t("bookmarks.action.blocked"))
         else if (action.target === "NextPage") view.nextPage()

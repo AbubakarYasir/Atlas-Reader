@@ -35,6 +35,7 @@ class AnnotationDocument : public QObject {
     Q_PROPERTY(QString statusReason READ statusReason NOTIFY statusChanged)
     Q_PROPERTY(bool editable READ editable NOTIFY statusChanged)
     Q_PROPERTY(bool canEdit READ canEdit NOTIFY statusChanged) // stays true during a save, so buttons do not blink
+    Q_PROPERTY(bool storing READ storing NOTIFY storedChanged)
     Q_PROPERTY(bool notStored READ notStored NOTIFY storedChanged) // the last write failed; it is tried again
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -62,6 +63,8 @@ public:
     [[nodiscard]] bool isSaving() const { return saveReady_ || status_ == QStringLiteral("saving"); }
     [[nodiscard]] bool canEdit() const { return editable() || isSaving(); }
     [[nodiscard]] bool notStored() const { return notStored_; }
+    // Something is still on its way to storage: the book stays open until then.
+    [[nodiscard]] bool storing() const { return writing_ || !later_.empty() || (service_ && !documentId_.empty() && editor_.hasUnstored()); }
     [[nodiscard]] bool canUndo() const { return editable() && editor_.canUndo(); }
     [[nodiscard]] bool canRedo() const { return editable() && editor_.canRedo(); }
     [[nodiscard]] int count() const;
@@ -99,6 +102,7 @@ public:
     // A save asks for the comments, gets them once everything drawn is stored, and
     // says when it is done. Until then nothing can be changed. It gets nothing when
     // there is nothing of Atlas's to save and the PDF's comments are not known.
+    // Unless what it gets carries a refusal, it holds the comments until endSave().
     using SaveReady = std::function<void(std::optional<annotations::SaveSnapshot>)>;
     void beginSave(SaveReady ready);
     void endSave(bool pdfChanged);
@@ -125,7 +129,7 @@ public:
     bool afterSave(std::function<void()> edit);
     // What is being drawn becomes a comment now (before counting what to save).
     Q_INVOKABLE void finishDrawing() { emit aboutToSave(); }
-    Q_INVOKABLE void retryStore() { store(); }
+    Q_INVOKABLE void retryStore();
     [[nodiscard]] bool isDragging() const { return dragging_; }
     bool beginErase(int page, double radius, annotations::PageSize size, bool partial);
     void extendErase(std::span<const annotations::Point> path);
@@ -181,6 +185,12 @@ private:
     void doLater();
     SaveReady saveReady_; // waits for the last changes to be stored
     bool afterSave_{false}; // the PDF changed because Atlas saved it
+    bool reopen_{false};    // the saved comments could not be read back yet
+    QString heldStatus_{QStringLiteral("ready")}; // what "saving" goes back to
+    QString heldReason_;
+    std::optional<std::int64_t> storedRevision_; // when something else wrote to the same book
+    void reopenSaved();
+    void setNotStored(bool failed);
 };
 
 } // namespace atlas::app

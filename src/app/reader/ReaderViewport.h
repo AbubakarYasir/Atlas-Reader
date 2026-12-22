@@ -77,7 +77,7 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(QVariantList outline READ outline NOTIFY textInfoChanged)
     Q_PROPERTY(qulonglong documentRevision READ documentRevision NOTIFY documentRevisionChanged)
     Q_PROPERTY(QStringList pageLabels READ pageLabels NOTIFY textInfoChanged)
-    Q_PROPERTY(bool hasText READ hasText NOTIFY textInfoChanged)
+    Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(bool textReady READ textReady NOTIFY textInfoChanged)
     Q_PROPERTY(QVariantList searchHits READ searchHits NOTIFY searchChanged)
     Q_PROPERTY(int searchIndex READ searchIndex NOTIFY searchChanged)
@@ -298,6 +298,7 @@ signals:
     void historyChanged();
     void pageDisplayChanged();
     void textInfoChanged();
+    void hasTextChanged(); // also later than the rest, when the text begins far into the book
     void searchChanged();
     void selectionChanged();
     void toolChanged();

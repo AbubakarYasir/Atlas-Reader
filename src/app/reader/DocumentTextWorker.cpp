@@ -112,7 +112,10 @@ QVariantMap bookmarkAction(const QJsonObject& action, const std::function<QJsonO
             if (name.isEmpty()) name = text(file.value(QStringLiteral("/F")));
         }
         if (name.isEmpty()) name = text(resolve(action.value(QStringLiteral("/Win"))).value(QStringLiteral("/F")));
-        return made("file", name);
+        QVariantMap open = made("file", name);
+        const auto place = action.value(QStringLiteral("/D")).toArray().at(0); // a page number in that file, from 0
+        if (place.isDouble()) open.insert(QStringLiteral("page"), place.toInt());
+        return open;
     }
     return made("other", {});
 }

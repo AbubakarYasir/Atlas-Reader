@@ -158,6 +158,23 @@ void ReaderController::openLocalPath(const QString& path) {
     openLocalFile(QUrl::fromLocalFile(path));
 }
 
+void ReaderController::openLocalPathAt(const QString& path, int page) {
+    openLocalPath(path);
+    const int at = activeIndex();
+    if (page < 0 || at < 0) return;
+    const auto id = model_.sessions().at(static_cast<std::size_t>(at)).id;
+    startPages_[id] = page;
+    emit startPageAsked(id);
+}
+
+int ReaderController::takeStartPage(quint64 sessionId) {
+    const auto found = startPages_.find(sessionId);
+    if (found == startPages_.end()) return -1;
+    const int page = found->second;
+    startPages_.erase(found);
+    return page;
+}
+
 void ReaderController::openLocalFile(const QUrl& file) {
     if (file.isLocalFile()) beginOpen(QDir::cleanPath(file.toLocalFile()));
 }
@@ -175,6 +192,7 @@ void ReaderController::closeAt(int index) {
     cancelPending(id);
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
+    startPages_.erase(id);
     beginRemoveRows({}, index, index);
     const bool closed = model_.close(id);
     Q_ASSERT(closed);
@@ -194,6 +212,7 @@ void ReaderController::announceHeld() {
 
 void ReaderController::cancelClose() {
     for (auto& [id, asked] : held_) asked = false;
+    emit closeCancelled();
 }
 
 void ReaderController::letClose(quint64 sessionId, bool saved) {

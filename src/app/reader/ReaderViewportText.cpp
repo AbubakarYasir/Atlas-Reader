@@ -42,7 +42,7 @@ void ReaderViewport::ensureTextWorker() {
     connect(textWorker_, &DocumentTextWorker::textFound, this, [this](quint64 revision) {
         if (revision != documentRevision_ || hasText_) return;
         hasText_ = true;
-        emit textInfoChanged();
+        emit hasTextChanged();
         requestPageText();
     });
     connect(textWorker_, &DocumentTextWorker::searchBatch, this, &ReaderViewport::onSearchBatch);
@@ -96,6 +96,7 @@ void ReaderViewport::onTextInfo(quint64 revision, const QVariantList& outline, c
     const bool known = std::exchange(textReady_, true); // the same book, saved by Atlas
     hasText_ = hasText || (known && hasText_);
     if (!known) emit textInfoChanged();
+    emit hasTextChanged();
     requestVisibleLinks();
     requestPageText();
 }

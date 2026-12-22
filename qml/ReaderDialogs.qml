@@ -220,7 +220,7 @@ Item {
         property var tabs: []
         property bool answered: false
         // Stored after all: closing goes on by itself.
-        readonly property bool settled: tabs.every(tab => !tab || !tab.unstored)
+        readonly property bool settled: tabs.every(tab => !tab || !tab.heldOpen)
         onSettledChanged: if (settled && opened) { answered = true; close() }
         width: Math.min(480, dialogs.width - 40)
         closePolicy: Popup.CloseOnEscape

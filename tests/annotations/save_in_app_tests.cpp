@@ -250,17 +250,27 @@ void checkUnreadableAfterSave() {
     Reader& r = s.r;
     r.pen(View::MarkerTool, Qt::yellow, 12);
     r.drag({r.at(0.2, 0.4), r.at(0.6, 0.4)});
+    const QString id = QString::fromStdString(r.notes->editor().all().front()->id);
     QObject::connect(&s.bookmarks, &BookmarkModel::saveFinished, r.view, [&] {
         sqlite3* db = nullptr;
         require(sqlite3_open(r.folder.filePath(QStringLiteral("library.sqlite3")).toUtf8().constData(), &db) == SQLITE_OK, "open");
         atlas::storage::execute(db, "ALTER TABLE annotation_pdf_versions RENAME TO gone");
         sqlite3_close(db);
+        r.notes->reply(id, QStringLiteral("typed meanwhile"));
     });
     s.bookmarks.save(false, r.notes.get());
     waitFor([&] { return s.finished > 0 && !r.notes->isSaving(); }, "the save");
     require(s.ok && r.notes->status() == QStringLiteral("storageError") && r.notes->editor().all(true).empty(),
             "Atlas draws nothing over the page.");
     require(s.read(s.pdf).annotations.size() == 1, "The line is in the PDF.");
+    require(r.notes->storing() && r.notes->notStored(), "The reply is kept, and closing asks about it.");
+    sqlite3* db = nullptr;
+    require(sqlite3_open(r.folder.filePath(QStringLiteral("library.sqlite3")).toUtf8().constData(), &db) == SQLITE_OK, "open");
+    atlas::storage::execute(db, "ALTER TABLE gone RENAME TO annotation_pdf_versions");
+    sqlite3_close(db);
+    r.notes->retryStore();
+    waitFor([&] { return r.notes->status() == QStringLiteral("ready") && !r.notes->storing(); }, "the second try");
+    require(r.notes->count() == 2 && r.notes->unsavedCount() == 1 && !r.notes->notStored(), "The comment and its reply are back.");
 }
 
 } // namespace

@@ -209,6 +209,11 @@ int main(int argc, char* argv[]) {
             tabs.cancelClose();
             tabs.letClose(id, true);
             require(tabs.rowCount() == 2, "Changing one's mind keeps it open.");
+            quint64 asked = 0;
+            QObject::connect(&tabs, &atlas::app::ReaderController::startPageAsked, [&](quint64 which) { asked = which; });
+            tabs.openLocalPathAt(passwordPdf, 4);
+            require(tabs.rowCount() == 2 && asked == id && tabs.takeStartPage(id) == 4 && tabs.takeStartPage(id) == -1,
+                "A bookmark into another book names its page once.");
             tabs.closeAt(0);
             require(tabs.rowCount() == 1 && removed == QList<int>{0} && resets == 0, "Only the closed tab goes.");
         }

@@ -600,8 +600,7 @@ void checkQueuedWritesAndRecovery() {
         require(stored.nodes.size() == 35 && stored.revision == 31, "All queued edits reached the profile in order.");
     }
 
-    // Someone else changes the profile: the next save fails and the panel
-    // shows what is stored, with no half-applied change.
+    // The same file, open under another path, stores something first: both edits stay.
     {
         atlas::bookmarks::SqliteBookmarkOverlay other{profile.database};
         auto snapshot = other.load("doc");
@@ -614,22 +613,26 @@ void checkQueuedWritesAndRecovery() {
     }
     QStringList reloads;
     QObject::connect(&model, &BookmarkModel::reloaded, [&](const QString& reason) { reloads.push_back(reason); });
-    model.rename(0, QStringLiteral("Will not stick"));
+    model.rename(0, QStringLiteral("Mine"));
+    const int added = model.addBookmark(-1, false, QStringLiteral("Also mine"), at(1, 0.4));
+    model.rename(added, QStringLiteral("Mine too"));
     waitFor([&] { return !reloads.isEmpty(); }, "the reload after a failed save");
     waitFor([&] { return !model.busy(); }, "the reload");
     require(reloads == QStringList{QStringLiteral("revisionConflict")}, "A stale save reports a revision conflict.");
-    require(titleAt(model, 0) == QStringLiteral("الباب الأول"), "The failed change is not shown.");
-    bool found = false;
+    waitFor([&] { return !model.storing(); }, "the edits made again");
     model.expandAll();
-    for (int r = 0; r < model.rowCount(); ++r) found = found || titleAt(model, r) == "Changed by another window";
-    require(found && !model.canUndo(), "The other window's change is shown; history starts fresh.");
+    QStringList titles;
+    for (int r = 0; r < model.rowCount(); ++r) titles << titleAt(model, r);
+    require(titleAt(model, 0) == QStringLiteral("Mine") && titles.count(QStringLiteral("Changed by another window")) == 1
+                && titles.count(QStringLiteral("Mine too")) == 1 && !titles.contains(QStringLiteral("Also mine")),
+            "What was typed is there, and so is the other change: " + titles.join(u'|').toStdString());
 
     // Closing the tab with saves queued still stores them.
     for (int i = 0; i < 5; ++i) model.addBookmark(-1, false, QStringLiteral("last %1").arg(i), at(1, 0.2));
     model.detach();
     service.waitForIdle();
     atlas::bookmarks::SqliteBookmarkOverlay check{profile.database};
-    require(check.load("doc").nodes.size() == 40, "Saves queued when the tab closed are not lost.");
+    require(check.load("doc").nodes.size() == 41, "Saves queued when the tab closed are not lost.");
 }
 
 void runSql(const Profile& profile, const char* sql) {
@@ -653,6 +656,7 @@ void checkStorageFailure() {
     model.rename(0, QStringLiteral("Kept"));
     model.addBookmark(-1, false, QStringLiteral("And this"), at(1, 0.2));
     model.save(false);
+    require(model.storing(), "Closing waits even before the write has failed.");
     waitFor([&] { return model.notStored(); }, "the failed write");
     require(saveAnswer == QStringLiteral("notStored") && !model.saving(), "The save says why it did not run.");
     require(titleAt(model, 0) == QStringLiteral("Kept") && model.canUndo() && model.editable(), "Nothing is taken back.");
@@ -686,6 +690,7 @@ void checkActions() {
                                    {QStringLiteral("key"), QString::number(list.size())}, {QStringLiteral("parentKey"), QString{}},
                                    {QStringLiteral("position"), static_cast<int>(list.size())},
                                    {QStringLiteral("action"), QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(kind)},
+                                                                          {QStringLiteral("page"), 2},
                                                                           {QStringLiteral("target"), QString::fromLatin1(rest.first)}}}});
     }
     list.push_back(QVariantMap{{QStringLiteral("title"), QStringLiteral("heading")}, {QStringLiteral("page"), -1},
@@ -700,6 +705,7 @@ void checkActions() {
         ++row;
     }
     require(model.actionOf(row).isEmpty(), "A heading does nothing.");
+    require(model.actionOf(5).value(QStringLiteral("page")).toInt() == 2, "The page in the other PDF is kept.");
 }
 
 } // namespace

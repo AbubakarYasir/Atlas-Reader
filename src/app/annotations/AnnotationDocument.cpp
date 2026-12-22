@@ -43,7 +43,7 @@ QColor qColor(std::uint32_t rgba) {
 AnnotationDocument::AnnotationDocument(QObject* parent) : QObject(parent) {
     retry_.setSingleShot(true);
     retry_.setInterval(retryMs);
-    connect(&retry_, &QTimer::timeout, this, &AnnotationDocument::store);
+    connect(&retry_, &QTimer::timeout, this, &AnnotationDocument::retryStore);
     connect(this, &AnnotationDocument::changed, this, &AnnotationDocument::selectionInfoChanged);
     connect(this, &AnnotationDocument::selectionChanged, this, &AnnotationDocument::selectionInfoChanged);
     connect(this, &AnnotationDocument::statusChanged, this, &AnnotationDocument::selectionInfoChanged);
@@ -86,7 +86,7 @@ void AnnotationDocument::setStatus(const QString& status, const QString& reason)
 
 void AnnotationDocument::attach(const QString& path, const QString& documentId) {
     const std::string id = documentId.toStdString();
-    if (path == path_ && id == documentId_ && status_ != QStringLiteral("storageError")) return;
+    if (path == path_ && id == documentId_ && (reopen_ || status_ != QStringLiteral("storageError"))) return;
     detach();
     if (!service_ || id.empty()) return;
     path_ = path;
@@ -112,6 +112,8 @@ void AnnotationDocument::detach() {
     saveReady_ = {};
     later_.clear();
     afterSave_ = false;
+    reopen_ = false;
+    storedRevision_.reset();
     retry_.stop();
     const QSet<int> pages = pagesOf([this] {
         std::vector<std::string> ids;
@@ -123,10 +125,8 @@ void AnnotationDocument::detach() {
     path_.clear();
     documentId_.clear();
     select({});
-    if (notStored_) {
-        notStored_ = false;
-        emit storedChanged();
-    }
+    notStored_ = false;
+    emit storedChanged();
     setStatus(QStringLiteral("none"));
     if (!pages.isEmpty()) emit pagesChanged(pages);
     emit changed();
@@ -136,7 +136,8 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
     using Status = AnnotationOpenResult::Status;
     const bool ownSave = std::exchange(afterSave_, false);
     AnnotationEditor editor{documentId_};
-    const bool unread = result.status == Status::storageError;
+    // Until the saved PDF is read, the stored list still calls its comments unsaved.
+    const bool unread = result.status == Status::storageError || (ownSave && result.status == Status::pdfUnread);
     if (unread || !editor.load(std::move(result.stored)).ok) {
         if (ownSave) {
             // They are in the PDF now, and its pages show them. Drawing the old list
@@ -149,12 +150,15 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
             emit pagesChanged(pages);
             emit historyChanged();
             emit changed();
+            reopen_ = true;
+            retry_.start();
+            if (!later_.empty()) setNotStored(true);
         }
         setStatus(QStringLiteral("storageError"), unread ? QString{} : QStringLiteral("damaged"));
-        doLater();
         continueSave();
         return;
     }
+    reopen_ = false;
     editor.setClock([] { return utf8(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)); });
     QSet<int> pages;
     for (const auto& [id, page] : pageOf_) pages.insert(page);
@@ -180,6 +184,7 @@ void AnnotationDocument::opened(AnnotationOpenResult result) {
                          static_cast<int>(result.removed), static_cast<int>(result.conflicts));
     }
     doLater();
+    if (later_.empty() && !editor_.hasUnstored()) setNotStored(false);
     continueSave();
 }
 
@@ -216,20 +221,41 @@ void AnnotationDocument::store() {
     AnnotationChange change = editor_.unstored();
     const auto sequence = change.sequence;
     writing_ = true;
-    service_->write(documentId_, editor_.revision(), std::move(change), this,
-                    [this, sequence, asked = generation_](const AnnotationWriteResult& result) {
+    emit storedChanged();
+    const auto expected = storedRevision_.value_or(editor_.revision());
+    service_->write(documentId_, expected, std::move(change), this,
+                    [this, sequence, expected, asked = generation_](const AnnotationWriteResult& result) {
         if (asked != generation_) return;
         writing_ = false;
-        const bool failed = !result.ok;
-        if (result.ok) editor_.confirm(sequence, result.revision);
-        if (failed != notStored_) {
-            notStored_ = failed;
-            emit storedChanged();
+        if (result.reason == "revisionConflict" && result.revision > expected) {
+            // The same file is open under another path. Each comment is stored whole,
+            // so these go on top of what the other one wrote.
+            storedRevision_ = result.revision;
+            store();
+            return;
         }
+        const bool failed = !result.ok;
+        if (result.ok) {
+            editor_.confirm(sequence, result.revision);
+            storedRevision_.reset();
+        }
+        if (failed || !editor_.hasUnstored()) setNotStored(failed);
+        emit storedChanged();
         if (failed) retry_.start();
         else store(); // what was drawn meanwhile
         continueSave();
     });
+}
+
+void AnnotationDocument::setNotStored(bool failed) {
+    if (notStored_ == failed) return;
+    notStored_ = failed;
+    emit storedChanged();
+}
+
+void AnnotationDocument::retryStore() {
+    if (reopen_) reopenSaved();
+    else store();
 }
 
 void AnnotationDocument::flush() {
@@ -317,11 +343,14 @@ bool AnnotationDocument::setText(const std::string& id, const QString& text, con
 bool AnnotationDocument::afterSave(std::function<void()> edit) {
     if (!isSaving()) return false;
     later_.push_back(std::move(edit));
+    emit storedChanged();
     return true;
 }
 
 void AnnotationDocument::doLater() {
+    if (later_.empty() || !editable()) return; // kept until the comments can be changed again
     for (const auto& edit : std::exchange(later_, {})) edit();
+    emit storedChanged();
 }
 
 QString AnnotationDocument::reply(const QString& id, const QString& text) {
@@ -575,26 +604,48 @@ void AnnotationDocument::continueSave() {
         if (self && !isSaving()) doLater();
     };
     if (status_ != QStringLiteral("ready")) {
-        if (unsavedCount() == 0) return answer(std::nullopt);
+        if (unsavedCount() == 0) {
+            if (status_ == QStringLiteral("pdfUnread")) { // it can be drawn on: not while the file changes
+                heldStatus_ = status_;
+                heldReason_ = statusReason_;
+                setStatus(QStringLiteral("saving"));
+            }
+            return answer(std::nullopt);
+        }
         SaveSnapshot unknown;
         unknown.refusal = status_.toStdString();
         return answer(std::move(unknown));
     }
     SaveSnapshot work = editor_.saveSnapshot();
-    if (work.refusal.empty()) setStatus(QStringLiteral("saving"));
+    if (work.refusal.empty()) {
+        heldStatus_ = QStringLiteral("ready");
+        heldReason_.clear();
+        setStatus(QStringLiteral("saving"));
+    }
     answer(std::move(work));
 }
 
 void AnnotationDocument::endSave(bool pdfChanged) {
     const bool saving = status_ == QStringLiteral("saving");
     if (!pdfChanged) {
-        if (saving) setStatus(QStringLiteral("ready"));
+        if (saving) setStatus(heldStatus_, heldReason_);
         if (!isSaving()) doLater();
         return;
     }
-    if (!service_ || (!saving && status_ != QStringLiteral("pdfUnread"))) return;
+    if (!service_ || !saving) return;
     // The status stays as it is until the saved comments are here, so the page view
     // changes to the new file and to them at the same time.
+    if (heldStatus_ == QStringLiteral("ready")) {
+        reopenSaved();
+        return;
+    }
+    service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
+        if (asked == generation_) opened(std::move(result));
+    });
+}
+
+void AnnotationDocument::reopenSaved() {
+    if (!service_ || afterSave_) return;
     afterSave_ = true;
     service_->open(path_, documentId_, this, [this, asked = generation_](AnnotationOpenResult result) {
         if (asked == generation_) opened(std::move(result));

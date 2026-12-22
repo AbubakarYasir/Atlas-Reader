@@ -1,14 +1,15 @@
 #pragma once
 
 // Interface preferences shared by every view (language, theme, touch mode,
-// reading colours). Stored locally in the profile as preferences.ini; command
-// line overrides apply to the session only and are never written back.
+// reading colours). Stored locally in the profile as preferences.ini.
 
 #include <QDateTime>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
+
+#include <optional>
 
 namespace atlas::app {
 
@@ -174,9 +175,12 @@ public:
     static constexpr int kThemeColorCount = 7; // 0 = DerekSol (default), then the Atlas colours
     static constexpr int kMaxRecentFiles = 20;
 
-    // Session-only overrides from the command line (QA and support).
+    // From the command line, for this run. Every other setting is still saved, and
+    // so is a language or theme the user then picks.
     void overrideLanguage(const QString& language);
     void overrideThemeMode(const QString& mode);
+    // A test run leaves the profile as it found it.
+    void saveNothing() { persist_ = false; }
 
     [[nodiscard]] static QString normalizedLanguage(const QString& value);
     [[nodiscard]] static QString normalizedThemeMode(const QString& value);
@@ -254,6 +258,9 @@ private:
     QDateTime lastUpdateCheck_;
     QString skippedUpdate_;
     bool persist_{true};
+    // The user's own choice while a command line one is in use.
+    std::optional<QString> savedLanguage_;
+    std::optional<QString> savedThemeMode_;
 };
 
 } // namespace atlas::app

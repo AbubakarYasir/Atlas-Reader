@@ -298,6 +298,7 @@ int main(int argc, char* argv[]) {
     atlas::app::AppPreferences preferences(QDir{profileDirectory}.filePath(QStringLiteral("preferences.ini")));
     if (parser.isSet(languageOption)) preferences.overrideLanguage(parser.value(languageOption));
     if (parser.isSet(themeOption)) preferences.overrideThemeMode(parser.value(themeOption));
+    if (qaRun && (parser.isSet(languageOption) || parser.isSet(themeOption))) preferences.saveNothing();
     // Installed or portable, default PDF reader, updates (ADR-0011).
     atlas::app::SystemIntegration systemIntegration;
     atlas::app::UpdateService updates(QGuiApplication::applicationVersion(), preferences, systemIntegration);

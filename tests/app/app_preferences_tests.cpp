@@ -180,6 +180,33 @@ int main(int argc, char** argv) {
                         && prefs.eraserSize() == 72.0 && !prefs.keepTool(),
                     "The Comments and Format panels and the eraser are remembered.");
         }
+        {
+            // Starting with a forced language once stopped everything from being saved,
+            // so the welcome window came back at every start.
+            const QString ini = dir.filePath(QStringLiteral("forced.ini"));
+            { atlas::app::AppPreferences prefs{ini}; prefs.setLanguage(QStringLiteral("ur")); prefs.setThemeMode(QStringLiteral("dark")); }
+            {
+                atlas::app::AppPreferences prefs{ini};
+                prefs.overrideLanguage(QStringLiteral("en"));
+                prefs.overrideThemeMode(QStringLiteral("light"));
+                prefs.setWelcomeShown(true);
+            }
+            {
+                atlas::app::AppPreferences prefs{ini};
+                require(prefs.welcomeShown() && prefs.language() == QStringLiteral("ur") && prefs.themeMode() == QStringLiteral("dark"),
+                        "A forced language or theme lasts one run and everything else is saved.");
+                prefs.overrideLanguage(QStringLiteral("ar"));
+                prefs.setLanguage(QStringLiteral("ar"));
+                prefs.overrideThemeMode(QStringLiteral("light"));
+                prefs.setThemeMode(QStringLiteral("system"));
+            }
+            {
+                atlas::app::AppPreferences prefs{ini};
+                require(prefs.language() == QStringLiteral("ar") && prefs.themeMode() == QStringLiteral("system"),
+                        "A choice the user makes replaces the forced one and is saved.");
+                prefs.setLanguage(QStringLiteral("en"));
+            }
+        }
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;

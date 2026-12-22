@@ -159,7 +159,8 @@ QString AppPreferences::normalizedThemeMode(const QString& value) {
 
 void AppPreferences::setLanguage(const QString& language) {
     const QString code = normalizedLanguage(language);
-    if (code == language_) return;
+    if (code == language_ && !savedLanguage_) return;
+    savedLanguage_.reset();
     language_ = code;
     applyLayoutDirection();
     save();
@@ -168,7 +169,8 @@ void AppPreferences::setLanguage(const QString& language) {
 
 void AppPreferences::setThemeMode(const QString& mode) {
     const QString normalized = normalizedThemeMode(mode);
-    if (normalized == themeMode_) return;
+    if (normalized == themeMode_ && !savedThemeMode_) return;
+    savedThemeMode_.reset();
     themeMode_ = normalized;
     save();
     emit themeChanged();
@@ -500,23 +502,23 @@ bool AppPreferences::hasHistory() const {
 }
 
 void AppPreferences::overrideLanguage(const QString& language) {
+    if (!savedLanguage_) savedLanguage_ = language_;
     language_ = normalizedLanguage(language);
     applyLayoutDirection();
-    persist_ = false; // QA/session override: never rewrite the user's choice
     emit languageChanged();
 }
 
 void AppPreferences::overrideThemeMode(const QString& mode) {
+    if (!savedThemeMode_) savedThemeMode_ = themeMode_;
     themeMode_ = normalizedThemeMode(mode);
-    persist_ = false;
     emit themeChanged();
 }
 
 void AppPreferences::save() const {
     if (!persist_) return;
     QSettings settings{settingsFile_, QSettings::IniFormat};
-    settings.setValue(QStringLiteral("language"), language_);
-    settings.setValue(QStringLiteral("theme"), themeMode_);
+    settings.setValue(QStringLiteral("language"), savedLanguage_.value_or(language_));
+    settings.setValue(QStringLiteral("theme"), savedThemeMode_.value_or(themeMode_));
     settings.setValue(QStringLiteral("touchMode"), touchMode_);
     settings.setValue(QStringLiteral("readingColors"), readingColors_);
     settings.setValue(QStringLiteral("skin"), skin_);

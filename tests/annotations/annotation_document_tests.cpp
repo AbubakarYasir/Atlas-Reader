@@ -162,6 +162,68 @@ void checkBook() {
     require(document.conflictCount() == 0 && document.count() == 41, "Taking the PDF's side lets it go.");
 }
 
+// Several at once: cut and paste, locks, order on the page, other kinds of mark.
+void checkSeveral() {
+    Book book{"A020_annotations.pdf"};
+    AnnotationService service{book.profile};
+    AnnotationDocument document;
+    document.setService(&service);
+    open(document, book);
+    QStringList refusals;
+    QObject::connect(&document, &AnnotationDocument::refused, [&](const QString& reason) { refusals << reason; });
+    const auto box = [&](const std::string& id) { return document.editor().find(id)->rect; };
+    const auto shape = [](double left, double top) {
+        Annotation a;
+        a.kind = Kind::rectangle;
+        a.rect = {left, top, left + 0.1, top + 0.1};
+        return a;
+    };
+    const std::string a = document.add(shape(0.1, 0.1));
+    const std::string b = document.add(shape(0.4, 0.3));
+    const std::string c = document.add(shape(0.8, 0.5));
+
+    document.select({a, b, c});
+    require(document.selectionInfo().value(QStringLiteral("movable")).toInt() == 3, "Three that can be moved.");
+    require(document.alignSelected(QStringLiteral("top")) && std::abs(box(c).top - box(a).top) < 1e-9 && document.undo(), "One top edge.");
+    require(!document.alignSelected(QStringLiteral("sideways")), "No such edge.");
+    require(document.distributeSelected(false) && document.undo(), "Even gaps.");
+    require(document.matchSelected(QStringLiteral("both")) || refusals.isEmpty(), "One size: nothing to refuse.");
+
+    // Cut here, back to the same place; then where the page was clicked.
+    const int count = document.count();
+    document.select({a, b});
+    require(document.cutSelected() && document.count() == count - 2, "Cut.");
+    require(document.pasteInPlace(0) && document.count() == count, "Paste in Place.");
+    const Rect first = box(document.selected().front());
+    require(std::abs(first.left - 0.1) < 1e-6 && std::abs(first.top - 0.1) < 1e-6, "Where it was.");
+    require(document.pasteAt(1, {0.5, 0.5}) && document.count() == count + 2, "Paste on another page.");
+    const Rect left = box(document.selected().front());
+    const Rect right = box(document.selected().back());
+    require(std::abs((std::min(left.left, right.left) + std::max(left.right, right.right)) / 2 - 0.5) < 1e-6, "Around the click.");
+
+    document.select({c});
+    require(document.lockSelected(true) && !document.removeSelected() && !document.cutSelected() && document.editor().find(c) != nullptr
+                && refusals.last() == QStringLiteral("locked"),
+            "A locked one stays.");
+    require(document.lockSelected(false) && document.removeSelected(), "Unlocked, it goes.");
+
+    // A stamp cannot be pasted, so it is not cut.
+    std::string stamp, highlight;
+    for (const auto* one : document.editor().all()) {
+        if (one->pdfRef == "20 0 R") stamp = one->id;
+        if (one->pdfName == "hl-1") highlight = one->id;
+    }
+    document.select({stamp, highlight});
+    require(!document.cutSelected() && refusals.last() == QStringLiteral("readOnly") && document.editor().find(stamp) != nullptr, "Nothing is lost by Cut.");
+    document.select({highlight});
+    require(document.markSelectedAs(QStringLiteral("squiggly")) && document.editor().find(highlight)->kind == Kind::squiggly
+                && !document.editor().find(highlight)->contents.empty(),
+            "Another kind of mark, with its note.");
+    require(document.selectPage(1) && document.selection().size() >= 2, "Everything on a page.");
+    settle(document);
+    require(!document.notStored(), "All of it is stored.");
+}
+
 void checkConflictKept() {
     Book book{"A020_annotations.pdf"};
     AnnotationService service{book.profile};
@@ -262,6 +324,7 @@ int main(int argc, char** argv) {
     }
     try {
         checkBook();
+        checkSeveral();
         checkTwoAtOnce();
         checkConflictKept();
         checkOlderCopy();

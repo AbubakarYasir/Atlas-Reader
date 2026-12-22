@@ -186,6 +186,7 @@ void checkInkGeometry() {
     arrow.kind = Kind::arrow;
     arrow.from = {0.1, 0.1};
     arrow.to = {0.5, 0.5};
+    arrow.toEnd = LineEnd::openArrow;
     require(hits(arrow, {0.3, 0.3}, page, 0.5), "A line is hit along its length.");
 
     // Partial eraser: a vertical pass through the middle cuts the stroke in two.
@@ -805,6 +806,92 @@ void checkTakeBackAndCopies() {
     require(copy->pdfName.empty() && !copy->hiddenInPdf && !isFromPdf(*copy), "The name and hidden mark stay with the original.");
 }
 
+void checkShapesAndLooks() {
+    AnnotationEditor editor("doc-1");
+    Annotation five = box("five", Kind::polygon, {});
+    five.rect = {};
+    five.strokes = {Stroke{{{0.2, 0.2}, {0.4, 0.2}, {0.4, 0.4}, {0.2, 0.4}}, {}}};
+    require(editor.add(five).ok && gripsOf(*editor.find("five")).size() == 4, "A polygon has a grip at every corner.");
+    require(editor.movePoint("five", 2, {0.5, 0.5}).ok && near(editor.find("five")->strokes[0].points[2].x, 0.5)
+                && near(editor.find("five")->strokes[0].points[0].x, 0.2),
+            "One corner moves, the others stay.");
+    require(!editor.movePoint("five", 4, {0.1, 0.1}).ok, "There is no fifth corner.");
+    require(editor.undo().ok && near(editor.find("five")->strokes[0].points[2].x, 0.4), "One step.");
+    Annotation two = five;
+    two.id = "two";
+    two.strokes[0].points.resize(2);
+    require(!editor.add(two).ok, "Two corners are no polygon.");
+
+    // A line gets its name from its ends.
+    Annotation line;
+    line.id = "line";
+    line.kind = Kind::line;
+    line.from = {0.1, 0.6};
+    line.to = {0.3, 0.6};
+    require(editor.add(line).ok, "A line.");
+    Style ends;
+    ends.toEnd = LineEnd::closedArrow;
+    require(editor.setStyle(Ids{"line"}, ends).ok && editor.find("line")->kind == Kind::arrow, "With an end it is an arrow.");
+    ends.toEnd = LineEnd::none;
+    require(editor.setStyle(Ids{"line"}, ends).ok && editor.find("line")->kind == Kind::line, "Without one, a line again.");
+
+    // A callout moved alone keeps pointing at the same thing.
+    Annotation callout = box("callout", Kind::freeText, {0.5, 0.6, 0.7, 0.7});
+    callout.contents = "here";
+    callout.strokes = {Stroke{{{0.3, 0.9}, pointerStart(callout.rect, {0.3, 0.9})}, {}}};
+    require(editor.add(callout).ok && isCallout(*editor.find("callout")) && shownKindName(*editor.find("callout")) == std::string{"callout"}, "A callout.");
+    require(editor.translate(Ids{"callout"}, 0.1, -0.2).ok, "Moved.");
+    const Annotation& moved = *editor.find("callout");
+    require(near(moved.rect.left, 0.6) && near(moved.strokes[0].points[0].x, 0.3) && near(moved.strokes[0].points[0].y, 0.9), "The tip stays.");
+    require(moved.strokes[0].points.back() == pointerStart(moved.rect, {0.3, 0.9}), "The line leaves the box at its nearest side.");
+
+    // Order on the page.
+    AnnotationEditor page("doc-1");
+    require(page.add(box("a", Kind::rectangle, {0.1, 0.1, 0.2, 0.2})).ok && page.add(box("b", Kind::rectangle, {0.35, 0.3, 0.45, 0.35})).ok
+                && page.add(box("c", Kind::rectangle, {0.8, 0.5, 0.9, 0.7})).ok,
+            "Three boxes.");
+    const Ids three{"a", "b", "c"};
+    const auto at = [&page](const char* id) { return page.find(id)->rect; };
+    require(page.align(three, Align::left).ok && near(at("b").left, 0.1) && near(at("c").left, 0.1) && near(at("c").width(), 0.1), "One left edge.");
+    require(page.undo().ok && near(at("c").left, 0.8), "One step for all.");
+    require(page.distribute(three, false).ok && near(at("b").left - at("a").right, at("c").left - at("b").right) && near(at("a").left, 0.1)
+                && near(at("c").right, 0.9),
+            "Even gaps, and the outer two stay.");
+    require(!page.distribute(Ids{"a", "b"}, true).ok, "Two have only one gap.");
+    require(page.matchSize(three, SameSize::height).ok && near(at("a").height(), 0.2) && near(at("a").width(), 0.1), "As high as the last one chosen.");
+    require(page.align(Ids{"a"}, Align::center, true).ok && near(at("a").left, 0.45), "In the middle of the page.");
+
+    // Locked: nothing but unlocking.
+    require(page.setLocked(Ids{"b"}, true).ok, "Locked.");
+    const Annotation before = *page.find("b");
+    require(page.translate(Ids{"b"}, 0.1, 0).reason == "locked" && page.remove(Ids{"b"}).reason == "locked"
+                && page.align(three, Align::top).reason == "locked" && page.setContents("b", "words").reason == "locked"
+                && *page.find("b") == before,
+            "A locked one refuses changes and stays as it was.");
+    require(page.setLocked(Ids{"b"}, false).ok && page.remove(Ids{"b"}).ok, "Unlocked, it can go.");
+
+    // The same words marked another way, and other words for the same mark.
+    AnnotationEditor marks("doc-1");
+    Annotation mark = box("m", Kind::highlight, {});
+    mark.rect = {};
+    mark.quads = {quadFromRect({0.1, 0.1, 0.5, 0.12})};
+    mark.contents = "why this matters";
+    require(marks.add(mark).ok && marks.setMarkup(Ids{"m"}, Kind::squiggly).ok && marks.find("m")->kind == Kind::squiggly
+                && marks.find("m")->quads == mark.quads,
+            "Highlight to squiggly, over the same words.");
+    require(marks.setQuads("m", {quadFromRect({0.1, 0.1, 0.8, 0.12}), quadFromRect({0.1, 0.13, 0.3, 0.15})}).ok
+                && marks.find("m")->quads.size() == 2 && marks.find("m")->contents == "why this matters",
+            "More words under it, and its note is kept.");
+    require(!marks.setQuads("m", {}).ok && !marks.setMarkup(Ids{"m"}, Kind::note).ok, "Never without words, never something else.");
+
+    const TextLook look{"Urdu Typesetting", true, false, true, false, TextAlign::center};
+    require(textLookFromText(textLookText(look)) == look && textLookText({}).empty() && !textLookFromText("align=around"), "A look is written and read back.");
+    for (int i = 0; i <= static_cast<int>(LineEnd::slash); ++i) {
+        const auto end = static_cast<LineEnd>(i);
+        require(lineEndFromName(lineEndName(end)) == end, "Every line end has its own name.");
+    }
+}
+
 void checkTypedText() {
     Annotation boxed = box("tb", Kind::freeText, {0.5, 0.1, 0.8, 0.2});
     boxed.contents = "in a box";
@@ -813,9 +900,9 @@ void checkTypedText() {
     typed.width = 0;
     typed.contents = "one";
     AnnotationEditor editor("doc-1");
-    require(editor.add(boxed).ok && editor.setText("tb", "more words", boxed.rect, 18).ok && isTextBox(*editor.find("tb")), "A box stays a box when its words change.");
+    require(editor.add(boxed).ok && editor.setText(std::vector<TextEdit>{{"tb", "more words", boxed.rect, 18, {}}}).ok && isTextBox(*editor.find("tb")), "A box stays a box when its words change.");
     require(editor.undo().ok && editor.find("tb")->contents == "in a box", "Its old words come back.");
-    require(editor.add(typed).ok && editor.setText("t", "one two", {0.1, 0.1, 0.5, 0.15}, 18).ok, "New words.");
+    require(editor.add(typed).ok && editor.setText(std::vector<TextEdit>{{"t", "one two", {0.1, 0.1, 0.5, 0.15}, 18, {}}}).ok, "New words.");
     require(near(editor.find("t")->rect.right, 0.5) && editor.find("t")->fontSize == 18, "The box and size follow.");
     require(editor.undo().ok && editor.find("t")->contents == "one" && near(editor.find("t")->rect.right, 0.3), "One step.");
     require(editor.undoStamp() != 0 && editor.redoStamp() > editor.undoStamp(), "Steps are numbered in the order they were made.");
@@ -827,6 +914,7 @@ int main() {
     try {
         checkPageGeometry();
         checkModel();
+        checkShapesAndLooks();
         checkInkGeometry();
         checkEditor();
         checkUndoKeepsDrawingOrder();

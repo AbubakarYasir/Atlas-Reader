@@ -3,6 +3,7 @@
 #include "app/storage/SqliteProfile.h"
 #include "core/annotations/GeometryCodec.h"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <mutex>
@@ -52,8 +53,8 @@ constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
 constexpr const char* sharedColumns =
     "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
     "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size, pdf_hidden, reply_to, pdf_not_drawn, "
-    "fill, dash";
-constexpr int sharedColumnCount = 24;
+    "fill, dash, frame, cloud, line_ends, text_look, locked";
+constexpr int sharedColumnCount = 29;
 
 void bindShared(Statement& statement, std::string_view documentId, const Annotation& a) {
     statement.text(1, documentId);
@@ -81,6 +82,11 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     statement.integer(22, a.notDrawn ? 1 : 0);
     statement.integer(23, a.fill);
     statement.text(24, dashText(a.dash));
+    statement.integer(25, a.frame);
+    statement.real(26, a.cloud);
+    statement.text(27, std::string{lineEndName(a.fromEnd)} + ' ' + lineEndName(a.toEnd));
+    statement.text(28, textLookText(a.text));
+    statement.integer(29, a.locked ? 1 : 0);
 }
 
 [[nodiscard]] std::uint32_t unsigned32(std::int64_t value) {
@@ -117,6 +123,18 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     a.fill = unsigned32(row.int64(22));
     if (auto dash = dashFromText(row.string(23))) a.dash = std::move(*dash);
     else throw std::runtime_error("The profile contains a damaged annotation.");
+    a.frame = unsigned32(row.int64(24));
+    a.cloud = static_cast<float>(row.real(25));
+    const std::string ends = row.string(26);
+    const std::size_t gap = std::min(ends.find(' '), ends.size());
+    const auto fromEnd = lineEndFromName(std::string_view{ends}.substr(0, gap));
+    const auto toEnd = lineEndFromName(std::string_view{ends}.substr(std::min(gap + 1, ends.size())));
+    auto look = textLookFromText(row.string(27));
+    if (!fromEnd || !toEnd || !look) throw std::runtime_error("The profile contains a damaged annotation.");
+    a.fromEnd = *fromEnd;
+    a.toEnd = *toEnd;
+    a.text = std::move(*look);
+    a.locked = row.int64(28) != 0;
     return a;
 }
 
@@ -201,7 +219,7 @@ public:
                                .c_str()},
           write_{db, (std::string{"INSERT INTO annotations("} + sharedColumns +
                       ", storage_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, "
-                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
+                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
                       "page_index = excluded.page_index, draw_order = excluded.draw_order, kind = excluded.kind, "
                       "color = excluded.color, opacity = excluded.opacity, width = excluded.width, "
                       "geometry = excluded.geometry, contents = excluded.contents, author = excluded.author, "
@@ -209,13 +227,14 @@ public:
                       "editable = excluded.editable, pdf_ref = excluded.pdf_ref, pdf_index = excluded.pdf_index, "
                       "pdf_name = excluded.pdf_name, font_size = excluded.font_size, pdf_hidden = excluded.pdf_hidden, "
                       "reply_to = excluded.reply_to, pdf_not_drawn = excluded.pdf_not_drawn, "
-                      "fill = excluded.fill, dash = excluded.dash, "
+                      "fill = excluded.fill, dash = excluded.dash, frame = excluded.frame, cloud = excluded.cloud, "
+                      "line_ends = excluded.line_ends, text_look = excluded.text_look, locked = excluded.locked, "
                       "storage_state = excluded.storage_state, updated_utc_ms = unixepoch('subsec') * 1000, "
                       "deleted_utc_ms = NULL")
                          .c_str()},
           writeVersion_{db, (std::string{"INSERT INTO annotation_pdf_versions("} + sharedColumns +
                              ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, "
-                             "?18, ?19, ?20, ?21, ?22, ?23, ?24)")
+                             "?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)")
                                 .c_str()},
           dropVersion_{db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2"},
           retire_{db, "UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 "
@@ -358,7 +377,7 @@ std::int64_t SqliteAnnotationStore::apply(std::string_view documentId, std::int6
             if (previous.state == StorageState::conflict || next.state == StorageState::conflict) {
                 throw StoreRuleViolation{"resolveFirst"};
             }
-            if (next.kind != previous.kind || next.page != previous.page) throw StoreRuleViolation{"kindOrPageChanged"};
+            if (!sameFamily(next.kind, previous.kind) || next.page != previous.page) throw StoreRuleViolation{"kindOrPageChanged"};
             if (next.pdfRef != previous.pdfRef || next.pdfIndex != previous.pdfIndex) {
                 throw StoreRuleViolation{"sourceChanged"};
             }

@@ -89,8 +89,10 @@
                         "freeText",
                         "line",
                         "arrow",
+                        "polyline",
                         "rectangle",
                         "ellipse",
+                        "polygon",
                         "other"
                     ]
                 },
@@ -195,6 +197,64 @@
                 "fontSize": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/point"
+                    },
+                    "minItems": 2
+                },
+                "fromEnd": {
+                    "enum": [
+                        "none",
+                        "openArrow",
+                        "closedArrow",
+                        "reverseOpenArrow",
+                        "reverseClosedArrow",
+                        "butt",
+                        "circle",
+                        "square",
+                        "diamond",
+                        "slash"
+                    ]
+                },
+                "toEnd": {
+                    "enum": [
+                        "none",
+                        "openArrow",
+                        "closedArrow",
+                        "reverseOpenArrow",
+                        "reverseClosedArrow",
+                        "butt",
+                        "circle",
+                        "square",
+                        "diamond",
+                        "slash"
+                    ]
+                },
+                "cloud": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2
+                },
+                "textLook": {
+                    "type": "string"
+                },
+                "frame": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                },
+                "pointer": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/point"
+                    },
+                    "minItems": 2,
+                    "maxItems": 3
+                },
+                "locked": {
+                    "const": true
                 }
             },
             "allOf": [
@@ -286,6 +346,24 @@
                     "then": {
                         "required": [
                             "rect"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "polygon",
+                                    "polyline"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "points",
+                            "width"
                         ]
                     }
                 }

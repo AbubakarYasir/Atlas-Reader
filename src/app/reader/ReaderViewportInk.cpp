@@ -5,6 +5,8 @@
 // image kept without Atlas's drawing, and laid over the texture. So a stroke shows
 // in the next frame, and nothing here waits for the PDF engine or for storage.
 
+#include "app/annotations/AnnotationPainter.h"
+#include "app/annotations/AnnotationStyle.h"
 #include "app/reader/DocumentTextWorker.h"
 #include "app/reader/PageThumbnailProvider.h"
 #include "app/reader/PdfRenderWorker.h"
@@ -23,6 +25,7 @@
 #include <QTabletEvent>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <numeric>
@@ -62,6 +65,41 @@ Rect rectBetween(Point a, Point b) {
     return {std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y)};
 }
 Point onPage(Point p) { return {std::clamp(p.x, 0.0, 1.0), std::clamp(p.y, 0.0, 1.0)}; }
+
+bool byCorners(int tool) {
+    return tool == ReaderViewport::PolygonTool || tool == ReaderViewport::PolylineTool || tool == ReaderViewport::CloudTool;
+}
+
+// `to` turned to the nearest 15 degrees round `from`.
+Point evenly(Point from, Point to, PageSize size) {
+    constexpr double step = std::numbers::pi / 12;
+    const double dx = (to.x - from.x) * size.width;
+    const double dy = (to.y - from.y) * size.height;
+    const double angle = std::round(std::atan2(dy, dx) / step) * step;
+    const double length = std::hypot(dx, dy);
+    return {from.x + std::cos(angle) * length / size.width, from.y + std::sin(angle) * length / size.height};
+}
+
+// Where a mark on words begins and ends: the place to take hold of, and a place
+// inside the letter there.
+struct MarkEnd final {
+    Point grip;
+    Point letter;
+};
+std::array<MarkEnd, 2> markEnds(const Annotation& mark) {
+    const auto box = [](const Quad& q) { return unite(rectBetween(q.topLeft, q.bottomRight), rectBetween(q.topRight, q.bottomLeft)); };
+    const Rect first = box(mark.quads.front());
+    const Rect last = box(mark.quads.back());
+    const Rect all = bounds(mark);
+    // A mark from left to right leaves room before its first line and after its last.
+    const bool leftToRight = (first.left - all.left) + (all.right - last.right) >= (all.right - first.right) + (last.left - all.left);
+    const auto end = [](const Rect& line, bool atLeft) {
+        const double inside = std::min(0.002, line.width() / 4);
+        return MarkEnd{{atLeft ? line.left : line.right, line.bottom},
+                       {atLeft ? line.left + inside : line.right - inside, (line.top + line.bottom) / 2}};
+    };
+    return {end(first, leftToRight), end(last, !leftToRight)};
+}
 
 } // namespace
 
@@ -265,7 +303,7 @@ std::optional<Rect> ReaderViewport::selectionBounds(int* page) const {
         if (a == nullptr) continue;
         if (on && *on != a->page) return std::nullopt; // on several pages: chosen in the list
         on = a->page;
-        const Rect r = bounds(*a);
+        const Rect r = annotations_->selected().size() == 1 ? annotations::frameOf(*a) : bounds(*a);
         box = box ? unite(*box, r) : r;
     }
     if (page != nullptr && on) *page = static_cast<int>(*on);
@@ -303,10 +341,64 @@ QRectF ReaderViewport::textSelectionFrame() const {
 
 bool ReaderViewport::selectionResizable() const {
     if (!annotations_ || !annotations_->canEdit() || annotations_->selected().empty()) return false;
+    if (const Annotation* only = onlySelected(); only != nullptr && (only->kind == Kind::line || only->kind == Kind::arrow)) return false; // by its ends
     return std::all_of(annotations_->selected().begin(), annotations_->selected().end(), [this](const std::string& id) {
         const Annotation* a = annotations_->editor().find(id);
-        return a != nullptr && a->editable && a->state != StorageState::conflict && !isTextMarkup(a->kind) && a->kind != Kind::note;
+        return a != nullptr && a->editable && !a->locked && a->state != StorageState::conflict && !isTextMarkup(a->kind) && a->kind != Kind::note;
     });
+}
+
+const Annotation* ReaderViewport::onlySelected() const {
+    return annotations_ && annotations_->selected().size() == 1 ? annotations_->editor().find(annotations_->selected().front()) : nullptr;
+}
+
+QPointF ReaderViewport::itemPoint(std::size_t page, Point at) const { return toItem(page, {at.x, at.y, at.x, at.y}).topLeft(); }
+
+QVariantList ReaderViewport::selectionOutlines() const {
+    QVariantList out;
+    if (!annotations_) return out;
+    const std::vector<std::string>& chosen = annotations_->selected();
+    for (const std::string& id : chosen) {
+        const Annotation* a = annotations_->editor().find(id);
+        if (a == nullptr || pageFrame(static_cast<int>(a->page)).isEmpty()) continue;
+        if (isTextMarkup(a->kind)) {
+            std::vector<Rect> lines; // the pieces of one line get one outline
+            for (const Quad& q : a->quads) {
+                const Rect piece = unite(rectBetween(q.topLeft, q.bottomRight), rectBetween(q.topRight, q.bottomLeft));
+                const double middle = (piece.top + piece.bottom) / 2;
+                if (!lines.empty() && middle > lines.back().top && middle < lines.back().bottom) lines.back() = unite(lines.back(), piece);
+                else lines.push_back(piece);
+            }
+            for (const Rect& line : lines) out << toItem(a->page, line);
+        } else if (chosen.size() > 1 || (a->kind != Kind::line && a->kind != Kind::arrow)) {
+            out << toItem(a->page, chosen.size() > 1 ? bounds(*a) : annotations::frameOf(*a));
+        }
+    }
+    return out;
+}
+
+QVariantList ReaderViewport::selectionGrips() const {
+    const Annotation* a = onlySelected();
+    if (a == nullptr || !annotations_->canEdit() || !a->editable || a->locked || a->state == StorageState::conflict
+        || pageFrame(static_cast<int>(a->page)).isEmpty()) {
+        return {};
+    }
+    QVariantList out;
+    if (isTextMarkup(a->kind)) {
+        for (const MarkEnd& end : markEnds(*a)) out << itemPoint(a->page, end.grip);
+    } else {
+        for (const Point& p : gripsOf(*a)) out << itemPoint(a->page, p);
+    }
+    return out;
+}
+
+int ReaderViewport::gripAt(QPointF at) const {
+    const QVariantList grips = selectionGrips();
+    for (int i = static_cast<int>(grips.size()) - 1; i >= 0; --i) {
+        const QPointF off = at - grips[i].toPointF();
+        if (std::abs(off.x()) <= handleReach && std::abs(off.y()) <= handleReach) return i;
+    }
+    return -1;
 }
 
 int ReaderViewport::handleAt(QPointF at) const {
@@ -424,15 +516,13 @@ Annotation ReaderViewport::styled(Kind kind, std::size_t page) const {
     a.id = "live";
     a.kind = kind;
     a.page = static_cast<std::uint32_t>(page);
+    if (kind == Kind::arrow) a.toEnd = LineEnd::openArrow;
+    applyStyle(a, inkStyle_);
+    if (activeTool() == CloudTool && a.cloud <= 0 && kind == Kind::polygon) a.cloud = 1;
     a.color = static_cast<std::uint32_t>(inkColor_.red()) << 24 | static_cast<std::uint32_t>(inkColor_.green()) << 16
               | static_cast<std::uint32_t>(inkColor_.blue()) << 8 | 0xFFu;
     a.opacity = static_cast<float>(inkOpacity_);
     a.width = static_cast<float>(inkWidth_);
-    if (canFill(kind) && inkFill_.alpha() > 0) {
-        a.fill = static_cast<std::uint32_t>(inkFill_.red()) << 24 | static_cast<std::uint32_t>(inkFill_.green()) << 16
-                 | static_cast<std::uint32_t>(inkFill_.blue()) << 8 | 0xFFu;
-    }
-    if (canDash(kind)) a.dash = dashFromText(inkDash_.toStdString()).value_or(std::vector<float>{});
     return a;
 }
 
@@ -487,6 +577,10 @@ void ReaderViewport::setGesture(Gesture gesture) {
 bool ReaderViewport::annotationPress(QMouseEvent* event) {
     if (!annotations_ || !documentReady_) return false;
     const QPointF at = event->position();
+    if (gesture_ == Gesture::corners) {
+        addCorner(at, event->modifiers());
+        return true;
+    }
     // The eraser end counts only while the pen itself is at work.
     if (penErasing_ && (!sincePen_.isValid() || sincePen_.elapsed() > 500)) penErasing_ = false;
     const int tool = activeTool();
@@ -499,6 +593,20 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
     const auto page = pageAtContent(toContent(at));
     const bool chooses = tool == HandTool || tool == SelectAnnotationTool || tool == LassoTool;
     if (chooses) {
+        if (const int grip = gripAt(at); grip >= 0) {
+            const Annotation& a = *onlySelected();
+            gesturePage_ = a.page;
+            gestureHandle_ = grip;
+            if (!isTextMarkup(a.kind)) {
+                setGesture(Gesture::grip);
+                return true;
+            }
+            remarking_ = a.id;
+            remarkPending_ = false;
+            gestureStart_ = markEnds(a)[grip == 0 ? 1 : 0].letter; // the other end stays
+            setGesture(Gesture::remark);
+            return true;
+        }
         if (const int handle = handleAt(at); handle >= 0) {
             int on = 0;
             gestureFrom_ = *selectionBounds(&on);
@@ -514,7 +622,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         if (page && (!hit.isEmpty() || within)) {
             const std::string id = hit.toStdString();
             const bool already = std::find(selected.begin(), selected.end(), id) != selected.end();
-            if (event->modifiers().testFlag(Qt::ShiftModifier) && !hit.isEmpty()) {
+            if ((event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)) && !hit.isEmpty()) {
                 auto ids = selected;
                 if (already) std::erase(ids, id);
                 else ids.push_back(id);
@@ -554,6 +662,7 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
     case MarkerTool: {
         Annotation ink = styled(Kind::ink, *page);
         ink.strokes.emplace_back();
+        straightFrom_.reset();
         strokeJoins_ = tool == PencilTool && joinStrokesMs_ > 0 && sinceStroke_.isValid() && sinceStroke_.elapsed() <= joinStrokesMs_;
         setGesture(Gesture::stroke);
         live_ = std::move(ink);
@@ -585,6 +694,13 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
     }
     case TypewriterTool:
         emit typingRequested(static_cast<int>(*page), gestureStart_.x, gestureStart_.y, at.x(), at.y());
+        break;
+    case PolygonTool:
+    case PolylineTool:
+    case CloudTool:
+        if (clickLetsGo_) break;
+        setGesture(Gesture::corners);
+        addCorner(at, event->modifiers());
         break;
     default:
         setGesture(Gesture::shape);
@@ -623,6 +739,92 @@ void ReaderViewport::addPoint(QPointF itemPos, qreal pressure, bool lifting) {
     markLive(paintedArea(tail, size)); // drawn in the next frame
 }
 
+// ---- a shape clicked together, corner by corner
+
+Point ReaderViewport::cornerFor(QPointF itemPos, Qt::KeyboardModifiers modifiers) const {
+    const Point p = toFraction(gesturePage_, itemPos);
+    return onPage(modifiers.testFlag(Qt::ShiftModifier) && !corners_.empty() ? evenly(corners_.back(), p, pageSize(gesturePage_)) : p);
+}
+
+void ReaderViewport::addCorner(QPointF itemPos, Qt::KeyboardModifiers modifiers) {
+    constexpr double sameSpot = 4.0; // logical pixels: the second half of a double click
+    constexpr double closing = 9.0;
+    const Point p = cornerFor(itemPos, modifiers);
+    const QPointF at = itemPoint(gesturePage_, p);
+    const auto near = [&](Point corner, double reach) { return QLineF{at, itemPoint(gesturePage_, corner)}.length() <= reach; };
+    if (tool_ != PolylineTool && corners_.size() >= 3 && near(corners_.front(), closing)) {
+        pressed_ = false;
+        endGesture(true);
+        return;
+    }
+    if (!corners_.empty() && near(corners_.back(), sameSpot)) return;
+    corners_.push_back(p);
+    updateCorners(itemPos, modifiers);
+}
+
+void ReaderViewport::updateCorners(QPointF itemPos, Qt::KeyboardModifiers modifiers) {
+    if (corners_.empty()) return;
+    std::vector<Point> points = corners_;
+    if (const Point next = cornerFor(itemPos, modifiers); !(next == points.back())) points.push_back(next);
+    const bool open = tool_ == PolylineTool || points.size() < 3;
+    Annotation shape = styled(open ? Kind::polyline : Kind::polygon, gesturePage_);
+    if (tool_ != PolylineTool) shape.fromEnd = shape.toEnd = LineEnd::none;
+    shape.strokes = {Stroke{std::move(points), {}}};
+    setLive(std::move(shape));
+}
+
+bool ReaderViewport::undoCorner() {
+    if (gesture_ != Gesture::corners) return false;
+    corners_.pop_back();
+    if (corners_.empty()) endGesture(false);
+    else updateCorners(itemPoint(gesturePage_, corners_.back()), {});
+    return true;
+}
+
+void ReaderViewport::finishCorners() {
+    const bool open = tool_ == PolylineTool;
+    if (corners_.size() < (open ? 2U : 3U)) return;
+    Annotation shape = styled(open ? Kind::polyline : Kind::polygon, gesturePage_);
+    shape.strokes = {Stroke{corners_, {}}};
+    const std::string id = annotations_->add(std::move(shape));
+    if (!id.empty()) annotations_->select({id});
+    toolDone();
+}
+
+// ---- other words for a mark
+
+void ReaderViewport::remarkTo(QPointF itemPos) {
+    const PageSize size = pageSize(gesturePage_);
+    const Point p = onPage(toFraction(gesturePage_, itemPos));
+    const QPointF from{gestureStart_.x * size.width, gestureStart_.y * size.height};
+    const QPointF to{p.x * size.width, p.y * size.height};
+    askSelection([worker = textWorker_, page = static_cast<int>(gesturePage_), from, to](quint64 id) { worker->select(id, page, from, page, to); });
+}
+
+void ReaderViewport::remarkWhenSelected() {
+    if (!selectionArrived_) {
+        remarkPending_ = true;
+        return;
+    }
+    remarkPending_ = false;
+    const std::string id = std::exchange(remarking_, {});
+    if (!annotations_ || id.empty()) return;
+    const Annotation* mark = annotations_->editor().find(id);
+    std::vector<Quad> quads;
+    for (const SelectedLines& part : selection_) {
+        if (mark == nullptr || part.page != static_cast<int>(mark->page)) continue;
+        const PageSize size = pageSize(mark->page);
+        for (const QVariant& value : part.rects) {
+            const QRectF r = value.toRectF();
+            if (r.isEmpty()) continue;
+            quads.push_back(quadFromRect(rectBetween(onPage({r.left() / size.width, r.top() / size.height}),
+                                                     onPage({r.right() / size.width, r.bottom() / size.height}))));
+        }
+    }
+    clearSelection();
+    if (!quads.empty()) annotations_->setQuads(id, std::move(quads));
+}
+
 void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifiers) {
     const PageSize size = pageSize(gesturePage_);
     const Point end = onPage(toFraction(gesturePage_, itemPos));
@@ -632,12 +834,10 @@ void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifier
     const bool fromCentre = modifiers.testFlag(Qt::ControlModifier);
     const int tool = activeTool();
     const bool isLine = tool == LineTool || tool == ArrowTool;
-    if (even && isLine) { // steps of 15 degrees
-        constexpr double step = std::numbers::pi / 12;
-        const double angle = std::round(std::atan2(dy, dx) / step) * step;
-        const double length = std::hypot(dx, dy);
-        dx = std::cos(angle) * length;
-        dy = std::sin(angle) * length;
+    if (even && isLine) {
+        const Point turned = evenly(gestureStart_, end, size);
+        dx = (turned.x - gestureStart_.x) * size.width;
+        dy = (turned.y - gestureStart_.y) * size.height;
     } else if (even) {
         const double side = std::max(std::abs(dx), std::abs(dy));
         dx = std::copysign(side, dx);
@@ -653,6 +853,15 @@ void ReaderViewport::updateShape(QPointF itemPos, Qt::KeyboardModifiers modifier
         shape = styled(tool == ArrowTool ? Kind::arrow : Kind::line, gesturePage_);
         shape.from = a;
         shape.to = b;
+    } else if (tool == CalloutTool) { // the box opens away from what it points at
+        const double wide = std::min(1.0, clickedBox.width / size.width);
+        const double tall = std::min(1.0, clickedBox.height / size.height);
+        shape = styled(Kind::freeText, gesturePage_);
+        const double left = std::clamp(dx < 0 ? end.x - wide : end.x, 0.0, 1 - wide);
+        const double top = std::clamp(end.y - tall / 2, 0.0, 1 - tall);
+        shape.rect = {left, top, left + wide, top + tall};
+        shape.strokes = {Stroke{{gestureStart_, pointerStart(shape.rect, gestureStart_)}, {}}};
+        applyStyle(shape, inkStyle_); // now that it has a pointer, its end too
     } else if (tool == AreaHighlightTool) {
         shape = styled(Kind::highlight, gesturePage_);
         shape.quads = {quadFromRect(rectBetween(a, b))};
@@ -672,7 +881,33 @@ void ReaderViewport::annotationMove(QMouseEvent* event) {
         setContentX(pressScroll_.x() - moved.x());
         setContentY(pressScroll_.y() - moved.y());
         break;
-    case Gesture::stroke: addPoint(at, pen_); break;
+    case Gesture::stroke:
+        if (event->modifiers().testFlag(Qt::ShiftModifier)) { // straight from here, in steps of 15 degrees
+            Annotation ink = *live_;
+            Stroke& stroke = ink.strokes.back();
+            if (!straightFrom_) straightFrom_ = stroke.points.size();
+            stroke.points.resize(*straightFrom_);
+            stroke.points.push_back(onPage(evenly(stroke.points.back(), toFraction(gesturePage_, at), pageSize(gesturePage_))));
+            if (!stroke.pressure.empty()) stroke.pressure.resize(stroke.points.size(), stroke.pressure.back());
+            setLive(std::move(ink));
+            break;
+        }
+        straightFrom_.reset();
+        addPoint(at, pen_);
+        break;
+    case Gesture::corners: updateCorners(at, event->modifiers()); break;
+    case Gesture::grip:
+        if (dragged_) {
+            const Annotation* a = onlySelected();
+            Point p = toFraction(gesturePage_, at);
+            if (a != nullptr && event->modifiers().testFlag(Qt::ShiftModifier) && (a->kind == Kind::line || a->kind == Kind::arrow))
+                p = evenly(gestureHandle_ == 0 ? a->to : a->from, p, pageSize(gesturePage_));
+            annotations_->dragPoint(static_cast<std::size_t>(gestureHandle_), onPage(p));
+        }
+        break;
+    case Gesture::remark:
+        if (dragged_) remarkTo(at);
+        break;
     case Gesture::erase: {
         const Point path[] = {toFraction(gesturePage_, at)};
         annotations_->extendErase(path);
@@ -768,6 +1003,19 @@ void ReaderViewport::finishShape() {
         emit textboxRequested(static_cast<int>(gesturePage_), {QPointF{box.left, box.top}, QPointF{box.right, box.bottom}});
         return;
     }
+    if (activeTool() == CalloutTool) {
+        if (!dragged_ && clickLetsGo_) return;
+        if (!live_ || !dragged_) { // a click: the box goes beside it, where there is room
+            const double side = gestureStart_.x > 0.6 ? -1 : 1;
+            const QPointF at = itemPoint(gesturePage_, gestureStart_);
+            const double scale = zoom() * atlas::reader::kPointsToLogicalPixels;
+            updateShape(at + QPointF{side * 48, gestureStart_.y < 0.1 ? 48.0 : -48.0} * scale, Qt::NoModifier);
+        }
+        const Rect box = live_->rect;
+        emit calloutRequested(static_cast<int>(gesturePage_), {QPointF{box.left, box.top}, QPointF{box.right, box.bottom}},
+                              {gestureStart_.x, gestureStart_.y});
+        return;
+    }
     if (!live_ || !dragged_) return;
     const std::string id = annotations_->add(*live_);
     if (!id.empty()) annotations_->select({id});
@@ -801,7 +1049,18 @@ void ReaderViewport::endGesture(bool keep) {
         case Gesture::shape:
             if (keep) finishShape();
             break;
+        case Gesture::corners:
+            if (keep) finishCorners();
+            break;
+        case Gesture::remark:
+            if (keep && dragged_) remarkWhenSelected();
+            else {
+                remarking_.clear();
+                if (dragged_) clearSelection();
+            }
+            break;
         case Gesture::move:
+        case Gesture::grip:
         case Gesture::resize: annotations_->endDrag(keep); break;
         case Gesture::frame:
         case Gesture::lasso:
@@ -813,6 +1072,7 @@ void ReaderViewport::endGesture(bool keep) {
     }
     setLive(std::nullopt);
     lasso_.clear();
+    corners_.clear();
     rubberBand_ = {};
     const bool other = penErasing_ || penHeld_;
     penErasing_ = penHeld_ = false;
@@ -821,7 +1081,11 @@ void ReaderViewport::endGesture(bool keep) {
 }
 
 void ReaderViewport::annotationRelease(QMouseEvent* event) {
-    if (gesture_ == Gesture::stroke) addPoint(event->position(), pen_, true);
+    if (gesture_ == Gesture::corners) { // goes on until a double click; a drag sets its corner where it ends
+        if (dragged_) addCorner(event->position(), event->modifiers());
+        return;
+    }
+    if (gesture_ == Gesture::stroke && !straightFrom_) addPoint(event->position(), pen_, true);
     endGesture(true);
 }
 
@@ -835,6 +1099,7 @@ void ReaderViewport::toolDone() {
 void ReaderViewport::mouseUngrabEvent() {
     pressed_ = false;
     if (std::exchange(selectingText_, false)) emit drawingChanged();
+    if (gesture_ == Gesture::corners) return; // it lives between clicks
     endGesture(!byFinger_ && (gesture_ == Gesture::stroke || gesture_ == Gesture::erase)); // a second finger means zoom, not draw
 }
 
@@ -957,11 +1222,9 @@ int ReaderViewport::markSearchHits() {
 
 // As wide as its longest line, up to the page's edge, where it wraps. `corner` is
 // the top left, or the top right when the text reads from right to left.
-Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text, double fontSize) const {
+Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text, double fontSize, const TextLook& look) const {
     const PageSize size = pageSize(page);
-    QFont font{QStringLiteral("Segoe UI")};
-    font.setPixelSize(100);
-    const QFontMetricsF metrics{font};
+    const QFontMetricsF metrics{fontOf(look)};
     const double unit = fontSize / 100.0;
     const bool rightToLeft = text.isRightToLeft();
     const double room = std::max(fontSize * 2.0, (rightToLeft ? corner.x : 1 - corner.x) * size.width);
@@ -976,13 +1239,11 @@ Rect ReaderViewport::textBox(std::size_t page, Point corner, const QString& text
 }
 
 // The box keeps its width; it is only made taller, when the words need it.
-Rect ReaderViewport::boxFor(std::size_t page, Rect box, const QString& text, double fontSize, double inset) const {
+Rect ReaderViewport::boxFor(std::size_t page, Rect box, const QString& text, double fontSize, double inset, const TextLook& look) const {
     const PageSize size = pageSize(page);
-    QFont font{QStringLiteral("Segoe UI")};
-    font.setPixelSize(100);
     const double unit = fontSize / 100.0;
     const double wide = std::max(1.0, box.width() * size.width - 2 * inset);
-    const double tall = QFontMetricsF{font}.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit
+    const double tall = QFontMetricsF{fontOf(look)}.boundingRect(QRectF{0, 0, wide / unit, 1e6}, Qt::TextWrapAnywhere | Qt::TextWordWrap, text).height() * unit
                         + 2 * inset;
     box.bottom = std::max(box.bottom, box.top + tall / size.height);
     if (box.bottom > 1) box = {box.left, std::max(0.0, box.top - (box.bottom - 1)), box.right, 1};
@@ -999,7 +1260,28 @@ QString ReaderViewport::addTextbox(int page, const QRectF& box, const QString& t
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
     typed.rect = boxFor(typed.page, rectBetween(onPage({box.left(), box.top()}), onPage({box.right(), box.bottom()})), text, typed.fontSize,
-                        textInset(typed));
+                        textInset(typed), typed.text);
+    const std::string id = annotations_->add(std::move(typed));
+    if (id.empty()) return {};
+    annotations_->select({id});
+    toolDone();
+    return QString::fromStdString(id);
+}
+
+QString ReaderViewport::addCallout(int page, const QRectF& box, const QPointF& tip, const QString& text, qreal fontSize) {
+    if (!annotations_ || page < 0 || static_cast<std::size_t>(page) >= layout_.pageCount() || text.trimmed().isEmpty() || box.isEmpty()) return {};
+    if (annotations_->afterSave([self = QPointer<ReaderViewport>{this}, page, box, tip, text, fontSize] {
+            if (self) self->addCallout(page, box, tip, text, fontSize);
+        })) return {};
+    Annotation typed = styled(Kind::freeText, static_cast<std::size_t>(page));
+    typed.opacity = 1;
+    typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
+    typed.contents = text.toStdString();
+    typed.strokes = {Stroke{{onPage({tip.x(), tip.y()})}, {}}};
+    applyStyle(typed, inkStyle_);
+    typed.width = static_cast<float>(inkWidth_);
+    moveBox(typed, boxFor(typed.page, rectBetween(onPage({box.left(), box.top()}), onPage({box.right(), box.bottom()})), text, typed.fontSize,
+                          textInset(typed), typed.text));
     const std::string id = annotations_->add(std::move(typed));
     if (id.empty()) return {};
     annotations_->select({id});
@@ -1017,7 +1299,7 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
     typed.width = 0;
     typed.fontSize = static_cast<float>(std::clamp<qreal>(fontSize, 1.0, 400.0));
     typed.contents = text.toStdString();
-    typed.rect = textBox(static_cast<std::size_t>(page), {fx, fy}, text, typed.fontSize);
+    typed.rect = textBox(static_cast<std::size_t>(page), {fx, fy}, text, typed.fontSize, typed.text);
     const std::string id = annotations_->add(std::move(typed));
     if (id.empty()) return {};
     annotations_->select({id});
@@ -1025,14 +1307,35 @@ QString ReaderViewport::addText(int page, qreal fx, qreal fy, const QString& tex
     return QString::fromStdString(id);
 }
 
-bool ReaderViewport::retype(const QString& id, const QString& text, qreal fontSize) {
+TextEdit ReaderViewport::fitted(const Annotation& typed, const QString& text, double fontSize, const TextLook& look) const {
+    TextEdit edit{typed.id, text.toStdString(), {}, static_cast<float>(fontSize), look};
+    if (isTextBox(typed)) edit.box = boxFor(typed.page, typed.rect, text, fontSize, textInset(typed), look);
+    else edit.box = textBox(typed.page, {text.isRightToLeft() ? typed.rect.right : typed.rect.left, typed.rect.top}, text, fontSize, look);
+    return edit;
+}
+
+bool ReaderViewport::styleText(const QVariantMap& changes) {
+    if (!annotations_) return false;
+    std::vector<TextEdit> edits;
+    for (const std::string& id : annotations_->selected()) {
+        const Annotation* a = annotations_->editor().find(id);
+        if (a == nullptr || a->kind != Kind::freeText || a->page >= layout_.pageCount()) continue;
+        const double size = std::clamp(changes.value(QStringLiteral("fontSize"), a->fontSize).toDouble(), 1.0, 400.0);
+        edits.push_back(fitted(*a, QString::fromStdString(a->contents), size, textLookFrom(a->text, changes)));
+    }
+    return !edits.empty() && annotations_->setText(std::move(edits));
+}
+
+bool ReaderViewport::pasteAt(qreal x, qreal y) {
+    const auto page = pageAtContent(toContent({x, y}));
+    return page && annotations_ && annotations_->pasteAt(static_cast<int>(*page), toFraction(*page, {x, y}));
+}
+
+bool ReaderViewport::retype(const QString& id, const QString& text, const QVariantMap& look) {
     if (!annotations_ || text.trimmed().isEmpty()) return false;
     const Annotation* a = annotations_->editor().find(id.toStdString());
     if (a == nullptr || a->kind != Kind::freeText || a->page >= layout_.pageCount()) return false;
-    const double size = std::clamp<qreal>(fontSize > 0 ? fontSize : a->fontSize, 1.0, 400.0);
-    if (isTextBox(*a)) return annotations_->setText(a->id, text, boxFor(a->page, a->rect, text, size, textInset(*a)), static_cast<float>(size));
-    const Point corner{text.isRightToLeft() ? a->rect.right : a->rect.left, a->rect.top};
-    return annotations_->setText(a->id, text, textBox(a->page, corner, text, size), static_cast<float>(size));
+    return annotations_->setText({fitted(*a, text, a->fontSize, textLookFrom(a->text, look))});
 }
 
 QRectF ReaderViewport::placeOf(int page, const QRectF& box) const {

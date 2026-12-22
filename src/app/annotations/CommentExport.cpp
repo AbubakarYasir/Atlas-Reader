@@ -96,7 +96,21 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
             for (const float length : a.dash) dash.append(static_cast<double>(length));
             item.insert(QStringLiteral("dash"), dash);
         }
+        if (a.cloud > 0) item.insert(QStringLiteral("cloud"), static_cast<double>(a.cloud));
+        if (hasEnds(a.kind) || isCallout(a)) item.insert(QStringLiteral("fromEnd"), QString::fromLatin1(lineEndName(a.fromEnd)));
+        if (hasEnds(a.kind)) item.insert(QStringLiteral("toEnd"), QString::fromLatin1(lineEndName(a.toEnd)));
+        if (a.frame != 0) item.insert(QStringLiteral("frame"), QStringLiteral("#%1").arg(a.frame >> 8, 6, 16, QLatin1Char('0')));
+        if (a.locked) item.insert(QStringLiteral("locked"), true);
+        text("textLook", qs(textLookText(a.text)));
         switch (a.kind) {
+        case Kind::polygon:
+        case Kind::polyline: {
+            QJsonArray points;
+            for (const Point& p : a.strokes.front().points) points.append(pointOf(p));
+            item.insert(QStringLiteral("points"), points);
+            item.insert(QStringLiteral("width"), static_cast<double>(a.width));
+            break;
+        }
         case Kind::ink: {
             QJsonArray strokes;
             for (const Stroke& stroke : a.strokes) {
@@ -140,6 +154,11 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
             item.insert(QStringLiteral("rect"), numbers({a.rect.left, a.rect.top, a.rect.right, a.rect.bottom}));
             if (a.kind == Kind::freeText) item.insert(QStringLiteral("fontSize"), static_cast<double>(a.fontSize));
             if (isTextBox(a)) item.insert(QStringLiteral("width"), static_cast<double>(a.width));
+            if (isCallout(a)) {
+                QJsonArray pointer;
+                for (const Point& p : a.strokes.front().points) pointer.append(pointOf(p));
+                item.insert(QStringLiteral("pointer"), pointer);
+            }
             break;
         }
         list.append(item);

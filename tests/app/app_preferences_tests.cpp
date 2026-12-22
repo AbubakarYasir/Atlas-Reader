@@ -165,8 +165,14 @@ int main(int argc, char** argv) {
                 prefs.setToolStyle(QStringLiteral("line"), {{QStringLiteral("color"), QStringLiteral("not a colour")}, {QStringLiteral("width"), QStringLiteral("x")}});
                 require(style(prefs, "rectangle").value(QStringLiteral("fill")).value<QColor>().alpha() == 0
                             && !style(prefs, "pencil").contains(QStringLiteral("fill")) && style(prefs, "arrow").contains(QStringLiteral("dash"))
-                            && !style(prefs, "arrow").contains(QStringLiteral("fill")),
-                        "Shapes start empty; only they have a fill.");
+                            && style(prefs, "arrow").value(QStringLiteral("toEnd")).toString() == QStringLiteral("openArrow")
+                            && style(prefs, "line").value(QStringLiteral("toEnd")).toString() == QStringLiteral("none"),
+                        "Shapes start empty; an arrow starts with its head.");
+                prefs.setToolStyle(QStringLiteral("arrow"), {{QStringLiteral("fromEnd"), QStringLiteral("circle")}, {QStringLiteral("toEnd"), QStringLiteral("hook")}});
+                prefs.setToolStyle(QStringLiteral("cloud"), {{QStringLiteral("cloud"), 2}});
+                prefs.setToolStyle(QStringLiteral("textbox"), {{QStringLiteral("frame"), QColor(9, 8, 7)}, {QStringLiteral("fill"), QStringLiteral("#ffffff")},
+                                                              {QStringLiteral("family"), QStringLiteral("Urdu Typesetting")}, {QStringLiteral("bold"), true},
+                                                              {QStringLiteral("align"), QStringLiteral("center")}});
                 prefs.setToolStyle(QStringLiteral("rectangle"), {{QStringLiteral("fill"), QStringLiteral("#ffed00")}, {QStringLiteral("dash"), QStringLiteral("8 3 2 3")}});
                 prefs.setToolStyle(QStringLiteral("rectangle"), {{QStringLiteral("dash"), QStringLiteral("x")}});
                 prefs.setToolStyle(QStringLiteral("ellipse"), {{QStringLiteral("fill"), QColor(1, 2, 3)}});
@@ -190,6 +196,16 @@ int main(int argc, char** argv) {
                         && style(prefs, "rectangle").value(QStringLiteral("dash")).toString() == QStringLiteral("8 3 2 3")
                         && style(prefs, "ellipse").value(QStringLiteral("fill")).value<QColor>().alpha() == 0,
                     "Fill, no fill and dashes are remembered.");
+            require(style(prefs, "arrow").value(QStringLiteral("fromEnd")).toString() == QStringLiteral("circle")
+                        && style(prefs, "arrow").value(QStringLiteral("toEnd")).toString() == QStringLiteral("openArrow")
+                        && style(prefs, "cloud").value(QStringLiteral("cloud")).toInt() == 2 && !style(prefs, "note").contains(QStringLiteral("toEnd")),
+                    "Line ends and clouds are remembered; an end that does not exist changes nothing.");
+            const QVariantMap box = style(prefs, "textbox");
+            require(box.value(QStringLiteral("frame")).value<QColor>() == QColor(9, 8, 7) && box.value(QStringLiteral("fill")).value<QColor>() == QColor(Qt::white)
+                        && box.value(QStringLiteral("family")).toString() == QStringLiteral("Urdu Typesetting") && box.value(QStringLiteral("bold")).toBool()
+                        && !box.value(QStringLiteral("italic")).toBool() && box.value(QStringLiteral("align")).toString() == QStringLiteral("center")
+                        && style(prefs, "callout").value(QStringLiteral("family")).toString().isEmpty(),
+                    "The look of typed words is remembered for each tool.");
             require(!prefs.toolStyles().contains(QStringLiteral("stapler")), "Only tools that exist have a style.");
             require(prefs.rightPanel() == QStringLiteral("format") && prefs.navPanel() == QStringLiteral("comments")
                         && prefs.eraserSize() == 72.0 && !prefs.keepTool(),

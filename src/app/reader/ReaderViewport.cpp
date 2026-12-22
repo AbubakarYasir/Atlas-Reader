@@ -1000,6 +1000,13 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
+    if (gesture_ == Gesture::corners) {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) endGesture(true);
+        else if (event->key() == Qt::Key_Backspace || event->key() == Qt::Key_Delete) static_cast<void>(undoCorner());
+        else return QQuickItem::keyPressEvent(event);
+        event->accept();
+        return;
+    }
     // Tab goes through the links in view, then on to the rest of the window.
     if ((event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) && !ctrl && focusNextLink(event->key() == Qt::Key_Tab ? 1 : -1)) {
         event->accept();
@@ -1029,6 +1036,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
                                                   : QPointF{0, step});
             break;
         case Qt::Key_C: used = ctrl && annotations_->copySelected(); break;
+        case Qt::Key_X: used = ctrl && annotations_->cutSelected(); break;
         default: used = false; break;
         }
         if (used) {
@@ -1040,7 +1048,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_Down: scrollBy(kLineStep); break;
     case Qt::Key_Up: scrollBy(-kLineStep); break;
     case Qt::Key_V:
-        if (!ctrl || !annotations_ || currentPage_ < 1 || !annotations_->paste(currentPage_ - 1)) return QQuickItem::keyPressEvent(event);
+        if (!ctrl || shift || !annotations_ || currentPage_ < 1 || !annotations_->paste(currentPage_ - 1)) return QQuickItem::keyPressEvent(event);
         break;
     case Qt::Key_C:
         if (!ctrl || selectedText().isEmpty()) return QQuickItem::keyPressEvent(event);
@@ -1048,6 +1056,9 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         break;
     case Qt::Key_A:
         if (!ctrl) return QQuickItem::keyPressEvent(event);
+        // With comments in hand, all the comments of the page; else all its words.
+        if (annotations_ && (tool_ == SelectAnnotationTool || tool_ == LassoTool || !annotations_->selected().empty())
+            && annotations_->selectPage(currentPage_ - 1)) break;
         selectAllOnPage();
         break;
     case Qt::Key_Right:

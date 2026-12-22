@@ -12,7 +12,7 @@
 namespace atlas::annotations {
 namespace {
 
-constexpr std::array<std::pair<Kind, const char*>, 12> kNames{{
+constexpr std::array<std::pair<Kind, const char*>, 14> kNames{{
     {Kind::ink, "ink"},
     {Kind::highlight, "highlight"},
     {Kind::underline, "underline"},
@@ -24,7 +24,23 @@ constexpr std::array<std::pair<Kind, const char*>, 12> kNames{{
     {Kind::arrow, "arrow"},
     {Kind::rectangle, "rectangle"},
     {Kind::ellipse, "ellipse"},
+    {Kind::polygon, "polygon"},
+    {Kind::polyline, "polyline"},
     {Kind::other, "other"},
+}};
+
+
+constexpr std::array<std::pair<LineEnd, const char*>, 10> endNames{{
+    {LineEnd::none, "none"},
+    {LineEnd::openArrow, "openArrow"},
+    {LineEnd::closedArrow, "closedArrow"},
+    {LineEnd::reverseOpenArrow, "reverseOpenArrow"},
+    {LineEnd::reverseClosedArrow, "reverseClosedArrow"},
+    {LineEnd::butt, "butt"},
+    {LineEnd::circle, "circle"},
+    {LineEnd::square, "square"},
+    {LineEnd::diamond, "diamond"},
+    {LineEnd::slash, "slash"},
 }};
 
 } // namespace
@@ -67,6 +83,8 @@ Rect bounds(const Annotation& annotation) {
     };
     switch (annotation.kind) {
     case Kind::ink:
+    case Kind::polygon:
+    case Kind::polyline:
         for (const Stroke& stroke : annotation.strokes) {
             for (const Point& p : stroke.points) add(p);
         }
@@ -91,6 +109,9 @@ Rect bounds(const Annotation& annotation) {
     case Kind::other:
         add({annotation.rect.left, annotation.rect.top});
         add({annotation.rect.right, annotation.rect.bottom});
+        for (const Stroke& stroke : annotation.strokes) { // a callout's pointer
+            for (const Point& p : stroke.points) add(p);
+        }
         break;
     }
     return any ? box : Rect{};
@@ -100,9 +121,75 @@ bool isTextMarkup(Kind kind) noexcept {
     return kind == Kind::highlight || kind == Kind::underline || kind == Kind::strikeout || kind == Kind::squiggly;
 }
 
-bool canFill(Kind kind) noexcept { return kind == Kind::rectangle || kind == Kind::ellipse; }
+bool sameFamily(Kind a, Kind b) noexcept {
+    const auto line = [](Kind kind) { return kind == Kind::line || kind == Kind::arrow; };
+    return a == b || (isTextMarkup(a) && isTextMarkup(b)) || (line(a) && line(b));
+}
 
-bool canDash(Kind kind) noexcept { return canFill(kind) || kind == Kind::line || kind == Kind::arrow; }
+bool canCloud(Kind kind) noexcept { return kind == Kind::rectangle || kind == Kind::ellipse || kind == Kind::polygon; }
+
+bool canFill(Kind kind) noexcept { return canCloud(kind) || hasEnds(kind) || kind == Kind::freeText; }
+
+bool canDash(Kind kind) noexcept { return canFill(kind); }
+
+bool hasEnds(Kind kind) noexcept { return kind == Kind::line || kind == Kind::arrow || kind == Kind::polyline; }
+
+const char* lineEndName(LineEnd end) noexcept {
+    for (const auto& [value, name] : endNames) {
+        if (value == end) return name;
+    }
+    return "none";
+}
+
+std::optional<LineEnd> lineEndFromName(std::string_view name) noexcept {
+    for (const auto& [value, text] : endNames) {
+        if (name == text) return value;
+    }
+    return std::nullopt;
+}
+
+void nameLine(Annotation& a) noexcept {
+    if (a.kind != Kind::line && a.kind != Kind::arrow) return;
+    a.kind = a.fromEnd == LineEnd::none && a.toEnd == LineEnd::none ? Kind::line : Kind::arrow;
+}
+
+std::string textLookText(const TextLook& look) {
+    std::string out;
+    const auto add = [&out](std::string_view word) {
+        if (!out.empty()) out += ' ';
+        out += word;
+    };
+    if (look.bold) add("bold");
+    if (look.italic) add("italic");
+    if (look.underline) add("underline");
+    if (look.strikeout) add("strikeout");
+    if (look.align == TextAlign::left) add("align=left");
+    if (look.align == TextAlign::center) add("align=center");
+    if (look.align == TextAlign::right) add("align=right");
+    if (!look.family.empty()) add("font=" + look.family); // last: a name has spaces
+    return out;
+}
+
+std::optional<TextLook> textLookFromText(std::string_view text) {
+    TextLook look;
+    while (!text.empty()) {
+        if (text.starts_with("font=")) {
+            look.family = text.substr(5);
+            return look.family.empty() || look.family.size() > 100 ? std::nullopt : std::optional{look};
+        }
+        const std::string_view word = text.substr(0, text.find(' '));
+        if (word == "bold") look.bold = true;
+        else if (word == "italic") look.italic = true;
+        else if (word == "underline") look.underline = true;
+        else if (word == "strikeout") look.strikeout = true;
+        else if (word == "align=left") look.align = TextAlign::left;
+        else if (word == "align=center") look.align = TextAlign::center;
+        else if (word == "align=right") look.align = TextAlign::right;
+        else return std::nullopt;
+        text.remove_prefix(std::min(text.size(), word.size() + 1));
+    }
+    return look;
+}
 
 bool validDash(const std::vector<float>& dash) noexcept {
     return dash.size() <= 16 && std::ranges::all_of(dash, [](float v) { return std::isfinite(v) && v >= 0.01f && v <= 1000.0f; });
@@ -137,7 +224,24 @@ std::optional<std::vector<float>> dashFromText(std::string_view text) {
 
 bool isTextBox(const Annotation& a) noexcept { return a.kind == Kind::freeText && a.width > 0.0f; }
 
-const char* shownKindName(const Annotation& a) noexcept { return isTextBox(a) ? "textbox" : kindName(a.kind); }
+bool isCallout(const Annotation& a) noexcept { return a.kind == Kind::freeText && !a.strokes.empty(); }
+
+Point pointerStart(const Rect& box, Point tip) noexcept {
+    const Point middle{(box.left + box.right) / 2, (box.top + box.bottom) / 2};
+    // How far out the tip is, counted in box sizes, so a wide box is left by its side as readily as a tall one.
+    const double across = std::max(box.left - tip.x, tip.x - box.right) / std::max(box.width(), 1e-9);
+    const double down = std::max(box.top - tip.y, tip.y - box.bottom) / std::max(box.height(), 1e-9);
+    if (across > 0 && across >= down) return {tip.x < box.left ? box.left : box.right, middle.y};
+    return {middle.x, tip.y < middle.y ? box.top : box.bottom};
+}
+
+Rect frameOf(const Annotation& a) { return isCallout(a) ? a.rect : bounds(a); }
+
+const char* shownKindName(const Annotation& a) noexcept {
+    if (isCallout(a)) return "callout";
+    if (a.kind == Kind::polygon && a.cloud > 0) return "cloud";
+    return isTextBox(a) ? "textbox" : kindName(a.kind);
+}
 
 const char* kindName(Kind kind) noexcept {
     for (const auto& [value, name] : kNames) {

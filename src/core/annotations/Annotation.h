@@ -27,11 +27,13 @@ enum class Kind : std::uint8_t {
     strikeout,
     squiggly,
     note,      // sticky note at a point (rect is its icon)
-    freeText,  // typed words; with a line width, inside a drawn box
-    line,
-    arrow,     // a line with an arrow head at `to`
+    freeText,  // typed words; with a line width, inside a drawn box; a callout has its pointer in strokes[0]
+    line,      // plain at both ends
+    arrow,     // a line with something at one end or both
     rectangle,
     ellipse,
+    polygon,   // corners in strokes[0], joined all round
+    polyline,  // points in strokes[0], open at both ends
     other,     // a PDF annotation type Atlas shows but does not edit (stamp, link, widget, …)
 };
 
@@ -79,6 +81,33 @@ struct Stroke final {
     friend bool operator==(const Stroke&, const Stroke&) = default;
 };
 
+// The PDF's own styles for the end of a line (ISO 32000-1, table 176).
+enum class LineEnd : std::uint8_t {
+    none,
+    openArrow,
+    closedArrow,
+    reverseOpenArrow,
+    reverseClosedArrow,
+    butt,
+    circle,
+    square,
+    diamond,
+    slash,
+};
+
+enum class TextAlign : std::uint8_t { natural, left, center, right }; // natural: where the script begins
+
+// How typed words look, beside their colour and size.
+struct TextLook final {
+    std::string family; // empty: Atlas's own choice
+    bool bold{false};
+    bool italic{false};
+    bool underline{false};
+    bool strikeout{false};
+    TextAlign align{TextAlign::natural};
+    friend bool operator==(const TextLook&, const TextLook&) = default;
+};
+
 struct Annotation final {
     std::string id;           // Atlas's ID (UUID text); stable across saves
     std::uint32_t page{};     // zero-based page index
@@ -89,9 +118,14 @@ struct Annotation final {
     float opacity{1.0f};      // 0–1 (highlighter presets use less than 1)
     float width{1.5f};        // stroke or border width in points
     float fontSize{12.0f};    // free text, in points
-    std::uint32_t fill{0};    // the colour inside a rectangle or ellipse, 0xRRGGBBFF; 0 for none
+    std::uint32_t fill{0};    // inside a shape, a line's ends or a text box, 0xRRGGBBFF; 0 for none
+    std::uint32_t frame{0};   // a text box's line, 0xRRGGBBFF; 0: the colour of its words
     std::vector<float> dash;  // lines and shapes: lengths of line and gap in points; empty: unbroken
-    std::vector<Stroke> strokes; // ink
+    float cloud{0};           // a shape drawn as a cloud: 1 small bumps, 2 large; 0 for none
+    LineEnd fromEnd{LineEnd::none}; // arrow and polyline; for a callout, its tip
+    LineEnd toEnd{LineEnd::none};
+    TextLook text;            // free text
+    std::vector<Stroke> strokes; // ink; the points of a polygon, a polyline or a callout's pointer
     std::vector<Quad> quads;     // text markup, one per line
     Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
     Point from{};                // line and arrow
@@ -113,6 +147,7 @@ struct Annotation final {
     bool hiddenInPdf{false};  // the PDF itself says not to show it
     // The PDF has only its data, and the PDF engine makes no drawing from that: Atlas draws it.
     bool notDrawn{false};
+    bool locked{false};       // not to be moved, changed or deleted until it is unlocked; replies may come
     bool editable{true};      // false for PDF types Atlas shows read-only
     friend bool operator==(const Annotation&, const Annotation&) = default;
 };
@@ -127,8 +162,21 @@ struct Annotation final {
 [[nodiscard]] Rect bounds(const Annotation& annotation);
 [[nodiscard]] Rect unite(const Rect& a, const Rect& b);
 [[nodiscard]] bool isTextMarkup(Kind kind) noexcept;
+// One can become the other and stay the same comment: a highlight an underline,
+// a line an arrow.
+[[nodiscard]] bool sameFamily(Kind a, Kind b) noexcept;
 [[nodiscard]] bool canFill(Kind kind) noexcept;
 [[nodiscard]] bool canDash(Kind kind) noexcept;
+[[nodiscard]] bool canCloud(Kind kind) noexcept;
+[[nodiscard]] bool hasEnds(Kind kind) noexcept;
+// Stable machine names ("none", "openArrow", …) for storage, settings and export.
+[[nodiscard]] const char* lineEndName(LineEnd end) noexcept;
+[[nodiscard]] std::optional<LineEnd> lineEndFromName(std::string_view name) noexcept;
+// "bold italic align=center font=Amiri" for storage and settings; "" for the usual look.
+[[nodiscard]] std::string textLookText(const TextLook& look);
+[[nodiscard]] std::optional<TextLook> textLookFromText(std::string_view text);
+// A line is an arrow when it has an end, and an arrow without one is a line.
+void nameLine(Annotation& annotation) noexcept;
 // "8 3 2 3" for storage and settings; "" for an unbroken line. The other way it is
 // nothing when the text is not a list of lengths a line can have.
 [[nodiscard]] std::string dashText(const std::vector<float>& dash);
@@ -136,9 +184,15 @@ struct Annotation final {
 [[nodiscard]] bool validDash(const std::vector<float>& dash) noexcept;
 // Typed words inside a drawn box, not the typewriter's bare words.
 [[nodiscard]] bool isTextBox(const Annotation& annotation) noexcept;
+// A text box that points at something.
+[[nodiscard]] bool isCallout(const Annotation& annotation) noexcept;
+// Where a callout's pointer leaves its box for a tip at `tip`: the middle of the nearest side.
+[[nodiscard]] Point pointerStart(const Rect& box, Point tip) noexcept;
+// What the handles go round: bounds(), but a callout's box without its pointer.
+[[nodiscard]] Rect frameOf(const Annotation& annotation);
 // Stable machine names ("ink", "highlight", …) for storage and export.
 [[nodiscard]] const char* kindName(Kind kind) noexcept;
-// The kind as the reader knows it: kindName(), but "textbox" for a text box.
+// The kind as the reader knows it: kindName(), but "textbox", "callout" and "cloud" by name.
 [[nodiscard]] const char* shownKindName(const Annotation& annotation) noexcept;
 [[nodiscard]] bool kindFromName(const std::string& name, Kind& kind) noexcept;
 

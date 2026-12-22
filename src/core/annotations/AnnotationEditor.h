@@ -71,7 +71,23 @@ struct Style final {
     std::optional<float> width;
     std::optional<std::uint32_t> fill;          // 0 for none
     std::optional<std::vector<float>> dash;     // empty: unbroken
+    std::optional<std::uint32_t> frame;         // 0: the colour of the words
+    std::optional<float> cloud;                 // 0 for none
+    std::optional<LineEnd> fromEnd;
+    std::optional<LineEnd> toEnd;
 };
+
+// New words, box, size or look for typed text.
+struct TextEdit final {
+    std::string id;
+    std::string contents;
+    Rect box;
+    float fontSize{};
+    TextLook look;
+};
+
+enum class Align : std::uint8_t { left, center, right, top, middle, bottom };
+enum class SameSize : std::uint8_t { width, height, both };
 
 // A document's annotations as the store has them.
 struct StoredAnnotations final {
@@ -144,10 +160,23 @@ public:
     EditResult restore(std::span<const std::string> ids);
     EditResult translate(std::span<const std::string> ids, double dx, double dy);
     EditResult scale(std::span<const std::string> ids, const Rect& from, const Rect& to);
+    // One point of a line, a polygon, a polyline or a callout (gripsOf).
+    EditResult movePoint(std::string_view id, std::size_t index, Point to);
+    // Along the selection's own edge or middle; onPage: along the page's.
+    EditResult align(std::span<const std::string> ids, Align how, bool onPage = false);
+    // Even gaps between three or more; the outer two stay.
+    EditResult distribute(std::span<const std::string> ids, bool down);
+    // As large as the last one chosen.
+    EditResult matchSize(std::span<const std::string> ids, SameSize what);
+    // Other words for a mark on text, or another way of marking the same ones.
+    EditResult setQuads(std::string_view id, std::vector<Quad> quads);
+    EditResult setMarkup(std::span<const std::string> ids, Kind kind);
+    // Locked ones refuse everything but this, hiding and replies ("locked").
+    EditResult setLocked(std::span<const std::string> ids, bool locked);
     EditResult setStyle(std::span<const std::string> ids, const Style& style);
     EditResult setContents(std::string_view id, std::string contents);
     // Typed text on the page: its words, box and size as one step.
-    EditResult setText(std::string_view id, std::string contents, const Rect& box, float fontSize);
+    EditResult setText(std::span<const TextEdit> edits); // one step
     EditResult setHidden(std::span<const std::string> ids, bool hidden);
     // Adds a clipboard's annotations as Atlas's own, in the given drawing order,
     // moved together by (dx, dy). The caller sets their new IDs and page. All or none.
@@ -230,6 +259,7 @@ private:
     void change(const Annotation& current, Annotation changed);
     // Deletes: Atlas's own for good, the PDF's until the next save.
     void takeOut(const Annotation& annotation);
+    EditResult place(std::span<const std::string> ids, const std::function<void(std::vector<Rect>&)>& arrange);
     // Records and changes, unless nothing would be different.
     void edit(Entry& entry, const Annotation& current, Annotation changed);
     EditResult insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy);

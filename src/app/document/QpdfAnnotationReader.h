@@ -24,7 +24,7 @@
 namespace atlas::app {
 
 // The keys that make a border, fill, callout or mixed text (see PdfAnnotations::unknownLooks).
-inline constexpr const char* unknownLookKeys[]{"/BS", "/Border", "/BE", "/IC", "/C", "/CL", "/LE", "/IT", "/RC", "/DS", "/DA", "/RD"};
+inline constexpr const char* unknownLookKeys[]{"/BS", "/Border", "/BE", "/IC", "/C", "/CL", "/LE", "/IT", "/RC", "/DS", "/DA", "/RD", "/LL", "/LLE", "/LLO", "/Cap", "/CP", "/CO", "/Measure", "/Path"};
 
 struct PdfAnnotations final {
     bool ok{false};

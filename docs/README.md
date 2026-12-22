@@ -32,7 +32,7 @@ Each topic has exactly one home. If two documents seem to disagree, fix the wron
 
 - [decisions/](decisions/README.md): architecture decision records (ADR-0001 to ADR-0010).
 - [research/](research/LIBRERA_READER_STUDY.md): studies of other products and what Atlas adopted from them (Librera Reader, 2026-11-30).
-- [formats/](formats/atlas-bookmarks.md): Atlas-owned file formats: the bookmarks file and the [comments file](formats/atlas-comments.md), each with its JSON Schema.
+- [formats/](formats/atlas-bookmarks.md): Atlas-owned file formats: the bookmarks file and the [comments file](formats/atlas-comments.md), each with its JSON Schema. The [comment types](formats/annotation-types.md) Atlas can make, change and show.
 - [baselines/](baselines/): measured evidence per stage. The active ledger is [N6_INK_ANNOTATIONS_EVIDENCE.md](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md); N5 is closed ([acceptance](baselines/N5_ACCEPTANCE.md)), as is N4 ([acceptance](baselines/N4_ACCEPTANCE.md)).
 - [tests/fixtures/pdf](../tests/fixtures/pdf/README.md): PDF fixture provenance, privacy and checksum contract.
 - [history/](history/README.md): frozen earlier plans, unchanged and not maintained.

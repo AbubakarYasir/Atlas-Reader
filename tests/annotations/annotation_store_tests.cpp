@@ -222,6 +222,21 @@ void checkRules() {
     requireRefusal([&] { apply(one(clash)); }, "retiredId");
     apply({{clash}, {}, {"mine"}, 1});
 
+    // A highlight can become an underline and is the same comment; a circle cannot.
+    Annotation mark;
+    mark.id = "mark";
+    mark.kind = Kind::highlight;
+    mark.order = 8;
+    mark.quads = {quadFromRect({0.1, 0.1, 0.4, 0.12})};
+    apply(one(mark));
+    mark.kind = Kind::underline;
+    apply(one(mark));
+    require(std::ranges::any_of(store.load("doc").stored.annotations, [](const Annotation& a) { return a.kind == Kind::underline; }), "Changed.");
+    Annotation other = ink("mark");
+    other.order = 8;
+    requireRefusal([&] { apply(one(other)); }, "kindOrPageChanged");
+    apply({{}, {"mark"}, {}, 1});
+
     bool conflict = false;
     try {
         (void)store.apply("doc", revision - 1, one(ink("late")));

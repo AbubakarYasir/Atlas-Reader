@@ -76,8 +76,23 @@ std::optional<std::uint32_t> colorFrom(const std::vector<double>& c) {
     return channel(r) << 24 | channel(g) << 16 | channel(b) << 8 | 0xFFu;
 }
 
+LineEnd lineEnd(const QJsonValue& name) {
+    const QString end = name.toString();
+    if (end == QStringLiteral("/OpenArrow")) return LineEnd::openArrow;
+    if (end == QStringLiteral("/ClosedArrow")) return LineEnd::closedArrow;
+    if (end == QStringLiteral("/ROpenArrow")) return LineEnd::reverseOpenArrow;
+    if (end == QStringLiteral("/RClosedArrow")) return LineEnd::reverseClosedArrow;
+    if (end == QStringLiteral("/Butt")) return LineEnd::butt;
+    if (end == QStringLiteral("/Circle")) return LineEnd::circle;
+    if (end == QStringLiteral("/Square")) return LineEnd::square;
+    if (end == QStringLiteral("/Diamond")) return LineEnd::diamond;
+    if (end == QStringLiteral("/Slash")) return LineEnd::slash;
+    return LineEnd::none; // the standard says so for a name it does not know
+}
+
 struct TextStyle final {
     std::uint32_t color{0x000000FFu};
+    std::uint32_t frame{0};
     float size{12.0f};
 };
 
@@ -100,6 +115,8 @@ std::optional<TextStyle> textStyle(const QString& appearance) {
             sized = true;
         } else if (token == QStringLiteral("g") || token == QStringLiteral("rg") || token == QStringLiteral("k")) {
             if (const auto color = colorFrom(operands)) style.color = *color;
+        } else if (token == QStringLiteral("G") || token == QStringLiteral("RG") || token == QStringLiteral("K")) {
+            style.frame = colorFrom(operands).value_or(0);
         }
         operands.clear();
     }
@@ -141,10 +158,15 @@ public:
         a.color = color.value_or(0x000000FFu);
 
         bool complete = shape(dict, subtype, a);
-        if (canFill(a.kind)) a.fill = colorFrom(numbers(value(dict, "/IC")).value_or(std::vector<double>{})).value_or(0);
+        if (canFill(a.kind)) {
+            const char* key = a.kind == Kind::freeText ? "/C" : "/IC"; // for typed words /C is the paper
+            a.fill = colorFrom(numbers(value(dict, key)).value_or(std::vector<double>{})).value_or(0);
+        }
+        if (canCloud(a.kind)) a.cloud = cloud(dict);
+        a.locked = (flags & flagLocked) != 0;
         if (canDash(a.kind)) a.dash = dashes(dict).value_or(std::vector<float>{});
         // PDFium also makes no drawing for lines and typed words that come without one.
-        if (a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::freeText) a.notDrawn = true;
+        if (hasEnds(a.kind) || a.kind == Kind::polygon || a.kind == Kind::freeText) a.notDrawn = true;
         if (!value(dict, "/AP").toObject().isEmpty()) a.notDrawn = false;
         // Without a colour there is nothing for Atlas to draw; notes and text have defaults.
         if (!color && a.kind != Kind::note && a.kind != Kind::freeText) complete = false;
@@ -154,7 +176,7 @@ public:
                            && value(dict, "/RT").toString(QStringLiteral("/R")) == QStringLiteral("/R");
         if (reply) a.replyTo = utf8(answers.toString());
         a.editable = complete && (reply || !dict.contains(QStringLiteral("/IRT"))) && !hasUnknownLook(dict)
-                     && (flags & (flagReadOnly | flagLocked)) == 0;
+                     && (flags & flagReadOnly) == 0;
 
         a.id = "check"; // validate() wants one; the caller gives the real ID
         const bool tooLong = a.contents.size() > AnnotationEditor::maxContentsBytes;
@@ -168,8 +190,11 @@ public:
             a.strokes.clear();
             a.quads.clear();
             a.from = a.to = {};
-            a.fill = 0;
+            a.fill = a.frame = 0;
             a.dash.clear();
+            a.cloud = 0;
+            a.fromEnd = a.toEnd = LineEnd::none;
+            a.text = {};
             a.fontSize = 12.0f;
             a.rect = onPageRect(dict);
         }
@@ -257,26 +282,79 @@ private:
         return dash;
     }
 
+    [[nodiscard]] float cloud(const QJsonObject& dict) const {
+        const QJsonObject effect = value(dict, "/BE").toObject();
+        if (objects_.resolve(effect.value(QStringLiteral("/S"))).toString() != QStringLiteral("/C")) return 0;
+        const double size = objects_.resolve(effect.value(QStringLiteral("/I"))).toDouble(1.0);
+        return static_cast<float>(size > 0 ? std::min(size, 4.0) : 1.0);
+    }
+
+    // The rectangle with /RD taken off: where the shape or the words are.
+    [[nodiscard]] Rect innerRect(const QJsonObject& dict) const {
+        const auto inset = numbers(value(dict, "/RD"));
+        const auto r = numbers(value(dict, "/Rect")).value_or(std::vector<double>{});
+        if (!inset || inset->size() != 4 || r.size() != 4) return rectOf(dict);
+        return frame_.fromPdf(PdfRect{std::min(r[0], r[2]) + (*inset)[0], std::min(r[1], r[3]) + (*inset)[1],
+                                      std::max(r[0], r[2]) - (*inset)[2], std::max(r[1], r[3]) - (*inset)[3]});
+    }
+
+    // The look of typed words: Atlas's own note of it, or what the default style says.
+    [[nodiscard]] TextLook textLook(const QJsonObject& dict, const std::string& words) const {
+        if (const QString own = textString(value(dict, "/AtlasTextLook")); !own.isEmpty()) {
+            if (auto look = textLookFromText(utf8(own))) return *look;
+        }
+        TextLook look;
+        const int side = value(dict, "/Q").toInt();
+        const bool rightToLeft = QString::fromStdString(words).isRightToLeft();
+        if (side == 1) look.align = TextAlign::center;
+        else if (side == 2 && !rightToLeft) look.align = TextAlign::right;
+        else if (side == 0 && rightToLeft) look.align = TextAlign::left;
+        const QString style = textString(value(dict, "/DS")).toLower();
+        look.bold = style.contains(QStringLiteral("bold"));
+        look.italic = style.contains(QStringLiteral("italic"));
+        look.underline = style.contains(QStringLiteral("underline"));
+        look.strikeout = style.contains(QStringLiteral("line-through"));
+        return look;
+    }
+
+    bool vertices(const QJsonObject& dict, Kind kind, Annotation& a) const {
+        a.kind = kind;
+        const auto xy = numbers(value(dict, "/Vertices"));
+        if (!xy || xy->size() % 2 != 0) return false;
+        Stroke corners;
+        for (std::size_t i = 0; i + 1 < xy->size(); i += 2) corners.points.push_back(point((*xy)[i], (*xy)[i + 1]));
+        // Some programs write the first corner again at the end.
+        if (kind == Kind::polygon && corners.points.size() > 3 && corners.points.front() == corners.points.back()) corners.points.pop_back();
+        a.strokes = {std::move(corners)};
+        if (kind == Kind::polyline) ends(dict, a);
+        return true;
+    }
+
+    void ends(const QJsonObject& dict, Annotation& a) const {
+        const QJsonArray both = value(dict, "/LE").toArray();
+        a.fromEnd = lineEnd(objects_.resolve(both.at(0)));
+        a.toEnd = lineEnd(objects_.resolve(both.at(1)));
+    }
+
     [[nodiscard]] bool hasUnknownLook(const QJsonObject& dict) const {
         const QJsonObject style = value(dict, "/BS").toObject();
         const QString border = style.value(QStringLiteral("/S")).toString(QStringLiteral("/S"));
         const QString subtype = dict.value(QStringLiteral("/Subtype")).toString();
-        const bool shape = subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle");
+        const bool shape = subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle") || subtype == QStringLiteral("/Polygon");
+        const bool line = subtype == QStringLiteral("/Line") || subtype == QStringLiteral("/PolyLine");
+        const bool typed = subtype == QStringLiteral("/FreeText");
         const auto dash = dashes(dict);
         if (border != QStringLiteral("/S") && border != QStringLiteral("/D")) return true; // bevelled, ...
-        if (!dash || (!dash->empty() && !shape && subtype != QStringLiteral("/Line"))) return true;
-        if (!value(dict, "/BE").toObject().value(QStringLiteral("/S")).toString().isEmpty()
-            && value(dict, "/BE").toObject().value(QStringLiteral("/S")).toString() != QStringLiteral("/S")) {
-            return true; // cloudy
-        }
-        if (!shape && !value(dict, "/IC").toArray().isEmpty()) return true;    // filled line ends
-        if (dict.contains(QStringLiteral("/CL"))) return true;                 // callout line
+        if (!dash || (!dash->empty() && !shape && !line && !typed)) return true;
+        if (!shape && cloud(dict) > 0) return true;
+        if (!shape && !line && !value(dict, "/IC").toArray().isEmpty()) return true;
+        if (dict.contains(QStringLiteral("/CL")) && !value(dict, "/AtlasTextBox").toBool()) return true;
+        if (dict.contains(QStringLiteral("/Measure")) || dict.contains(QStringLiteral("/Path"))) return true; // a measurement; a curved outline
         if (dict.contains(QStringLiteral("/OC"))) return true;                 // belongs to a layer
         const QString rich = textString(value(dict, "/RC"));
         static const QRegularExpression mixed{QStringLiteral("<(b|i|u|strong|em|a)[ >]"),
                                               QRegularExpression::CaseInsensitiveOption};
-        return subtype == QStringLiteral("/FreeText")
-               && (rich.count(QStringLiteral("<span")) > 1 || rich.contains(mixed));
+        return typed && (rich.count(QStringLiteral("<span")) > 1 || rich.contains(mixed));
     }
 
     [[nodiscard]] Point point(double x, double y) const { return frame_.fromPdf(PdfPoint{x, y}); }
@@ -289,6 +367,8 @@ private:
         if (subtype == QStringLiteral("/StrikeOut")) return markup(dict, Kind::strikeout, a);
         if (subtype == QStringLiteral("/Squiggly")) return markup(dict, Kind::squiggly, a);
         if (subtype == QStringLiteral("/Line")) return line(dict, a);
+        if (subtype == QStringLiteral("/Polygon")) return vertices(dict, Kind::polygon, a);
+        if (subtype == QStringLiteral("/PolyLine")) return vertices(dict, Kind::polyline, a);
         a.rect = rectOf(dict);
         if (subtype == QStringLiteral("/Text")) {
             a.kind = Kind::note;
@@ -297,14 +377,7 @@ private:
         }
         if (subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle")) {
             a.kind = subtype == QStringLiteral("/Square") ? Kind::rectangle : Kind::ellipse;
-            // /RD insets the drawn shape from the rectangle.
-            if (const auto inset = numbers(value(dict, "/RD")); inset && inset->size() == 4) {
-                const auto r = numbers(value(dict, "/Rect")).value_or(std::vector<double>{});
-                if (r.size() == 4) {
-                    a.rect = frame_.fromPdf(PdfRect{std::min(r[0], r[2]) + (*inset)[0], std::min(r[1], r[3]) + (*inset)[1],
-                                                    std::max(r[0], r[2]) - (*inset)[2], std::max(r[1], r[3]) - (*inset)[3]});
-                }
-            }
+            a.rect = innerRect(dict);
             return true;
         }
         if (subtype == QStringLiteral("/FreeText")) {
@@ -313,11 +386,20 @@ private:
             if (!style) return false;
             a.color = style->color;
             a.fontSize = style->size;
-            // A coloured background is not something Atlas draws, and only the box of
-            // Atlas's own text boxes is known to have the colour of the words.
+            a.frame = style->frame;
+            a.rect = innerRect(dict);
+            a.text = textLook(dict, a.contents);
+            if (const auto xy = numbers(value(dict, "/CL")); xy && (xy->size() == 4 || xy->size() == 6)) {
+                Stroke pointer;
+                for (std::size_t i = 0; i + 1 < xy->size(); i += 2) pointer.points.push_back(point((*xy)[i], (*xy)[i + 1]));
+                a.strokes = {std::move(pointer)};
+                const QJsonValue end = value(dict, "/LE");
+                a.fromEnd = lineEnd(end.isArray() ? objects_.resolve(end.toArray().at(0)) : end);
+            }
+            // Only the box of Atlas's own text boxes is known to have the colour Atlas gives it.
             const bool framed = value(dict, "/BS").toObject().contains(QStringLiteral("/W")) && borderWidth(dict) > 0;
             if (!framed) a.width = 0;
-            return value(dict, "/C").toArray().isEmpty() && (!framed || value(dict, "/AtlasTextBox").toBool());
+            return !framed || value(dict, "/AtlasTextBox").toBool();
         }
         a.kind = Kind::other;
         return false;
@@ -370,22 +452,9 @@ private:
         a.from = point((*l)[0], (*l)[1]);
         a.to = point((*l)[2], (*l)[3]);
         if (value(dict, "/LL").toDouble() != 0.0 || value(dict, "/Cap").toBool()) return false; // a dimension line
-        const QJsonArray ends = value(dict, "/LE").toArray();
-        const QString none = QStringLiteral("/None");
-        const QString first = ends.isEmpty() ? none : ends.at(0).toString(none);
-        const QString last = ends.size() < 2 ? none : ends.at(1).toString(none);
-        if (first == none && last == none) return true;
-        const QString open = QStringLiteral("/OpenArrow");
-        if (first == none && last == open) {
-            a.kind = Kind::arrow;
-            return true;
-        }
-        if (first == open && last == none) { // drawn from the head back
-            a.kind = Kind::arrow;
-            std::swap(a.from, a.to);
-            return true;
-        }
-        return false;
+        ends(dict, a);
+        nameLine(a);
+        return true;
     }
 
     const Objects& objects_;

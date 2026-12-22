@@ -126,6 +126,8 @@ QString elementOf(Kind kind) {
     case Kind::arrow: return QStringLiteral("line");
     case Kind::rectangle: return QStringLiteral("square");
     case Kind::ellipse: return QStringLiteral("circle");
+    case Kind::polygon: return QStringLiteral("polygon");
+    case Kind::polyline: return QStringLiteral("polyline");
     case Kind::other: break;
     }
     return {};
@@ -185,7 +187,7 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
         attribute("color", hexColor(dict.value(QStringLiteral("/C")).toArray()));
         attribute("interior-color", hexColor(dict.value(QStringLiteral("/IC")).toArray()));
         attribute("opacity", QString::fromLatin1(number(dict.value(QStringLiteral("/CA")).toDouble(1))));
-        attribute("flags", QStringLiteral("print"));
+        attribute("flags", a->locked ? QStringLiteral("print,locked") : QStringLiteral("print"));
         attribute("name", text("/NM"));
         attribute("title", text("/T"));
         attribute("creationdate", text("/CreationDate"));
@@ -202,25 +204,39 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
             attribute("start", list({ends.at(0), ends.at(1)}));
             attribute("end", list({ends.at(2), ends.at(3)}));
             if (a->kind == Kind::arrow) attribute("intent", QStringLiteral("LineArrow"));
-            attribute("head", QStringLiteral("None"));
-            attribute("tail", a->kind == Kind::arrow ? QStringLiteral("OpenArrow") : QStringLiteral("None"));
         }
+        if (a->kind == Kind::polygon && a->cloud > 0) attribute("intent", QStringLiteral("PolygonCloud"));
+        if (hasEnds(a->kind)) {
+            const QJsonArray ends = dict.value(QStringLiteral("/LE")).toArray();
+            attribute("head", ends.at(0).toString().mid(1));
+            attribute("tail", ends.at(1).toString().mid(1));
+        }
+        attribute("fringe", list(dict.value(QStringLiteral("/RD")).toArray()));
         if (a->kind == Kind::freeText) {
             const QJsonArray callout = dict.value(QStringLiteral("/CL")).toArray();
             attribute("callout", list(callout));
+            attribute("head", callout.isEmpty() ? QString{} : dict.value(QStringLiteral("/LE")).toString().mid(1));
             if (!callout.isEmpty()) attribute("intent", QStringLiteral("FreeTextCallout"));
             else if (!isTextBox(*a)) attribute("intent", QStringLiteral("FreeTextTypewriter"));
-            attribute("justification", dict.value(QStringLiteral("/Q")).toInt() == 2 ? QStringLiteral("right") : QStringLiteral("left"));
+            const int side = dict.value(QStringLiteral("/Q")).toInt();
+            attribute("justification", side == 2 ? QStringLiteral("right") : side == 1 ? QStringLiteral("centered") : QStringLiteral("left"));
         }
         if (const QString words = text("/Contents"); !words.isEmpty()) xml.writeTextElement(QStringLiteral("contents"), words);
-        if (a->kind == Kind::freeText) xml.writeTextElement(QStringLiteral("defaultappearance"), text("/DA"));
+        if (a->kind == Kind::freeText) {
+            xml.writeTextElement(QStringLiteral("defaultappearance"), text("/DA"));
+            if (const QString style = text("/DS"); !style.isEmpty()) xml.writeTextElement(QStringLiteral("defaultstyle"), style);
+        }
+        const auto points = [](const QJsonArray& xy) {
+            QStringList out;
+            for (qsizetype i = 0; i + 1 < xy.size(); i += 2) out << list({xy.at(i), xy.at(i + 1)});
+            return out.join(u';');
+        };
+        if (a->kind == Kind::polygon || a->kind == Kind::polyline)
+            xml.writeTextElement(QStringLiteral("vertices"), points(dict.value(QStringLiteral("/Vertices")).toArray()));
         if (a->kind == Kind::ink) {
             xml.writeStartElement(QStringLiteral("inklist"));
             for (const auto& stroke : dict.value(QStringLiteral("/InkList")).toArray()) {
-                const QJsonArray xy = stroke.toArray();
-                QStringList points;
-                for (qsizetype i = 0; i + 1 < xy.size(); i += 2) points << list({xy.at(i), xy.at(i + 1)});
-                xml.writeTextElement(QStringLiteral("gesture"), points.join(u';'));
+                xml.writeTextElement(QStringLiteral("gesture"), points(stroke.toArray()));
             }
             xml.writeEndElement();
         }

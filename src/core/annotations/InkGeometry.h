@@ -55,9 +55,24 @@ struct PageSize final {
 [[nodiscard]] bool intersects(const Annotation& annotation, const Rect& area);
 [[nodiscard]] bool pointInPolygon(Point at, std::span<const Point> polygon);
 
+// How the bumps of a cloud lie along its outline, in points: the usual length of
+// one, and how far they reach out of the shape.
+[[nodiscard]] double cloudStep(const Annotation& annotation) noexcept;
+[[nodiscard]] double cloudReach(const Annotation& annotation) noexcept;
+// How far what is at a line's end reaches from it, in points.
+[[nodiscard]] double lineEndSize(double width) noexcept;
+
+// The points a reader can take hold of: a line's ends, a polygon's corners, a
+// callout's tip. None for anything else.
+[[nodiscard]] std::vector<Point> gripsOf(const Annotation& annotation);
+// Puts one of them somewhere else. False when there is no such point.
+bool moveGrip(Annotation& annotation, std::size_t index, Point to);
+
 // The part of a move that keeps `box` on the page. A box already partly off may
 // move back but not further off.
 [[nodiscard]] Point limitMove(const Rect& box, double dx, double dy);
+// Alone, a callout is moved and sized by its box, and keeps pointing where it did.
+void moveBox(Annotation& callout, const Rect& box);
 // Moves by (dx, dy) page fractions, limited so the annotation stays on the
 // page. Returns the move actually applied.
 Point translate(Annotation& annotation, double dx, double dy);

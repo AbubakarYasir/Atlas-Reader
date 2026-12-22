@@ -1,6 +1,6 @@
 #include "app/settings/AppPreferences.h"
 
-#include "core/annotations/Annotation.h"
+#include "app/annotations/AnnotationStyle.h"
 
 #include <QGuiApplication>
 #include <QColor>
@@ -31,53 +31,28 @@ QString knownRightPanel(const QString& panel) {
     return panel == QStringLiteral("search") || panel == QStringLiteral("format") ? panel : QString{};
 }
 
-// Foxit's own colours for each tool, so files made in both look alike. A marker
-// is see-through by nature: at full opacity it would hide the words.
-struct ToolDefault final {
-    const char* tool;
-    const char* color;
-    double width;
-    double opacity;
-    double fontSize;
-};
-constexpr ToolDefault toolDefaults[] = {
-    {"pencil", "#ff0000", 1.5, 1.0, 0.0},
-    {"marker", "#ffed00", 12.0, 0.6, 0.0},
-    {"highlight", "#ffed00", 1.0, 1.0, 0.0},
-    {"underline", "#33cc00", 1.0, 1.0, 0.0},
-    {"strikeout", "#ff0000", 1.0, 1.0, 0.0},
-    {"squiggly", "#33cc00", 1.0, 1.0, 0.0},
-    {"areaHighlight", "#ffed00", 1.0, 1.0, 0.0},
-    {"line", "#ff0000", 1.5, 1.0, 0.0},
-    {"arrow", "#ff0000", 1.5, 1.0, 0.0},
-    {"rectangle", "#ff0000", 1.5, 1.0, 0.0},
-    {"ellipse", "#ff0000", 1.5, 1.0, 0.0},
-    {"note", "#ffed00", 1.0, 1.0, 0.0},
-    {"typewriter", "#0000ff", 1.0, 1.0, 9.0},
-    {"textbox", "#000000", 1.0, 1.0, 12.0},
-};
+constexpr const char* styledTools[] = {"pencil",  "marker",    "highlight", "underline", "strikeout", "squiggly",
+                                       "line",    "arrow",     "rectangle", "ellipse",   "polygon",   "polyline",
+                                       "cloud",   "note",      "typewriter", "textbox",  "callout",   "areaHighlight"};
 
 // `changes` over `style`; what is missing or makes no sense is left as it was.
-QVariantMap changedStyle(const QString& tool, QVariantMap style, const QVariantMap& changes) {
-    const QColor color = changes.value(QStringLiteral("color")).value<QColor>();
-    if (color.isValid()) style.insert(QStringLiteral("color"), QColor{color.red(), color.green(), color.blue()});
+QVariantMap changedStyle(const QString& tool, const QVariantMap& style, const QVariantMap& changes) {
+    auto look = firstLookOf(tool);
+    if (!look) return style;
+    applyStyle(*look, style);
+    applyStyle(*look, changes);
+    if (tool == QStringLiteral("cloud") && look->cloud <= 0) look->cloud = 1;
+    QVariantMap out = styleOf(*look);
+    // Whole numbers as the reader wrote them, within what can be drawn.
     const auto number = [&](const QString& key, double least, double most) {
         bool ok = false;
         const double value = changes.value(key).toDouble(&ok);
-        if (ok && std::isfinite(value)) style.insert(key, std::clamp(value, least, most));
+        out.insert(key, ok && std::isfinite(value) ? std::clamp(value, least, most) : style.value(key, out.value(key)));
     };
     number(QStringLiteral("width"), 0.25, 72.0);
     number(QStringLiteral("opacity"), 0.1, tool == QStringLiteral("marker") ? 0.9 : 1.0);
-    if (style.contains(QStringLiteral("fill")) && changes.contains(QStringLiteral("fill"))) {
-        const QColor fill = changes.value(QStringLiteral("fill")).value<QColor>(); // nothing or see-through: none
-        style.insert(QStringLiteral("fill"), fill.alpha() > 0 && fill.isValid() ? QColor{fill.red(), fill.green(), fill.blue()} : QColor{Qt::transparent});
-    }
-    if (style.contains(QStringLiteral("dash")) && changes.contains(QStringLiteral("dash"))) {
-        const QString dash = changes.value(QStringLiteral("dash")).toString();
-        if (annotations::dashFromText(dash.toStdString())) style.insert(QStringLiteral("dash"), dash);
-    }
-    if (tool == QStringLiteral("typewriter") || tool == QStringLiteral("textbox")) number(QStringLiteral("fontSize"), 4.0, 144.0);
-    return style;
+    if (look->kind == annotations::Kind::freeText) number(QStringLiteral("fontSize"), 4.0, 144.0);
+    return out;
 }
 } // namespace
 
@@ -107,22 +82,16 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     }
     rightPanel_ = knownRightPanel(settings.value(QStringLiteral("rightPanel")).toString());
     rightPanelWidth_ = std::clamp(settings.value(QStringLiteral("rightPanelWidth"), 300).toInt(), 260, 560);
-    for (const ToolDefault& tool : toolDefaults) {
-        const QString name = QString::fromLatin1(tool.tool);
-        QVariantMap start{{QStringLiteral("color"), QColor{QString::fromLatin1(tool.color)}},
-                                {QStringLiteral("width"), tool.width},
-                                {QStringLiteral("opacity"), tool.opacity},
-                                {QStringLiteral("fontSize"), tool.fontSize}};
-        annotations::Kind kind{};
-        if (annotations::kindFromName(tool.tool, kind)) {
-            if (annotations::canFill(kind)) start.insert(QStringLiteral("fill"), QColor{Qt::transparent});
-            if (annotations::canDash(kind)) start.insert(QStringLiteral("dash"), QString{});
-        }
+    for (const char* tool : styledTools) {
+        const QString name = QString::fromLatin1(tool);
+        const QVariantMap start = styleOf(*firstLookOf(name));
         QVariantMap chosen;
         for (const auto& key : start.keys()) {
             const QVariant value = settings.value(QStringLiteral("tools/%1/%2").arg(name, key));
             if (!value.isValid()) continue;
-            chosen.insert(key, key == QStringLiteral("color") ? QVariant{QColor{value.toString()}} : value);
+            const bool color = start.value(key).typeId() == QMetaType::QColor;
+            // No colour is stored as nothing.
+            chosen.insert(key, !color ? value : value.toString().isEmpty() ? QVariant{QColor{Qt::transparent}} : QVariant{QColor{value.toString()}});
         }
         toolStyles_.insert(name, changedStyle(name, start, chosen));
     }

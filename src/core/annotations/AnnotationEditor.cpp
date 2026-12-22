@@ -35,7 +35,16 @@ std::string validate(const Annotation& annotation) {
         return "invalidStyle";
     }
     if ((annotation.fill != 0 && (!canFill(annotation.kind) || (annotation.fill & 0xFFu) != 0xFFu))
-        || (!annotation.dash.empty() && (!canDash(annotation.kind) || !validDash(annotation.dash)))) {
+        || (!annotation.dash.empty() && (!canDash(annotation.kind) || !validDash(annotation.dash)))
+        || (annotation.frame != 0 && (annotation.kind != Kind::freeText || (annotation.frame & 0xFFu) != 0xFFu))
+        || !std::isfinite(annotation.cloud) || annotation.cloud < 0.0f || annotation.cloud > 4.0f
+        || (annotation.cloud > 0.0f && !canCloud(annotation.kind)) || annotation.text.family.size() > 100
+        || !bookmarks::isValidUtf8(annotation.text.family)) {
+        return "invalidStyle";
+    }
+    const bool ends = annotation.fromEnd != LineEnd::none || annotation.toEnd != LineEnd::none;
+    if ((ends && !hasEnds(annotation.kind) && !isCallout(annotation)) || (annotation.kind == Kind::line && ends)
+        || (annotation.kind == Kind::arrow && !ends)) {
         return "invalidStyle";
     }
     std::size_t points = 0;
@@ -64,6 +73,13 @@ std::string validate(const Annotation& annotation) {
     case Kind::ink:
         if (annotation.strokes.empty()) return "empty";
         break;
+    case Kind::polygon:
+    case Kind::polyline:
+        if (annotation.strokes.size() != 1 || annotation.strokes.front().points.size() < (annotation.kind == Kind::polygon ? 3u : 2u)
+            || !annotation.strokes.front().pressure.empty()) {
+            return "empty";
+        }
+        break;
     case Kind::highlight:
     case Kind::underline:
     case Kind::strikeout:
@@ -81,6 +97,10 @@ std::string validate(const Annotation& annotation) {
     case Kind::other:
         if (annotation.rect.empty()) return "empty";
         if (!onPage({annotation.rect.left, annotation.rect.top}) || !onPage({annotation.rect.right, annotation.rect.bottom})) {
+            return "invalidGeometry";
+        }
+        if (annotation.kind == Kind::freeText && !annotation.strokes.empty()
+            && (annotation.strokes.size() > 1 || annotation.strokes.front().points.size() < 2 || annotation.strokes.front().points.size() > 3)) {
             return "invalidGeometry";
         }
         break;
@@ -210,6 +230,7 @@ std::string AnnotationEditor::refusalFor(const Annotation& annotation, bool edit
     if (!editing) return {};
     if (annotation.state == StorageState::conflict) return "resolveFirst";
     if (!annotation.editable || annotation.kind == Kind::other) return "readOnly";
+    if (annotation.locked) return "locked";
     return {};
 }
 
@@ -488,6 +509,7 @@ EditResult AnnotationEditor::remove(std::span<const std::string> ids) {
     }
     for (const Annotation* a : selected) {
         if (a->state == StorageState::conflict) return refuse("resolveFirst");
+        if (a->locked) return refuse("locked");
     }
     Entry entry{EditKind::remove, {}};
     for (const Annotation* a : selected) {
@@ -520,6 +542,14 @@ EditResult AnnotationEditor::translate(std::span<const std::string> ids, double 
     if (!std::isfinite(dx) || !std::isfinite(dy)) return refuse("invalidGeometry");
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (selected.size() == 1 && isCallout(*selected.front())) { // its box goes, the tip stays
+        Annotation moved = *selected.front();
+        const Point by = limitMove(moved.rect, dx, dy);
+        moveBox(moved, {moved.rect.left + by.x, moved.rect.top + by.y, moved.rect.right + by.x, moved.rect.bottom + by.y});
+        Entry one{EditKind::move, {}};
+        edit(one, *selected.front(), std::move(moved));
+        return commit(std::move(one));
+    }
     // One move for the whole selection, limited so all of it stays on the page.
     Rect together{};
     for (const Annotation* a : selected) together = unite(together, bounds(*a));
@@ -556,7 +586,11 @@ EditResult AnnotationEditor::scale(std::span<const std::string> ids, const Rect&
     resized.reserve(selected.size());
     for (const Annotation* a : selected) {
         resized.push_back(*a);
+        const Annotation& before = *selected.front();
         annotations::scale(resized.back(), from, box);
+        if (selected.size() == 1 && isCallout(before)) { // the tip stays
+            static_cast<void>(moveGrip(resized.back(), 0, before.strokes.front().points.front()));
+        }
         if (std::string reason = validate(resized.back()); !reason.empty()) return refuse(std::move(reason));
     }
     Entry entry{EditKind::resize, {}};
@@ -564,10 +598,148 @@ EditResult AnnotationEditor::scale(std::span<const std::string> ids, const Rect&
     return commit(std::move(entry));
 }
 
+EditResult AnnotationEditor::movePoint(std::string_view id, std::size_t index, Point to) {
+    const std::string ids[] = {std::string{id}};
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    Annotation changed = *selected.front();
+    if (!moveGrip(changed, index, to)) return refuse("notFound");
+    if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+    Entry entry{EditKind::resize, {}};
+    edit(entry, *selected.front(), std::move(changed));
+    return commit(std::move(entry));
+}
+
+// Gives every chosen one a new place, worked out from where they all are.
+EditResult AnnotationEditor::place(std::span<const std::string> ids, const std::function<void(std::vector<Rect>&)>& arrange) {
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    std::vector<Rect> boxes;
+    boxes.reserve(selected.size());
+    for (const Annotation* a : selected) boxes.push_back(frameOf(*a));
+    const std::vector<Rect> before = boxes;
+    arrange(boxes);
+    Entry entry{EditKind::move, {}};
+    std::vector<Annotation> placed;
+    placed.reserve(selected.size());
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        placed.push_back(*selected[i]);
+        // A mark lies on its words and stays there.
+        if (isTextMarkup(placed.back().kind) || boxes[i] == before[i]) continue;
+        annotations::scale(placed.back(), before[i], boxes[i]);
+        if (std::string reason = validate(placed.back()); !reason.empty()) return refuse(std::move(reason));
+    }
+    for (std::size_t i = 0; i < selected.size(); ++i) edit(entry, *selected[i], std::move(placed[i]));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::align(std::span<const std::string> ids, Align how, bool onPage) {
+    if (!onPage && ids.size() < 2) return refuse("nothingSelected");
+    return place(ids, [how, onPage](std::vector<Rect>& boxes) {
+        Rect all = onPage ? Rect{0, 0, 1, 1} : Rect{};
+        if (!onPage) for (const Rect& r : boxes) all = unite(all, r);
+        for (Rect& r : boxes) {
+            double dx = 0;
+            double dy = 0;
+            switch (how) {
+            case Align::left: dx = all.left - r.left; break;
+            case Align::center: dx = (all.left + all.right - r.left - r.right) / 2; break;
+            case Align::right: dx = all.right - r.right; break;
+            case Align::top: dy = all.top - r.top; break;
+            case Align::middle: dy = (all.top + all.bottom - r.top - r.bottom) / 2; break;
+            case Align::bottom: dy = all.bottom - r.bottom; break;
+            }
+            r = {r.left + dx, r.top + dy, r.right + dx, r.bottom + dy};
+        }
+    });
+}
+
+EditResult AnnotationEditor::distribute(std::span<const std::string> ids, bool down) {
+    if (ids.size() < 3) return refuse("nothingSelected");
+    return place(ids, [down](std::vector<Rect>& boxes) {
+        const auto low = [down](const Rect& r) { return down ? r.top : r.left; };
+        const auto length = [down](const Rect& r) { return down ? r.height() : r.width(); };
+        std::vector<std::size_t> order(boxes.size());
+        for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return low(boxes[a]) + length(boxes[a]) / 2 < low(boxes[b]) + length(boxes[b]) / 2; });
+        const Rect& last = boxes[order.back()];
+        double room = low(last) + length(last) - low(boxes[order.front()]);
+        for (const Rect& r : boxes) room -= length(r);
+        const double gap = room / static_cast<double>(boxes.size() - 1);
+        double at = low(boxes[order.front()]);
+        for (const std::size_t i : order) {
+            Rect& r = boxes[i];
+            const double by = at - low(r);
+            at += length(r) + gap;
+            r = down ? Rect{r.left, r.top + by, r.right, r.bottom + by} : Rect{r.left + by, r.top, r.right + by, r.bottom};
+        }
+    });
+}
+
+EditResult AnnotationEditor::matchSize(std::span<const std::string> ids, SameSize what) {
+    if (ids.size() < 2) return refuse("nothingSelected");
+    return place(ids, [what](std::vector<Rect>& boxes) {
+        const Rect like = boxes.back();
+        for (Rect& r : boxes) {
+            if (what != SameSize::height && r.width() > 0 && like.width() > 0) r.right = r.left + like.width();
+            if (what != SameSize::width && r.height() > 0 && like.height() > 0) r.bottom = r.top + like.height();
+            const Point back = limitMove({0, 0, std::max(1.0, r.right), std::max(1.0, r.bottom)}, 0, 0);
+            const double dx = back.x + std::min(0.0, 1.0 - r.right); // stays on the page
+            const double dy = back.y + std::min(0.0, 1.0 - r.bottom);
+            r = {r.left + dx, r.top + dy, r.right + dx, r.bottom + dy};
+        }
+    });
+}
+
+EditResult AnnotationEditor::setQuads(std::string_view id, std::vector<Quad> quads) {
+    const std::string ids[] = {std::string{id}};
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (!isTextMarkup(selected.front()->kind)) return refuse("notText");
+    Annotation changed = *selected.front();
+    changed.quads = std::move(quads);
+    if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+    Entry entry{EditKind::resize, {}};
+    edit(entry, *selected.front(), std::move(changed));
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::setMarkup(std::span<const std::string> ids, Kind kind) {
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
+    if (!isTextMarkup(kind) || !std::ranges::all_of(selected, [](const Annotation* a) { return isTextMarkup(a->kind); })) {
+        return refuse("notText");
+    }
+    Entry entry{EditKind::style, {}};
+    for (const Annotation* a : selected) {
+        Annotation changed = *a;
+        changed.kind = kind;
+        edit(entry, *a, std::move(changed));
+    }
+    return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::setLocked(std::span<const std::string> ids, bool locked) {
+    std::vector<const Annotation*> selected;
+    if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
+    for (const Annotation* a : selected) {
+        if (a->state == StorageState::conflict) return refuse("resolveFirst");
+    }
+    Entry entry{EditKind::style, {}};
+    for (const Annotation* a : selected) { // a stamp too: that is only a flag beside its look
+        Annotation changed = *a;
+        changed.locked = locked;
+        edit(entry, *a, std::move(changed));
+    }
+    return commit(std::move(entry));
+}
+
 EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const Style& style) {
     if ((style.opacity && !validColor(*style.opacity))
         || (style.width && (!std::isfinite(*style.width) || *style.width < 0.0f || *style.width > 144.0f))
-        || (style.fill && *style.fill != 0 && (*style.fill & 0xFFu) != 0xFFu) || (style.dash && !validDash(*style.dash))) {
+        || (style.fill && *style.fill != 0 && (*style.fill & 0xFFu) != 0xFFu) || (style.dash && !validDash(*style.dash))
+        || (style.frame && *style.frame != 0 && (*style.frame & 0xFFu) != 0xFFu)
+        || (style.cloud && !(*style.cloud >= 0.0f && *style.cloud <= 4.0f))) {
         return refuse("invalidStyle");
     }
     std::vector<const Annotation*> selected;
@@ -581,6 +753,13 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         if (style.width && (a->kind != Kind::freeText || (isTextBox(*a) && *style.width > 0.0f))) changed.width = *style.width;
         if (style.fill && canFill(a->kind)) changed.fill = *style.fill;
         if (style.dash && canDash(a->kind)) changed.dash = *style.dash;
+        if (style.frame && isTextBox(*a)) changed.frame = *style.frame;
+        if (style.cloud && canCloud(a->kind)) changed.cloud = *style.cloud;
+        if (hasEnds(a->kind) || isCallout(*a)) {
+            if (style.fromEnd) changed.fromEnd = *style.fromEnd;
+            if (style.toEnd && !isCallout(*a)) changed.toEnd = *style.toEnd;
+            nameLine(changed);
+        }
         edit(entry, *a, std::move(changed));
     }
     return commit(std::move(entry));
@@ -599,18 +778,26 @@ EditResult AnnotationEditor::setContents(std::string_view id, std::string conten
     return commit(std::move(entry));
 }
 
-EditResult AnnotationEditor::setText(std::string_view id, std::string contents, const Rect& box, float fontSize) {
-    const std::string ids[] = {std::string{id}};
+EditResult AnnotationEditor::setText(std::span<const TextEdit> edits) {
+    std::vector<std::string> ids;
+    for (const TextEdit& one : edits) ids.push_back(one.id);
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, true, selected); !reason.empty()) return refuse(std::move(reason));
-    if (selected.front()->kind != Kind::freeText) return refuse("notText");
-    Annotation changed = *selected.front();
-    changed.contents = std::move(contents);
-    changed.rect = box;
-    changed.fontSize = fontSize;
-    if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+    if (selected.size() != edits.size()) return refuse("duplicateId");
+    std::vector<Annotation> all;
+    for (std::size_t i = 0; i < edits.size(); ++i) {
+        Annotation changed = *selected[i];
+        if (changed.kind != Kind::freeText) return refuse("notText");
+        changed.contents = edits[i].contents;
+        if (isCallout(changed)) moveBox(changed, edits[i].box);
+        else changed.rect = edits[i].box;
+        changed.fontSize = edits[i].fontSize;
+        changed.text = edits[i].look;
+        if (std::string reason = validate(changed); !reason.empty()) return refuse(std::move(reason));
+        all.push_back(std::move(changed));
+    }
     Entry entry{EditKind::contents, {}};
-    edit(entry, *selected.front(), std::move(changed));
+    for (std::size_t i = 0; i < all.size(); ++i) edit(entry, *selected[i], std::move(all[i]));
     return commit(std::move(entry));
 }
 

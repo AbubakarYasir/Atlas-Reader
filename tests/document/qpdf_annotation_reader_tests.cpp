@@ -80,9 +80,11 @@ void checkFixture(const QString& qpdf) {
     require(square.kind == Kind::rectangle && square.editable && near(square.rect, 302.0 / 600, 0.2525, 418.0 / 600, 0.3225),
             "Rectangle, inside its margins.");
 
-    for (const auto* ref : {"19", "20", "22", "24", "25"}) {
+    for (const auto* ref : {"20", "22", "24", "25"}) {
         require(!byRef(pdf, ref).editable, std::string{"Must be read-only: "} + ref);
     }
+    const auto& cloud = byRef(pdf, "19");
+    require(cloud.editable && cloud.cloud == 1 && cloud.dash == std::vector<float>{3, 2}, "A dashed cloud.");
     const auto& answer = byRef(pdf, "21");
     require(answer.kind == Kind::note && answer.editable && answer.replyTo == "13 0 R", "An answer names what it answers.");
     const auto& filled = byRef(pdf, "18");

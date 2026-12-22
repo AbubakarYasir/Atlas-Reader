@@ -9,7 +9,7 @@ This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.m
 | | |
 |---|---|
 | Active stage | **N6: Ink + annotations**, planned `2.0.0-beta.4` |
-| Active sub-stage | **N6.R Product design correction** (owner directive, 2026-12-10), before N6.2: window types, Preferences, bookmark tree, terminology, session and reading position, then every other screen ([audit](docs/baselines/DESIGN_AUDIT.md)). N6.1 Annotation core is Implemented (no screens) |
+| Active sub-stage | N6.1 to N6.5 are Implemented. Now the wider scope the owner asked for on 2026-12-22: every feature area from N1 to N6 at the level of Foxit or better, then the full check of N1 to N6 by machine and by real use |
 | Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
 | Branch | `native-v2-n6-ink-annotations`, opened from `main` at `212edfb` (2026-12-10) |
 | Released | `2.0.0-beta.3.1` (update to beta 3: owner-found repairs), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
@@ -204,10 +204,10 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 | N6.5 | **Saving into the PDF**: standard annotations through the N5 safe-save path (`qpdf --update-from-json`), deletions of PDF annotations, protected files stay local, flatten to a new copy, independent-reader round trip | Implemented |
 
 - Live GPU stroke layer, never coupled to PDF saving; pen and highlighter presets; pressure where verified; eraser (whole and partial); lasso/rectangle selection; move, resize, copy, duplicate, delete; undo/redo (C07).
-- Text highlight, underline, strikeout, sticky and typed notes, line/arrow/rectangle/ellipse (C19); annotation list with search, filter and jump (C08); show/hide without deleting (C16).
+- Text highlight, underline, strikeout, squiggly, sticky and typed notes, callout, line/arrow/polyline/rectangle/ellipse/polygon/cloud (C19), with fills, dashes, line ends, fonts and locks (owner, 2026-12-22); annotation list with search, filter and jump (C08); show/hide without deleting (C16).
 - **Comment ribbon tab** with Foxit's groups and keys for the tools above (Shift+H highlight, Ctrl+U underline, Shift+S strikeout, Ctrl+Shift+N note, Shift+T typewriter, Shift+P pencil); Comments panel in the rail (sort by page, type, author, date, colour; filter; search); Keep Tool Selected; Show/Hide all comments (Ctrl+8 / Ctrl+Shift+8); open/close all pop-ups; Search & Highlight; Export Highlighted Text (Ctrl+I); comment context menu (reply, properties, set as default); Preferences → Commenting, Tablet.
 - Annotation JSON/Markdown export; explicit print/flatten-to-new-copy choices; reuses N5 safety for protected files.
-- Published table of annotation types and operations, including imported read-only types.
+- [Published table](docs/formats/annotation-types.md) of annotation types and operations, including imported read-only types.
 
 ### Automated QA
 

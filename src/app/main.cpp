@@ -1,5 +1,6 @@
 #include "app/accessibility/TreeItemAccessible.h"
 #include "app/annotations/AnnotationDocument.h"
+#include "app/annotations/AnnotationSample.h"
 #include "app/annotations/AnnotationService.h"
 #include "app/annotations/CommentsModel.h"
 #include "app/bookmarks/BookmarkModel.h"
@@ -283,6 +284,7 @@ int main(int argc, char* argv[]) {
     qmlRegisterType<atlas::app::ReaderViewport>("Atlas.Reader", 1, 0, "ReaderViewport");
     qmlRegisterType<atlas::app::BookmarkModel>("Atlas.Reader", 1, 0, "BookmarkModel");
     qmlRegisterType<atlas::app::AnnotationDocument>("Atlas.Reader", 1, 0, "AnnotationDocument");
+    qmlRegisterType<atlas::app::AnnotationSample>("Atlas.Reader", 1, 0, "AnnotationSample");
     qmlRegisterType<atlas::app::CommentsModel>("Atlas.Reader", 1, 0, "CommentsModel");
     qmlRegisterType<atlas::app::DocumentHistory>("Atlas.Reader", 1, 0, "DocumentHistory");
     qmlRegisterUncreatableType<atlas::app::AnnotationService>(

@@ -68,8 +68,7 @@ Item {
         view.inkColor = style.color
         view.inkWidth = style.width
         view.inkOpacity = style.opacity
-        view.inkFill = style.fill || "transparent"
-        view.inkDash = style.dash || ""
+        view.inkStyle = style
     }
     Binding { target: hub.view; property: "keepTool"; value: preferences.keepTool }
     Binding { target: hub.view; property: "eraserSize"; value: preferences.eraserSize }
@@ -96,7 +95,12 @@ Item {
         view.tool = view.tool === tool ? ReaderViewport.HandTool : tool
         view.forceActiveFocus()
     }
-    function undo() { overlay.finishWriting(); history.undo() }
+    readonly property bool canUndo: history.canUndo || view.drawing
+    function undo() {
+        if (view.undoCorner()) return   // of a shape still being drawn
+        overlay.finishWriting()
+        history.undo()
+    }
     function redo() { overlay.finishWriting(); history.redo() }
     function mark(tool) {
         useStyle(CommentTools.styleOf(tool))
@@ -104,9 +108,11 @@ Item {
         useStyle(CommentTools.styleOf(view.tool))
         view.forceActiveFocus()
     }
-    function addTyped(page, box, framed, text, points) {
-        useStyle(framed ? "textbox" : "typewriter")
-        if (framed) view.addTextbox(page, box, text, points)
+    // tool: "typewriter", "textbox" or "callout", which points at `tip`.
+    function addTyped(tool, page, box, tip, text, points) {
+        useStyle(tool)
+        if (tool === "callout") view.addCallout(page, box, tip, text, points)
+        else if (tool === "textbox") view.addTextbox(page, box, text, points)
         else view.addText(page, box.x, box.y, text, points)
         useStyle(CommentTools.styleOf(view.tool))
     }
@@ -180,6 +186,8 @@ Item {
     function openMenu(id, from, x, y) {
         const about = annotations.info(id)
         if (about.id === undefined) return
+        // On one of several chosen comments the menu is for all of them.
+        if ((about.replyTo || "").length === 0 && annotations.selection.indexOf(id) < 0) view.selectAnnotation(id, false)
         menu.about = about
         menu.popup(from, x, y)
     }
@@ -187,56 +195,123 @@ Item {
         const style = CommentTools.kind(about.kind).style
         if (style.length === 0) return
         const info = annotations.selectionInfo
-        preferences.setToolStyle(style, info.count === 1 ? { color: info.color, width: info.width, opacity: info.opacity, fontSize: info.fontSize,
-                                                           fill: info.fill, dash: info.dash }
-                                                         : { color: about.color })
+        preferences.setToolStyle(style, info.count === 1 ? info : about)
         say(I18n.t("comment.defaultSet"))
     }
     AtlasMenu {
         id: menu
         property var about: ({})
-        readonly property bool isMark: CommentTools.kinds[about.kind] !== undefined
-                                       && ["highlight", "underline", "strikeout", "squiggly"].indexOf(about.kind) >= 0
+        readonly property var info: annotations.selectionInfo
+        readonly property bool reply: (about.replyTo || "").length > 0
+        readonly property bool several: !reply && info.count > 1
+        readonly property bool changeable: reply ? about.editable === true : info.editable === true
+        readonly property bool isMark: !reply && info.markup === true
         AtlasMenuItem {
-            applies: menu.about.editable === true && (CommentTools.isTyped(menu.about.kind) || (menu.about.replyTo || "").length > 0)
+            applies: !menu.several && menu.changeable && (CommentTools.isTyped(menu.about.kind) || menu.reply)
             iconName: "edit"
             text: I18n.t("comment.editText")
             onTriggered: {
-                if ((menu.about.replyTo || "").length === 0) { hub.overlay.openNote(menu.about.id); return }
+                if (!menu.reply) { hub.overlay.openNote(menu.about.id); return }
                 preferences.navPanel = "comments"
                 hub.panel.edit(menu.about.id)
             }
         }
         AtlasMenuItem {
-            applies: annotations.canEdit
+            iconName: "comment"
+            text: I18n.t("comment.openNote")
+            applies: !menu.several && !menu.reply && !CommentTools.isTyped(menu.about.kind)
+            onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
+        }
+        AtlasMenuItem {
+            applies: !menu.several && annotations.canEdit
             iconName: "arrow_reply"
             text: I18n.t("comment.reply")
             onTriggered: { preferences.navPanel = "comments"; hub.panel.reply(menu.about.id) }
         }
-        AtlasMenuItem {
-            applies: menu.about.editable === true
-            iconName: "delete"
-            text: I18n.t("action.delete") + "\tDel"
-            onTriggered: { annotations.remove(menu.about.id); hub.view.forceActiveFocus() }
-        }
         AtlasMenuSeparator {}
         AtlasMenuItem {
-            applies: menu.isMark
+            applies: !menu.reply && menu.changeable
+            iconName: "cut"
+            text: I18n.t("action.cut") + "\tCtrl+X"
+            onTriggered: { annotations.cutSelected(); hub.view.forceActiveFocus() }
+        }
+        AtlasMenuItem {
+            applies: !menu.reply
             iconName: "copy"
+            text: I18n.t("action.copy") + "\tCtrl+C"
+            onTriggered: { annotations.copySelected(); hub.view.forceActiveFocus() }
+        }
+        AtlasMenuItem {
+            applies: !menu.several && menu.isMark
             text: I18n.t("comment.copyText")
             onTriggered: hub.copyMarkedText(menu.about.id)
         }
         AtlasMenuItem {
-            applies: menu.about.editable === true && annotations.canEdit && !menu.isMark && (menu.about.replyTo || "").length === 0
+            applies: menu.changeable && !menu.isMark && !menu.reply
             text: I18n.t("comment.duplicate")
-            onTriggered: { hub.view.selectAnnotation(menu.about.id, false); annotations.duplicateSelected(); hub.view.forceActiveFocus() }
+            onTriggered: { annotations.duplicateSelected(); hub.view.forceActiveFocus() }
         }
         AtlasMenuItem {
-            iconName: "comment"
-            text: I18n.t("comment.openNote")
-            applies: (menu.about.replyTo || "").length === 0 && !CommentTools.isTyped(menu.about.kind)
-            onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
+            applies: menu.reply ? menu.changeable : menu.info.removable === true
+            iconName: "delete"
+            text: I18n.t("action.delete") + "\tDel"
+            onTriggered: { if (menu.reply) annotations.remove(menu.about.id); else annotations.removeSelected(); hub.view.forceActiveFocus() }
         }
+        AtlasMenuSeparator {}
+        AtlasMenu {
+            title: I18n.t("comment.changeTo")
+            applies: menu.isMark && menu.changeable
+            Repeater {
+                model: ["highlight", "underline", "strikeout", "squiggly"]
+                delegate: AtlasMenuItem {
+                    required property string modelData
+                    iconName: CommentTools.kinds[modelData].icon
+                    text: I18n.t(CommentTools.kinds[modelData].key)
+                    choice: true
+                    on: annotations.selectionInfo.kind === modelData
+                    onTriggered: annotations.markSelectedAs(modelData)
+                }
+            }
+        }
+        AtlasMenu {
+            title: I18n.t("comment.align")
+            applies: menu.info.movable > 1 && menu.changeable && !menu.reply
+            Repeater {
+                model: [["left", "align_left"], ["center", "align_center_horizontal"], ["right", "align_right"],
+                        ["top", "align_top"], ["middle", "align_center_vertical"], ["bottom", "align_bottom"]]
+                delegate: AtlasMenuItem {
+                    required property var modelData
+                    iconName: modelData[1]
+                    text: I18n.t("comment.align." + modelData[0])
+                    onTriggered: annotations.alignSelected(modelData[0])
+                }
+            }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { text: I18n.t("comment.distributeAcross"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(false) }
+            AtlasMenuItem { text: I18n.t("comment.distributeDown"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(true) }
+        }
+        AtlasMenu {
+            title: I18n.t("comment.size")
+            applies: menu.info.movable > 1 && menu.changeable && !menu.reply
+            AtlasMenuItem { text: I18n.t("comment.sameWidth"); onTriggered: annotations.matchSelected("width") }
+            AtlasMenuItem { text: I18n.t("comment.sameHeight"); onTriggered: annotations.matchSelected("height") }
+            AtlasMenuItem { text: I18n.t("comment.sameSize"); onTriggered: annotations.matchSelected("both") }
+        }
+        AtlasMenu {
+            title: I18n.t("comment.centerOnPage")
+            applies: menu.info.movable > 0 && menu.changeable && !menu.reply
+            AtlasMenuItem { iconName: "align_center_horizontal"; text: I18n.t("comment.centerAcross"); onTriggered: annotations.alignSelected("center", true) }
+            AtlasMenuItem { iconName: "align_center_vertical"; text: I18n.t("comment.centerDown"); onTriggered: annotations.alignSelected("middle", true) }
+        }
+        AtlasMenuItem {
+            applies: !menu.reply && menu.info.lockable === true
+            iconName: "lock_closed"
+            text: I18n.t("comment.locked")
+            choice: true
+            on: menu.info.locked === true
+            onTriggered: annotations.lockSelected(!on)
+        }
+        AtlasMenuSeparator {}
         AtlasMenuItem {
             text: I18n.t("comment.resetNote")
             applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
@@ -250,15 +325,15 @@ Item {
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {
-            iconName: "options"
-            text: I18n.t("comment.properties")
-            applies: (menu.about.replyTo || "").length === 0
-            onTriggered: { hub.view.selectAnnotation(menu.about.id, true); preferences.rightPanel = "format" }
+            text: I18n.t("comment.setDefault")
+            applies: !menu.reply && !menu.several && CommentTools.kind(menu.about.kind).style.length > 0
+            onTriggered: hub.setAsDefault(menu.about)
         }
         AtlasMenuItem {
-            text: I18n.t("comment.setDefault")
-            applies: (menu.about.replyTo || "").length === 0 && CommentTools.kind(menu.about.kind).style.length > 0
-            onTriggered: { hub.view.selectAnnotation(menu.about.id, false); hub.setAsDefault(menu.about) }
+            iconName: "options"
+            text: I18n.t("comment.properties")
+            applies: !menu.reply
+            onTriggered: preferences.rightPanel = "format"
         }
     }
 }

@@ -46,8 +46,9 @@ class AnnotationDocument : public QObject {
     // Atlas's own whose page may have another number since pages were added or removed.
     Q_PROPERTY(int unplacedCount MEMBER unplaced_ NOTIFY unplacedChanged)
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
-    // What the selection has in common: count, kind and page ("" and -1 when mixed),
-    // color, opacity, width, fill, dash, fontSize, contents, editable, markup. Empty without one.
+    // What the selection has in common: count, kind and page ("" and -1 when mixed), the
+    // keys of its look (AnnotationStyle.h) that all of them have, contents, editable, locked,
+    // markup, movable (how many are not marks on words). Empty without one.
     Q_PROPERTY(QVariantMap selectionInfo READ selectionInfo NOTIFY selectionInfoChanged)
     Q_PROPERTY(bool showAll READ showAll WRITE setShowAll NOTIFY showAllChanged) // for this window only
     Q_PROPERTY(QString author MEMBER author_ NOTIFY authorChanged)
@@ -89,9 +90,19 @@ public:
     Q_INVOKABLE bool removeSelected();
     Q_INVOKABLE bool duplicateSelected();
     Q_INVOKABLE bool copySelected(); // to Atlas's own clipboard, shared by all open books
+    Q_INVOKABLE bool cutSelected();
     Q_INVOKABLE bool paste(int page);
+    Q_INVOKABLE bool pasteInPlace(int page); // exactly where it was, on this page
+    bool pasteAt(int page, annotations::Point centre);
+    Q_INVOKABLE bool selectPage(int page); // every comment on it; false when there is none
+    // how: left, center, right, top, middle, bottom.
+    Q_INVOKABLE bool alignSelected(const QString& how, bool onPage = false);
+    Q_INVOKABLE bool distributeSelected(bool down);
+    Q_INVOKABLE bool matchSelected(const QString& what); // width, height, both: like the one chosen last
+    Q_INVOKABLE bool markSelectedAs(const QString& kind); // highlight, underline, strikeout, squiggly
+    Q_INVOKABLE bool lockSelected(bool locked);
     Q_INVOKABLE static bool canPaste();
-    // color, opacity, width, fill (transparent: none) and dash ("4 4", "": unbroken); what is missing stays.
+    // Any keys of a look but those of typed words (ReaderViewport::styleText); what is missing stays.
     Q_INVOKABLE bool styleSelected(const QVariantMap& changes);
     // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
     Q_INVOKABLE QVariantMap info(const QString& id) const;
@@ -122,13 +133,15 @@ public:
     std::string add(annotations::Annotation annotation);
     // Several new ones as one step. Returns false when they were refused.
     bool addAll(std::vector<annotations::Annotation> annotations);
-    bool setText(const std::string& id, const QString& text, const annotations::Rect& box, float fontSize);
+    bool setText(std::vector<annotations::TextEdit> edits);
+    bool setQuads(const std::string& id, std::vector<annotations::Quad> quads);
     // One more stroke for a drawing made a moment ago; false when it cannot take it.
     bool addStroke(const std::string& id, annotations::Stroke stroke);
     // Moves and resizes the selection while it is dragged. Each call starts from
     // where the drag began; endDrag() keeps the result as one undo step or not.
     void dragBy(double dx, double dy);
     void dragTo(const annotations::Rect& from, const annotations::Rect& to);
+    void dragPoint(std::size_t index, annotations::Point to); // of the only one selected
     void endDrag(bool keep);
     // Words finished during a save are not lost: they are added when it is done.
     // False when there is no save to wait for.
@@ -170,6 +183,7 @@ private:
     void continueSave();
     bool allowed(); // says so when a save is why not
     void resolveAll(std::vector<std::string> ids, bool keepAtlas);
+    bool pasteList(int page, const std::function<annotations::Point(const annotations::Rect&)>& move);
     [[nodiscard]] bool moves(const std::string& id) const;
     void drag(const std::function<annotations::EditResult()>& edit);
 

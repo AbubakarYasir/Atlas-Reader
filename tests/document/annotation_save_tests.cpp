@@ -109,6 +109,13 @@ struct Book final {
         require(editor.load(std::move(stored)).ok, "the stored comments load");
         editor.setClock([] { return std::string{"2026-12-22T08:15:30Z"}; });
     }
+    void unlockAll() {
+        std::vector<std::string> locked;
+        for (const Annotation* a : editor.all(true)) {
+            if (a->locked) locked.push_back(a->id);
+        }
+        if (!locked.empty()) run(editor.setLocked(locked, false));
+    }
     void run(const EditResult& result) {
         require(result.ok, "edit refused: " + result.reason);
         const auto change = editor.unstored();
@@ -206,6 +213,7 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     list.push_back(line);
     Annotation arrow = line;
     arrow.kind = Kind::arrow;
+    arrow.toEnd = LineEnd::openArrow;
     arrow.from = {0.55, 0.72};
     arrow.to = {0.9, 0.65};
     list.push_back(arrow);
@@ -234,6 +242,54 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     broken.to = {0.45, 0.75};
     broken.dash = {3}; // one length: line and gap alike
     list.push_back(broken);
+    Annotation five = basic(Kind::polygon, page, 0x3949ABFF);
+    five.width = 2;
+    five.fill = 0xC5CAE9FF;
+    five.dash = {5, 2};
+    five.strokes = {Stroke{{{0.69, 0.15}, {0.74, 0.19}, {0.72, 0.26}, {0.66, 0.26}, {0.64, 0.19}}, {}}};
+    list.push_back(five);
+    Annotation cloud = basic(Kind::polygon, page, 0xD81B60FF);
+    cloud.cloud = 1;
+    cloud.strokes = {Stroke{{{0.79, 0.16}, {0.93, 0.17}, {0.92, 0.25}, {0.8, 0.24}}, {}}};
+    list.push_back(cloud);
+    Annotation cloudy = basic(Kind::rectangle, page, 0x00897BFF);
+    cloudy.cloud = 2;
+    cloudy.fill = 0xE0F2F1FF;
+    cloudy.rect = {0.66, 0.43, 0.8, 0.48};
+    list.push_back(cloudy);
+    cloudy.kind = Kind::ellipse;
+    cloudy.cloud = 1;
+    cloudy.locked = true;
+    cloudy.rect = {0.83, 0.43, 0.94, 0.48};
+    list.push_back(cloudy);
+    Annotation path = basic(Kind::polyline, page, 0x6D4C41FF);
+    path.width = 2;
+    path.fill = 0xFFFFFFFF;
+    path.fromEnd = LineEnd::circle;
+    path.toEnd = LineEnd::closedArrow;
+    path.strokes = {Stroke{{{0.1, 0.62}, {0.2, 0.58}, {0.3, 0.62}, {0.42, 0.59}}, {}}};
+    list.push_back(path);
+    Annotation callout = boxed; // a box that points at something, with a look of its own
+    callout.rect = {0.7, 0.57, 0.95, 0.62};
+    callout.strokes = {Stroke{{{0.52, 0.63}, pointerStart(callout.rect, {0.52, 0.63})}, {}}};
+    callout.fromEnd = LineEnd::openArrow;
+    callout.frame = 0xE53935FF;
+    callout.fill = 0xFFF8E1FF;
+    callout.text = {"Arial", true, false, true, false, TextAlign::center};
+    callout.contents = "Look here";
+    list.push_back(callout);
+    double top = 0.925;
+    for (const auto& [from, to] : {std::pair{LineEnd::none, LineEnd::butt}, std::pair{LineEnd::reverseOpenArrow, LineEnd::reverseClosedArrow},
+                                   std::pair{LineEnd::square, LineEnd::diamond}, std::pair{LineEnd::slash, LineEnd::openArrow}}) {
+        Annotation ends = basic(Kind::arrow, page, 0x000000FF);
+        ends.fromEnd = from;
+        ends.toEnd = to;
+        ends.fill = 0xFFEB3BFF;
+        ends.from = {0.15, top};
+        ends.to = {0.8, top};
+        top += 0.018;
+        list.push_back(ends);
+    }
     return list;
 }
 
@@ -450,6 +506,7 @@ void checkChanges() {
     // Every one in turn: moved, recoloured, given new words.
     for (std::size_t i = 0; i + 1 < editable.size(); ++i) {
         const std::string ids[] = {editable[i]};
+        book.unlockAll();
         book.run(i % 3 == 0 ? book.editor.translate(ids, 0.01, 0.02)
                  : i % 3 == 1 ? book.editor.setStyle(ids, {0x0B4FAEFFu, 0.5F, {}})
                               : book.editor.setContents(ids[0], "تعديل من أطلس"));
@@ -457,6 +514,7 @@ void checkChanges() {
     deleted = editable.back();
     gone = 1 + book.editor.repliesTo(deleted).size();
     const std::string ids[] = {deleted};
+    book.unlockAll();
     book.run(book.editor.remove(ids));
     Annotation answer = basic(Kind::note, book.editor.find(editable[0])->page, 0xFFB300FF);
     answer.rect = {0.1, 0.1, 0.13, 0.13};
@@ -494,6 +552,7 @@ void checkChanges() {
     for (const Annotation* a : book.editor.all()) {
         if (a->replyTo.empty()) all.push_back(a->id);
     }
+    book.unlockAll();
     book.run(book.editor.remove(all));
     const auto emptied = book.save();
     require(emptied.ok, "Deleting everything is saved: " + emptied.reason.toStdString());
@@ -507,6 +566,7 @@ void checkFailures() {
     Book book{fixture("A020_annotations.pdf")};
     const auto id = book.add(everyKind(0).front());
     const std::string known[] = {book.editor.all().front()->id};
+    book.unlockAll();
     book.run(book.editor.remove(known));
     const auto original = sha(book.pdf);
     const auto stored = book.store->load("doc").stored;
@@ -533,6 +593,7 @@ void checkFailures() {
     }
     if (!unnamed.empty()) {
         const std::string ids[] = {unnamed};
+        late.unlockAll();
         late.run(late.editor.translate(ids, 0.02, 0.02));
     }
     const auto outcome = late.save([](std::string_view step) { return step != "commitComments"; });
@@ -784,6 +845,7 @@ void checkSharedComment() {
     {
         Book book{pdf};
         const std::string ids[] = {onPage(book, 1)};
+        book.unlockAll();
         book.run(book.editor.remove(ids));
         const auto outcome = book.save();
         require(outcome.ok, "Deleting it on the second page is saved: " + outcome.reason.toStdString());
@@ -798,6 +860,36 @@ void checkSharedComment() {
     require(outcome.ok, "Changing it on the second page is saved: " + outcome.reason.toStdString());
     requireAllSaved(book, 2, "Shared, changed");
     require(book.editor.find(first.id)->color == first.color && book.editor.find(second[0])->color == 0x0B4FAEFFu, "Only the second page changes.");
+}
+
+// A highlight that becomes an underline, a line that becomes an arrow: the same
+// comment in the PDF, with its note, and undone there too.
+void checkOtherKind() {
+    Book book{fixture("A001_simple_text.pdf")};
+    std::string mark, line;
+    for (const Annotation& a : everyKind(0)) {
+        const auto id = book.add(a);
+        if (a.kind == Kind::highlight) mark = id;
+        if (a.kind == Kind::line) line = id;
+    }
+    const auto count = book.editor.all().size();
+    require(book.save().ok, "saved");
+    book.open();
+    const std::string marks[] = {mark};
+    const std::string lines[] = {line};
+    Style end;
+    end.toEnd = LineEnd::diamond;
+    book.run(book.editor.setMarkup(marks, Kind::squiggly));
+    book.run(book.editor.setStyle(lines, end));
+    const auto outcome = book.save();
+    require(outcome.ok, "Another kind is saved: " + outcome.reason.toStdString());
+    requireAllSaved(book, count, "Other kinds");
+    require(book.editor.find(mark)->kind == Kind::squiggly && !book.editor.find(mark)->contents.empty()
+                && book.editor.find(line)->kind == Kind::arrow && book.editor.find(line)->toEnd == LineEnd::diamond,
+            "The same comments, of another kind.");
+    const auto now = book.read(book.pdf);
+    require(now.annotations.size() == count && std::ranges::count_if(now.annotations, [](const Annotation& a) { return a.kind == Kind::squiggly; }) == 2,
+            "And so they are in the PDF.");
 }
 
 // A page is put in front by another program while Atlas has work of its own.
@@ -928,6 +1020,7 @@ int main(int argc, char** argv) {
         checkChanges();
         checkFailures();
         checkSharedComment();
+        checkOtherKind();
         checkInsertedPage();
         checkKilledSaves();
         checkCopies();

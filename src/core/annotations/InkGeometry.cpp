@@ -347,6 +347,8 @@ template <typename F> void forEachPoint(Annotation& annotation, F&& f) {
     };
     switch (annotation.kind) {
     case Kind::ink:
+    case Kind::polygon:
+    case Kind::polyline:
         for (Stroke& stroke : annotation.strokes) {
             for (Point& p : stroke.points) f(p);
         }
@@ -373,6 +375,9 @@ template <typename F> void forEachPoint(Annotation& annotation, F&& f) {
     case Kind::ellipse:
     case Kind::other:
         mapRect(annotation.rect);
+        for (Stroke& stroke : annotation.strokes) { // a callout's pointer
+            for (Point& p : stroke.points) f(p);
+        }
         break;
     }
 }
@@ -410,7 +415,8 @@ Stroke simplify(const Stroke& stroke, PageSize page, double tolerance) {
 double distanceTo(const Annotation& annotation, Point at, PageSize page) {
     const Vec p = inPoints(at, page);
     switch (annotation.kind) {
-    case Kind::ink: {
+    case Kind::ink:
+    case Kind::polyline: {
         double best = std::numeric_limits<double>::infinity();
         for (const Stroke& stroke : annotation.strokes) best = std::min(best, distanceToPolyline(p, stroke.points, page));
         return best;
@@ -423,6 +429,13 @@ double distanceTo(const Annotation& annotation, Point at, PageSize page) {
         for (const Quad& quad : annotation.quads) best = std::min(best, distanceToQuadArea(p, at, quad, page));
         return best;
     }
+    case Kind::polygon: {
+        if (annotation.strokes.empty() || annotation.strokes.front().points.empty()) break;
+        const std::vector<Point>& corners = annotation.strokes.front().points;
+        if (annotation.fill != 0 && pointInPolygon(at, corners)) return 0.0;
+        return std::min(distanceToPolyline(p, corners, page),
+                        distanceToSegment(p, inPoints(corners.back(), page), inPoints(corners.front(), page)));
+    }
     case Kind::line:
     case Kind::arrow:
         return distanceToSegment(p, inPoints(annotation.from, page), inPoints(annotation.to, page));
@@ -432,15 +445,20 @@ double distanceTo(const Annotation& annotation, Point at, PageSize page) {
     case Kind::ellipse:
         if (annotation.fill != 0 && insideEllipse(at, annotation.rect)) return 0.0;
         return distanceToEllipse(p, annotation.rect, page);
+    case Kind::freeText: {
+        double best = distanceToRectArea(p, annotation.rect, page);
+        for (const Stroke& stroke : annotation.strokes) best = std::min(best, distanceToPolyline(p, stroke.points, page));
+        return best;
+    }
     case Kind::note:
-    case Kind::freeText:
     case Kind::other: return distanceToRectArea(p, annotation.rect, page);
     }
     return std::numeric_limits<double>::infinity();
 }
 
 bool hits(const Annotation& annotation, Point at, PageSize page, double slop) {
-    return isUsable(page) && distanceTo(annotation, at, page) <= static_cast<double>(annotation.width) / 2.0 + slop;
+    const double reach = annotation.cloud > 0 ? cloudReach(annotation) : 0.0;
+    return isUsable(page) && distanceTo(annotation, at, page) <= static_cast<double>(annotation.width) / 2.0 + reach + slop;
 }
 
 std::optional<std::vector<Stroke>> eraseAlong(const std::vector<Stroke>& strokes, double width,
@@ -486,7 +504,7 @@ bool pointInPolygon(Point at, std::span<const Point> polygon) {
 }
 
 bool insideLasso(const Annotation& annotation, std::span<const Point> lasso) {
-    if (annotation.kind == Kind::ink) {
+    if (annotation.kind == Kind::ink || annotation.kind == Kind::polygon || annotation.kind == Kind::polyline) {
         return std::any_of(annotation.strokes.begin(), annotation.strokes.end(),
                            [&](const Stroke& stroke) { return passesThrough(stroke.points, lasso); });
     }
@@ -502,7 +520,7 @@ bool insideLasso(const Annotation& annotation, std::span<const Point> lasso) {
                                [&](const Point& p) { return pointInPolygon(p, lasso); });
         });
     }
-    const Rect box = bounds(annotation);
+    const Rect box = frameOf(annotation);
     const Point probes[] = {{box.left, box.top}, {box.right, box.top}, {box.right, box.bottom},
                             {box.left, box.bottom}, {(box.left + box.right) / 2, (box.top + box.bottom) / 2}};
     return std::any_of(std::begin(probes), std::end(probes), [&](const Point& p) { return pointInPolygon(p, lasso); });
@@ -511,6 +529,34 @@ bool insideLasso(const Annotation& annotation, std::span<const Point> lasso) {
 bool intersects(const Annotation& annotation, const Rect& area) {
     const Rect box = bounds(annotation);
     return box.left <= area.right && box.right >= area.left && box.top <= area.bottom && box.bottom >= area.top;
+}
+
+double cloudStep(const Annotation& a) noexcept { return 8.0 * a.cloud + 2.0 * a.width; }
+
+// A bump is at most half as long again as the usual one, and 0.45 of its length high.
+double cloudReach(const Annotation& a) noexcept { return a.cloud > 0 ? 0.675 * cloudStep(a) + a.width / 2.0 : 0.0; }
+
+double lineEndSize(double width) noexcept { return 5.0 + width * 3.0; }
+
+std::vector<Point> gripsOf(const Annotation& a) {
+    if (a.kind == Kind::line || a.kind == Kind::arrow) return {a.from, a.to};
+    if (a.strokes.empty() || a.strokes.front().points.empty()) return {};
+    if (a.kind == Kind::polygon || a.kind == Kind::polyline) return a.strokes.front().points;
+    if (isCallout(a)) return {a.strokes.front().points.front()};
+    return {};
+}
+
+bool moveGrip(Annotation& a, std::size_t index, Point to) {
+    if (index >= gripsOf(a).size()) return false;
+    if (a.kind == Kind::line || a.kind == Kind::arrow) (index == 0 ? a.from : a.to) = to;
+    else if (isCallout(a)) a.strokes.front() = Stroke{{to, pointerStart(a.rect, to)}, {}};
+    else a.strokes.front().points[index] = to;
+    return true;
+}
+
+void moveBox(Annotation& callout, const Rect& box) {
+    callout.rect = box;
+    static_cast<void>(moveGrip(callout, 0, callout.strokes.front().points.front()));
 }
 
 Point limitMove(const Rect& box, double dx, double dy) {

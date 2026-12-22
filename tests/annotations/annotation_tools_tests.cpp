@@ -240,7 +240,7 @@ void checkText() {
             "Long words make the box taller, never wider.");
     require(r.notes->info(boxed).value(QStringLiteral("kind")).toString() == QStringLiteral("textbox"), "Shown as a text box.");
     const double tall = framed->rect.height();
-    require(r.view->retype(boxed, QStringLiteral("short"), 0) && r.notes->editor().find(boxed.toStdString())->rect.height() == tall,
+    require(r.view->retype(boxed, QStringLiteral("short")) && r.notes->editor().find(boxed.toStdString())->rect.height() == tall,
             "Fewer words leave the box as it is.");
     require(!isTextBox(*r.notes->editor().find(typed.toStdString())), "The typewriter draws no box.");
     require(r.view->addTextbox(0, drawn, QStringLiteral("  "), 12).isEmpty(), "Empty words leave nothing.");
@@ -250,6 +250,115 @@ void checkText() {
     r.view->setTool(View::NoteTool);
     r.drag({r.at(0.5, 0.7)}); // the first click already places the note
     require(!asked.isEmpty() && r.notes->editor().find(asked.toStdString())->kind == Kind::note, "A note opens for writing.");
+}
+
+void checkCorners() {
+    Reader r{writeBook};
+    const auto last = [&] { return r.notes->editor().find(r.notes->selected().front()); };
+    r.view->setProperty("keepTool", true);
+    r.pen(View::PolygonTool, Qt::red, 4);
+    r.drag({r.at(0.2, 0.3)});
+    r.drag({r.at(0.5, 0.3)});
+    require(r.notes->count() == 0 && r.view->drawing(), "Nothing is added between the clicks.");
+    require(near(r.pixel(r.at(0.35, 0.3)), Qt::red, 60), "The first side shows at once.");
+    r.drag({r.at(0.5, 0.5)});
+    r.drag({r.at(0.9, 0.9)});
+    require(r.view->undoCorner(), "A corner clicked by mistake is taken back.");
+    r.drag({r.at(0.202, 0.302)}); // on the first corner
+    require(r.notes->count() == 1 && last()->kind == Kind::polygon && last()->strokes[0].points.size() == 3 && !r.view->drawing(),
+            "A click on the first corner closes the shape.");
+    require(near(r.pixel(r.at(0.35, 0.4)), Qt::red, 60), "The last side is drawn too.");
+    require(r.view->tool() == View::PolygonTool && !r.view->undoCorner(), "The tool stays, with nothing begun.");
+
+    // Enter finishes, Escape drops, and a cloud has bumps from the start.
+    r.notes->clearSelection();
+    r.view->setTool(View::CloudTool);
+    for (const auto& p : {r.at(0.2, 0.6), r.at(0.5, 0.6), r.at(0.5, 0.8), r.at(0.2, 0.8)}) r.drag({p});
+    r.key(Qt::Key_Return);
+    require(r.notes->count() == 2 && last()->cloud > 0 && last()->strokes[0].points.size() == 4, "Enter closes a cloud.");
+    r.notes->clearSelection();
+    r.view->setTool(View::PolylineTool);
+    r.drag({r.at(0.6, 0.6)});
+    r.drag({r.at(0.9, 0.6)});
+    r.key(Qt::Key_Escape);
+    require(r.notes->count() == 2 && !r.view->drawing(), "Escape drops the shape.");
+    r.drag({r.at(0.6, 0.6)});
+    r.drag({r.at(0.9, 0.6)});
+    r.drag({r.at(0.9, 0.8)});
+    // As Windows sends it: the second press comes with the double click.
+    r.mouse(QEvent::MouseButtonPress, r.at(0.9, 0.8));
+    r.mouse(QEvent::MouseButtonDblClick, r.at(0.9, 0.8));
+    r.mouse(QEvent::MouseButtonRelease, r.at(0.9, 0.8));
+    require(r.notes->count() == 3 && last()->kind == Kind::polyline && last()->strokes[0].points.size() == 3, "A double click ends a polyline.");
+    require(!r.view->drawing(), "And begins no other.");
+}
+
+void checkGrips() {
+    Reader r{writeBook};
+    const auto window = [&](const QVariant& grip) { return grip.toPointF() + r.view->position(); };
+    r.view->setProperty("keepTool", false);
+    r.pen(View::LineTool, Qt::red, 3);
+    r.drag({r.at(0.2, 0.5), r.at(0.6, 0.5)});
+    const std::string line = r.notes->selected().front();
+    require(r.view->selectionGrips().size() == 2 && !r.view->selectionResizable(), "A line is changed by its ends.");
+    r.drag({window(r.view->selectionGrips()[1]), r.at(0.7, 0.7)});
+    const Annotation* changed = r.notes->editor().find(line);
+    require(std::abs(changed->to.x - 0.7) < 0.01 && std::abs(changed->to.y - 0.7) < 0.01 && std::abs(changed->from.x - 0.2) < 0.01, "One end follows the mouse.");
+    require(r.notes->undo() && std::abs(r.notes->editor().find(line)->to.y - 0.5) < 0.01, "One step.");
+    r.drag({r.at(0.4, 0.5), r.at(0.4, 0.6)});
+    require(std::abs(r.notes->editor().find(line)->from.y - 0.6) < 0.01, "By its middle the whole line moves.");
+
+    // A callout: from what it points at to its words.
+    r.notes->clearSelection();
+    int page = -1;
+    QRectF box;
+    QPointF tip;
+    QObject::connect(r.view, &View::calloutRequested, r.view, [&](int on, const QRectF& where, const QPointF& at) { page = on; box = where; tip = at; });
+    r.pen(View::CalloutTool, Qt::black, 1);
+    r.drag({r.at(0.2, 0.8), r.at(0.5, 0.75)});
+    require(page == 0 && std::abs(tip.x() - 0.2) < 0.01 && box.left() > 0.45 && r.notes->count() == 1, "It asks for its words first.");
+    const std::string callout = r.view->addCallout(page, box, tip, QStringLiteral("یہ دیکھیں"), 14).toStdString();
+    require(!callout.empty() && isCallout(*r.notes->editor().find(callout)) && r.view->selectionGrips().size() == 1, "On the page, with a grip at its tip.");
+    const Rect before = r.notes->editor().find(callout)->rect;
+    r.drag({window(r.view->selectionGrips()[0]), r.at(0.3, 0.95)});
+    require(std::abs(r.notes->editor().find(callout)->strokes[0].points[0].y - 0.95) < 0.01 && r.notes->editor().find(callout)->rect == before,
+            "The tip moves, the box stays.");
+    require(r.view->styleText({{QStringLiteral("bold"), true}, {QStringLiteral("fontSize"), 30}}), "Its words get another look.");
+    require(r.notes->editor().find(callout)->text.bold && r.notes->editor().find(callout)->rect.height() > before.height(), "And the box fits them.");
+
+    // Shift: straight, in steps of 15 degrees.
+    r.notes->clearSelection();
+    r.pen(View::MarkerTool, QColor{255, 224, 0}, 10, 0.5);
+    r.drag({r.at(0.2, 0.3), r.at(0.8, 0.31)}, Qt::ShiftModifier);
+    const Annotation* marker = r.notes->editor().all().back();
+    require(marker->kind == Kind::ink && marker->strokes[0].points.size() == 2
+                && std::abs(marker->strokes[0].points[0].y - marker->strokes[0].points[1].y) < 0.0001,
+            "The highlighter draws a level line.");
+}
+
+// The wrong words were marked: the ends of the mark are dragged, its note is kept.
+void checkOtherWords() {
+    Reader r{writeBook};
+    waitFor([&] { return r.view->property("textReady").toBool(); }, "the text");
+    r.view->setProperty("keepTool", false);
+    r.pen(View::HighlightTool, QColor{255, 224, 0}, 1, 0.5);
+    r.drag({r.at(0.12, 0.095), r.at(0.3, 0.095)});
+    waitFor([&] { return r.notes->count() == 1; }, "a mark");
+    const std::string id = r.notes->editor().all().front()->id;
+    require(r.notes->setContents(QString::fromStdString(id), QStringLiteral("my note")), "Its note.");
+    r.view->selectAnnotation(QString::fromStdString(id), false);
+    const double width = bounds(*r.notes->editor().find(id)).width();
+    const auto grip = [&](int which) { return r.view->selectionGrips()[which].toPointF() + r.view->position(); };
+    require(r.view->selectionGrips().size() == 2 && r.view->selectionOutlines().size() == 1, "A grip at each end, and a line round its words.");
+    r.drag({grip(1), r.at(0.6, 0.095)});
+    waitFor([&] { return bounds(*r.notes->editor().find(id)).width() > width * 1.5; }, "the longer mark");
+    const Annotation* longer = r.notes->editor().find(id);
+    require(r.notes->count() == 1 && longer->contents == "my note" && longer->kind == Kind::highlight, "The same mark, with its note.");
+    require(r.view->selectedText().isEmpty() && r.notes->selection().size() == 1, "The mark stays chosen, no words are.");
+    const double left = bounds(*longer).left;
+    r.drag({grip(0), r.at(0.4, 0.095)});
+    waitFor([&] { return bounds(*r.notes->editor().find(id)).left > left + 0.1; }, "the later beginning");
+    require(r.notes->undo() && std::abs(bounds(*r.notes->editor().find(id)).left - left) < 0.001, "One step each.");
 }
 
 void checkTurnedAndZoomed() {
@@ -388,7 +497,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting},
-        {"text", checkText}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

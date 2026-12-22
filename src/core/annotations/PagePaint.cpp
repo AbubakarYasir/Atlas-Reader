@@ -20,7 +20,8 @@ Rect paintedArea(const Annotation& a, PageSize size) {
         }
         reach += tallest / 4;
     } else {
-        reach += a.kind == Kind::arrow ? 6.0 + a.width * 4.0 : a.width / 2.0;
+        reach += hasEnds(a.kind) || isCallout(a) ? 1.0 + lineEndSize(a.width) + a.width : a.width / 2.0;
+        reach += cloudReach(a);
     }
     r.left -= reach / size.width;
     r.right += reach / size.width;

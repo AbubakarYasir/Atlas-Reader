@@ -96,8 +96,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(atlas::app::AnnotationDocument* annotations READ annotations WRITE setAnnotations NOTIFY annotationsChanged)
     Q_PROPERTY(QColor inkColor MEMBER inkColor_ WRITE setInkColor NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal inkWidth MEMBER inkWidth_ WRITE setInkWidth NOTIFY inkStyleChanged) // points
-    Q_PROPERTY(QColor inkFill MEMBER inkFill_ NOTIFY inkStyleChanged) // shapes; transparent: none
-    Q_PROPERTY(QString inkDash MEMBER inkDash_ NOTIFY inkStyleChanged) // lines and shapes; "4 4", empty: unbroken
+    // The rest of the tool's look: the keys of AnnotationStyle.h, as far as the tool has them.
+    Q_PROPERTY(QVariantMap inkStyle MEMBER inkStyle_ NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal inkOpacity MEMBER inkOpacity_ NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal eraserSize MEMBER eraserSize_ WRITE setEraserSize NOTIFY inkStyleChanged) // points across
     Q_PROPERTY(bool eraserPartial MEMBER eraserPartial_ NOTIFY inkStyleChanged)
@@ -110,6 +110,8 @@ class ReaderViewport : public QQuickItem {
     // The selected annotations' frame in item coordinates; empty when none is in view.
     Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
     Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
+    Q_PROPERTY(QVariantList selectionOutlines READ selectionOutlines NOTIFY selectionFrameChanged) // rectangles in the view
+    Q_PROPERTY(QVariantList selectionGrips READ selectionGrips NOTIFY selectionFrameChanged) // points in the view
     Q_PROPERTY(QRectF textSelectionFrame READ textSelectionFrame NOTIFY selectionFrameChanged) // the selected text
     Q_PROPERTY(bool selectingText READ selectingText NOTIFY drawingChanged) // the text drag is still going on
     Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
@@ -208,6 +210,10 @@ public:
         NoteTool = 18,
         TypewriterTool = 19,
         TextboxTool = 20,
+        PolygonTool = 21, // these three: one click for every corner
+        PolylineTool = 22,
+        CloudTool = 23,
+        CalloutTool = 24, // from what it points at to where the words go
     };
     Q_ENUM(Tool)
 
@@ -233,6 +239,11 @@ public:
     void setEraserSize(qreal size);
     [[nodiscard]] QRectF selectionFrame() const;
     [[nodiscard]] bool selectionResizable() const;
+    // What is drawn round the selected ones: each line of a mark on words, each one of several.
+    [[nodiscard]] QVariantList selectionOutlines() const;
+    // The points of the one selected that can be moved by themselves: a line's ends, a
+    // polygon's corners, a callout's tip, the ends of a mark on words.
+    [[nodiscard]] QVariantList selectionGrips() const;
     [[nodiscard]] QRectF textSelectionFrame() const;
     [[nodiscard]] bool selectingText() const { return selectingText_; }
     // Where an annotation is in the view, whether it is selected or not; empty when its page is not shown.
@@ -248,8 +259,14 @@ public:
     Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
     // Words inside a box drawn with the tool's line. The box grows down when they need more room.
     Q_INVOKABLE QString addTextbox(int page, const QRectF& box, const QString& text, qreal fontSize);
-    // New words, size or both for typed text, with its box made to fit again.
-    Q_INVOKABLE bool retype(const QString& id, const QString& text, qreal fontSize);
+    // The same with a pointer to `tip` (page fractions).
+    Q_INVOKABLE QString addCallout(int page, const QRectF& box, const QPointF& tip, const QString& text, qreal fontSize);
+    // New words for typed text, with its box made to fit again.
+    Q_INVOKABLE bool retype(const QString& id, const QString& text, const QVariantMap& look = {});
+    // fontSize, family, bold, italic, underline, strikeout, align of all selected typed text; one step.
+    Q_INVOKABLE bool styleText(const QVariantMap& changes);
+    Q_INVOKABLE bool undoCorner(); // takes back the last corner clicked; false when none is being drawn
+    Q_INVOKABLE bool pasteAt(qreal x, qreal y); // comments, with their middle at a place in the view
     // Where a point of a page (fractions) is in the view, and the size of a page point there.
     Q_INVOKABLE QRectF placeOf(int page, const QRectF& box) const; // of a part of the page, as shown now
     // The words under text marks, by annotation ID; answered once by markedTextReady.
@@ -353,6 +370,7 @@ signals:
     void markedTextReady(const QVariantMap& texts);
     void typingRequested(int page, qreal fx, qreal fy, qreal x, qreal y);
     void textboxRequested(int page, const QRectF& box); // page fractions
+    void calloutRequested(int page, const QRectF& box, const QPointF& tip);
     void annotationMenuRequested(const QString& id, qreal x, qreal y);
 
 protected:
@@ -373,7 +391,7 @@ protected:
     void itemChange(ItemChange change, const ItemChangeData& value) override;
 
 private:
-    enum class Gesture : std::uint8_t { none, stroke, erase, lasso, frame, shape, move, resize, pan };
+    enum class Gesture : std::uint8_t { none, stroke, erase, lasso, frame, shape, corners, move, resize, grip, remark, pan };
     struct InkRaster final {
         QSize pixels;
         QImage base;                                               // the page under Atlas's drawing
@@ -402,13 +420,24 @@ private:
     void setGesture(Gesture gesture);
     void addPoint(QPointF itemPos, qreal pressure, bool lifting = false);
     [[nodiscard]] atlas::annotations::Rect boxFor(std::size_t page, atlas::annotations::Rect box, const QString& text, double fontSize,
-                                                  double inset) const;
+                                                  double inset, const atlas::annotations::TextLook& look) const;
     [[nodiscard]] atlas::annotations::Rect textBox(std::size_t page, atlas::annotations::Point corner, const QString& text,
-                                                   double fontSize) const;
+                                                   double fontSize, const atlas::annotations::TextLook& look) const;
     void finishStroke();
     void finishShape();
     void finishSelecting(bool byLasso);
     void updateShape(QPointF itemPos, Qt::KeyboardModifiers modifiers);
+    void addCorner(QPointF itemPos, Qt::KeyboardModifiers modifiers);
+    void updateCorners(QPointF itemPos, Qt::KeyboardModifiers modifiers); // the next corner follows the pointer
+    void finishCorners();
+    [[nodiscard]] atlas::annotations::Point cornerFor(QPointF itemPos, Qt::KeyboardModifiers modifiers) const;
+    [[nodiscard]] QPointF itemPoint(std::size_t page, atlas::annotations::Point at) const;
+    [[nodiscard]] const atlas::annotations::Annotation* onlySelected() const;
+    [[nodiscard]] int gripAt(QPointF itemPos) const;
+    void remarkTo(QPointF itemPos);
+    void remarkWhenSelected();
+    [[nodiscard]] atlas::annotations::TextEdit fitted(const atlas::annotations::Annotation& typed, const QString& text, double fontSize,
+                                                      const atlas::annotations::TextLook& look) const;
     [[nodiscard]] atlas::annotations::Annotation styled(atlas::annotations::Kind kind, std::size_t page) const;
     [[nodiscard]] std::optional<atlas::annotations::Rect> selectionBounds(int* page = nullptr) const;
     [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, or -1
@@ -548,7 +577,7 @@ private:
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
-    int hoverKind_{-1}; // 0-7 a handle, 8 an annotation, -1 neither
+    int hoverKind_{-1}; // 0-7 a handle, 8 an annotation, 9 a grip, -1 none of them
     QPointF pressPos_;
     QPointF pressScroll_;
     std::optional<std::size_t> pressPage_;
@@ -595,8 +624,7 @@ private:
     Gesture gesture_{Gesture::none};
     QColor inkColor_{229, 72, 77};
     qreal inkWidth_{1.5};
-    QColor inkFill_{Qt::transparent};
-    QString inkDash_;
+    QVariantMap inkStyle_;
     qreal inkOpacity_{1.0};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};
@@ -615,6 +643,10 @@ private:
     atlas::annotations::Rect gestureFrom_{};
     int gestureHandle_{-1};
     std::vector<atlas::annotations::Point> lasso_;
+    std::vector<atlas::annotations::Point> corners_; // of the shape being clicked together
+    std::string remarking_;  // the mark whose words are being chosen anew
+    std::optional<std::size_t> straightFrom_; // Shift: the stroke is straight from this point on
+    bool remarkPending_{};   // the drag is over and waits for the text under it
     std::string lastDrawing_; // the next stroke may join it
     QElapsedTimer sinceStroke_;
     qreal pen_{-1};           // pressure of the pen that is down, or -1

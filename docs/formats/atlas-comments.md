@@ -23,7 +23,7 @@ A comment:
 | Member | When | Meaning |
 |---|---|---|
 | `id` | always | Atlas ID. Unique in the file. |
-| `kind` | always | `ink`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `freeText`, `line`, `arrow`, `rectangle`, `ellipse` or `other`. |
+| `kind` | always | `ink`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `freeText`, `line`, `arrow`, `polyline`, `rectangle`, `ellipse`, `polygon` or `other`. What each can do: [annotation-types.md](annotation-types.md). |
 | `page` | always | Page index from 0. |
 | `color` | always | `#rrggbb`. |
 | `opacity` | always | 0 to 1. |
@@ -33,12 +33,19 @@ A comment:
 | `author`, `created`, `modified` | when known | Times are ISO 8601. |
 | `quads` | text marks | One `[topLeft, topRight, bottomRight, bottomLeft]` for each line of text. |
 | `strokes` | ink | `{points, pressure}`. `pressure` has one value from 0 to 1 for each point, and is there only when a pen gave it. |
-| `from`, `to` | line, arrow | The two ends. An arrow points at `to`. |
+| `from`, `to` | line, arrow | The two ends. |
+| `points` | polygon, polyline | The corners in order. A polygon goes back to the first. |
+| `fromEnd`, `toEnd` | line, arrow, polyline | What is drawn at each end: `none`, `openArrow`, `closedArrow`, `reverseOpenArrow`, `reverseClosedArrow`, `butt`, `circle`, `square`, `diamond` or `slash`. A callout has `fromEnd` only, at the tip of its pointer. |
 | `rect` | the other kinds | `[left, top, right, bottom]`. |
 | `width` | ink, lines, shapes | Line width in points. |
-| `fill` | rectangles and ellipses with one | The colour inside, `#rrggbb`. |
+| `fill` | shapes, line ends and typed text with one | The colour inside, `#rrggbb`. |
+| `cloud` | rectangle, ellipse, polygon | How large the bumps of a cloudy border are: `1` or `2`. |
 | `dash` | broken lines | Lengths of line and gap in points, repeated along the line. |
 | `fontSize` | typed text | In points. |
+| `textLook` | typed text with a look of its own | Words with a space between them: `bold`, `italic`, `underline`, `strikeout`, `align=left`, `align=center` or `align=right`, and last `font=` with the name of the font. |
+| `frame` | text boxes and callouts | Colour of the border when it is not the colour of the words, `#rrggbb`. |
+| `pointer` | callouts | Two or three points, from the tip to the box. |
+| `locked` | locked comments | `true`. |
 
 A point is `[x, y]`. All places are fractions of the crop box of the page as a reader shows it, with the PDF's own `/Rotate` applied and no turning in the view: `0,0` is the top left and `1,1` the bottom right.
 

@@ -75,8 +75,9 @@ Rectangle {
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
         else if (action === "filter") commentsPanel.openFilter()
         else if (action === "reply") commentsPanel.reply(first)
-        else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeAt(0, 0.4, 0.3) }
-        else if (action === "textbox") { view.tool = ReaderViewport.TextboxTool; overlay.typeInBox(0, Qt.rect(0.3, 0.3, 0.3, 0.08)) }
+        else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeNew("typewriter", 0, Qt.rect(0.4, 0.3, 0, 0), Qt.point(0, 0)) }
+        else if (action === "textbox") { view.tool = ReaderViewport.TextboxTool; overlay.typeNew("textbox", 0, Qt.rect(0.3, 0.3, 0.3, 0.08), Qt.point(0, 0)) }
+        else if (action === "callout") { view.tool = ReaderViewport.CalloutTool; overlay.typeNew("callout", 0, Qt.rect(0.5, 0.3, 0.3, 0.08), Qt.point(0.25, 0.42)) }
         else if (action.indexOf("tool:") === 0) { view.tool = parseInt(action.slice(5)); preferences.rightPanel = "format" }
     }
     Popup {
@@ -835,7 +836,7 @@ Rectangle {
                     annotations: hub.annotations
                     onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
                     onMarkRequested: (tool) => hub.mark(tool)
-                    onTyped: (page, box, framed, text, points) => hub.addTyped(page, box, framed, text, points)
+                    onTyped: (tool, page, box, tip, text, points) => hub.addTyped(tool, page, box, tip, text, points)
                     onCopyTextRequested: hub.copyMarkedText(hub.annotations.selection[0])
                     onFormatRequested: preferences.rightPanel = "format"
                 }
@@ -1494,10 +1495,20 @@ Rectangle {
             applies: hub.annotations.canEdit && pageMenu.canPaste
             iconName: "clipboard"
             text: I18n.t("comment.paste") + "\tCtrl+V"
-            onTriggered: hub.annotations.paste(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
+            onTriggered: view.pasteAt(pageMenu.at.x, pageMenu.at.y)
+        }
+        AtlasMenuItem {
+            applies: hub.annotations.canEdit && pageMenu.canPaste
+            text: I18n.t("comment.pasteInPlace") + "\tCtrl+Shift+V"
+            onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
         }
         AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
         AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAllOnPage() }
+        AtlasMenuItem {
+            applies: !pageMenu.marked && hub.comments.total > 0
+            text: I18n.t("comments.selectPage")
+            onTriggered: { hub.annotations.selectPage(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1); view.forceActiveFocus() }
+        }
         AtlasMenuSeparator {}
         Repeater {
             model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))

@@ -1,8 +1,8 @@
 #include "app/annotations/AnnotationPainter.h"
 
-#include <QFont>
 #include <QGlyphRun>
 #include <QLineF>
+#include <QPainterPathStroker>
 #include <QPen>
 #include <QRawFont>
 #include <QTextLayout>
@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace atlas::app {
 
@@ -35,6 +36,129 @@ QColor fillOf(const Annotation& a) {
                  static_cast<int>(a.fill >> 8 & 0xFFu)};
     color.setAlphaF(a.opacity);
     return color;
+}
+
+QColor frameOfBox(const Annotation& a) {
+    if (a.frame == 0) return colorOf(a);
+    QColor color{static_cast<int>(a.frame >> 24 & 0xFFu), static_cast<int>(a.frame >> 16 & 0xFFu),
+                 static_cast<int>(a.frame >> 8 & 0xFFu)};
+    color.setAlphaF(a.opacity);
+    return color;
+}
+
+QPainterPath through(const std::vector<QPointF>& points, bool closed) {
+    QPainterPath path;
+    if (points.empty()) return path;
+    path.moveTo(points.front());
+    for (std::size_t i = 1; i < points.size(); ++i) path.lineTo(points[i]);
+    if (closed) path.closeSubpath();
+    return path;
+}
+
+// What stands at a line's end `at`, coming from `before`. Adds to `lines` what is drawn
+// with the line and to `areas` what can be filled. Returns where the line itself stops.
+QPointF addEnd(QPainterPath& lines, QPainterPath& areas, LineEnd end, QPointF at, QPointF before, double width) {
+    const QPointF away = before - at;
+    const double length = std::hypot(away.x(), away.y());
+    if (end == LineEnd::none || length < 1e-6) return at;
+    const QPointF back = away / length; // from the end into the line
+    const QPointF side{-back.y(), back.x()};
+    const double size = lineEndSize(width);
+    const auto from = [&](double inward, double aside) { return at + back * inward + side * aside; };
+    const auto inside = [&](double inward) { return at + back * std::min(inward, length); };
+    const double deep = size * 0.8660; // wings at 30 degrees
+    const double half = size * 0.5;
+    const auto closed = [&](const std::vector<QPointF>& points) {
+        const QPainterPath path = through(points, true);
+        lines.addPath(path);
+        areas.addPath(path);
+    };
+    switch (end) {
+    case LineEnd::openArrow: lines.addPath(through({from(deep, half), at, from(deep, -half)}, false)); return at;
+    case LineEnd::reverseOpenArrow: lines.addPath(through({from(-deep, half), at, from(-deep, -half)}, false)); return at;
+    case LineEnd::closedArrow: closed({from(deep, half), at, from(deep, -half)}); return inside(deep);
+    case LineEnd::reverseClosedArrow: closed({from(-deep, half), at, from(-deep, -half)}); return at;
+    case LineEnd::butt: lines.addPath(through({from(0, half), from(0, -half)}, false)); return at;
+    case LineEnd::slash: lines.addPath(through({from(-deep / 2, half / 2 + size * 0.183), from(deep / 2, -half / 2 - size * 0.183)}, false)); return at;
+    case LineEnd::square: closed({from(half, half), from(half, -half), from(-half, -half), from(-half, half)}); return inside(half);
+    case LineEnd::diamond: closed({from(half, 0), from(0, -half), from(-half, 0), from(0, half)}); return inside(half);
+    case LineEnd::circle: {
+        QPainterPath path;
+        path.addEllipse(at, half, half);
+        lines.addPath(path);
+        areas.addPath(path);
+        return inside(half);
+    }
+    case LineEnd::none: break;
+    }
+    return at;
+}
+
+// A line through the points with its two ends.
+void addLine(std::vector<PaintedShape>& shapes, const Annotation& a, std::vector<QPointF> points, const QColor& color, LineEnd fromEnd,
+             LineEnd toEnd) {
+    if (points.size() < 2) return;
+    QPainterPath ends;
+    QPainterPath areas;
+    const QPointF first = addEnd(ends, areas, fromEnd, points.front(), points[1], a.width);
+    const QPointF last = addEnd(ends, areas, toEnd, points.back(), points[points.size() - 2], a.width);
+    points.front() = first;
+    points.back() = last;
+    if (a.fill != 0 && !areas.isEmpty()) shapes.push_back({areas, fillOf(a)});
+    QPainterPath path = through(points, false);
+    if (a.dash.empty()) path.addPath(ends); // one shape: where they meet, a see-through line is not darker
+    else if (!ends.isEmpty()) shapes.push_back({ends, color, a.width, Qt::RoundCap, Qt::RoundJoin}); // never broken
+    // Round caps would close the gaps of a thick line.
+    shapes.push_back({path, color, a.width, a.dash.empty() ? Qt::RoundCap : Qt::FlatCap, Qt::RoundJoin, a.dash});
+}
+
+// Bumps along a closed outline, outwards.
+QPainterPath cloudAlong(std::vector<QPointF> corners, double step) {
+    double area = 0;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const QPointF p = corners[i];
+        const QPointF q = corners[(i + 1) % corners.size()];
+        area += p.x() * q.y() - q.x() * p.y();
+    }
+    if (area < 0) std::ranges::reverse(corners); // now clockwise as shown, so left of the way is out
+    QPainterPath path;
+    path.moveTo(corners.front());
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const QPointF from = corners[i];
+        const QPointF way = corners[(i + 1) % corners.size()] - from;
+        const double length = std::hypot(way.x(), way.y());
+        if (length < 1e-6) continue;
+        const int bumps = std::max(1, static_cast<int>(std::lround(length / step)));
+        const QPointF one = way / bumps;
+        const QPointF out = QPointF{one.y(), -one.x()} * 0.6; // reaches 0.45 of its length
+        for (int n = 0; n < bumps; ++n) {
+            const QPointF start = from + one * n;
+            path.cubicTo(start - one * 0.1 + out, start + one * 1.1 + out, start + one);
+        }
+    }
+    path.closeSubpath();
+    return path;
+}
+
+std::vector<QPointF> ellipseCorners(const QRectF& r, double step) {
+    // Close points first, then every so far along them, so the bumps are equally long.
+    constexpr int fine = 720;
+    std::vector<QPointF> close;
+    std::vector<double> along{0};
+    for (int i = 0; i <= fine; ++i) {
+        const double angle = 2 * std::numbers::pi * i / fine;
+        close.push_back(r.center() + QPointF{std::cos(angle) * r.width() / 2, std::sin(angle) * r.height() / 2});
+        if (i > 0) along.push_back(along.back() + QLineF{close[static_cast<std::size_t>(i) - 1], close.back()}.length());
+    }
+    const int bumps = std::max(4, static_cast<int>(std::lround(along.back() / step)));
+    std::vector<QPointF> corners;
+    std::size_t at = 0;
+    for (int n = 0; n < bumps; ++n) {
+        const double wanted = along.back() * n / bumps;
+        while (at + 1 < along.size() && along[at] < wanted) ++at;
+        corners.push_back(close[at]);
+    }
+    return corners;
 }
 
 float widthAt(float pressure) { return 0.35f + 0.9f * pressure; } // a light touch still leaves a line
@@ -105,17 +229,31 @@ constexpr double textUnit = 20.0;
 // In its box, however long it is, letters as shapes: the saved PDF needs no font.
 void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColor& color, PageSize page) {
     const QRectF frame = rectOf(a.rect, page);
+    if (a.fill != 0) {
+        QPainterPath paper;
+        paper.addRect(frame);
+        shapes.push_back({paper, fillOf(a)});
+    }
+    if (isCallout(a)) {
+        std::vector<QPointF> pointer;
+        for (const Point& p : a.strokes.front().points) pointer.push_back(pt(p, page));
+        Annotation plain = a; // the box's fill is not the arrow head's
+        plain.fill = 0;
+        plain.dash.clear();
+        addLine(shapes, plain, std::move(pointer), frameOfBox(a), a.fromEnd, LineEnd::none);
+    }
     if (isTextBox(a)) {
         const double half = std::min<double>(a.width, std::min(frame.width(), frame.height())) / 2; // the line stays inside
         QPainterPath box;
         box.addRect(frame.adjusted(half, half, -half, -half));
-        shapes.push_back({box, color, a.width, Qt::SquareCap, Qt::MiterJoin});
+        shapes.push_back({box, frameOfBox(a), a.width, a.dash.empty() ? Qt::SquareCap : Qt::FlatCap, Qt::MiterJoin, a.dash});
     }
     const double inset = std::min(textInset(a), frame.width() / 4);
     const QRectF r = frame.adjusted(inset, inset, -inset, -inset);
     QPainterPath letters;
     letters.setFillRule(Qt::WindingFill);
-    QFont font{QStringLiteral("Segoe UI")};
+    QPainterPath rules; // under and through the words
+    QFont font = fontOf(a.text);
     font.setPixelSize(std::max(1, static_cast<int>(std::lround(a.fontSize * textUnit))));
     font.setHintingPreference(QFont::PreferNoHinting);
     double y = 0;
@@ -123,7 +261,7 @@ void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
     for (const QString& paragraph : paragraphs) {
         QTextLayout layout{paragraph, font};
         const bool rightToLeft = paragraph.isRightToLeft();
-        QTextOption option{rightToLeft ? Qt::AlignRight : Qt::AlignLeft};
+        QTextOption option{alignmentOf(a.text.align, rightToLeft)};
         option.setTextDirection(rightToLeft ? Qt::RightToLeft : Qt::LeftToRight);
         option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
         layout.setTextOption(option);
@@ -131,6 +269,11 @@ void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
         for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
             line.setLineWidth(r.width() * textUnit);
             line.setPosition({0, y});
+            const QRectF words = line.naturalTextRect();
+            const double base = y + line.ascent();
+            const double thick = a.fontSize * textUnit / 16;
+            if (a.text.underline && words.width() > 0) rules.addRect(words.left(), base + 1.5 * thick, words.width(), thick);
+            if (a.text.strikeout && words.width() > 0) rules.addRect(words.left(), base - a.fontSize * textUnit * 0.27, words.width(), thick);
             y += line.height();
         }
         layout.endLayout();
@@ -141,7 +284,13 @@ void addText(std::vector<PaintedShape>& shapes, const Annotation& a, const QColo
             for (qsizetype i = 0; i < glyphs.size(); ++i) letters.addPath(face.pathForGlyph(glyphs[i]).translated(places[i]));
         }
     }
-    shapes.push_back({(QTransform::fromScale(1 / textUnit, 1 / textUnit) * QTransform::fromTranslate(r.left(), r.top())).map(letters), color});
+    const QTransform place = QTransform::fromScale(1 / textUnit, 1 / textUnit) * QTransform::fromTranslate(r.left(), r.top());
+    for (const QPainterPath& part : {letters, rules}) {
+        if (part.isEmpty()) continue;
+        PaintedShape shape{place.map(part), color};
+        shape.words = true;
+        shapes.push_back(std::move(shape));
+    }
 }
 
 } // namespace
@@ -213,6 +362,24 @@ QPainterPath pressureOutline(const Stroke& stroke, double width, PageSize page) 
     return outline;
 }
 
+QFont fontOf(const TextLook& look) {
+    QFont font{look.family.empty() ? QStringLiteral("Segoe UI") : QString::fromStdString(look.family)};
+    font.setPixelSize(100);
+    font.setBold(look.bold);
+    font.setItalic(look.italic);
+    return font;
+}
+
+Qt::Alignment alignmentOf(TextAlign align, bool rightToLeft) {
+    switch (align) {
+    case TextAlign::left: return Qt::AlignLeft;
+    case TextAlign::center: return Qt::AlignHCenter;
+    case TextAlign::right: return Qt::AlignRight;
+    case TextAlign::natural: break;
+    }
+    return rightToLeft ? Qt::AlignRight : Qt::AlignLeft;
+}
+
 double textInset(const Annotation& a) { return isTextBox(a) ? a.width + 2.0 : 0.0; }
 
 bool darkensPaper(const Annotation& a) {
@@ -243,23 +410,27 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
     case Kind::note: addNote(shapes, a, color, page); break;
     case Kind::freeText: addText(shapes, a, color, page); break;
     case Kind::line:
-    case Kind::arrow: {
-        const QPointF from = pt(a.from, page);
-        const QPointF to = pt(a.to, page);
-        QPainterPath path{from};
-        path.lineTo(to);
-        if (a.kind == Kind::arrow) {
-            const double head = 5.0 + a.width * 3.0;
-            const double angle = std::atan2(from.y() - to.y(), from.x() - to.x());
-            const auto side = [&](double turn) { return to + QPointF{std::cos(angle + turn), std::sin(angle + turn)} * head; };
-            QPainterPath point;
-            QPainterPath& ends = a.dash.empty() ? path : point; // the head itself is never broken
-            ends.moveTo(side(0.5236)); // 30 degrees
-            ends.lineTo(to);
-            ends.lineTo(side(-0.5236));
-            if (!point.isEmpty()) shapes.push_back({point, color, a.width, Qt::RoundCap, Qt::RoundJoin});
+    case Kind::arrow: addLine(shapes, a, {pt(a.from, page), pt(a.to, page)}, color, a.fromEnd, a.toEnd); break;
+    case Kind::polyline:
+    case Kind::polygon: {
+        std::vector<QPointF> points;
+        if (!a.strokes.empty()) for (const Point& p : a.strokes.front().points) points.push_back(pt(p, page));
+        if (a.kind == Kind::polyline) {
+            addLine(shapes, a, std::move(points), color, a.fromEnd, a.toEnd);
+            break;
         }
-        // Round ends would close the gaps of a thick line.
+        if (points.size() < 3) break;
+        const QPainterPath path = a.cloud > 0 ? cloudAlong(std::move(points), cloudStep(a)) : through(points, true);
+        if (a.fill != 0) {
+            QPainterPath area = path;
+            if (a.opacity < 1.0f && a.dash.empty() && a.cloud <= 0) {
+                QPainterPathStroker line; // see-through, the fill ends where the line begins
+                line.setWidth(a.width);
+                line.setJoinStyle(Qt::RoundJoin);
+                if (a.width > 0) area = area.subtracted(line.createStroke(path));
+            }
+            shapes.push_back({area, fillOf(a)});
+        }
         shapes.push_back({path, color, a.width, a.dash.empty() ? Qt::RoundCap : Qt::FlatCap, Qt::RoundJoin, a.dash});
         break;
     }
@@ -271,18 +442,24 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
                  -std::min(inset, r.height() / 2));
         const auto outline = [&a](const QRectF& box) {
             QPainterPath path;
+            if (a.cloud > 0 && box.width() > 0 && box.height() > 0) {
+                return cloudAlong(a.kind == Kind::ellipse ? ellipseCorners(box, cloudStep(a))
+                                                          : std::vector{box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()},
+                                  cloudStep(a));
+            }
             if (a.kind == Kind::rectangle) path.addRect(box);
             else path.addEllipse(box);
             return path;
         };
         if (a.fill != 0) {
             // See-through, the fill ends where the line begins: over each other they would show darker.
-            const bool apart = a.opacity < 1.0f && a.dash.empty();
+            const bool apart = a.opacity < 1.0f && a.dash.empty() && a.cloud <= 0;
             const double dx = apart ? std::min(inset, r.width() / 2) : 0;
             const double dy = apart ? std::min(inset, r.height() / 2) : 0;
             shapes.push_back({outline(r.adjusted(dx, dy, -dx, -dy)), fillOf(a)});
         }
-        shapes.push_back({outline(r), color, a.width, a.dash.empty() ? Qt::SquareCap : Qt::FlatCap, Qt::MiterJoin, a.dash});
+        shapes.push_back({outline(r), color, a.width, a.dash.empty() ? Qt::SquareCap : Qt::FlatCap, a.cloud > 0 ? Qt::RoundJoin : Qt::MiterJoin,
+                          a.dash});
         break;
     }
     case Kind::other: break; // only the PDF engine knows its look
@@ -294,8 +471,8 @@ void paintAnnotation(QPainter& painter, const Annotation& a, PageSize page) {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     if (darkensPaper(a)) painter.setCompositionMode(QPainter::CompositionMode_Multiply);
-    if (a.kind == Kind::freeText) painter.setClipRect(rectOf(a.rect, page), Qt::IntersectClip);
     for (const PaintedShape& shape : shapesOf(a, page)) {
+        if (shape.words) painter.setClipRect(rectOf(a.rect, page), Qt::IntersectClip);
         if (shape.width > 0) {
             QPen pen{shape.color, shape.width, Qt::SolidLine, shape.cap, shape.join};
             if (!shape.dash.empty()) {

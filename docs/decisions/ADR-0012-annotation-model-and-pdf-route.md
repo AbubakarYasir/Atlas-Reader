@@ -65,9 +65,11 @@ reach the PDF.
    Annotations are matched by the PDF's own name for them (`/NM`), then by look
    and place on the page, then by look over the whole book, so they are found
    when pages move; an uncertain match is never made.
-   Atlas edits an annotation only when it can write back all of its look. One
-   with a dashed or cloudy border, a fill, a callout, mixed text formatting, a
-   reply link or a lock is shown read-only.
+   Atlas edits an annotation only when it can write back all of its look. Fills,
+   dashes, clouds, line ends, callouts, fonts and locks were added to the model
+   on 2026-12-22 (owner: "don't settle on just one or two"). Bevelled borders,
+   mixed text formatting, measurements and other programs' text boxes are shown
+   read-only ([full list](../formats/annotation-types.md)).
 6. **Route into the PDF (N6.5):** the N5 safe-save pipeline (ADR-0009) with the
    same reading and writing tools: `qpdf --json=2` to read `/Annots`, and
    `qpdf --update-from-json` to write new annotation objects, change

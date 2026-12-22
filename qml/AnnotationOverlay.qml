@@ -23,9 +23,10 @@ Item {
     Connections {
         target: overlay.view
         function onSelectionFrameChanged() { ++overlay.tick }
-        function onToolChanged() { if (typing.active && [ReaderViewport.TypewriterTool, ReaderViewport.TextboxTool].indexOf(overlay.view.tool) < 0) typing.finish() }
-        function onTypingRequested(page, fx, fy, x, y) { overlay.typeAt(page, fx, fy) }
-        function onTextboxRequested(page, box) { overlay.typeInBox(page, box) }
+        function onToolChanged() { if (typing.active && [ReaderViewport.TypewriterTool, ReaderViewport.TextboxTool, ReaderViewport.CalloutTool].indexOf(overlay.view.tool) < 0) typing.finish() }
+        function onTypingRequested(page, fx, fy, x, y) { overlay.typeNew("typewriter", page, Qt.rect(fx, fy, 0, 0), Qt.point(0, 0)) }
+        function onTextboxRequested(page, box) { overlay.typeNew("textbox", page, box, Qt.point(0, 0)) }
+        function onCalloutRequested(page, box, tip) { overlay.typeNew("callout", page, box, tip) }
     }
 
     clip: true
@@ -91,28 +92,54 @@ Item {
 
     function showColors() { selectionBar.showColors = true }   // visual QA
     // --------------------------------------------------------- the selection
+    readonly property color edge: Theme.highContrast ? Theme.accent : "#0b4fae"
+    component Handle: Rectangle {
+        width: Theme.touch ? 12 : 8
+        height: width
+        radius: width / 2
+        color: "#ffffff"
+        border.width: 1
+        border.color: overlay.edge
+    }
+    Repeater {   // round each line of a mark, each one of several
+        model: overlay.chosen && !typing.active ? overlay.view.selectionOutlines : []
+        delegate: Rectangle {
+            required property rect modelData
+            x: modelData.x - 1
+            y: modelData.y - 1
+            width: modelData.width + 2
+            height: modelData.height + 2
+            color: "transparent"
+            border.width: 1
+            border.color: overlay.edge
+        }
+    }
     Rectangle {
-        visible: overlay.chosen && !typing.active
+        visible: overlay.chosen && !typing.active && overlay.view.selectionResizable
         x: overlay.view.selectionFrame.x
         y: overlay.view.selectionFrame.y
         width: overlay.view.selectionFrame.width
         height: overlay.view.selectionFrame.height
         color: "transparent"
-        border.width: 1
-        border.color: Theme.highContrast ? Theme.accent : "#0b4fae"
+        border.width: overlay.info.count > 1 ? 1 : 0   // one alone has its outline already
+        border.color: overlay.edge
         Repeater {   // from the top left, going round
-            model: overlay.view.selectionResizable ? [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]] : []
-            delegate: Rectangle {
+            model: [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]
+            delegate: Handle {
                 required property var modelData
                 x: parent.width * modelData[0] - width / 2
                 y: parent.height * modelData[1] - height / 2
-                width: Theme.touch ? 12 : 8
-                height: width
-                radius: width / 2
-                color: "#ffffff"
-                border.width: 1
-                border.color: parent.border.color
             }
+        }
+    }
+    Repeater {   // a line's ends, a polygon's corners, a callout's tip, the ends of a mark
+        model: overlay.chosen && !typing.active ? overlay.view.selectionGrips : []
+        delegate: Handle {
+            required property point modelData
+            x: modelData.x - width / 2
+            y: modelData.y - height / 2
+            color: overlay.edge
+            border.color: "#ffffff"
         }
     }
 
@@ -205,7 +232,7 @@ Item {
         Accessible.name: I18n.t("comment.textBar")
         BarButton { iconName: "copy"; text: I18n.t("action.copy"); shortcutHint: "Ctrl+C"; onClicked: overlay.view.copySelection() }
         Repeater {
-            model: [ReaderViewport.HighlightTool, ReaderViewport.UnderlineTool, ReaderViewport.StrikeoutTool]
+            model: CommentTools.marks
             delegate: BarButton {
                 required property int modelData
                 readonly property var entry: CommentTools.entry(modelData)
@@ -219,19 +246,28 @@ Item {
     }
 
     // ------------------------------------------------------------ typed text
-    function typeAt(page, fx, fy) {
+    function typeNew(tool, page, box, tip) {
         typing.finish()
-        const style = preferences.toolStyles.typewriter
-        typing.start("", page, Qt.rect(fx, fy, 0, 0), 0, "", style.fontSize, style.color)
-    }
-    function typeInBox(page, box) {
-        typing.finish()
-        const style = preferences.toolStyles.textbox
-        typing.start("", page, box, style.width, "", style.fontSize, style.color)
+        typing.start("", tool, page, box, tip, "", preferences.toolStyles[tool])
     }
     function retype(id, about) {
         typing.finish()
-        typing.start(id, about.page, about.box, about.kind === "textbox" ? about.width : 0, about.contents, about.fontSize, about.color)
+        typing.start(id, about.kind === "freeText" ? "typewriter" : about.kind, about.page, about.box, Qt.point(0, 0), about.contents, about)
+    }
+    Rectangle {   // from a new callout's box to what it points at, until it is on the page
+        id: pointer
+        readonly property rect tip: { overlay.tick; return overlay.view.placeOf(typing.page, Qt.rect(typing.tip.x, typing.tip.y, 0, 0)) }
+        readonly property real side: tip.x < typing.x ? typing.x : tip.x > typing.x + typing.width ? typing.x + typing.width : typing.x + typing.width / 2
+        readonly property real level: side === typing.x + typing.width / 2 ? (tip.y < typing.y ? typing.y : typing.y + typing.height) : typing.y + typing.height / 2
+        visible: typing.active && typing.tool === "callout" && typing.target.length === 0
+        x: side
+        y: level
+        width: Math.hypot(tip.x - side, tip.y - level)
+        height: 1
+        transformOrigin: Item.TopLeft
+        rotation: Math.atan2(tip.y - level, tip.x - side) * 180 / Math.PI
+        antialiasing: true
+        color: overlay.edge
     }
     TextArea {
         id: typing
@@ -240,8 +276,13 @@ Item {
         property string target: ""      // the text being changed, or "" for new text
         property int page: 0
         property rect box               // page fractions; only its corner for new typewriter text
-        property real line: 0           // of a text box, in points; 0 for the typewriter
-        property real points: 9
+        property string tool: "typewriter"
+        property point tip              // what a new callout points at
+        property var look: ({})         // of the typed words (AnnotationStyle.h)
+        property var changed: ({})      // what Ctrl+B, I and U changed in it
+        readonly property bool framed: tool !== "typewriter"
+        readonly property real line: framed ? look.width || 0 : 0   // of the box, in points
+        readonly property real points: look.fontSize || 9
         readonly property real scale100: overlay.view.zoom * 96 / 72   // pixels for one point
         readonly property rect place: { overlay.tick; return overlay.view.placeOf(page, box) }
         readonly property bool turned: overlay.view.rotation % 180 !== 0
@@ -250,8 +291,8 @@ Item {
         readonly property rect pageFrame: { overlay.tick; return overlay.view.pageFrame(page) }
         readonly property bool rtl: /^[^A-Za-z\u00C0-\u024F]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(text)
 
-        function start(id, onPage, at, lineWidth, words, size, ink) {
-            target = id; page = onPage; box = at; line = lineWidth; points = size; color = ink
+        function start(id, how, onPage, at, pointsAt, words, style) {
+            target = id; tool = how; page = onPage; box = at; tip = pointsAt; look = style; changed = {}
             text = words
             active = true
             forceActiveFocus()
@@ -260,21 +301,35 @@ Item {
         function finish() {
             if (!active) return
             active = false
-            if (target.length > 0) { if (text.trim().length > 0) overlay.view.retype(target, text, 0) }
-            else if (text.trim().length > 0) overlay.typed(page, box, line > 0, text, points)
+            if (target.length > 0) { if (text.trim().length > 0) overlay.view.retype(target, text, changed) }
+            else if (text.trim().length > 0) overlay.typed(tool, page, box, tip, text, points)
             text = ""
+        }
+        function toggle(key) {
+            const change = { [key]: look[key] !== true }
+            look = Object.assign({}, look, change)
+            if (target.length > 0) changed = Object.assign({}, changed, change)
+            else preferences.setToolStyle(tool, change)
+        }
+        // Bold, italic and underlined, as in every program one writes in.
+        readonly property var styleKeys: ({ [Qt.Key_B]: "bold", [Qt.Key_I]: "italic", [Qt.Key_U]: "underline" })
+        Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.ControlModifier && styleKeys[event.key] !== undefined
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.ControlModifier || styleKeys[event.key] === undefined) return
+            toggle(styleKeys[event.key])
+            event.accepted = true
         }
         visible: active
         // The words, not the box, start where the page was clicked, so they stay put when typing ends.
-        x: line > 0 ? place.x : place.x - (rtl && target.length === 0 ? width - rightPadding : leftPadding)
+        x: framed ? place.x : place.x - (rtl && target.length === 0 ? width - rightPadding : leftPadding)
         y: place.y
         // The longest line sets the width; the box wraps only at the page's edge.
         // Its own implicitWidth is the wrapped width, which broke pasted words.
-        width: line > 0 ? Math.max(font.pixelSize, boxWidth)
+        width: framed ? Math.max(font.pixelSize, boxWidth)
              : Math.max(font.pixelSize * 3, Math.min(ruler.implicitWidth + leftPadding + rightPadding + font.pixelSize, rtl && target.length === 0
                         ? place.x - pageFrame.x : pageFrame.x + pageFrame.width - place.x))
-        height: line > 0 ? Math.max(implicitHeight, boxHeight) : implicitHeight
-        padding: line > 0 ? (line + 2) * scale100 : Math.max(1, scale100)
+        height: framed ? Math.max(implicitHeight, boxHeight) : implicitHeight
+        padding: framed ? (line + 2) * scale100 : Math.max(1, scale100)
         wrapMode: TextEdit.Wrap
         Text {
             id: ruler
@@ -284,22 +339,28 @@ Item {
             font: typing.font
         }
         selectByMouse: true
-        horizontalAlignment: rtl ? TextEdit.AlignRight : TextEdit.AlignLeft
-        font.family: "Segoe UI"
+        horizontalAlignment: look.align === "center" ? TextEdit.AlignHCenter
+                           : look.align === "right" || rtl && look.align !== "left" ? TextEdit.AlignRight : TextEdit.AlignLeft
+        color: look.color || "#000000"
+        font.family: look.family || "Segoe UI"
+        font.bold: look.bold === true
+        font.italic: look.italic === true
+        font.underline: look.underline === true
+        font.strikeout: look.strikeout === true
         font.pixelSize: Math.max(1, Math.round(points * scale100))
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
-        Accessible.name: I18n.t(line > 0 ? "comment.textbox" : "comment.typedText")
+        Accessible.name: I18n.t(framed ? "comment." + tool : "comment.typedText")
         // White under words that are being changed: the old ones are still on the page.
         background: Rectangle {
-            color: typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
+            color: typing.look.fill !== undefined && typing.look.fill.a > 0 ? typing.look.fill : typing.target.length > 0 ? Theme.readingPaper[preferences.readingColors] : "transparent"
             border.width: 1
             border.color: "#0b4fae"
         }
         onActiveFocusChanged: if (!activeFocus && !typingMenu.visible) finish()
         Keys.onEscapePressed: { finish(); overlay.view.tool = ReaderViewport.HandTool; overlay.view.forceActiveFocus() }
     }
-    signal typed(int page, rect box, bool framed, string text, real points)
+    signal typed(string tool, int page, rect box, point tip, string text, real points)
 
     // ------------------------------------------------- who wrote it, on hover
     Item {

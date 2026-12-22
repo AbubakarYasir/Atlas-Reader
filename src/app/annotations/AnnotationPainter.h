@@ -7,6 +7,7 @@
 #include "core/annotations/PagePaint.h"
 
 #include <QColor>
+#include <QFont>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -41,9 +42,13 @@ struct PaintedShape final {
     Qt::PenCapStyle cap{Qt::FlatCap};
     Qt::PenJoinStyle join{Qt::RoundJoin};
     std::vector<float> dash{}; // lengths of line and gap in page points; empty: unbroken
+    bool words{false};         // letters, kept inside their box
 };
 // In drawing order. Letters come as shapes, so a PDF needs no font to show them.
 [[nodiscard]] std::vector<PaintedShape> shapesOf(const annotations::Annotation& annotation, annotations::PageSize page);
+// The font of typed words, 100 pixels high.
+[[nodiscard]] QFont fontOf(const annotations::TextLook& look);
+[[nodiscard]] Qt::Alignment alignmentOf(annotations::TextAlign align, bool rightToLeft);
 // From a text box's edge to its words, in points; 0 for the typewriter.
 [[nodiscard]] double textInset(const annotations::Annotation& annotation);
 // A marker darkens the paper and leaves the letters under it black.

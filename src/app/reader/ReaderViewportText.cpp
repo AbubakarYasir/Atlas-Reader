@@ -242,6 +242,7 @@ void ReaderViewport::onSelected(quint64 requestId, const QString& text, const QV
     emit selectionChanged();
     update();
     if (selectionArrived_ && markupPending_ >= 0) markWhenSelected();
+    if (selectionArrived_ && remarkPending_) remarkWhenSelected();
 }
 
 void ReaderViewport::copySelection() {
@@ -485,7 +486,7 @@ QPointF ReaderViewport::contentToPoints(std::size_t page, QPointF content) const
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
-    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(TextboxTool));
+    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(CalloutTool));
     if (tool == tool_) return;
     endGesture(true);
     tool_ = tool;
@@ -509,6 +510,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::RightButton && !penHeld_) {
         if (gesture_ != Gesture::none) {
+            if (gesture_ == Gesture::corners) endGesture(true);
             event->accept();
             return;
         }
@@ -625,6 +627,12 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (gesture_ == Gesture::corners) {
+        pressed_ = false;
+        endGesture(true);
+        event->accept();
+        return;
+    }
     if (followsText(tool_)) {
         if (const auto page = pageAtContent(toContent(event->position()))) {
             selectWord(*page, contentToPoints(*page, toContent(event->position())));
@@ -653,6 +661,10 @@ void ReaderViewport::hoverLeaveEvent(QHoverEvent* event) {
 }
 
 void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
+    if (gesture_ == Gesture::corners) {
+        updateCorners(event->position(), event->modifiers());
+        return;
+    }
     const auto link = linkAt(event->position());
     const QString target = link ? linkTarget(*link) : QString{};
     if (target != hoveredLink_) {
@@ -668,12 +680,13 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
     }
     int kind = -1;
     if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
-        kind = handleAt(event->position());
+        kind = gripAt(event->position()) >= 0 ? 9 : handleAt(event->position());
         if (kind < 0 && !over.isEmpty()) kind = 8;
     }
     if (kind == hoverKind_) return;
     hoverKind_ = kind;
-    if (kind == 8) setCursor(Qt::SizeAllCursor);
+    if (kind == 9 && atlas::annotations::isTextMarkup(onlySelected()->kind)) setCursor(Qt::SizeHorCursor);
+    else if (kind >= 8) setCursor(Qt::SizeAllCursor);
     else if (kind >= 0) setCursor(kind % 2 != 0 ? (kind == 1 || kind == 5 ? Qt::SizeVerCursor : Qt::SizeHorCursor)
                                                 : (kind == 0 || kind == 4 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor));
     else updateToolCursor();

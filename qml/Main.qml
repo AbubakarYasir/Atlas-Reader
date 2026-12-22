@@ -226,12 +226,13 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openSearch() }
     Shortcut { sequence: "Ctrl+B"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.addBookmarkHere() }
     // Undo/Redo: the open book's bookmark and comment edits (text fields keep their own).
-    Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHistory !== null && root.currentHistory.canUndo; onActivated: root.currentHistory.undo() }
+    Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHub !== null && root.currentHub.canUndo; onActivated: root.currentHub.undo() }
     Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.currentHistory !== null && root.currentHistory.canRedo; onActivated: root.currentHistory.redo() }
     // Comments. A text field takes the plain letters first, so typing never picks a tool.
     Shortcut { sequence: "Shift+H"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.HighlightTool) }
     Shortcut { sequence: "Ctrl+U"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.UnderlineTool) }
     Shortcut { sequence: "Shift+S"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.StrikeoutTool) }
+    Shortcut { sequence: "Shift+U"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.SquigglyTool) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.NoteTool) }
     Shortcut { sequence: "Shift+T"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TypewriterTool) }
     Shortcut { sequence: "Shift+E"; enabled: root.currentHub !== null; onActivated: root.currentHub.useTool(ReaderViewport.TextboxTool) }
@@ -265,6 +266,8 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+Right"; enabled: root.besidePage; onActivated: root.activeViewport.goForward() }
     Shortcut { sequence: "Ctrl+A"; enabled: root.besidePage; onActivated: root.activeViewport.selectAllOnPage() }
     Shortcut { sequence: "Ctrl+C"; enabled: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
+    Shortcut { sequence: "Ctrl+X"; enabled: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
+    Shortcut { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }
     Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.annotations.paste(root.activeViewport.currentPage - 1) }
     Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }

@@ -63,7 +63,6 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.
 - A bookmark has a Properties window for its name, notes and tags.
 - The small page pictures show your comments as soon as you make them.
-- Export comments as FDF or XFDF, the files Foxit and Adobe Acrobat import.
 - Preferences → Tablet: the button on the pen can be the eraser or Lasso Select. The pointer hides while the pen writes.
 - In every window the main button comes first and Cancel last, as in Windows.
 - F6 goes from part to part of the window, and the arrow keys go along the ribbon. Move and nest bookmarks with Alt+Shift+arrows; Alt+Left alone is always Back.
@@ -79,6 +78,19 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Dialogs taller than the screen scroll, so their buttons are always reachable at 200% scaling. Buttons have a visible border in dark mode. English command names use one style of capitals.
 - Books that need a password open from the Library and ask for it.
 - Arabic and Urdu wording and number forms corrected. More controls have names for screen readers. Touch mode has larger targets.
+
+**Comments**
+
+- New tools: Squiggly, Callout, Polygon, Polyline and Cloud. Click for every corner; Enter, a double click or a click on the first corner finishes the shape, and Backspace takes a corner back.
+- Rectangles, ovals and polygons can have a fill, five kinds of line and two sizes of cloudy border. Lines have ten kinds of ends.
+- Typed text has a font, bold, italic, underline, strikeout and alignment, and a text box has its own border and fill colours. Ctrl+B, Ctrl+I and Ctrl+U work while you type.
+- Marked the wrong words? Drag either end of the mark. Its note stays. Change To makes a highlight an underline and back.
+- Drag the end of a line, the corner of a shape or the tip of a callout by itself. Shift keeps lines, pencil and highlighter straight.
+- Ctrl+click chooses several comments, Ctrl+A all on the page. Align them, space them evenly or make them one size.
+- Cut, Paste where you click, and Paste in Place, on the same page or in another book. Locked comments cannot be changed or deleted by mistake.
+- The Format panel shows a comment exactly as it will be on the page.
+- These comments from other programs can now be changed too. Before, many were shown only. The [full list](docs/formats/annotation-types.md) says what Atlas can do with each kind.
+- Export comments as FDF or XFDF, the files Foxit and Adobe Acrobat import.
 
 **New icon**
 

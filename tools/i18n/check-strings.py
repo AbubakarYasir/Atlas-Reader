@@ -29,9 +29,15 @@ DYNAMIC = {
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
                            "historyStale", "other"],
     "help.": ["comment." + tool for tool in ("highlight", "underline", "strikeout", "areaHighlight", "note", "typewriter",
-              "textbox", "pencil", "marker", "eraser", "rectangle", "oval", "arrow", "line", "select", "lasso")]
+              "textbox", "pencil", "marker", "eraser", "rectangle", "oval", "arrow", "line", "select", "lasso",
+              "squiggly", "callout", "polygon", "cloud", "polyline")]
              + ["cmd." + layout for layout in ("singlePage", "continuous", "facing", "continuousFacing")],
-    "comment.refused.": ["readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading",
+    "comment.": ["typewriter", "textbox", "callout", "fromEnd", "toEnd"],
+    "comment.text.": ["bold", "italic", "underline", "strikeout"],
+    "comment.align.": ["left", "center", "right", "top", "middle", "bottom"],
+    "comment.end.": ["none", "openArrow", "closedArrow", "reverseOpenArrow", "reverseClosedArrow", "butt", "circle",
+                     "square", "diamond", "slash"],
+    "comment.refused.": ["locked", "readOnly", "resolveFirst", "tooLong", "tooLarge", "notStored", "noText", "loading",
                          "storageError", "other"],
     "comments.exportError.": ["nothing", "noHighlights", "isPdf", "writeFailed"],
     "prefs.commenting.join.": ["0", "1", "2", "5"],

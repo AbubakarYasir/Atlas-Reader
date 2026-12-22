@@ -1,5 +1,6 @@
 #include "app/annotations/AnnotationDocument.h"
 
+#include "app/annotations/AnnotationStyle.h"
 #include "app/document/FileRevision.h"
 
 #include <QRectF>
@@ -36,16 +37,6 @@ std::string utf8(const QString& text) {
 }
 
 QString qs(const std::string& text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
-
-QColor qColor(std::uint32_t rgba) {
-    return QColor{static_cast<int>(rgba >> 24 & 0xFF), static_cast<int>(rgba >> 16 & 0xFF), static_cast<int>(rgba >> 8 & 0xFF)};
-}
-
-std::uint32_t rgbaOf(const QColor& color) { // 0 for a see-through one: none
-    if (color.alpha() == 0) return 0;
-    return static_cast<std::uint32_t>(color.red()) << 24 | static_cast<std::uint32_t>(color.green()) << 16
-           | static_cast<std::uint32_t>(color.blue()) << 8 | 0xFFu;
-}
 
 } // namespace
 
@@ -308,28 +299,33 @@ QVariantMap AnnotationDocument::selectionInfo() const {
     const Annotation& first = *found.front();
     const std::string_view shown = shownKindName(first);
     const auto all = [&found](auto&& test) { return std::all_of(found.begin(), found.end(), [&](const Annotation* a) { return test(*a); }); };
-    return {
+    QVariantMap out = styleOf(first);
+    for (const Annotation* a : found) {
+        const QVariantMap look = styleOf(*a);
+        out.removeIf([&look](const QVariantMap::iterator& key) { return !look.contains(key.key()); });
+    }
+    out.insert({
         {QStringLiteral("count"), static_cast<int>(found.size())},
         {QStringLiteral("kind"), all([&](const Annotation& a) { return shownKindName(a) == shown; }) ? QString::fromLatin1(shown.data(), static_cast<qsizetype>(shown.size())) : QString{}},
         {QStringLiteral("page"), all([&](const Annotation& a) { return a.page == first.page; }) ? static_cast<int>(first.page) : -1},
-        {QStringLiteral("color"), qColor(first.color)},
-        {QStringLiteral("opacity"), first.opacity},
-        {QStringLiteral("width"), first.width},
-        {QStringLiteral("fill"), first.fill == 0 ? QColor{Qt::transparent} : qColor(first.fill)},
-        {QStringLiteral("dash"), qs(dashText(first.dash))},
-        {QStringLiteral("fontSize"), first.fontSize},
         {QStringLiteral("contents"), qs(first.contents)},
         {QStringLiteral("markup"), all([](const Annotation& a) { return isTextMarkup(a.kind); })},
+        {QStringLiteral("movable"), static_cast<int>(std::ranges::count_if(found, [](const Annotation* a) { return !isTextMarkup(a->kind); }))},
+        {QStringLiteral("locked"), std::ranges::any_of(found, [](const Annotation* a) { return a->locked; })},
+        {QStringLiteral("lockable"), canEdit() && all([](const Annotation& a) { return a.state != StorageState::conflict; })},
+        {QStringLiteral("removable"), canEdit() && all([](const Annotation& a) { return !a.locked && a.state != StorageState::conflict; })},
         {QStringLiteral("editable"), canEdit() && all([](const Annotation& a) {
-             return a.editable && a.kind != Kind::other && a.state != StorageState::conflict;
+             return a.editable && !a.locked && a.kind != Kind::other && a.state != StorageState::conflict;
          })},
-    };
+    });
+    return out;
 }
 
 QVariantMap AnnotationDocument::info(const QString& id) const {
     const Annotation* a = editor_.find(utf8(id));
     if (a == nullptr) return {};
-    return {
+    QVariantMap out = styleOf(*a);
+    out.insert({
         {QStringLiteral("id"), id},
         {QStringLiteral("kind"), QString::fromLatin1(shownKindName(*a))},
         {QStringLiteral("page"), static_cast<int>(a->page)},
@@ -337,15 +333,15 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("created"), qs(a->created)},
         {QStringLiteral("modified"), qs(a->modified)},
         {QStringLiteral("contents"), qs(a->contents)},
-        {QStringLiteral("color"), qColor(a->color)},
-        {QStringLiteral("fontSize"), a->fontSize},
-        {QStringLiteral("width"), a->width},
         {QStringLiteral("box"), QRectF{QPointF{a->rect.left, a->rect.top}, QPointF{a->rect.right, a->rect.bottom}}},
         {QStringLiteral("replyTo"), qs(a->replyTo)},
         {QStringLiteral("conflict"), a->state == StorageState::conflict},
         {QStringLiteral("left"), a->state == StorageState::conflict && editor_.pdfVersion(a->id) == nullptr},
-        {QStringLiteral("editable"), canEdit() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict},
-    };
+        {QStringLiteral("locked"), a->locked},
+        {QStringLiteral("lockable"), canEdit() && a->state != StorageState::conflict},
+        {QStringLiteral("editable"), canEdit() && a->editable && !a->locked && a->kind != Kind::other && a->state != StorageState::conflict},
+    });
+    return out;
 }
 
 bool AnnotationDocument::setContents(const QString& id, const QString& text) {
@@ -353,9 +349,13 @@ bool AnnotationDocument::setContents(const QString& id, const QString& text) {
     return allowed() && finish(editor_.setContents(utf8(id), utf8(text)));
 }
 
-bool AnnotationDocument::setText(const std::string& id, const QString& text, const Rect& box, float fontSize) {
-    if (afterSave([this, id, text, box, fontSize] { setText(id, text, box, fontSize); })) return true;
-    return allowed() && finish(editor_.setText(id, utf8(text), box, fontSize));
+bool AnnotationDocument::setText(std::vector<TextEdit> edits) {
+    if (afterSave([this, edits] { setText(edits); })) return true;
+    return allowed() && finish(editor_.setText(edits));
+}
+
+bool AnnotationDocument::setQuads(const std::string& id, std::vector<Quad> quads) {
+    return allowed() && finish(editor_.setQuads(id, std::move(quads)));
 }
 
 bool AnnotationDocument::afterSave(std::function<void()> edit) {
@@ -469,21 +469,84 @@ bool AnnotationDocument::copySelected() {
     return true;
 }
 
+bool AnnotationDocument::cutSelected() {
+    // What would not come back whole from a paste is not taken away.
+    for (const auto& id : selection_) {
+        const Annotation* a = editor_.find(id);
+        if (a != nullptr && a->editable && !a->locked) continue;
+        emit refused(a != nullptr && a->locked ? QStringLiteral("locked") : QStringLiteral("readOnly"));
+        return false;
+    }
+    if (!copySelected()) return false;
+    copied().pasted = -1; // the first paste goes back to the same place
+    return removeSelected();
+}
+
+bool AnnotationDocument::selectPage(int page) {
+    if (page < 0 || !showAll_) return false;
+    std::vector<std::string> ids;
+    for (const Annotation* a : editor_.onPage(static_cast<std::uint32_t>(page))) {
+        if (!a->hidden && a->replyTo.empty()) ids.push_back(a->id);
+    }
+    if (ids.empty()) return false;
+    select(std::move(ids));
+    return true;
+}
+
+bool AnnotationDocument::alignSelected(const QString& how, bool onPage) {
+    static const QHash<QString, Align> names{{QStringLiteral("left"), Align::left}, {QStringLiteral("center"), Align::center},
+                                             {QStringLiteral("right"), Align::right}, {QStringLiteral("top"), Align::top},
+                                             {QStringLiteral("middle"), Align::middle}, {QStringLiteral("bottom"), Align::bottom}};
+    const auto found = names.find(how);
+    return found != names.end() && allowed() && finish(editor_.align(selection_, *found, onPage));
+}
+
+bool AnnotationDocument::distributeSelected(bool down) { return allowed() && finish(editor_.distribute(selection_, down)); }
+
+bool AnnotationDocument::matchSelected(const QString& what) {
+    const SameSize size = what == QStringLiteral("width") ? SameSize::width : what == QStringLiteral("height") ? SameSize::height : SameSize::both;
+    return allowed() && finish(editor_.matchSize(selection_, size));
+}
+
+bool AnnotationDocument::markSelectedAs(const QString& kind) {
+    Kind wanted{};
+    return kindFromName(utf8(kind), wanted) && allowed() && finish(editor_.setMarkup(selection_, wanted));
+}
+
+bool AnnotationDocument::lockSelected(bool locked) { return allowed() && finish(editor_.setLocked(selection_, locked)); }
+
 bool AnnotationDocument::canPaste() { return !copied().annotations.empty(); }
 
 bool AnnotationDocument::paste(int page) {
+    if (!canPaste()) return false;
+    // Beside the original on its own page, in the same place on another.
+    const bool samePage = copied().annotations.front().page == static_cast<std::uint32_t>(std::max(0, page));
+    const double steps = copied().pasted + (samePage ? 1 : 0);
+    return pasteList(page, [steps](const Rect&) { return Point{steps * duplicateOffsetPoints / 612.0, steps * duplicateOffsetPoints / 792.0}; });
+}
+
+bool AnnotationDocument::pasteInPlace(int page) {
+    return pasteList(page, [](const Rect&) { return Point{}; });
+}
+
+bool AnnotationDocument::pasteAt(int page, Point centre) {
+    return pasteList(page, [centre](const Rect& box) { return Point{centre.x - (box.left + box.right) / 2, centre.y - (box.top + box.bottom) / 2}; });
+}
+
+bool AnnotationDocument::pasteList(int page, const std::function<Point(const Rect&)>& move) {
     if (page < 0 || !canPaste() || !allowed()) return false;
     std::vector<Annotation> list = copied().annotations;
-    // Beside the original on its own page, in the same place on another.
-    const bool samePage = list.front().page == static_cast<std::uint32_t>(page);
-    const double steps = copied().pasted + (samePage ? 1 : 0);
+    Rect box;
+    for (const Annotation& a : list) box = unite(box, bounds(a));
+    const Point by = move(box);
     std::vector<std::string> ids;
     for (Annotation& a : list) {
         a.id = newId();
         a.page = static_cast<std::uint32_t>(page);
+        a.locked = false;
         ids.push_back(a.id);
     }
-    if (!finish(editor_.paste(std::move(list), steps * duplicateOffsetPoints / 612.0, steps * duplicateOffsetPoints / 792.0))) return false;
+    if (!finish(editor_.paste(std::move(list), by.x, by.y))) return false;
     ++copied().pasted;
     select(std::move(ids));
     return true;
@@ -491,13 +554,7 @@ bool AnnotationDocument::paste(int page) {
 
 bool AnnotationDocument::styleSelected(const QVariantMap& changes) {
     if (selection_.empty() || !allowed()) return false;
-    Style style;
-    if (const QColor color = changes.value(QStringLiteral("color")).value<QColor>(); color.isValid() && color.alpha() > 0) style.color = rgbaOf(color);
-    if (const QColor fill = changes.value(QStringLiteral("fill")).value<QColor>(); fill.isValid()) style.fill = rgbaOf(fill);
-    if (changes.contains(QStringLiteral("opacity"))) style.opacity = changes.value(QStringLiteral("opacity")).toFloat();
-    if (changes.contains(QStringLiteral("width"))) style.width = changes.value(QStringLiteral("width")).toFloat();
-    if (changes.contains(QStringLiteral("dash"))) style.dash = dashFromText(utf8(changes.value(QStringLiteral("dash")).toString()));
-    return finish(editor_.setStyle(selection_, style));
+    return finish(editor_.setStyle(selection_, styleFrom(changes)));
 }
 
 void AnnotationDocument::resolve(const QString& id, bool keepAtlas) { resolveAll({id.toStdString()}, keepAtlas); }
@@ -560,7 +617,7 @@ void AnnotationDocument::dragBy(double dx, double dy) {
 
 bool AnnotationDocument::moves(const std::string& id) const {
     const Annotation* a = editor_.find(id);
-    return a != nullptr && !isTextMarkup(a->kind);
+    return a != nullptr && !a->locked && !isTextMarkup(a->kind);
 }
 
 bool AnnotationDocument::selectionMoves() const {
@@ -569,6 +626,10 @@ bool AnnotationDocument::selectionMoves() const {
 
 void AnnotationDocument::dragTo(const Rect& from, const Rect& to) {
     drag([&] { return editor_.scale(selection_, from, to); });
+}
+
+void AnnotationDocument::dragPoint(std::size_t index, Point to) {
+    if (selection_.size() == 1) drag([&] { return editor_.movePoint(selection_.front(), index, to); });
 }
 
 void AnnotationDocument::endDrag(bool keep) {

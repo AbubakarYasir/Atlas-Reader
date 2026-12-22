@@ -42,7 +42,17 @@ AnnotationAppearance appearanceOf(const Annotation& a, const PageFrame& frame) {
         if (shape.path.isEmpty() || shape.width == 0) continue;
         const bool filled = shape.width < 0;
         const double reach = filled ? 0 : shape.width;
-        covered |= shape.path.controlPointRect().adjusted(-reach, -reach, reach, reach);
+        const QRectF own = shape.path.controlPointRect().adjusted(-reach, -reach, reach, reach);
+        const QRectF box{QPointF{a.rect.left * page.width, a.rect.top * page.height}, QPointF{a.rect.right * page.width, a.rect.bottom * page.height}};
+        covered |= shape.words ? own & box : own;
+        if (shape.words) { // letters end where their box does, as on the screen
+            look.content += "q\n";
+            for (const QPointF corner : {box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()}) {
+                place(look.content, corner.x(), corner.y());
+                look.content += corner == box.topLeft() ? "m\n" : "l\n";
+            }
+            look.content += "h W n\n";
+        }
         for (const double part : {shape.color.redF(), shape.color.greenF(), shape.color.blueF()}) number(look.content, part);
         look.content += filled ? "rg\n" : "RG\n";
         if (!filled) {
@@ -80,9 +90,14 @@ AnnotationAppearance appearanceOf(const Annotation& a, const PageFrame& frame) {
         }
         look.content += !filled ? "S\n" : shape.path.fillRule() == Qt::WindingFill ? "f\n" : "f*\n";
         if (!shape.dash.empty()) look.content += "[] 0 d\n";
+        if (shape.words) look.content += "Q\n";
     }
-    if (a.kind != Kind::note && a.kind != Kind::freeText && a.kind != Kind::rectangle && a.kind != Kind::ellipse) {
-        // The others say where they are by /Rect itself.
+    const bool byRect = a.kind == Kind::note || a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse;
+    if (!byRect || a.cloud > 0 || isCallout(a)) { // the others say where they are by /Rect itself
+        if (byRect) {
+            covered |= QRectF{QPointF{a.rect.left * page.width, a.rect.top * page.height},
+                              QPointF{a.rect.right * page.width, a.rect.bottom * page.height}};
+        }
         covered.adjust(-0.5, -0.5, 0.5, 0.5);
         look.box = frame.toPdf(Rect{covered.left() / page.width, covered.top() / page.height, covered.right() / page.width,
                                     covered.bottom() / page.height});

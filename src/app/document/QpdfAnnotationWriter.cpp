@@ -1,6 +1,7 @@
 #include "app/document/QpdfAnnotationWriter.h"
 
 #include "app/annotations/AnnotationAppearance.h"
+#include "app/annotations/AnnotationPainter.h"
 #include "core/annotations/AnnotationReconcile.h"
 #include "core/annotations/PageGeometry.h"
 
@@ -87,9 +88,54 @@ QString subtypeOf(Kind kind) {
     case Kind::arrow: return QStringLiteral("/Line");
     case Kind::rectangle: return QStringLiteral("/Square");
     case Kind::ellipse: return QStringLiteral("/Circle");
+    case Kind::polygon: return QStringLiteral("/Polygon");
+    case Kind::polyline: return QStringLiteral("/PolyLine");
     case Kind::other: break;
     }
     return {};
+}
+
+QString lineEnd(LineEnd end) {
+    switch (end) {
+    case LineEnd::openArrow: return QStringLiteral("/OpenArrow");
+    case LineEnd::closedArrow: return QStringLiteral("/ClosedArrow");
+    case LineEnd::reverseOpenArrow: return QStringLiteral("/ROpenArrow");
+    case LineEnd::reverseClosedArrow: return QStringLiteral("/RClosedArrow");
+    case LineEnd::butt: return QStringLiteral("/Butt");
+    case LineEnd::circle: return QStringLiteral("/Circle");
+    case LineEnd::square: return QStringLiteral("/Square");
+    case LineEnd::diamond: return QStringLiteral("/Diamond");
+    case LineEnd::slash: return QStringLiteral("/Slash");
+    case LineEnd::none: break;
+    }
+    return QStringLiteral("/None");
+}
+
+QJsonObject borderOf(const Annotation& a) {
+    QJsonObject border{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}};
+    if (a.dash.empty()) return border;
+    QJsonArray lengths;
+    for (const float length : a.dash) lengths.append(rounded(length));
+    border.insert(QStringLiteral("/S"), QStringLiteral("/D"));
+    border.insert(QStringLiteral("/D"), lengths);
+    return border;
+}
+
+// The words' look as other programs read it.
+QString defaultStyle(const Annotation& a, int side) {
+    const auto& look = a.text;
+    const QString hex = QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0'));
+    QString out = QStringLiteral("font-family:'%1';font-size:%2pt;color:%3;text-align:%4")
+                      .arg(look.family.empty() ? QStringLiteral("Segoe UI") : qs(look.family).remove(u'\''))
+                      .arg(rounded(a.fontSize)).arg(hex, side == 2 ? QStringLiteral("right") : side == 1 ? QStringLiteral("center") : QStringLiteral("left"));
+    if (look.bold) out += QStringLiteral(";font-weight:bold");
+    if (look.italic) out += QStringLiteral(";font-style:italic");
+    if (look.underline || look.strikeout) {
+        out += QStringLiteral(";text-decoration:");
+        if (look.underline) out += QStringLiteral("underline");
+        if (look.strikeout) out += look.underline ? QStringLiteral(" line-through") : QStringLiteral("line-through");
+    }
+    return out;
 }
 
 // Everything that says where the annotation is and how it looks.
@@ -98,20 +144,45 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
     if (a.kind == Kind::freeText) {
         // For programs that write the text again: the colour and size, in a font every one has.
         const QJsonArray c = colorArray(a.color);
-        dict.insert(QStringLiteral("/DA"), QStringLiteral("u:%1 %2 %3 rg /Helv %4 Tf")
+        QString drawn = QStringLiteral("u:");
+        if (a.frame != 0) {
+            const QJsonArray line = colorArray(a.frame);
+            drawn += QStringLiteral("%1 %2 %3 RG ").arg(line.at(0).toDouble()).arg(line.at(1).toDouble()).arg(line.at(2).toDouble());
+        }
+        dict.insert(QStringLiteral("/DA"), drawn + QStringLiteral("%1 %2 %3 rg /Helv %4 Tf")
                                                .arg(c.at(0).toDouble()).arg(c.at(1).toDouble()).arg(c.at(2).toDouble())
                                                .arg(rounded(a.fontSize)));
-        dict.insert(QStringLiteral("/Q"), qs(a.contents).isRightToLeft() ? 2 : 0);
-        dict.insert(QStringLiteral("/BS"), QJsonObject{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}});
+        const Qt::Alignment along = alignmentOf(a.text.align, qs(a.contents).isRightToLeft());
+        const int side = along == Qt::AlignRight ? 2 : along == Qt::AlignHCenter ? 1 : 0;
+        dict.insert(QStringLiteral("/Q"), side);
+        dict.insert(QStringLiteral("/BS"), borderOf(a));
+        if (a.fill != 0) dict.insert(QStringLiteral("/C"), colorArray(a.fill)); // for typed words /C is the paper
+        else dict.remove(QStringLiteral("/C"));
         // Other programs pass over this; it tells Atlas that the box is its own.
         if (isTextBox(a)) dict.insert(QStringLiteral("/AtlasTextBox"), true);
         else dict.remove(QStringLiteral("/AtlasTextBox"));
-        for (const auto* key : {"/RC", "/DS", "/RD", "/Border"}) dict.remove(QLatin1String(key));
+        for (const auto* key : {"/RC", "/DS", "/RD", "/Border", "/CL", "/LE", "/AtlasTextLook"}) dict.remove(QLatin1String(key));
+        if (a.text != TextLook{}) {
+            dict.insert(QStringLiteral("/DS"), QStringLiteral("u:") + defaultStyle(a, side));
+            dict.insert(QStringLiteral("/AtlasTextLook"), pdfText(textLookText(a.text)));
+        }
+        const QString use = isCallout(a) ? QStringLiteral("/FreeTextCallout") : isTextBox(a) ? QString{} : QStringLiteral("/FreeTextTypewriter");
+        if (use.isEmpty()) dict.remove(QStringLiteral("/IT"));
+        else dict.insert(QStringLiteral("/IT"), use);
+        if (isCallout(a)) {
+            QJsonArray pointer;
+            for (const Point& p : a.strokes.front().points) {
+                for (const auto& value : point(frame, {p})) pointer.append(value);
+            }
+            dict.insert(QStringLiteral("/CL"), pointer);
+            dict.insert(QStringLiteral("/LE"), lineEnd(a.fromEnd));
+        }
         return;
     }
     dict.insert(QStringLiteral("/C"), colorArray(a.color));
     if (a.kind == Kind::note) return;
     if (isTextMarkup(a.kind)) {
+        dict.insert(QStringLiteral("/Subtype"), subtypeOf(a.kind)); // a highlight can become an underline
         QJsonArray quads;
         for (const Quad& q : a.quads) { // the order every program writes and expects
             for (const auto& value : point(frame, {q.topLeft, q.topRight, q.bottomLeft, q.bottomRight})) quads.append(value);
@@ -119,14 +190,9 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         dict.insert(QStringLiteral("/QuadPoints"), quads);
         return;
     }
-    QJsonObject border{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}};
-    if (!a.dash.empty()) {
-        QJsonArray lengths;
-        for (const float length : a.dash) lengths.append(rounded(length));
-        border.insert(QStringLiteral("/S"), QStringLiteral("/D"));
-        border.insert(QStringLiteral("/D"), lengths);
-    }
-    dict.insert(QStringLiteral("/BS"), border);
+    dict.insert(QStringLiteral("/BS"), borderOf(a));
+    if (a.cloud > 0) dict.insert(QStringLiteral("/BE"), QJsonObject{{QStringLiteral("/S"), QStringLiteral("/C")}, {QStringLiteral("/I"), rounded(a.cloud)}});
+    else dict.remove(QStringLiteral("/BE"));
     if (a.fill != 0) dict.insert(QStringLiteral("/IC"), colorArray(a.fill));
     else if (canFill(a.kind)) dict.remove(QStringLiteral("/IC"));
     dict.remove(QStringLiteral("/Border"));
@@ -153,8 +219,18 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         else dict.remove(QStringLiteral("/AtlasPressure"));
     } else if (a.kind == Kind::line || a.kind == Kind::arrow) {
         dict.insert(QStringLiteral("/L"), point(frame, {a.from, a.to}));
-        const QString none = QStringLiteral("/None");
-        dict.insert(QStringLiteral("/LE"), QJsonArray{none, a.kind == Kind::arrow ? QStringLiteral("/OpenArrow") : none});
+        dict.insert(QStringLiteral("/LE"), QJsonArray{lineEnd(a.fromEnd), lineEnd(a.toEnd)});
+        if (a.kind == Kind::arrow) dict.insert(QStringLiteral("/IT"), QStringLiteral("/LineArrow"));
+        else dict.remove(QStringLiteral("/IT"));
+    } else if (a.kind == Kind::polygon || a.kind == Kind::polyline) {
+        QJsonArray corners;
+        for (const Point& p : a.strokes.front().points) {
+            for (const auto& value : point(frame, {p})) corners.append(value);
+        }
+        dict.insert(QStringLiteral("/Vertices"), corners);
+        if (a.kind == Kind::polyline) dict.insert(QStringLiteral("/LE"), QJsonArray{lineEnd(a.fromEnd), lineEnd(a.toEnd)});
+        else if (a.cloud > 0) dict.insert(QStringLiteral("/IT"), QStringLiteral("/PolygonCloud"));
+        else dict.remove(QStringLiteral("/IT"));
     }
 }
 
@@ -172,6 +248,14 @@ QJsonObject appearance(QJsonObject& objects, const AnnotationAppearance& look, i
     return {{QStringLiteral("/N"), ref}};
 }
 
+void setLock(QJsonObject& dict, const Annotation& a) {
+    const QString modified = pdfDate(a.modified);
+    if (!modified.isEmpty()) dict.insert(QStringLiteral("/M"), modified);
+    constexpr int lockedFlag = 1 << 7;
+    const int flags = dict.value(QStringLiteral("/F")).toInt();
+    if (((flags & lockedFlag) != 0) != a.locked) dict.insert(QStringLiteral("/F"), flags ^ lockedFlag);
+}
+
 void setWords(QJsonObject& dict, const Annotation& a) {
     const auto put = [&dict](const char* key, const QJsonValue& value, bool any) {
         if (any) dict.insert(QLatin1String(key), value);
@@ -179,8 +263,7 @@ void setWords(QJsonObject& dict, const Annotation& a) {
     };
     put("/Contents", pdfText(a.contents), !a.contents.empty());
     put("/T", pdfText(a.author), !a.author.empty());
-    const QString modified = pdfDate(a.modified);
-    if (!modified.isEmpty()) dict.insert(QStringLiteral("/M"), modified);
+    setLock(dict, a);
 }
 
 QJsonObject newAnnotation(const Annotation& a) {
@@ -188,8 +271,6 @@ QJsonObject newAnnotation(const Annotation& a) {
                      {QStringLiteral("/F"), 4}}; // printed with the page
     if (const QString created = pdfDate(a.created); !created.isEmpty()) dict.insert(QStringLiteral("/CreationDate"), created);
     if (a.kind == Kind::note) dict.insert(QStringLiteral("/Name"), QStringLiteral("/Comment"));
-    if (a.kind == Kind::freeText && !isTextBox(a)) dict.insert(QStringLiteral("/IT"), QStringLiteral("/FreeTextTypewriter"));
-    if (a.kind == Kind::arrow) dict.insert(QStringLiteral("/IT"), QStringLiteral("/LineArrow"));
     return dict;
 }
 
@@ -198,6 +279,14 @@ void draw(QJsonObject& dict, QJsonObject& objects, const Annotation& a, const Pa
     setLook(dict, a, frame);
     const AnnotationAppearance look = appearanceOf(a, frame);
     dict.insert(QStringLiteral("/Rect"), rectArray(look.box));
+    if (a.kind == Kind::freeText || a.kind == Kind::rectangle || a.kind == Kind::ellipse) {
+        // How far the shape or the words lie inside what is drawn: a cloud's bumps, a callout's pointer.
+        const PdfRect inner = frame.toPdf(a.rect);
+        if (a.cloud > 0 || isCallout(a)) {
+            dict.insert(QStringLiteral("/RD"), QJsonArray{rounded(inner.x0 - look.box.x0), rounded(inner.y0 - look.box.y0),
+                                                          rounded(look.box.x1 - inner.x1), rounded(look.box.y1 - inner.y1)});
+        } else dict.remove(QStringLiteral("/RD"));
+    }
     dict.insert(QStringLiteral("/AP"), appearance(objects, look, next));
     dict.remove(QStringLiteral("/AS"));
 }
@@ -207,6 +296,7 @@ bool sameDrawing(const Annotation& now, const Annotation& before) {
     Annotation words = now;
     words.contents = before.contents;
     words.author = before.author;
+    words.locked = before.locked;
     if (now.kind == Kind::note) words.rect = before.rect; // moved: the same picture, elsewhere
     return (now.kind != Kind::freeText || now.contents == before.contents) && sameLook(words, before);
 }
@@ -229,7 +319,7 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
             place = found->second;
         }
         const auto there = listed.find(place);
-        if (there == listed.end() || there->second->kind != a.kind) return std::nullopt;
+        if (there == listed.end() || !sameFamily(there->second->kind, a.kind)) return std::nullopt;
         return place;
     };
 
@@ -345,6 +435,11 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             if (onOtherPages(entry) && dict.contains(QStringLiteral("/P")))
                 dict.insert(QStringLiteral("/P"), source.pageRefs.at(static_cast<qsizetype>(page)));
             const Annotation& a = *entry.atlas;
+            if (entry.before && !a.editable) { // its look is not Atlas's to write
+                setLock(dict, a);
+                putObject(out, ref, dict);
+                continue;
+            }
             const auto before = entry.before ? listed.find({page, *entry.before}) : listed.end();
             const bool keepDrawing = before != listed.end() && dict.contains(QStringLiteral("/AP")) && sameDrawing(a, *before->second);
             if (!entry.before) {
@@ -442,7 +537,7 @@ QString QpdfAnnotationWriter::annotationsDiffer(const AnnotationSavePlan& plan, 
         const Annotation& now = *found->second;
         if (!sameLook(wanted != nullptr ? *wanted : *old, now)) return QStringLiteral("differentLook");
         if (now.hiddenInPdf != (old != nullptr && old->hiddenInPdf)) return QStringLiteral("visibility");
-        if (wanted != nullptr && !now.editable) return QStringLiteral("notEditable");
+        if (wanted != nullptr && wanted->editable && !now.editable) return QStringLiteral("notEditable");
         if (wanted != nullptr && !wanted->replyTo.empty() && old == nullptr) {
             const auto parent = byRef.find(now.replyTo);
             const auto& [page, index] = plan.places.at(wanted->replyTo);

@@ -200,10 +200,10 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout N6 · squiggly, replace/insert text N6 (display) and Track D (authoring) |
+| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout, squiggly Done (N6) · replace/insert text shown only, making them Track D |
 | Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
-| Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Typewriter, Textbox N6 · Callout Track D |
-| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Line, arrow, rectangle, oval, pencil, eraser N6 · polygon, polyline, cloud Track D |
+| Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
+| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Done (N6) |
 | Area | Area Highlight, Search & Highlight | Area highlight N6 · Search & Highlight N6 |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
@@ -234,8 +234,8 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same |
 | Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Page, Type, Author, Date, Color |
 | Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Same groups that Atlas supports. Escape closes it. |
-| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview and style |
-| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | Rectangle, Oval, Arrow, Line |
+| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. Arrange is in the right-click menu |
+| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same without Arc |
 | Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |
 
 Preferences seen there: Commenting has a Pencil Settings group (select drawings while drawing, highlight text

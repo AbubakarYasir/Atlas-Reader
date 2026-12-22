@@ -376,6 +376,7 @@ Rectangle {
                 spacing: 4
                 SmallToolButton { tool: ReaderViewport.UnderlineTool }
                 SmallToolButton { tool: ReaderViewport.StrikeoutTool }
+                SmallToolButton { tool: ReaderViewport.SquigglyTool }
                 SmallToolButton { tool: ReaderViewport.AreaHighlightTool }
                 RibbonSmallButton {
                     iconName: "search_square"
@@ -394,6 +395,7 @@ Rectangle {
                 spacing: 4
                 SmallToolButton { tool: ReaderViewport.TypewriterTool }
                 SmallToolButton { tool: ReaderViewport.TextboxTool }
+                SmallToolButton { tool: ReaderViewport.CalloutTool }
             }
             Separator {}
             ToolButton { tool: ReaderViewport.PencilTool; swatch: preferences.toolStyles.pencil.color }

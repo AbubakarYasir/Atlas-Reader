@@ -69,6 +69,8 @@ struct Style final {
     std::optional<std::uint32_t> color;
     std::optional<float> opacity;
     std::optional<float> width;
+    std::optional<std::uint32_t> fill;          // 0 for none
+    std::optional<std::vector<float>> dash;     // empty: unbroken
 };
 
 // A document's annotations as the store has them.

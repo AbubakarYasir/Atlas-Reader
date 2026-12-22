@@ -90,6 +90,12 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         text("modified", qs(a.modified));
         item.insert(QStringLiteral("color"), QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0')));
         item.insert(QStringLiteral("opacity"), static_cast<double>(a.opacity));
+        if (a.fill != 0) item.insert(QStringLiteral("fill"), QStringLiteral("#%1").arg(a.fill >> 8, 6, 16, QLatin1Char('0')));
+        if (!a.dash.empty()) {
+            QJsonArray dash;
+            for (const float length : a.dash) dash.append(static_cast<double>(length));
+            item.insert(QStringLiteral("dash"), dash);
+        }
         switch (a.kind) {
         case Kind::ink: {
             QJsonArray strokes;

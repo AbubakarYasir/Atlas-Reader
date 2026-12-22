@@ -484,6 +484,8 @@ CREATE TABLE annotations (
     pdf_hidden INTEGER NOT NULL CHECK (pdf_hidden IN (0, 1)),
     reply_to TEXT NOT NULL,
     pdf_not_drawn INTEGER NOT NULL CHECK (pdf_not_drawn IN (0, 1)),
+    fill INTEGER NOT NULL,
+    dash TEXT NOT NULL,
     storage_state TEXT NOT NULL CHECK (storage_state IN (
         'embedded', 'local_only', 'pending_embed', 'local_override', 'locally_hidden', 'conflict')),
     updated_utc_ms INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
@@ -516,6 +518,8 @@ CREATE TABLE annotation_pdf_versions (
     pdf_hidden INTEGER NOT NULL CHECK (pdf_hidden IN (0, 1)),
     reply_to TEXT NOT NULL,
     pdf_not_drawn INTEGER NOT NULL CHECK (pdf_not_drawn IN (0, 1)),
+    fill INTEGER NOT NULL,
+    dash TEXT NOT NULL,
     PRIMARY KEY (document_id, annotation_id),
     FOREIGN KEY (document_id, annotation_id) REFERENCES annotations(document_id, annotation_id) ON DELETE CASCADE,
     CHECK (pdf_ref IS NOT NULL OR pdf_index IS NOT NULL)

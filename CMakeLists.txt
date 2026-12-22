@@ -233,7 +233,7 @@ add_library(atlas_app_support STATIC
     src/app/update/UpdateService.h
 )
 target_include_directories(atlas_app_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(atlas_app_support PUBLIC Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Network Qt6::Quick PRIVATE Qt6::QuickPrivate)
+target_link_libraries(atlas_app_support PUBLIC Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Network Qt6::Quick PRIVATE atlas_annotation_core Qt6::QuickPrivate)
 atlas_enable_warnings(atlas_app_support)
 
 add_library(atlas_library_ui STATIC

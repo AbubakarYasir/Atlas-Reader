@@ -68,6 +68,8 @@ Item {
         view.inkColor = style.color
         view.inkWidth = style.width
         view.inkOpacity = style.opacity
+        view.inkFill = style.fill || "transparent"
+        view.inkDash = style.dash || ""
     }
     Binding { target: hub.view; property: "keepTool"; value: preferences.keepTool }
     Binding { target: hub.view; property: "eraserSize"; value: preferences.eraserSize }
@@ -185,7 +187,8 @@ Item {
         const style = CommentTools.kind(about.kind).style
         if (style.length === 0) return
         const info = annotations.selectionInfo
-        preferences.setToolStyle(style, info.count === 1 ? { color: info.color, width: info.width, opacity: info.opacity, fontSize: info.fontSize }
+        preferences.setToolStyle(style, info.count === 1 ? { color: info.color, width: info.width, opacity: info.opacity, fontSize: info.fontSize,
+                                                           fill: info.fill, dash: info.dash }
                                                          : { color: about.color })
         say(I18n.t("comment.defaultSet"))
     }

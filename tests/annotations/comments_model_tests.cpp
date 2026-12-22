@@ -156,8 +156,8 @@ void check(const QString& folder) {
         require(fdf.count("/Type /Annot ") == own && fdf.count("/IRT ") == 1 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
         const QByteArray xfdf = exported(model, folder + QStringLiteral("/all.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error);
         // A border Atlas does not draw goes out as the PDF has it; nothing black behind typed words.
-        require(fdf.contains("/D [4 2]") || fdf.contains("/S /D"), "The dashed box stays dashed in FDF.");
-        require(xfdf.contains("style=\"dash\""), "And in XFDF.");
+        require(fdf.contains("/BE ") && fdf.contains("/IC "), "The cloudy box and the filled ellipse stay so in FDF.");
+        require(xfdf.contains("style=\"cloudy\"") && xfdf.contains("interior-color=\"#FFFFFF\""), "And in XFDF.");
         QXmlStreamReader xml{xfdf};
         int written = 0, answers = 0;
         while (!xml.atEnd()) {

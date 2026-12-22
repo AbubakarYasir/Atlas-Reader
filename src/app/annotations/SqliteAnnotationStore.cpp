@@ -51,8 +51,9 @@ constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
 // The columns both tables share, in the order bindShared and readShared use.
 constexpr const char* sharedColumns =
     "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
-    "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size, pdf_hidden, reply_to, pdf_not_drawn";
-constexpr int sharedColumnCount = 22;
+    "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size, pdf_hidden, reply_to, pdf_not_drawn, "
+    "fill, dash";
+constexpr int sharedColumnCount = 24;
 
 void bindShared(Statement& statement, std::string_view documentId, const Annotation& a) {
     statement.text(1, documentId);
@@ -78,6 +79,8 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     statement.integer(20, a.hiddenInPdf ? 1 : 0);
     statement.text(21, a.replyTo);
     statement.integer(22, a.notDrawn ? 1 : 0);
+    statement.integer(23, a.fill);
+    statement.text(24, dashText(a.dash));
 }
 
 [[nodiscard]] std::uint32_t unsigned32(std::int64_t value) {
@@ -111,6 +114,9 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     a.hiddenInPdf = row.int64(19) != 0;
     a.replyTo = row.string(20);
     a.notDrawn = row.int64(21) != 0;
+    a.fill = unsigned32(row.int64(22));
+    if (auto dash = dashFromText(row.string(23))) a.dash = std::move(*dash);
+    else throw std::runtime_error("The profile contains a damaged annotation.");
     return a;
 }
 
@@ -195,7 +201,7 @@ public:
                                .c_str()},
           write_{db, (std::string{"INSERT INTO annotations("} + sharedColumns +
                       ", storage_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, "
-                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
+                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
                       "page_index = excluded.page_index, draw_order = excluded.draw_order, kind = excluded.kind, "
                       "color = excluded.color, opacity = excluded.opacity, width = excluded.width, "
                       "geometry = excluded.geometry, contents = excluded.contents, author = excluded.author, "
@@ -203,12 +209,13 @@ public:
                       "editable = excluded.editable, pdf_ref = excluded.pdf_ref, pdf_index = excluded.pdf_index, "
                       "pdf_name = excluded.pdf_name, font_size = excluded.font_size, pdf_hidden = excluded.pdf_hidden, "
                       "reply_to = excluded.reply_to, pdf_not_drawn = excluded.pdf_not_drawn, "
+                      "fill = excluded.fill, dash = excluded.dash, "
                       "storage_state = excluded.storage_state, updated_utc_ms = unixepoch('subsec') * 1000, "
                       "deleted_utc_ms = NULL")
                          .c_str()},
           writeVersion_{db, (std::string{"INSERT INTO annotation_pdf_versions("} + sharedColumns +
                              ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, "
-                             "?18, ?19, ?20, ?21, ?22)")
+                             "?18, ?19, ?20, ?21, ?22, ?23, ?24)")
                                 .c_str()},
           dropVersion_{db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2"},
           retire_{db, "UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 "

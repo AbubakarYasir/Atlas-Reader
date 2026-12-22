@@ -47,7 +47,7 @@ class AnnotationDocument : public QObject {
     Q_PROPERTY(int unplacedCount MEMBER unplaced_ NOTIFY unplacedChanged)
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
     // What the selection has in common: count, kind and page ("" and -1 when mixed),
-    // color, opacity, width, fontSize, contents, editable, markup. Empty without one.
+    // color, opacity, width, fill, dash, fontSize, contents, editable, markup. Empty without one.
     Q_PROPERTY(QVariantMap selectionInfo READ selectionInfo NOTIFY selectionInfoChanged)
     Q_PROPERTY(bool showAll READ showAll WRITE setShowAll NOTIFY showAllChanged) // for this window only
     Q_PROPERTY(QString author MEMBER author_ NOTIFY authorChanged)
@@ -91,7 +91,8 @@ public:
     Q_INVOKABLE bool copySelected(); // to Atlas's own clipboard, shared by all open books
     Q_INVOKABLE bool paste(int page);
     Q_INVOKABLE static bool canPaste();
-    Q_INVOKABLE bool styleSelected(const QColor& color, qreal opacity, qreal width); // negative: leave as it is
+    // color, opacity, width, fill (transparent: none) and dash ("4 4", "": unbroken); what is missing stays.
+    Q_INVOKABLE bool styleSelected(const QVariantMap& changes);
     // id, kind, page, author, created, modified, contents, color, state, editable, replyTo.
     Q_INVOKABLE QVariantMap info(const QString& id) const;
     Q_INVOKABLE QStringList idsWithText() const; // shown ones that have a note, replies left out

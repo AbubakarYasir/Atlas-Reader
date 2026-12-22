@@ -36,6 +36,8 @@ A comment:
 | `from`, `to` | line, arrow | The two ends. An arrow points at `to`. |
 | `rect` | the other kinds | `[left, top, right, bottom]`. |
 | `width` | ink, lines, shapes | Line width in points. |
+| `fill` | rectangles and ellipses with one | The colour inside, `#rrggbb`. |
+| `dash` | broken lines | Lengths of line and gap in points, repeated along the line. |
 | `fontSize` | typed text | In points. |
 
 A point is `[x, y]`. All places are fractions of the crop box of the page as a reader shows it, with the PDF's own `/Rotate` applied and no turning in the view: `0,0` is the top left and `1,1` the bottom right.

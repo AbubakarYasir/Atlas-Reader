@@ -80,12 +80,13 @@ void checkFixture(const QString& qpdf) {
     require(square.kind == Kind::rectangle && square.editable && near(square.rect, 302.0 / 600, 0.2525, 418.0 / 600, 0.3225),
             "Rectangle, inside its margins.");
 
-    for (const auto* ref : {"18", "19", "20", "22", "24", "25"}) {
+    for (const auto* ref : {"19", "20", "22", "24", "25"}) {
         require(!byRef(pdf, ref).editable, std::string{"Must be read-only: "} + ref);
     }
     const auto& answer = byRef(pdf, "21");
     require(answer.kind == Kind::note && answer.editable && answer.replyTo == "13 0 R", "An answer names what it answers.");
-    require(byRef(pdf, "18").kind == Kind::ellipse, "A filled ellipse is still known as one.");
+    const auto& filled = byRef(pdf, "18");
+    require(filled.kind == Kind::ellipse && filled.editable && filled.fill == 0xFFFFFFFFu && filled.dash.empty(), "A filled ellipse.");
     require(byRef(pdf, "20").kind == Kind::other && byRef(pdf, "20").contents == "stamp", "Stamps are listed.");
     require(byRef(pdf, "22").kind == Kind::other, "A highlight without its area is only a place on the page.");
     require(byRef(pdf, "23").hidden && byRef(pdf, "23").kind == Kind::squiggly, "Hidden in the PDF is hidden in Atlas.");

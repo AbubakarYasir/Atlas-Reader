@@ -40,6 +40,7 @@ struct PaintedShape final {
     double width{-1};  // of the line; negative: the inside is filled; 0: nothing shows
     Qt::PenCapStyle cap{Qt::FlatCap};
     Qt::PenJoinStyle join{Qt::RoundJoin};
+    std::vector<float> dash{}; // lengths of line and gap in page points; empty: unbroken
 };
 // In drawing order. Letters come as shapes, so a PDF needs no font to show them.
 [[nodiscard]] std::vector<PaintedShape> shapesOf(const annotations::Annotation& annotation, annotations::PageSize page);

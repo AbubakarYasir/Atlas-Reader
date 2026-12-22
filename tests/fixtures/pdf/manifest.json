@@ -314,7 +314,7 @@
     {
       "id": "A020",
       "file": "generated/A020_annotations.pdf",
-      "sha256": "0c91999dd6ce8cc7aa520b3420575a6d65f75b4c2f114eab2e158e604ab84dd8",
+      "sha256": "564e75ede622a2d4aea56a92e1ca04ff175636575200ef8c92f7c9801a096422",
       "source": "synthetic-atlas",
       "license": "CC0-1.0 / dedicated test fixture generated for Atlas",
       "created_by": "source/generate_a020_annotations.py",

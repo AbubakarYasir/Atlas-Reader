@@ -30,6 +30,13 @@ QColor colorOf(const Annotation& a) {
     return color;
 }
 
+QColor fillOf(const Annotation& a) {
+    QColor color{static_cast<int>(a.fill >> 24 & 0xFFu), static_cast<int>(a.fill >> 16 & 0xFFu),
+                 static_cast<int>(a.fill >> 8 & 0xFFu)};
+    color.setAlphaF(a.opacity);
+    return color;
+}
+
 float widthAt(float pressure) { return 0.35f + 0.9f * pressure; } // a light touch still leaves a line
 
 void addMarkup(std::vector<PaintedShape>& shapes, const Annotation& a, const QColor& color, PageSize page) {
@@ -245,11 +252,15 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
             const double head = 5.0 + a.width * 3.0;
             const double angle = std::atan2(from.y() - to.y(), from.x() - to.x());
             const auto side = [&](double turn) { return to + QPointF{std::cos(angle + turn), std::sin(angle + turn)} * head; };
-            path.moveTo(side(0.5236)); // 30 degrees
-            path.lineTo(to);
-            path.lineTo(side(-0.5236));
+            QPainterPath point;
+            QPainterPath& ends = a.dash.empty() ? path : point; // the head itself is never broken
+            ends.moveTo(side(0.5236)); // 30 degrees
+            ends.lineTo(to);
+            ends.lineTo(side(-0.5236));
+            if (!point.isEmpty()) shapes.push_back({point, color, a.width, Qt::RoundCap, Qt::RoundJoin});
         }
-        shapes.push_back({path, color, a.width, Qt::RoundCap, Qt::RoundJoin});
+        // Round ends would close the gaps of a thick line.
+        shapes.push_back({path, color, a.width, a.dash.empty() ? Qt::RoundCap : Qt::FlatCap, Qt::RoundJoin, a.dash});
         break;
     }
     case Kind::rectangle:
@@ -258,10 +269,20 @@ std::vector<PaintedShape> shapesOf(const Annotation& a, PageSize page) {
         QRectF r = rectOf(a.rect, page);
         r.adjust(std::min(inset, r.width() / 2), std::min(inset, r.height() / 2), -std::min(inset, r.width() / 2),
                  -std::min(inset, r.height() / 2));
-        QPainterPath path;
-        if (a.kind == Kind::rectangle) path.addRect(r);
-        else path.addEllipse(r);
-        shapes.push_back({path, color, a.width, Qt::SquareCap, Qt::MiterJoin});
+        const auto outline = [&a](const QRectF& box) {
+            QPainterPath path;
+            if (a.kind == Kind::rectangle) path.addRect(box);
+            else path.addEllipse(box);
+            return path;
+        };
+        if (a.fill != 0) {
+            // See-through, the fill ends where the line begins: over each other they would show darker.
+            const bool apart = a.opacity < 1.0f && a.dash.empty();
+            const double dx = apart ? std::min(inset, r.width() / 2) : 0;
+            const double dy = apart ? std::min(inset, r.height() / 2) : 0;
+            shapes.push_back({outline(r.adjusted(dx, dy, -dx, -dy)), fillOf(a)});
+        }
+        shapes.push_back({outline(r), color, a.width, a.dash.empty() ? Qt::SquareCap : Qt::FlatCap, Qt::MiterJoin, a.dash});
         break;
     }
     case Kind::other: break; // only the PDF engine knows its look
@@ -275,8 +296,17 @@ void paintAnnotation(QPainter& painter, const Annotation& a, PageSize page) {
     if (darkensPaper(a)) painter.setCompositionMode(QPainter::CompositionMode_Multiply);
     if (a.kind == Kind::freeText) painter.setClipRect(rectOf(a.rect, page), Qt::IntersectClip);
     for (const PaintedShape& shape : shapesOf(a, page)) {
-        if (shape.width > 0) painter.strokePath(shape.path, QPen{shape.color, shape.width, Qt::SolidLine, shape.cap, shape.join});
-        else if (shape.width < 0) painter.fillPath(shape.path, shape.color);
+        if (shape.width > 0) {
+            QPen pen{shape.color, shape.width, Qt::SolidLine, shape.cap, shape.join};
+            if (!shape.dash.empty()) {
+                QList<qreal> pattern; // Qt counts in line widths, and wants pairs
+                for (int round = 0; round < (shape.dash.size() % 2 == 0 ? 1 : 2); ++round) {
+                    for (const float length : shape.dash) pattern.append(length / shape.width);
+                }
+                pen.setDashPattern(pattern);
+            }
+            painter.strokePath(shape.path, pen);
+        } else if (shape.width < 0) painter.fillPath(shape.path, shape.color);
     }
     painter.restore();
 }

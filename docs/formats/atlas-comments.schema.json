@@ -107,6 +107,19 @@
                     "minimum": 0,
                     "maximum": 1
                 },
+                "fill": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                },
+                "dash": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                },
                 "replyTo": {
                     "type": "string"
                 },

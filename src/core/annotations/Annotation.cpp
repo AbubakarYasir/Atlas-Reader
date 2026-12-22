@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
+#include <iterator>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 namespace atlas::annotations {
@@ -94,6 +98,41 @@ Rect bounds(const Annotation& annotation) {
 
 bool isTextMarkup(Kind kind) noexcept {
     return kind == Kind::highlight || kind == Kind::underline || kind == Kind::strikeout || kind == Kind::squiggly;
+}
+
+bool canFill(Kind kind) noexcept { return kind == Kind::rectangle || kind == Kind::ellipse; }
+
+bool canDash(Kind kind) noexcept { return canFill(kind) || kind == Kind::line || kind == Kind::arrow; }
+
+bool validDash(const std::vector<float>& dash) noexcept {
+    return dash.size() <= 16 && std::ranges::all_of(dash, [](float v) { return std::isfinite(v) && v >= 0.01f && v <= 1000.0f; });
+}
+
+std::string dashText(const std::vector<float>& dash) {
+    std::string out;
+    for (const float length : dash) {
+        char text[32];
+        const auto end = std::to_chars(std::begin(text), std::end(text), length);
+        if (!out.empty()) out += ' ';
+        out.append(text, end.ptr);
+    }
+    return out;
+}
+
+std::optional<std::vector<float>> dashFromText(std::string_view text) {
+    std::vector<float> dash;
+    while (!text.empty()) {
+        float length = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), length);
+        if (error != std::errc{}) return std::nullopt;
+        dash.push_back(length);
+        text.remove_prefix(static_cast<std::size_t>(end - text.data()));
+        if (text.empty()) break;
+        if (text.front() != ' ' || text.size() == 1) return std::nullopt;
+        text.remove_prefix(1);
+    }
+    if (!validDash(dash)) return std::nullopt;
+    return dash;
 }
 
 bool isTextBox(const Annotation& a) noexcept { return a.kind == Kind::freeText && a.width > 0.0f; }

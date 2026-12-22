@@ -163,6 +163,14 @@ int main(int argc, char** argv) {
                 prefs.setToolStyle(QStringLiteral("pencil"), {{QStringLiteral("color"), QColor(1, 2, 3)}, {QStringLiteral("width"), 500.0}});
                 prefs.setToolStyle(QStringLiteral("marker"), {{QStringLiteral("opacity"), 1.0}});
                 prefs.setToolStyle(QStringLiteral("line"), {{QStringLiteral("color"), QStringLiteral("not a colour")}, {QStringLiteral("width"), QStringLiteral("x")}});
+                require(style(prefs, "rectangle").value(QStringLiteral("fill")).value<QColor>().alpha() == 0
+                            && !style(prefs, "pencil").contains(QStringLiteral("fill")) && style(prefs, "arrow").contains(QStringLiteral("dash"))
+                            && !style(prefs, "arrow").contains(QStringLiteral("fill")),
+                        "Shapes start empty; only they have a fill.");
+                prefs.setToolStyle(QStringLiteral("rectangle"), {{QStringLiteral("fill"), QStringLiteral("#ffed00")}, {QStringLiteral("dash"), QStringLiteral("8 3 2 3")}});
+                prefs.setToolStyle(QStringLiteral("rectangle"), {{QStringLiteral("dash"), QStringLiteral("x")}});
+                prefs.setToolStyle(QStringLiteral("ellipse"), {{QStringLiteral("fill"), QColor(1, 2, 3)}});
+                prefs.setToolStyle(QStringLiteral("ellipse"), {{QStringLiteral("fill"), QStringLiteral("transparent")}});
                 prefs.setToolStyle(QStringLiteral("stapler"), {{QStringLiteral("width"), 3.0}});
                 prefs.setRightPanel(QStringLiteral("format"));
                 prefs.setNavPanel(QStringLiteral("comments"));
@@ -178,6 +186,10 @@ int main(int argc, char** argv) {
             require(style(prefs, "line").value(QStringLiteral("width")).toDouble() == 1.5
                         && style(prefs, "line").value(QStringLiteral("color")).value<QColor>() == QColor(255, 0, 0),
                     "A style that makes no sense changes nothing.");
+            require(style(prefs, "rectangle").value(QStringLiteral("fill")).value<QColor>() == QColor(255, 237, 0)
+                        && style(prefs, "rectangle").value(QStringLiteral("dash")).toString() == QStringLiteral("8 3 2 3")
+                        && style(prefs, "ellipse").value(QStringLiteral("fill")).value<QColor>().alpha() == 0,
+                    "Fill, no fill and dashes are remembered.");
             require(!prefs.toolStyles().contains(QStringLiteral("stapler")), "Only tools that exist have a style.");
             require(prefs.rightPanel() == QStringLiteral("format") && prefs.navPanel() == QStringLiteral("comments")
                         && prefs.eraserSize() == 72.0 && !prefs.keepTool(),

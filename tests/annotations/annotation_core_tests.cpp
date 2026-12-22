@@ -158,6 +158,26 @@ void checkInkGeometry() {
     const Annotation square = box("r", Kind::rectangle, {0.2, 0.2, 0.4, 0.4});
     require(hits(square, {0.2, 0.3}, page, 1.0) && !hits(square, {0.3, 0.3}, page, 1.0),
             "A rectangle is hit on its border, not inside.");
+    Annotation filled = square;
+    filled.fill = 0xFFFFFFFFu;
+    require(hits(filled, {0.3, 0.3}, page, 1.0) && !hits(filled, {0.5, 0.3}, page, 1.0), "A filled one also inside.");
+    filled.kind = Kind::ellipse;
+    require(hits(filled, {0.3, 0.3}, page, 1.0) && !hits(filled, {0.205, 0.205}, page, 1.0), "Not in the corners of a filled ellipse.");
+    {
+        AnnotationEditor editor = editorWith({square, inkLine("pen", 0, {0.1, 0.5}, {0.9, 0.5})});
+        Style style;
+        style.fill = 0x00FF00FFu;
+        style.dash = std::vector<float>{4, 2.5f};
+        const std::string both[] = {"r", "pen"};
+        require(editor.setStyle(both, style).ok && editor.find("r")->fill == 0x00FF00FFu && dashText(editor.find("r")->dash) == "4 2.5",
+                "Fill and dashes go to what can have them.");
+        require(editor.find("pen")->fill == 0 && editor.find("pen")->dash.empty(), "A pencil line has neither.");
+        style.dash = std::vector<float>{0, 0};
+        require(!editor.setStyle(both, style).ok, "Lengths of nothing are refused.");
+    }
+    require(dashFromText("8 3 2 3") == std::vector<float>{8, 3, 2, 3} && dashFromText("") == std::vector<float>{}
+                && !dashFromText("4 ") && !dashFromText("4,2") && !dashFromText("-1 2") && !dashFromText("nan 2"),
+            "Only lengths a line can have.");
     const Annotation note = box("n", Kind::note, {0.2, 0.2, 0.25, 0.25});
     require(hits(note, {0.22, 0.22}, page, 0.0), "A note is hit anywhere on its icon.");
     const Annotation ring = box("e", Kind::ellipse, {0.2, 0.2, 0.4, 0.4});

@@ -145,7 +145,7 @@ void checkBook() {
         if (a->pdfName == "hl-1") highlight = a->id;
     }
     document.select({highlight});
-    require(document.styleSelected(QColor{0, 128, 0}, -1, -1), "Colour.");
+    require(document.styleSelected({{QStringLiteral("color"), QColor{0, 128, 0}}}), "Colour.");
     require(document.editor().find(highlight)->state == StorageState::localOverride
                 && document.editor().pdfVersion(highlight)->color == 0xFFCC00FFu,
             "A change is Atlas's until it is saved.");
@@ -173,7 +173,7 @@ void checkConflictKept() {
         if (a->contents == "first thought") note = a->id;
     }
     document.select({note});
-    require(document.styleSelected(QColor{Qt::red}, -1, -1), "Colour.");
+    require(document.styleSelected({{QStringLiteral("color"), QColor{Qt::red}}}), "Colour.");
     settle(document);
     document.detach();
     book.put("A001_simple_text.pdf");

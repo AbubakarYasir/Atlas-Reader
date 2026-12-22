@@ -191,7 +191,7 @@ Item {
             visible: selectionBar.showColors
             swatchFocus: Qt.TabFocus
             current: overlay.info.color !== undefined ? overlay.info.color : "transparent"
-            onPicked: (value) => { overlay.annotations.styleSelected(value, -1, -1); selectionBar.showColors = false }
+            onPicked: (value) => { overlay.annotations.styleSelected({ color: value }); selectionBar.showColors = false }
         }
     }
 

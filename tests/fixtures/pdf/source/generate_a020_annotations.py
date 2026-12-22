@@ -38,7 +38,7 @@ objects: dict[int, str] = {
     16: "<< /Type /Annot /Subtype /Line /Rect [60 380 260 410] /L [60 380 260 410] /C [0 1 1 0] /Border [0 0 3] >>",
     17: "<< /Type /Annot /Subtype /Square /Rect [300 540 420 600] /RD [2 2 2 2] /C [0 0 0] /BS << /W 4 >> >>",
     18: "<< /Type /Annot /Subtype /Circle /Rect [440 540 560 600] /C [0 0 0] /IC [1 1 1] >>",
-    19: "<< /Type /Annot /Subtype /Square /Rect [300 460 420 520] /C [0 0 0] /BS << /W 1 /S /D /D [3 2] >> >>",
+    19: "<< /Type /Annot /Subtype /Square /Rect [300 460 420 520] /C [0 0 0] /BS << /W 1 /S /D /D [3 2] >> /BE << /S /C /I 1 >> >>",
     20: "<< /Type /Annot /Subtype /Stamp /Rect [440 460 560 520] /Name /Draft /Contents (stamp) >>",
     21: "<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (a reply) /IRT 13 0 R /C [1 1 0] >>",
     22: "<< /Type /Annot /Subtype /Highlight /Rect [60 340 360 360] /C [1 1 0] /F 132 >>",  # no quads, locked

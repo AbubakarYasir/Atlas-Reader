@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atlas::annotations {
@@ -88,6 +89,8 @@ struct Annotation final {
     float opacity{1.0f};      // 0–1 (highlighter presets use less than 1)
     float width{1.5f};        // stroke or border width in points
     float fontSize{12.0f};    // free text, in points
+    std::uint32_t fill{0};    // the colour inside a rectangle or ellipse, 0xRRGGBBFF; 0 for none
+    std::vector<float> dash;  // lines and shapes: lengths of line and gap in points; empty: unbroken
     std::vector<Stroke> strokes; // ink
     std::vector<Quad> quads;     // text markup, one per line
     Rect rect{};                 // note icon, text box, rectangle or ellipse bounds
@@ -124,6 +127,13 @@ struct Annotation final {
 [[nodiscard]] Rect bounds(const Annotation& annotation);
 [[nodiscard]] Rect unite(const Rect& a, const Rect& b);
 [[nodiscard]] bool isTextMarkup(Kind kind) noexcept;
+[[nodiscard]] bool canFill(Kind kind) noexcept;
+[[nodiscard]] bool canDash(Kind kind) noexcept;
+// "8 3 2 3" for storage and settings; "" for an unbroken line. The other way it is
+// nothing when the text is not a list of lengths a line can have.
+[[nodiscard]] std::string dashText(const std::vector<float>& dash);
+[[nodiscard]] std::optional<std::vector<float>> dashFromText(std::string_view text);
+[[nodiscard]] bool validDash(const std::vector<float>& dash) noexcept;
 // Typed words inside a drawn box, not the typewriter's bare words.
 [[nodiscard]] bool isTextBox(const Annotation& annotation) noexcept;
 // Stable machine names ("ink", "highlight", …) for storage and export.

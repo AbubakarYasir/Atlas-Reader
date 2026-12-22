@@ -34,6 +34,10 @@ std::string validate(const Annotation& annotation) {
         || annotation.fontSize > 1000.0f) {
         return "invalidStyle";
     }
+    if ((annotation.fill != 0 && (!canFill(annotation.kind) || (annotation.fill & 0xFFu) != 0xFFu))
+        || (!annotation.dash.empty() && (!canDash(annotation.kind) || !validDash(annotation.dash)))) {
+        return "invalidStyle";
+    }
     std::size_t points = 0;
     for (const Stroke& stroke : annotation.strokes) {
         if (stroke.points.empty()) return "empty";
@@ -562,7 +566,8 @@ EditResult AnnotationEditor::scale(std::span<const std::string> ids, const Rect&
 
 EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const Style& style) {
     if ((style.opacity && !validColor(*style.opacity))
-        || (style.width && (!std::isfinite(*style.width) || *style.width < 0.0f || *style.width > 144.0f))) {
+        || (style.width && (!std::isfinite(*style.width) || *style.width < 0.0f || *style.width > 144.0f))
+        || (style.fill && *style.fill != 0 && (*style.fill & 0xFFu) != 0xFFu) || (style.dash && !validDash(*style.dash))) {
         return refuse("invalidStyle");
     }
     std::vector<const Annotation*> selected;
@@ -574,6 +579,8 @@ EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const St
         if (style.opacity) changed.opacity = *style.opacity;
         // The typewriter's words have no line, and a box keeps its own.
         if (style.width && (a->kind != Kind::freeText || (isTextBox(*a) && *style.width > 0.0f))) changed.width = *style.width;
+        if (style.fill && canFill(a->kind)) changed.fill = *style.fill;
+        if (style.dash && canDash(a->kind)) changed.dash = *style.dash;
         edit(entry, *a, std::move(changed));
     }
     return commit(std::move(entry));

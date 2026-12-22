@@ -119,7 +119,16 @@ void setLook(QJsonObject& dict, const Annotation& a, const PageFrame& frame) {
         dict.insert(QStringLiteral("/QuadPoints"), quads);
         return;
     }
-    dict.insert(QStringLiteral("/BS"), QJsonObject{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}});
+    QJsonObject border{{QStringLiteral("/W"), rounded(a.width)}, {QStringLiteral("/S"), QStringLiteral("/S")}};
+    if (!a.dash.empty()) {
+        QJsonArray lengths;
+        for (const float length : a.dash) lengths.append(rounded(length));
+        border.insert(QStringLiteral("/S"), QStringLiteral("/D"));
+        border.insert(QStringLiteral("/D"), lengths);
+    }
+    dict.insert(QStringLiteral("/BS"), border);
+    if (a.fill != 0) dict.insert(QStringLiteral("/IC"), colorArray(a.fill));
+    else if (canFill(a.kind)) dict.remove(QStringLiteral("/IC"));
     dict.remove(QStringLiteral("/Border"));
     dict.remove(QStringLiteral("/RD"));
     if (a.kind == Kind::ink) {

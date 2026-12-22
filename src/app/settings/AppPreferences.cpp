@@ -1,5 +1,7 @@
 #include "app/settings/AppPreferences.h"
 
+#include "core/annotations/Annotation.h"
+
 #include <QGuiApplication>
 #include <QColor>
 #include <QCryptographicHash>
@@ -66,6 +68,14 @@ QVariantMap changedStyle(const QString& tool, QVariantMap style, const QVariantM
     };
     number(QStringLiteral("width"), 0.25, 72.0);
     number(QStringLiteral("opacity"), 0.1, tool == QStringLiteral("marker") ? 0.9 : 1.0);
+    if (style.contains(QStringLiteral("fill")) && changes.contains(QStringLiteral("fill"))) {
+        const QColor fill = changes.value(QStringLiteral("fill")).value<QColor>(); // nothing or see-through: none
+        style.insert(QStringLiteral("fill"), fill.alpha() > 0 && fill.isValid() ? QColor{fill.red(), fill.green(), fill.blue()} : QColor{Qt::transparent});
+    }
+    if (style.contains(QStringLiteral("dash")) && changes.contains(QStringLiteral("dash"))) {
+        const QString dash = changes.value(QStringLiteral("dash")).toString();
+        if (annotations::dashFromText(dash.toStdString())) style.insert(QStringLiteral("dash"), dash);
+    }
     if (tool == QStringLiteral("typewriter") || tool == QStringLiteral("textbox")) number(QStringLiteral("fontSize"), 4.0, 144.0);
     return style;
 }
@@ -99,10 +109,15 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     rightPanelWidth_ = std::clamp(settings.value(QStringLiteral("rightPanelWidth"), 300).toInt(), 260, 560);
     for (const ToolDefault& tool : toolDefaults) {
         const QString name = QString::fromLatin1(tool.tool);
-        const QVariantMap start{{QStringLiteral("color"), QColor{QString::fromLatin1(tool.color)}},
+        QVariantMap start{{QStringLiteral("color"), QColor{QString::fromLatin1(tool.color)}},
                                 {QStringLiteral("width"), tool.width},
                                 {QStringLiteral("opacity"), tool.opacity},
                                 {QStringLiteral("fontSize"), tool.fontSize}};
+        annotations::Kind kind{};
+        if (annotations::kindFromName(tool.tool, kind)) {
+            if (annotations::canFill(kind)) start.insert(QStringLiteral("fill"), QColor{Qt::transparent});
+            if (annotations::canDash(kind)) start.insert(QStringLiteral("dash"), QString{});
+        }
         QVariantMap chosen;
         for (const auto& key : start.keys()) {
             const QVariant value = settings.value(QStringLiteral("tools/%1/%2").arg(name, key));
@@ -568,9 +583,10 @@ void AppPreferences::save() const {
     for (auto tool = toolStyles_.cbegin(); tool != toolStyles_.cend(); ++tool) {
         const QVariantMap style = tool->toMap();
         for (auto part = style.cbegin(); part != style.cend(); ++part) {
-            const bool color = part->typeId() == QMetaType::QColor;
+            const bool color = part->typeId() == QMetaType::QColor && part->value<QColor>().alpha() > 0;
+            const bool none = part->typeId() == QMetaType::QColor && !color;
             settings.setValue(QStringLiteral("tools/%1/%2").arg(tool.key(), part.key()),
-                              color ? QVariant{part->value<QColor>().name()} : *part);
+                              none ? QVariant{QString{}} : color ? QVariant{part->value<QColor>().name()} : *part);
         }
     }
     settings.setValue(QStringLiteral("keepTool"), keepTool_);

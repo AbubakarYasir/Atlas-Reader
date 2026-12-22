@@ -274,6 +274,8 @@ bool sameLook(const Annotation& a, const Annotation& b) {
                                || a.kind == Kind::ellipse || a.kind == Kind::freeText;
     return sameShape(a, b) && nearColor(a.color, b.color) && near(a.opacity, b.opacity, 0.01)
            && (!drawnWithLine || near(a.width, b.width, 0.01))
+           && (a.fill == 0) == (b.fill == 0) && nearColor(a.fill, b.fill)
+           && std::ranges::equal(a.dash, b.dash, [](float one, float other) { return near(one, other, 0.01); })
            && (a.kind != Kind::freeText || near(a.fontSize, b.fontSize, 0.01)) && a.contents == b.contents
            && a.author == b.author;
 }

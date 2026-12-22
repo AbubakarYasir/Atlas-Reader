@@ -428,6 +428,11 @@ Annotation ReaderViewport::styled(Kind kind, std::size_t page) const {
               | static_cast<std::uint32_t>(inkColor_.blue()) << 8 | 0xFFu;
     a.opacity = static_cast<float>(inkOpacity_);
     a.width = static_cast<float>(inkWidth_);
+    if (canFill(kind) && inkFill_.alpha() > 0) {
+        a.fill = static_cast<std::uint32_t>(inkFill_.red()) << 24 | static_cast<std::uint32_t>(inkFill_.green()) << 16
+                 | static_cast<std::uint32_t>(inkFill_.blue()) << 8 | 0xFFu;
+    }
+    if (canDash(kind)) a.dash = dashFromText(inkDash_.toStdString()).value_or(std::vector<float>{});
     return a;
 }
 

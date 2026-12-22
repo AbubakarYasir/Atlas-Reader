@@ -141,6 +141,8 @@ public:
         a.color = color.value_or(0x000000FFu);
 
         bool complete = shape(dict, subtype, a);
+        if (canFill(a.kind)) a.fill = colorFrom(numbers(value(dict, "/IC")).value_or(std::vector<double>{})).value_or(0);
+        if (canDash(a.kind)) a.dash = dashes(dict).value_or(std::vector<float>{});
         // PDFium also makes no drawing for lines and typed words that come without one.
         if (a.kind == Kind::line || a.kind == Kind::arrow || a.kind == Kind::freeText) a.notDrawn = true;
         if (!value(dict, "/AP").toObject().isEmpty()) a.notDrawn = false;
@@ -166,6 +168,8 @@ public:
             a.strokes.clear();
             a.quads.clear();
             a.from = a.to = {};
+            a.fill = 0;
+            a.dash.clear();
             a.fontSize = 12.0f;
             a.rect = onPageRect(dict);
         }
@@ -233,22 +237,45 @@ private:
         return border.size() >= 3 ? border.at(2).toDouble(1.0) : 1.0;
     }
 
+    // The lengths of a broken line, none for an unbroken one; nothing when Atlas
+    // cannot draw it like that.
+    [[nodiscard]] std::optional<std::vector<float>> dashes(const QJsonObject& dict) const {
+        const QJsonObject style = value(dict, "/BS").toObject();
+        const QJsonArray border = value(dict, "/Border").toArray();
+        QJsonValue lengths;
+        if (!style.isEmpty()) {
+            if (style.value(QStringLiteral("/S")).toString() != QStringLiteral("/D")) return std::vector<float>{};
+            if (!style.contains(QStringLiteral("/D"))) return std::vector<float>{3.0f}; // the standard's own
+            lengths = objects_.resolve(style.value(QStringLiteral("/D")));
+        } else if (border.size() > 3) lengths = objects_.resolve(border.at(3));
+        else return std::vector<float>{};
+        const auto read = numbers(lengths);
+        if (!read) return std::nullopt;
+        std::vector<float> dash;
+        for (const double length : *read) dash.push_back(static_cast<float>(length));
+        if (!validDash(dash)) return std::nullopt;
+        return dash;
+    }
+
     [[nodiscard]] bool hasUnknownLook(const QJsonObject& dict) const {
         const QJsonObject style = value(dict, "/BS").toObject();
         const QString border = style.value(QStringLiteral("/S")).toString(QStringLiteral("/S"));
-        if (border != QStringLiteral("/S")) return true;                       // dashed, bevelled, ...
-        if (value(dict, "/Border").toArray().size() > 3) return true;          // dashes, old form
+        const QString subtype = dict.value(QStringLiteral("/Subtype")).toString();
+        const bool shape = subtype == QStringLiteral("/Square") || subtype == QStringLiteral("/Circle");
+        const auto dash = dashes(dict);
+        if (border != QStringLiteral("/S") && border != QStringLiteral("/D")) return true; // bevelled, ...
+        if (!dash || (!dash->empty() && !shape && subtype != QStringLiteral("/Line"))) return true;
         if (!value(dict, "/BE").toObject().value(QStringLiteral("/S")).toString().isEmpty()
             && value(dict, "/BE").toObject().value(QStringLiteral("/S")).toString() != QStringLiteral("/S")) {
             return true; // cloudy
         }
-        if (!value(dict, "/IC").toArray().isEmpty()) return true;              // filled
+        if (!shape && !value(dict, "/IC").toArray().isEmpty()) return true;    // filled line ends
         if (dict.contains(QStringLiteral("/CL"))) return true;                 // callout line
         if (dict.contains(QStringLiteral("/OC"))) return true;                 // belongs to a layer
         const QString rich = textString(value(dict, "/RC"));
         static const QRegularExpression mixed{QStringLiteral("<(b|i|u|strong|em|a)[ >]"),
                                               QRegularExpression::CaseInsensitiveOption};
-        return dict.value(QStringLiteral("/Subtype")).toString() == QStringLiteral("/FreeText")
+        return subtype == QStringLiteral("/FreeText")
                && (rich.count(QStringLiteral("<span")) > 1 || rich.contains(mixed));
     }
 

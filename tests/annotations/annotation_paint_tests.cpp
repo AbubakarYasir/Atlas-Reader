@@ -97,6 +97,44 @@ void checkTurnedPages() {
     require(redAt(3, {83, 480}), "Turned left: the top is at the left.");
 }
 
+void checkFillAndDashes() {
+    Annotation box;
+    box.id = "box";
+    box.kind = Kind::rectangle;
+    box.rect = {0.1, 0.1, 0.5, 0.4}; // 60 to 300 and 80 to 320 points
+    box.color = 0xFF0000FFu;
+    box.fill = 0x0000FFFFu;
+    box.width = 4;
+    const auto drawn = [&](const Annotation& a) {
+        QImage image = paper({600, 800});
+        paintAnnotations(image, {}, {a}, {image.size(), 0, page});
+        return image;
+    };
+    QImage image = drawn(box);
+    require(image.pixelColor(180, 200) == QColor{Qt::blue} && image.pixelColor(180, 82) == QColor{Qt::red}
+                && image.pixelColor(320, 200) == QColor{Qt::white},
+            "Blue inside a red line, nothing outside.");
+    box.opacity = 0.5f;
+    image = drawn(box);
+    require(like(image.pixelColor(180, 200), QColor(127, 127, 255), 2) && like(image.pixelColor(180, 82), QColor(255, 127, 127), 2)
+                && like(image.pixelColor(180, 83), QColor(255, 127, 127), 2),
+            "See-through, the fill does not darken the line.");
+    box.opacity = 1;
+    box.fill = 0;
+    box.dash = {10, 6};
+    image = drawn(box);
+    int changes = 0;
+    int red = 0;
+    for (int x = 64; x < 296; ++x) {
+        const bool here = image.pixelColor(x, 81).green() < 128;
+        red += here ? 1 : 0;
+        changes += here != (image.pixelColor(x + 1, 81).green() < 128) ? 1 : 0;
+    }
+    require(changes >= 26 && changes <= 31 && red > 130 && red < 160,
+            "Ten points of line, six of gap: " + std::to_string(changes) + ", " + std::to_string(red));
+    require(image.pixelColor(180, 200) == QColor{Qt::white}, "No fill.");
+}
+
 void checkText() {
     Annotation text;
     text.id = "text";
@@ -243,6 +281,7 @@ int main(int argc, char** argv) {
         checkMarker();
         checkTiles();
         checkTurnedPages();
+        checkFillAndDashes();
         checkText();
         checkNeighbours();
         const QString qpdf = QpdfInspector::locate();

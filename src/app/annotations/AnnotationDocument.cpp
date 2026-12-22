@@ -41,6 +41,12 @@ QColor qColor(std::uint32_t rgba) {
     return QColor{static_cast<int>(rgba >> 24 & 0xFF), static_cast<int>(rgba >> 16 & 0xFF), static_cast<int>(rgba >> 8 & 0xFF)};
 }
 
+std::uint32_t rgbaOf(const QColor& color) { // 0 for a see-through one: none
+    if (color.alpha() == 0) return 0;
+    return static_cast<std::uint32_t>(color.red()) << 24 | static_cast<std::uint32_t>(color.green()) << 16
+           | static_cast<std::uint32_t>(color.blue()) << 8 | 0xFFu;
+}
+
 } // namespace
 
 AnnotationDocument::AnnotationDocument(QObject* parent) : QObject(parent) {
@@ -309,6 +315,8 @@ QVariantMap AnnotationDocument::selectionInfo() const {
         {QStringLiteral("color"), qColor(first.color)},
         {QStringLiteral("opacity"), first.opacity},
         {QStringLiteral("width"), first.width},
+        {QStringLiteral("fill"), first.fill == 0 ? QColor{Qt::transparent} : qColor(first.fill)},
+        {QStringLiteral("dash"), qs(dashText(first.dash))},
         {QStringLiteral("fontSize"), first.fontSize},
         {QStringLiteral("contents"), qs(first.contents)},
         {QStringLiteral("markup"), all([](const Annotation& a) { return isTextMarkup(a.kind); })},
@@ -481,15 +489,14 @@ bool AnnotationDocument::paste(int page) {
     return true;
 }
 
-bool AnnotationDocument::styleSelected(const QColor& color, qreal opacity, qreal width) {
+bool AnnotationDocument::styleSelected(const QVariantMap& changes) {
     if (selection_.empty() || !allowed()) return false;
     Style style;
-    if (color.isValid()) {
-        style.color = static_cast<std::uint32_t>(color.red()) << 24 | static_cast<std::uint32_t>(color.green()) << 16
-                      | static_cast<std::uint32_t>(color.blue()) << 8 | 0xFFu;
-    }
-    if (opacity >= 0) style.opacity = static_cast<float>(opacity);
-    if (width >= 0) style.width = static_cast<float>(width);
+    if (const QColor color = changes.value(QStringLiteral("color")).value<QColor>(); color.isValid() && color.alpha() > 0) style.color = rgbaOf(color);
+    if (const QColor fill = changes.value(QStringLiteral("fill")).value<QColor>(); fill.isValid()) style.fill = rgbaOf(fill);
+    if (changes.contains(QStringLiteral("opacity"))) style.opacity = changes.value(QStringLiteral("opacity")).toFloat();
+    if (changes.contains(QStringLiteral("width"))) style.width = changes.value(QStringLiteral("width")).toFloat();
+    if (changes.contains(QStringLiteral("dash"))) style.dash = dashFromText(utf8(changes.value(QStringLiteral("dash")).toString()));
     return finish(editor_.setStyle(selection_, style));
 }
 

@@ -48,6 +48,11 @@ AnnotationAppearance appearanceOf(const Annotation& a, const PageFrame& frame) {
         if (!filled) {
             number(look.content, shape.width);
             look.content += "w " + QByteArray::number(capOf(shape.cap)) + " J " + QByteArray::number(joinOf(shape.join)) + " j\n";
+            if (!shape.dash.empty()) {
+                look.content += "[ ";
+                for (const float length : shape.dash) number(look.content, length);
+                look.content += "] 0 d\n";
+            }
         }
         // An outline that ends where it began is closed, or its corner would have a notch.
         QPointF start;
@@ -74,6 +79,7 @@ AnnotationAppearance appearanceOf(const Annotation& a, const PageFrame& frame) {
             }
         }
         look.content += !filled ? "S\n" : shape.path.fillRule() == Qt::WindingFill ? "f\n" : "f*\n";
+        if (!shape.dash.empty()) look.content += "[] 0 d\n";
     }
     if (a.kind != Kind::note && a.kind != Kind::freeText && a.kind != Kind::rectangle && a.kind != Kind::ellipse) {
         // The others say where they are by /Rect itself.

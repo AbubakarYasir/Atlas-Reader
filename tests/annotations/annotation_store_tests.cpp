@@ -86,6 +86,16 @@ Annotation ink(std::string id, double x = 0.1) {
     return a;
 }
 
+Annotation dashedBox(std::string id) {
+    Annotation a;
+    a.id = std::move(id);
+    a.kind = Kind::rectangle;
+    a.rect = {0.1, 0.1, 0.4, 0.4};
+    a.fill = 0xFFED00FFu;
+    a.dash = {4.0f, 2.5f, 1.0f / 3.0f, 2.0f};
+    return a;
+}
+
 Annotation fromPdf(std::string id, std::int64_t order) {
     Annotation a;
     a.id = std::move(id);
@@ -158,7 +168,8 @@ void checkSessionRoundTrip() {
     const std::vector<std::string> p1{"p1"};
     const std::vector<std::string> drawn{"mine"};
     keep(editor.add(ink("mine")));
-    keep(editor.setStyle(p0, {0x112233FFu, 0.5f, std::nullopt}));
+    keep(editor.add(dashedBox("box")));
+    keep(editor.setStyle(p0, {0x112233FFu, 0.5f, std::nullopt, std::nullopt, std::nullopt}));
     require(editor.find("p0")->state == StorageState::localOverride, "A changed PDF annotation is an override.");
     keep(editor.remove(p1));
     keep(editor.setHidden(drawn, true));

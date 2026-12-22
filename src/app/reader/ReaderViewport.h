@@ -96,6 +96,8 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(atlas::app::AnnotationDocument* annotations READ annotations WRITE setAnnotations NOTIFY annotationsChanged)
     Q_PROPERTY(QColor inkColor MEMBER inkColor_ WRITE setInkColor NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal inkWidth MEMBER inkWidth_ WRITE setInkWidth NOTIFY inkStyleChanged) // points
+    Q_PROPERTY(QColor inkFill MEMBER inkFill_ NOTIFY inkStyleChanged) // shapes; transparent: none
+    Q_PROPERTY(QString inkDash MEMBER inkDash_ NOTIFY inkStyleChanged) // lines and shapes; "4 4", empty: unbroken
     Q_PROPERTY(qreal inkOpacity MEMBER inkOpacity_ NOTIFY inkStyleChanged)
     Q_PROPERTY(qreal eraserSize MEMBER eraserSize_ WRITE setEraserSize NOTIFY inkStyleChanged) // points across
     Q_PROPERTY(bool eraserPartial MEMBER eraserPartial_ NOTIFY inkStyleChanged)
@@ -593,6 +595,8 @@ private:
     Gesture gesture_{Gesture::none};
     QColor inkColor_{229, 72, 77};
     qreal inkWidth_{1.5};
+    QColor inkFill_{Qt::transparent};
+    QString inkDash_;
     qreal inkOpacity_{1.0};
     qreal eraserSize_{12.0};
     bool eraserPartial_{true};

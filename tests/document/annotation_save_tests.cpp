@@ -218,6 +218,22 @@ std::vector<Annotation> everyKind(std::uint32_t page) {
     oval.kind = Kind::ellipse;
     oval.rect = {0.55, 0.78, 0.9, 0.9};
     list.push_back(oval);
+    Annotation filled = box;
+    filled.rect = {0.42, 0.78, 0.53, 0.84};
+    filled.fill = 0xFFED00FF;
+    filled.dash = {4, 2.5F};
+    list.push_back(filled);
+    filled.kind = Kind::ellipse;
+    filled.rect = {0.42, 0.85, 0.53, 0.9};
+    filled.opacity = 1;
+    filled.width = 2;
+    filled.dash = {8, 3, 2, 3};
+    list.push_back(filled);
+    Annotation broken = arrow;
+    broken.from = {0.1, 0.75};
+    broken.to = {0.45, 0.75};
+    broken.dash = {3}; // one length: line and gap alike
+    list.push_back(broken);
     return list;
 }
 

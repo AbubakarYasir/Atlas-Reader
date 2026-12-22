@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Atlas.Reader
 
 // Format panel (Foxit: right side, FOXIT_PARITY §3.8.1): the look of what is selected,
@@ -20,6 +21,8 @@ Rectangle {
     readonly property bool changeable: selected ? info.editable === true : style !== null || eraser
     readonly property bool hasWidth: ["pencil", "marker", "line", "arrow", "rectangle", "ellipse", "textbox"].indexOf(tool) >= 0
                                      || selected && info.kind === ""
+    readonly property bool hasFill: tool === "rectangle" || tool === "ellipse"
+    readonly property bool hasDash: hasFill || tool === "line" || tool === "arrow"
     readonly property bool hasText: tool === "typewriter" || tool === "textbox"
     readonly property bool hasOpacity: tool !== "note" && !hasText
     // While the slider moves, only the preview follows; the page changes once.
@@ -28,8 +31,7 @@ Rectangle {
     function apply(changes) {
         if (!selected) { if (tool.length > 0) preferences.setToolStyle(tool, changes); return }
         if (changes.fontSize !== undefined) view.retype(annotations.selection[0], info.contents, changes.fontSize)
-        else annotations.styleSelected(changes.color !== undefined ? changes.color : "", changes.opacity !== undefined ? changes.opacity : -1,
-                                       changes.width !== undefined ? changes.width : -1)
+        else annotations.styleSelected(changes)
     }
 
     color: Theme.panel
@@ -155,8 +157,41 @@ Rectangle {
                     border.width: Math.min(8, Math.max(1, (panel.style ? panel.style.width : 1) * 96 / 72))
                     border.color: panel.style ? panel.style.color : "transparent"
                 }
-                Rectangle {   // a line as thick as it will be at 100 %
-                    visible: panel.hasWidth && !panel.hasText
+                Shape {   // a line or shape as it will be at 100 %
+                    id: figure
+                    readonly property real line: Math.min(20, Math.max(1, (panel.style ? panel.style.width : 1) * 96 / 72))
+                    readonly property var lengths: panel.style && panel.style.dash ? panel.style.dash.split(" ").map(Number) : []
+                    visible: panel.hasDash
+                    anchors.centerIn: parent
+                    width: panel.hasFill ? 72 : parent.width - Theme.xxl * 2
+                    height: panel.hasFill ? 40 : line
+                    opacity: panel.previewOpacity
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: panel.style ? panel.style.color : "transparent"
+                        strokeWidth: figure.line
+                        strokeStyle: figure.lengths.length > 0 ? ShapePath.DashLine : ShapePath.SolidLine
+                        dashPattern: figure.lengths.length > 0 ? figure.lengths.concat(figure.lengths.length % 2 ? figure.lengths : [])
+                                                                              .map((n) => n * 96 / 72 / figure.line) : [1, 1]
+                        capStyle: ShapePath.FlatCap
+                        joinStyle: ShapePath.MiterJoin
+                        fillColor: panel.hasFill && panel.style && panel.style.fill ? panel.style.fill : "transparent"
+                        PathSvg {
+                            readonly property real edge: figure.line / 2
+                            readonly property real right: figure.width - edge
+                            readonly property real bottom: figure.height - edge
+                            readonly property real rx: figure.width / 2 - edge
+                            readonly property real ry: figure.height / 2 - edge
+                            path: panel.tool === "rectangle" ? "M " + edge + " " + edge + " H " + right + " V " + bottom + " H " + edge + " Z"
+                                : panel.tool === "ellipse" ? "M " + right + " " + figure.height / 2
+                                    + " A " + rx + " " + ry + " 0 1 1 " + edge + " " + figure.height / 2
+                                    + " A " + rx + " " + ry + " 0 1 1 " + right + " " + figure.height / 2 + " Z"
+                                : "M 0 " + edge + " H " + figure.width
+                        }
+                    }
+                }
+                Rectangle {   // a pencil or marker line as thick as it will be at 100 %
+                    visible: panel.hasWidth && !panel.hasText && !panel.hasDash
                     anchors.centerIn: parent
                     width: parent.width - Theme.xxl * 2
                     height: Math.min(40, Math.max(1, (panel.style ? panel.style.width : 1) * 96 / 72))
@@ -232,6 +267,68 @@ Rectangle {
                 }
                 Label { text: I18n.t("comment.pt"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
             }
+
+            Caption { visible: panel.hasDash; text: I18n.t("comment.lineStyle") }
+            RowLayout {
+                visible: panel.hasDash
+                spacing: Theme.xs
+                Repeater {
+                    model: [{ dash: "", key: "comment.dash.none" }, { dash: "2 2", key: "comment.dash.short" },
+                            { dash: "4 4", key: "comment.dash.medium" }, { dash: "8 4", key: "comment.dash.long" },
+                            { dash: "8 3 2 3", key: "comment.dash.dot" }]
+                    delegate: AbstractButton {
+                        id: pattern
+                        required property var modelData
+                        implicitWidth: 44
+                        implicitHeight: Theme.touch ? 36 : 28
+                        hoverEnabled: true
+                        readonly property bool on: panel.style !== null && panel.style.dash === modelData.dash
+                        text: I18n.t(modelData.key)
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: text
+                        Accessible.checked: on
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.delay: Theme.tipDelay
+                        ToolTip.text: text
+                        onClicked: panel.apply({ dash: modelData.dash })
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: pattern.on ? Theme.pressed : pattern.hovered ? Theme.hover : "transparent"
+                            border.width: pattern.visualFocus || pattern.on && Theme.highContrast ? 2 : pattern.on ? 1 : 0
+                            border.color: pattern.visualFocus ? Theme.focusRing : Theme.controlBorder
+                        }
+                        contentItem: Item {
+                            Row {
+                                id: sampleLine
+                                readonly property var lengths: pattern.modelData.dash.length > 0 ? pattern.modelData.dash.split(" ").map(Number) : [32, 0]
+                                anchors.centerIn: parent
+                                width: 32
+                                clip: true
+                                Repeater {
+                                    model: 16
+                                    delegate: Rectangle {
+                                        required property int index
+                                        width: sampleLine.lengths[index % sampleLine.lengths.length]
+                                        height: 2
+                                        color: index % 2 === 0 ? Theme.ink : "transparent"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Caption { visible: panel.hasFill; text: I18n.t("comment.fill") }
+            ColorSwatches {
+                visible: panel.hasFill
+                allowNone: true
+                current: panel.style && panel.style.fill ? panel.style.fill : "transparent"
+                onPicked: (value) => panel.apply({ fill: value })
+            }
+
             AtlasCheckBox {
                 visible: panel.eraser
                 text: I18n.t("comment.eraserPartial")

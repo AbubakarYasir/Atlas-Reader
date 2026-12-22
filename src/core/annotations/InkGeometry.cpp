@@ -64,6 +64,13 @@ double distanceToQuadArea(Vec p, Point at, const Quad& quad, PageSize page) {
     return best;
 }
 
+bool insideEllipse(Point at, const Rect& r) {
+    if (r.empty()) return false;
+    const double x = (at.x - (r.left + r.right) / 2) / (r.width() / 2);
+    const double y = (at.y - (r.top + r.bottom) / 2) / (r.height() / 2);
+    return x * x + y * y <= 1.0;
+}
+
 // Distance to an ellipse's outline, approximated by a 64-sided polygon.
 double distanceToEllipse(Vec p, const Rect& r, PageSize page) {
     constexpr int sides = 64;
@@ -419,8 +426,12 @@ double distanceTo(const Annotation& annotation, Point at, PageSize page) {
     case Kind::line:
     case Kind::arrow:
         return distanceToSegment(p, inPoints(annotation.from, page), inPoints(annotation.to, page));
-    case Kind::rectangle: return distanceToRectOutline(p, annotation.rect, page);
-    case Kind::ellipse: return distanceToEllipse(p, annotation.rect, page);
+    case Kind::rectangle:
+        if (annotation.fill != 0) return distanceToRectArea(p, annotation.rect, page);
+        return distanceToRectOutline(p, annotation.rect, page);
+    case Kind::ellipse:
+        if (annotation.fill != 0 && insideEllipse(at, annotation.rect)) return 0.0;
+        return distanceToEllipse(p, annotation.rect, page);
     case Kind::note:
     case Kind::freeText:
     case Kind::other: return distanceToRectArea(p, annotation.rect, page);

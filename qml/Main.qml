@@ -47,7 +47,7 @@ ApplicationWindow {
         if (AppState.fullScreen && [Window.Windowed, Window.Maximized].indexOf(visibility) >= 0) AppState.fullScreen = false
     }
     // Foxit-style custom title bar; --native-frame keeps the system caption.
-    flags: nativeFrame ? Qt.Window : (Qt.Window | Qt.FramelessWindowHint)
+    flags: nativeFrame ? Qt.Window : (Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint)
     readonly property bool customFrame: !nativeFrame && !AppState.fullScreen
     readonly property var activeViewport: inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab.viewport : null
     title: readerController.activeIndex >= 0 && reader.currentTab
@@ -451,11 +451,13 @@ ApplicationWindow {
         function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive) atlasSystem.refresh() }
     }
 
-    // Window border and resize edges for the custom frame.
+    // Window border (Windows 11 draws its own, in our colour) and resize edges for the custom frame.
+    // The corners reach further in, as Windows 11 rounds them off.
+    Binding { target: atlasFrame; property: "borderColor"; value: Theme.windowFrame }
     Rectangle {
         anchors.fill: parent
         z: 100
-        visible: root.customFrame && root.visibility !== Window.Maximized
+        visible: root.customFrame && root.visibility !== Window.Maximized && !atlasFrame.drawsBorder
         color: "transparent"
         border.width: 1
         border.color: Theme.windowFrame
@@ -466,10 +468,10 @@ ApplicationWindow {
             { edges: Qt.RightEdge, x: -5, y: 6, w: 5, h: -12, cursor: Qt.SizeHorCursor },
             { edges: Qt.TopEdge, x: 6, y: 0, w: -12, h: 4, cursor: Qt.SizeVerCursor },
             { edges: Qt.BottomEdge, x: 6, y: -5, w: -12, h: 5, cursor: Qt.SizeVerCursor },
-            { edges: Qt.LeftEdge | Qt.TopEdge, x: 0, y: 0, w: 6, h: 6, cursor: Qt.SizeFDiagCursor },
-            { edges: Qt.RightEdge | Qt.BottomEdge, x: -6, y: -6, w: 6, h: 6, cursor: Qt.SizeFDiagCursor },
-            { edges: Qt.RightEdge | Qt.TopEdge, x: -6, y: 0, w: 6, h: 6, cursor: Qt.SizeBDiagCursor },
-            { edges: Qt.LeftEdge | Qt.BottomEdge, x: 0, y: -6, w: 6, h: 6, cursor: Qt.SizeBDiagCursor }
+            { edges: Qt.LeftEdge | Qt.TopEdge, x: 0, y: 0, w: 10, h: 10, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.RightEdge | Qt.BottomEdge, x: -10, y: -10, w: 10, h: 10, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.RightEdge | Qt.TopEdge, x: -10, y: 0, w: 10, h: 10, cursor: Qt.SizeBDiagCursor },
+            { edges: Qt.LeftEdge | Qt.BottomEdge, x: 0, y: -10, w: 10, h: 10, cursor: Qt.SizeBDiagCursor }
         ] : []
         delegate: MouseArea {
             required property var modelData

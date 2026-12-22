@@ -44,9 +44,16 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         enabled: bar.customFrame
-        acceptedButtons: Qt.LeftButton
-        onPressed: if (bar.win) bar.win.startSystemMove()
-        onDoubleClicked: if (bar.win) bar.win.visibility = bar.maximized ? Window.Windowed : Window.Maximized
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        property point from
+        onPressed: (mouse) => from = Qt.point(mouse.x, mouse.y)
+        // Only a drag moves the window: a move begun by the press would swallow a double click.
+        onPositionChanged: (mouse) => {
+            if ((pressedButtons & Qt.LeftButton) && bar.win
+                    && Math.abs(mouse.x - from.x) + Math.abs(mouse.y - from.y) >= Qt.styleHints.startDragDistance / 2) bar.win.startSystemMove()
+        }
+        onClicked: (mouse) => { if (mouse.button === Qt.RightButton) atlasFrame.showSystemMenu() }
+        onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) atlasFrame.toggleMaximized() }
     }
 
     RowLayout {
@@ -192,6 +199,11 @@ Rectangle {
                 delegate: AbstractButton {
                     id: caption
                     required property var modelData
+                    readonly property bool maximize: modelData.action === 1
+                    // Windows 11 takes the mouse over the maximise button, to offer its snap layouts.
+                    readonly property bool lit: hovered || maximize && atlasFrame.maximizeHovered
+                    readonly property bool held: down || maximize && atlasFrame.maximizePressed
+                    Component.onCompleted: if (maximize) atlasFrame.maximizeButton = caption
                     width: Theme.captionButton
                     height: bar.height - 1
                     hoverEnabled: true
@@ -204,13 +216,13 @@ Rectangle {
                     onClicked: {
                         if (!bar.win) return
                         if (modelData.action === 0) bar.win.showMinimized()
-                        else if (modelData.action === 1) bar.win.visibility = bar.maximized ? Window.Windowed : Window.Maximized
+                        else if (maximize) atlasFrame.toggleMaximized()
                         else bar.win.close()
                     }
                     background: Rectangle {
                         color: caption.modelData.action === 2 && caption.hovered ? Theme.closeHover
-                            : caption.down ? Qt.darker(Theme.titleBarHover, 1.1)
-                            : caption.hovered ? Theme.titleBarHover : "transparent"
+                            : caption.held ? Qt.darker(Theme.titleBarHover, 1.1)
+                            : caption.lit ? Theme.titleBarHover : "transparent"
                     }
                     contentItem: Item {
                         IconImage {

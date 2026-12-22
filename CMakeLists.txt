@@ -237,6 +237,8 @@ add_library(atlas_app_support STATIC
     src/app/platform/SingleInstance.h
     src/app/platform/SystemIntegration.cpp
     src/app/platform/SystemIntegration.h
+    src/app/platform/WindowFrame.cpp
+    src/app/platform/WindowFrame.h
     src/app/update/ReleaseFeed.cpp
     src/app/update/ReleaseFeed.h
     src/app/update/UpdateService.cpp
@@ -244,6 +246,9 @@ add_library(atlas_app_support STATIC
 )
 target_include_directories(atlas_app_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atlas_app_support PUBLIC atlas_annotation_core Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Network Qt6::Quick PRIVATE Qt6::QuickPrivate)
+if(WIN32)
+    target_link_libraries(atlas_app_support PRIVATE dwmapi)
+endif()
 atlas_enable_warnings(atlas_app_support)
 
 add_library(atlas_library_ui STATIC
@@ -737,6 +742,15 @@ add_executable(atlas_search_snippet_tests tests/reader/search_snippet_tests.cpp)
 target_link_libraries(atlas_search_snippet_tests PRIVATE atlas_reader_ui)
 atlas_enable_warnings(atlas_search_snippet_tests)
 add_test(NAME atlas_search_snippet COMMAND atlas_search_snippet_tests)
+
+if(WIN32)
+    # Real windows, never shown.
+    add_executable(atlas_window_frame_tests tests/app/window_frame_tests.cpp)
+    target_link_libraries(atlas_window_frame_tests PRIVATE atlas_app_support)
+    atlas_enable_warnings(atlas_window_frame_tests)
+    add_test(NAME atlas_window_frame COMMAND atlas_window_frame_tests)
+    set_tests_properties(atlas_window_frame PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+endif()
 
 add_executable(atlas_button_layout_tests tests/app/button_layout_tests.cpp)
 target_link_libraries(atlas_button_layout_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)

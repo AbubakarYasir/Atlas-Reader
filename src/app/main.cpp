@@ -16,6 +16,7 @@
 #include "app/logging/Logging.h"
 #include "app/platform/SingleInstance.h"
 #include "app/platform/SystemIntegration.h"
+#include "app/platform/WindowFrame.h"
 #include "app/reader/PageThumbnailProvider.h"
 #include "app/reader/BooksSearch.h"
 #include "app/reader/ReaderController.h"
@@ -367,6 +368,7 @@ int main(int argc, char* argv[]) {
     if (qaRun && (parser.isSet(languageOption) || parser.isSet(themeOption))) preferences.saveNothing();
     // Installed or portable, default PDF reader, updates (ADR-0011).
     atlas::app::SystemIntegration systemIntegration;
+    atlas::app::WindowFrame windowFrame;
     atlas::app::UpdateService updates(QGuiApplication::applicationVersion(), preferences, systemIntegration);
 
     // Declared after the objects it exposes so it is destroyed first: QML
@@ -409,6 +411,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("bookmarkService"), &bookmarkService);
     engine.rootContext()->setContextProperty(QStringLiteral("annotationService"), &annotationService);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasSystem"), &systemIntegration);
+    engine.rootContext()->setContextProperty(QStringLiteral("atlasFrame"), &windowFrame);
     engine.rootContext()->setContextProperty(QStringLiteral("updates"), &updates);
     engine.rootContext()->setContextProperty(QStringLiteral("atlasShowWelcome"), !qaRun && !preferences.welcomeShown());
     // Pages panel thumbnails (engine owns the provider).
@@ -461,6 +464,7 @@ int main(int argc, char* argv[]) {
         if (widthValid && heightValid && requestedWidth > 0 && requestedHeight > 0) {
             window->resize(requestedWidth, requestedHeight);
         }
+        if (window->flags().testFlag(Qt::FramelessWindowHint)) windowFrame.attach(window, window->property("firstPlace").toRectF().toRect());
         metrics.attach(window);
         // Files from a later start open here as tabs, and the window comes forward.
         QObject::connect(&singleInstance, &atlas::app::SingleInstance::filesReceived, window,

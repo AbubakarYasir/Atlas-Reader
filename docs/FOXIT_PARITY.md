@@ -105,7 +105,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 
 | Foxit feature | Where in Foxit | Atlas |
 |---|---|---|
-| Custom title bar, file name, window buttons | Title bar | Done (N4.3) |
+| Custom title bar, file name, window buttons | Title bar | Done (N4.3) · Windows 11 snap layouts, round corners, window menu Implemented (N6) |
 | Quick Access Toolbar: Open, Save, Print, Create, Undo, Redo, Hand/Select, Mouse/Touch | Title bar | Done: Open, Save (N5.4, bookmarks into the PDF), Undo, Redo (N5.3), Mouse/Touch · N7: Print · Hand/Select on the Home tab Done (N4.5) |
 | Customize Quick Access Toolbar (add, remove, order, above/below ribbon) | ▾ on QAT, right-click ribbon | N7 |
 | Customize ribbon (new tabs/groups, rename, reorder, import/export, reset) and keyboard shortcuts | Right-click ribbon → Customize | Track H |

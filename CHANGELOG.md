@@ -76,6 +76,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Zoom In and Zoom Out go to the next zoom in the list. A click with Marquee Zoom goes one step in, with Ctrl one step out.
 - The Pages panel shows the part of the page in view; drag the box to move the page.
 - Go to Page and Find work in Read Mode and Full Screen. The page box no longer goes empty when you click it.
+- The window behaves as any other in Windows: round corners and a shadow on Windows 11, the snap layouts over the maximise button, movement when it is maximised or minimised, and the window menu on a right-click of the title bar.
 - A book stays turned the way you left it. The window comes back where it was, at its size. Several files can be opened at once.
 - Search can include bookmarks and comments. They come first in the results, each with its icon.
 - Tab goes through the links on the page and Enter opens them. Two fingers zoom the page.

@@ -8,13 +8,14 @@ DialogWindow {
     title: I18n.t("about.title")
     bodyWidth: 412
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
+    signal checkUpdatesRequested()
 
     body: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("about.title")
         spacing: Theme.md
         RowLayout {
+            Layout.fillWidth: true
             spacing: Theme.md
             Image {
                 source: "assets/branding/atlas-reader-icon.png"
@@ -26,6 +27,7 @@ DialogWindow {
                 Accessible.ignored: true
             }
             ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 0
                 Label {
                     text: I18n.t("app.name")
@@ -37,6 +39,7 @@ DialogWindow {
                     color: Theme.muted
                 }
             }
+            AtlasButton { text: I18n.t("updates.check"); onClicked: { dialog.close(); dialog.checkUpdatesRequested() } }
         }
         Label {
             Layout.fillWidth: true
@@ -73,11 +76,16 @@ DialogWindow {
             color: Theme.muted
             wrapMode: Text.WordWrap
         }
-        AtlasButton {
-            Layout.alignment: Qt.AlignRight
-            kind: "primary"
-            text: I18n.t("action.close")
-            onClicked: dialog.close()
+        RowLayout {
+            Layout.fillWidth: true
+            AtlasButton { text: I18n.t("about.copyInfo"); onClicked: readerController.copyText(atlasSystem.details()) } // for a report
+            AtlasButton { visible: atlasSystem.hasNotices(); text: I18n.t("about.licenses"); onClicked: atlasSystem.showNotices() }
+            Item { Layout.fillWidth: true }
+            AtlasButton {
+                kind: "primary"
+                text: I18n.t("action.close")
+                onClicked: dialog.close()
+            }
         }
     }
 }

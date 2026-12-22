@@ -8,7 +8,6 @@ QtObject {
     property string searchScope: "book"
     property string searchFolder: ""
     property var bookHit: null      // a result in another book, for the tab that shows it
-    property bool textCursor: false // the arrow keys go through the text (F7)
     property bool fullScreen: false
     property int savesRunning: 0
     // What F4 and Shift+F4 bring back.

@@ -45,7 +45,7 @@ Item {
         closeAllQuestion.open()
     }
     signal closeAllAgreed(bool leaving)
-    function showToast(text) { notices.say(text) }
+    function showToast(text, button, action) { notices.say(text, button, action) } // a button is optional
     // Why something did not happen, and what to do. It stays until it is closed.
     function showProblem(text) { notices.report(text) }
     readonly property alias notices: notices

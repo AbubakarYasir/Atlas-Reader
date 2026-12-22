@@ -58,7 +58,7 @@ ApplicationWindow {
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words" },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface" },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color" },
-        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night" },
+        { id: "accessibility", key: "prefs.accessibility", words: "reading colours colors contrast sepia night keyboard cursor caret f7" },
         { id: "identity", key: "prefs.identity", words: "identity name organization organisation email author" },
         { id: "security", key: "prefs.security", words: "security protected signed signature password permissions check" },
         { id: "updates", key: "prefs.updates", words: "update updater version check github new" }
@@ -145,6 +145,7 @@ ApplicationWindow {
         property bool wheelSwitchesTabs
         property bool doubleClickClosesTab
         property bool askBeforeCloseAll
+        property bool textCursor
         property var trustedSites: []
         property string identityName
         property string identityOrganization
@@ -176,8 +177,9 @@ ApplicationWindow {
         "keepTool", "wordsInNote", "commentBar", "openNewNotes", "tidyShapes",
         "noteTextSize", "singleKeys", "eraserPartial", "joinStrokesMs", "penPressure",
         "pressureResponse", "steadyPen", "penButton", "recentTabOrder", "wheelSwitchesTabs",
-        "doubleClickClosesTab", "askBeforeCloseAll"
+        "doubleClickClosesTab", "askBeforeCloseAll", "textCursor"
     ]
+    readonly property var questions: ["askBeforeSave", "askBeforeClose", "askBeforeCloseAll"]
     function load() {
         for (const name of plain) draft[name] = preferences[name]
         draft.restoreSession = readerController.restoreEnabled
@@ -404,6 +406,15 @@ ApplicationWindow {
                                     }
                                 }
                                 SettingsGroup {
+                                    title: I18n.t("prefs.messages")
+                                    AtlasButton {
+                                        text: I18n.t("prefs.askAgain")
+                                        enabled: win.questions.some(name => !draft[name])
+                                        onClicked: win.questions.forEach(name => draft[name] = true)
+                                    }
+                                    SettingsHint { text: I18n.t("prefs.askAgainHint") }
+                                }
+                                SettingsGroup {
                                     visible: atlasSystem.supported
                                     title: I18n.t("defaultApp.group")
                                     DefaultReaderCard { Layout.fillWidth: true }
@@ -504,15 +515,14 @@ ApplicationWindow {
                                     AtlasButton {
                                         text: I18n.t("prefs.clearHistory")
                                         enabled: draft.hasHistory
-                                        onClicked: {
-                                            preferences.clearHistory()
-                                            readerController.forgetClosed()
-                                            draft.hasHistory = false
-                                            draft.historyCleared = true
-                                            Accessible.announce(I18n.t("prefs.historyCleared"))
-                                        }
+                                        onClicked: clearQuestion.open()
                                     }
-                                    SettingsHint { visible: draft.historyCleared; text: I18n.t("prefs.historyCleared") }
+                                    SettingsHint {
+                                        id: clearedHint
+                                        visible: draft.historyCleared
+                                        text: I18n.t("prefs.historyCleared")
+                                        onVisibleChanged: if (visible) Accessible.announce(text)
+                                    }
                                 }
                             }
 
@@ -633,6 +643,14 @@ ApplicationWindow {
 
                             // Accessibility
                             SettingsPage {
+                                SettingsGroup {
+                                    title: I18n.t("prefs.keyboard")
+                                    AtlasCheckBox {
+                                        text: I18n.t("prefs.textCursor")
+                                        checked: draft.textCursor
+                                        onToggled: draft.textCursor = checked
+                                    }
+                                }
                                 SettingsGroup {
                                     title: I18n.t("prefs.readingColorsGroup")
                                     Repeater {
@@ -983,6 +1001,26 @@ ApplicationWindow {
     }
 
     // ---- local building blocks
+    MessageWindow {
+        id: clearQuestion
+        transientParent: win
+        title: I18n.t("prefs.clearHistory")
+        text: I18n.t("prefs.clearHistoryAsk")
+        warning: true
+        onOpened: keepHistory.forceActiveFocus(Qt.TabFocusReason)
+        AtlasButton {
+            text: I18n.t("prefs.clearHistory")
+            onClicked: {
+                clearQuestion.close()
+                preferences.clearHistory()
+                readerController.forgetClosed()
+                draft.hasHistory = false
+                draft.historyCleared = true
+            }
+        }
+        AtlasButton { id: keepHistory; kind: "primary"; text: I18n.t("prefs.cancel"); onClicked: clearQuestion.close() }
+    }
+
     component SettingsPage: ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.md

@@ -38,6 +38,11 @@ class UpdateService final : public QObject {
     // What is ready is installed by itself when Atlas closes. Not where Windows would
     // ask for an administrator, and not a second time when that did not work.
     Q_PROPERTY(bool installsOnClose READ installsOnClose NOTIFY stateChanged)
+    // A version the reader was told of and has not installed or skipped: the title bar keeps
+    // a sign of it. Empty for an update that needs nothing from the reader.
+    Q_PROPERTY(QString waitingVersion READ waitingVersion NOTIFY stateChanged)
+    // The first start of a newer version.
+    Q_PROPERTY(bool justUpdated READ justUpdated CONSTANT)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
 
 public:
@@ -51,6 +56,8 @@ public:
     [[nodiscard]] QString releasePage() const;
     [[nodiscard]] bool canInstall() const;
     [[nodiscard]] bool installsOnClose() const;
+    [[nodiscard]] QString waitingVersion() const;
+    [[nodiscard]] bool justUpdated() const { return justUpdated_; }
     [[nodiscard]] double progress() const { return progress_; }
 
     // userAsked: Check for Updates was pressed (shows "up to date" and errors).
@@ -58,6 +65,9 @@ public:
     // Automatic check when the chosen number of days has passed since the last one.
     Q_INVOKABLE void checkIfDue();
     Q_INVOKABLE void downloadAndInstall();
+    // The window of a download that was asked for is closed: it goes on, and Atlas says when it
+    // is ready instead of closing by itself.
+    Q_INVOKABLE void goOnInBackground();
     // Closing for the update was asked for, but Atlas stays open after all.
     Q_INVOKABLE void stayOpen();
     // Windows is shutting down: a setup started now would be cut off.
@@ -79,6 +89,7 @@ public:
     Q_INVOKABLE void skipOffered();
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void openReleasePage() const;
+    Q_INVOKABLE void openWhatsNew() const; // the notes of the version that runs
 
     static constexpr const char* kReleasesUrl = "https://api.github.com/repos/AbubakarYasir/Atlas-Reader/releases?per_page=30";
     static constexpr const char* kReleasesPage = "https://github.com/AbubakarYasir/Atlas-Reader/releases";
@@ -86,7 +97,8 @@ public:
 signals:
     void stateChanged();
     void progressChanged();
-    // An automatic check has something the reader must do by hand: said once for a version.
+    // An automatic check has something the reader must do by hand, said once for a version;
+    // or a download in the background is ready.
     void updateNoticed(const QString& version, bool ready);
 
 private:
@@ -113,6 +125,8 @@ private:
     std::unique_ptr<QFile> download_;
     double progress_{};
     bool quiet_{};    // downloading by itself: no word about it, also when it fails
+    bool background_{}; // asked for, but its window was closed
+    bool justUpdated_{};
     bool relaunch_{}; // Atlas closes for the update and is opened again by setup
     bool sessionEnds_{};
     bool fresh_{}; // just downloaded: when it does not match, another try would not either

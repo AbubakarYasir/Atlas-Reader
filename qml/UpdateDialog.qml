@@ -8,15 +8,20 @@ DialogWindow {
     id: dialog
     title: I18n.t("updates.title")
     bodyWidth: 412
-    closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+    closePolicy: phase === "installing" ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     readonly property string phase: updates.state
-    readonly property bool busy: phase === "checking" || phase === "downloading" || phase === "verifying"
-        || phase === "installing"
+    readonly property bool fetching: phase === "downloading" || phase === "verifying"
+    readonly property bool busy: fetching || phase === "checking" || phase === "installing"
 
     function checkNow() {
         updates.check(true)
         open()
+    }
+    // From the sign in the title bar: what is known already is shown at once.
+    function show() {
+        if (phase === "idle") checkNow()
+        else open()
     }
     function message() {
         switch (phase) {
@@ -33,7 +38,8 @@ DialogWindow {
         return ""
     }
     onOpened: if (phase === "ready") restartButton.forceActiveFocus()
-    onClosed: if (phase === "upToDate" || phase === "failed" || phase === "downloadFailed") updates.cancel()
+    onClosed: if (phase === "upToDate" || phase === "failed" || phase === "downloadFailed" || phase === "checking") updates.cancel()
+              else if (fetching) updates.goOnInBackground()
 
 
     body: ColumnLayout {
@@ -57,14 +63,16 @@ DialogWindow {
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
-                onTextChanged: if (dialog.visible && text.length > 0) Accessible.announce(text, Accessible.Polite)
+                // A download is spoken at every quarter, not at every percent.
+                property int quarter: Math.floor(updates.progress * 4)
+                function speak() { if (dialog.visible && text.length > 0) Accessible.announce(text, Accessible.Polite) }
+                onTextChanged: if (dialog.phase !== "downloading") speak()
+                onQuarterChanged: if (dialog.phase === "downloading") Qt.callLater(speak)
             }
         }
-        ProgressBar {
+        AtlasProgressBar {
             visible: dialog.phase === "downloading"
             Layout.fillWidth: true
-            from: 0
-            to: 1
             value: updates.progress
             Accessible.name: statusLabel.text
         }
@@ -119,6 +127,11 @@ DialogWindow {
             AtlasButton {
                 visible: dialog.phase === "available" || dialog.phase === "ready"
                 text: I18n.t("updates.later")
+                onClicked: dialog.close()
+            }
+            AtlasButton {
+                visible: dialog.fetching
+                text: I18n.t("updates.background")
                 onClicked: dialog.close()
             }
             AtlasButton {

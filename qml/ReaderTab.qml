@@ -1064,7 +1064,7 @@ Rectangle {
                     keepZoom: preferences.keepZoom
                     snapshotDpi: preferences.snapshotDpi
                     highlightAllHits: preferences.searchHighlightAll
-                    caretMode: AppState.textCursor
+                    caretMode: preferences.textCursor
                     onCaretPassed: (text) => Accessible.announce(text)
                     onFocusedLinkChanged: if (focusedLink.rects !== undefined) Accessible.announce(tab.linkName(focusedLink))
                     focus: tab.visible

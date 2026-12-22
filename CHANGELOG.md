@@ -21,6 +21,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - When the disk is full, your latest bookmark changes stay on screen and are tried again. Closing asks first, so nothing is lost without your knowing.
 
 - The File page has Save As and Revert. Save As makes a new PDF that takes the place of the open book, and Ctrl+Shift+S does the same; Save a Copy leaves the book open as before. Revert asks first, and one Undo brings your changes back.
+- An update that needs you keeps a sign in the title bar until you install or skip it. A download you asked for can go on while you read. The first start of a new version says so and links to what is new.
+- About Atlas Reader has Check for Updates, License Information and Copy All Info, which copies the versions of Atlas and Windows and the size of the screens for a report.
+- Preferences → General brings back every message you turned off. Clear History asks first. The text cursor on pages (F7) stays on until you turn it off.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

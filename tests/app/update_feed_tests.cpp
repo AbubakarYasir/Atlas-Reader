@@ -115,7 +115,9 @@ struct Try final {
     atlas::app::UpdateService::Copy copy{true, false};
     int notices{};
     bool noticedReady{};
+    bool byHand{}; // the reader presses Download and closes the window
     int setups{};
+    QString waiting; // what the title bar shows
 
     // One run of Atlas that looks for updates by itself and is closed.
     std::optional<atlas::app::UpdateService::Setup> day(const QByteArray& setup, const QByteArray& published, QString* state = nullptr,
@@ -133,7 +135,15 @@ struct Try final {
             ++notices;
             noticedReady = ready;
         });
-        updates.check(false);
+        updates.check(byHand);
+        if (byHand) {
+            QObject::connect(&updates, &atlas::app::UpdateService::stateChanged, &updates, [&updates, asked = false]() mutable {
+                if (asked || updates.state() != QStringLiteral("available")) return;
+                asked = true;
+                updates.downloadAndInstall();
+                updates.goOnInBackground();
+            }, Qt::QueuedConnection);
+        }
         for (QDeadlineTimer limit{5000}; !limit.hasExpired();) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
             const QString now = updates.state();
@@ -141,6 +151,7 @@ struct Try final {
         }
         if (before) before(updates);
         if (state) *state = updates.state();
+        waiting = updates.waitingVersion();
         setups = counted->setups;
         return updates.setupAtExit();
     }
@@ -197,6 +208,45 @@ void checkQuietUpdate() {
     }), "A setup changed after the check is not run.");
 }
 
+// The sign in the title bar, a download in the background, and the first start afterwards.
+void checkWaiting() {
+    using Service = atlas::app::UpdateService;
+    const QByteArray setup = "MZ the new setup";
+    const QString next = QStringLiteral("2.0.0-beta.4");
+    Try silent;
+    static_cast<void>(silent.day(setup, setup));
+    require(silent.waiting.isEmpty(), "An update that installs itself shows no sign.");
+    Try portable;
+    portable.copy = {false, false};
+    static_cast<void>(portable.day(setup, setup));
+    require(portable.waiting == next, "One that needs the reader does.");
+    {
+        Service later{QStringLiteral("2.0.0-beta.3"), portable.preferences, portable.system};
+        require(later.state() == QStringLiteral("idle") && later.waitingVersion() == next, "Also at the next start, before anything is looked up.");
+        Service newer{next, portable.preferences, portable.system};
+        require(newer.waitingVersion().isEmpty(), "Not once it runs.");
+    }
+    static_cast<void>(portable.day(setup, setup, nullptr, [](Service& updates) { updates.skipOffered(); }));
+    require(portable.waiting.isEmpty(), "Not after it was skipped.");
+
+    Try asked;
+    asked.copy = {true, true};
+    asked.byHand = true;
+    QString state;
+    require(!asked.day(setup, setup, &state) && state == QStringLiteral("ready") && asked.notices == 1 && asked.noticedReady && asked.waiting == next,
+            "Its window was closed: Atlas says that it is ready and does not close by itself.");
+
+    Try first;
+    require(!Service(next, first.preferences, first.system).justUpdated(), "A new installation was not updated.");
+    first.preferences.setWelcomeShown(true);
+    require(!Service(next, first.preferences, first.system).justUpdated(), "The same version again.");
+    first.preferences.setLastVersion(QStringLiteral("2.0.0-beta.3"));
+    require(Service(next, first.preferences, first.system).justUpdated(), "The first start of a newer one.");
+    require(!Service(next, first.preferences, first.system).justUpdated(), "Said once.");
+    first.preferences.setLastVersion({});
+    require(Service(next, first.preferences, first.system).justUpdated(), "Beta 3 kept no version.");
+}
+
 void checkStartDuringUpdate() {
     QTemporaryDir dir;
     require(atlas::app::takeLeftForUpdate(dir.path()).isEmpty(), "Nothing was left.");
@@ -213,6 +263,7 @@ int main(int argc, char** argv) {
     QCoreApplication app{argc, argv};
     try {
         checkQuietUpdate();
+        checkWaiting();
         checkStartDuringUpdate();
         // SemVer 2.0 §11 example order.
         const char* ordered[] = {"1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2",

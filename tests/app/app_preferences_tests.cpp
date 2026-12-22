@@ -206,8 +206,10 @@ int main(int argc, char** argv) {
             require(!migrated.wrapBookmarks(), "Long bookmarks are on one line by default, as in Foxit.");
             require(migrated.defaultReadingDirection() == 0, "Books read left to right unless the reader chooses otherwise.");
             migrated.setDefaultReadingDirection(1);
+            require(!migrated.textCursor(), "The text cursor is off until it is asked for.");
             require(!migrated.keepZoom() && migrated.snapshotDpi() == 300, "Links set the zoom and pictures are 300 dpi unless changed.");
             migrated.setKeepZoom(true);
+            migrated.setTextCursor(true);
             migrated.setSnapshotDpi(5000);
             migrated.setDefaultZoom(3);
             migrated.savePosition(QStringLiteral("C:/books/turned.pdf"), 4, 1.0, 1, 2, false, false, 0.0, 0.0, 3);
@@ -238,6 +240,7 @@ int main(int argc, char** argv) {
                         && reread.recentSearches().count(QStringLiteral("word 5")) == 1, "The last ten searches are kept, each once.");
             require(reread.windowMaximized() && reread.windowPlace(500, 400) == QRect(room.x() + 40, room.y() + 30, 620, 510), "The window comes back, and what it was before it was maximised.");
             require(reread.positionFor(QStringLiteral("C:/books/turned.pdf")).value(QStringLiteral("turns")).toInt() == 3, "The page stays turned.");
+            require(reread.textCursor(), "The text cursor stays on.");
             require(reread.keepZoom() && reread.snapshotDpi() == 600 && reread.defaultZoom() == 3, "Zoom and picture settings persist, within their limits.");
             require(reread.positionFor(QStringLiteral("C:/books/urdu.pdf")).value(QStringLiteral("rightToLeft")).toBool()
                         && !reread.positionFor(QStringLiteral("C:/books/english.pdf")).value(QStringLiteral("rightToLeft")).toBool(),

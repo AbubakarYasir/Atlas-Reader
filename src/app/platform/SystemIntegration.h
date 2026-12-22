@@ -39,6 +39,11 @@ public:
 
     [[nodiscard]] bool supported() const;
     [[nodiscard]] bool installed() const { return installed_; }
+    // Atlas, Windows and the screen in a few lines, for a report. No name, no folder, no book.
+    Q_INVOKABLE [[nodiscard]] QString details() const;
+    // The licences of what Atlas is built with, in a folder beside the program.
+    Q_INVOKABLE [[nodiscard]] bool hasNotices() const;
+    Q_INVOKABLE void showNotices() const;
     [[nodiscard]] bool defaultPdfReader() const { return defaultPdfReader_; }
     // True when setup installed for every user (Settings page differs).
     [[nodiscard]] bool installedForAllUsers() const { return allUsers_; }

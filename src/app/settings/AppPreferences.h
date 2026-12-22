@@ -53,6 +53,7 @@ class AppPreferences final : public QObject {
     Q_PROPERTY(bool searchComments READ searchComments WRITE setSearchComments NOTIFY searchOptionsChanged)
     Q_PROPERTY(int snapshotDpi READ snapshotDpi WRITE setSnapshotDpi NOTIFY readingDefaultsChanged) // of copied pictures
     Q_PROPERTY(bool bookView READ bookView WRITE setBookView NOTIFY readingDefaultsChanged) // the layout and direction set in the book
+    Q_PROPERTY(bool textCursor READ textCursor WRITE setTextCursor NOTIFY readingDefaultsChanged) // the arrow keys go through the text (F7)
     Q_PROPERTY(bool keepZoom READ keepZoom WRITE setKeepZoom NOTIFY readingDefaultsChanged) // links and bookmarks leave the zoom alone
     Q_PROPERTY(bool searchDiacritics READ searchDiacritics WRITE setSearchDiacritics NOTIFY searchOptionsChanged)
     Q_PROPERTY(int searchMatch READ searchMatch WRITE setSearchMatch NOTIFY searchOptionsChanged) // reader::SearchMatch
@@ -212,6 +213,8 @@ public:
     [[nodiscard]] int snapshotDpi() const { return snapshotDpi_; }
     void setSnapshotDpi(int value);
     [[nodiscard]] bool keepZoom() const { return keepZoom_; }
+    [[nodiscard]] bool textCursor() const { return textCursor_; }
+    void setTextCursor(bool value);
     void setKeepZoom(bool value);
     [[nodiscard]] bool bookView() const { return bookView_; }
     void setBookView(bool value);
@@ -260,6 +263,8 @@ public:
     // The version the reader was told of, and the one setup was last started for.
     [[nodiscard]] QString noticedUpdate() const { return noticedUpdate_; }
     void setNoticedUpdate(const QString& version);
+    [[nodiscard]] QString lastVersion() const { return lastVersion_; } // the Atlas that ran last
+    void setLastVersion(const QString& version);
     [[nodiscard]] QString triedUpdate() const { return triedUpdate_; }
     void setTriedUpdate(const QString& version);
     [[nodiscard]] QString skippedUpdate() const { return skippedUpdate_; }
@@ -424,6 +429,7 @@ private:
     QStringList recentCommands_;
     int snapshotDpi_{300};
     bool keepZoom_{};
+    bool textCursor_{};
     bool bookView_{true};
     bool searchBookmarks_{};
     bool searchComments_{};
@@ -460,6 +466,7 @@ private:
     QString skippedUpdate_;
     QString noticedUpdate_;
     QString triedUpdate_;
+    QString lastVersion_;
     bool installUpdates_{true};
     bool welcomeAgain_{};
     bool askBeforeSave_{true};

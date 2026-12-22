@@ -189,6 +189,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     recentSearches_ = settings.value(QStringLiteral("recentSearches")).toStringList();
     recentCommands_ = settings.value(QStringLiteral("recentCommands")).toStringList();
     snapshotDpi_ = numberIn(settings, QStringLiteral("snapshotDpi"), 300, 72, 600);
+    textCursor_ = settings.value(QStringLiteral("textCursor"), false).toBool();
     keepZoom_ = settings.value(QStringLiteral("keepZoom"), false).toBool();
     bookView_ = settings.value(QStringLiteral("bookView"), true).toBool();
     searchBookmarks_ = settings.value(QStringLiteral("searchBookmarks"), false).toBool();
@@ -209,6 +210,7 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
     lastUpdateCheck_ = QDateTime::fromString(settings.value(QStringLiteral("lastUpdateCheck")).toString(), Qt::ISODate);
     skippedUpdate_ = settings.value(QStringLiteral("skippedUpdate")).toString();
     noticedUpdate_ = settings.value(QStringLiteral("noticedUpdate")).toString();
+    lastVersion_ = settings.value(QStringLiteral("lastVersion")).toString();
     triedUpdate_ = settings.value(QStringLiteral("triedUpdate")).toString();
     installUpdates_ = settings.value(QStringLiteral("installUpdates"), true).toBool();
     welcomeAgain_ = settings.value(QStringLiteral("welcomeAgain"), false).toBool();
@@ -478,6 +480,12 @@ void AppPreferences::setNoticedUpdate(const QString& version) {
     save();
 }
 
+void AppPreferences::setLastVersion(const QString& version) {
+    if (version == lastVersion_) return;
+    lastVersion_ = version;
+    save();
+}
+
 void AppPreferences::setTriedUpdate(const QString& version) {
     if (version == triedUpdate_) return;
     triedUpdate_ = version;
@@ -648,6 +656,13 @@ void AppPreferences::setSnapshotDpi(int value) {
 void AppPreferences::setBookView(bool value) {
     if (value == bookView_) return;
     bookView_ = value;
+    save();
+    emit readingDefaultsChanged();
+}
+
+void AppPreferences::setTextCursor(bool value) {
+    if (value == textCursor_) return;
+    textCursor_ = value;
     save();
     emit readingDefaultsChanged();
 }
@@ -1018,6 +1033,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("recentCommands"), recentCommands_);
     settings.setValue(QStringLiteral("snapshotDpi"), snapshotDpi_);
     settings.setValue(QStringLiteral("keepZoom"), keepZoom_);
+    settings.setValue(QStringLiteral("textCursor"), textCursor_);
     settings.setValue(QStringLiteral("bookView"), bookView_);
     settings.setValue(QStringLiteral("searchBookmarks"), searchBookmarks_);
     settings.setValue(QStringLiteral("searchComments"), searchComments_);
@@ -1036,6 +1052,7 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("skippedUpdate"), skippedUpdate_);
     settings.setValue(QStringLiteral("noticedUpdate"), noticedUpdate_);
     settings.setValue(QStringLiteral("triedUpdate"), triedUpdate_);
+    settings.setValue(QStringLiteral("lastVersion"), lastVersion_);
     settings.setValue(QStringLiteral("installUpdates"), installUpdates_);
     settings.setValue(QStringLiteral("welcomeAgain"), welcomeAgain_);
     settings.setValue(QStringLiteral("askBeforeSave"), askBeforeSave_);

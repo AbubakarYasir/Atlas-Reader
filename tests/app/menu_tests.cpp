@@ -77,6 +77,8 @@ import "."
 ApplicationWindow {
     width: 600; height: 500; visible: true
     property alias notices: notices
+    property int pressed: 0
+    function offer() { notices.say("Folder added", "Undo", () => ++pressed) }
     Notices { id: notices }
 }
 )";
@@ -91,11 +93,14 @@ void checkNotices(QQmlEngine& engine, const QUrl& address) {
     auto* toast = notices->findChild<QObject*>(QStringLiteral("toast"));
     require(problem != nullptr && toast != nullptr, "both messages are there");
     const auto call = [&](const char* name, const QString& text) { QMetaObject::invokeMethod(notices, name, Q_ARG(QVariant, text)); };
+    const auto say = [&](const QString& text) {
+        QMetaObject::invokeMethod(notices, "say", Q_ARG(QVariant, text), Q_ARG(QVariant, QVariant{}), Q_ARG(QVariant, QVariant{}));
+    };
     const auto shows = [](QObject* notice, const QString& text) {
         return QTest::qWaitFor([&] { return notice->property("text").toString() == text && notice->property("visible").toBool() == !text.isEmpty(); });
     };
     call("report", QStringLiteral("The disk is full"));
-    call("say", QStringLiteral("Text copied"));
+    say(QStringLiteral("Text copied"));
     require(shows(problem, QStringLiteral("The disk is full")) && shows(toast, QStringLiteral("Text copied")), "A short message leaves the problem.");
     require(toast->property("y").toDouble() + toast->property("height").toDouble() <= problem->property("y").toDouble(), "It stands above it.");
     call("report", QStringLiteral("The file is read-only"));
@@ -112,6 +117,12 @@ void checkNotices(QQmlEngine& engine, const QUrl& address) {
     require(shows(toast, QStringLiteral("Saving")), "A long save does not go quiet.");
     notices->setProperty("busyText", QString{});
     require(shows(toast, {}), "It ends with the work.");
+    QMetaObject::invokeMethod(object.get(), "offer");
+    require(shows(toast, QStringLiteral("Folder added")), "A message with a button.");
+    auto* button = toast->property("actionButton").value<QObject*>();
+    require(button != nullptr && button->property("visible").toBool() && button->property("text").toString() == QStringLiteral("Undo"), "Its button is there.");
+    QMetaObject::invokeMethod(button, "clicked");
+    require(object->property("pressed").toInt() == 1 && shows(toast, {}), "It does its work once, and the message goes.");
 }
 
 QString current(QObject* menu) {

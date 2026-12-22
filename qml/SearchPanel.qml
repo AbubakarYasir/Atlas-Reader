@@ -301,7 +301,7 @@ Rectangle {
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontCaption
         }
-        ProgressBar {
+        AtlasProgressBar {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.md
             Layout.rightMargin: Theme.md

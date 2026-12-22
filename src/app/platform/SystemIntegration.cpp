@@ -3,9 +3,14 @@
 #include "app/platform/ShortcutKeys.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QSettings>
+#include <QSysInfo>
+#include <QUrl>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -108,6 +113,25 @@ bool SystemIntegration::supported() const {
     return false;
 #endif
 }
+
+QString SystemIntegration::details() const {
+    QStringList lines{
+        QStringLiteral("Atlas Reader %1 (%2)").arg(QCoreApplication::applicationVersion(), !installed_ ? QStringLiteral("portable")
+                                                   : allUsers_ ? QStringLiteral("installed for all users") : QStringLiteral("installed")),
+        QStringLiteral("%1, %2").arg(QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture()),
+        QStringLiteral("Qt %1").arg(QString::fromLatin1(qVersion())),
+    };
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr) {
+        for (const QScreen* screen : QGuiApplication::screens())
+            lines.append(QStringLiteral("Screen %1 x %2, %3%").arg(qRound(screen->size().width() * screen->devicePixelRatio()))
+                             .arg(qRound(screen->size().height() * screen->devicePixelRatio())).arg(qRound(screen->devicePixelRatio() * 100)));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+static QString noticesFolder() { return QDir{QCoreApplication::applicationDirPath()}.filePath(QStringLiteral("notices")); }
+bool SystemIntegration::hasNotices() const { return QFileInfo{noticesFolder()}.isDir(); }
+void SystemIntegration::showNotices() const { QDesktopServices::openUrl(QUrl::fromLocalFile(noticesFolder())); }
 
 void SystemIntegration::refresh() {
 #ifdef Q_OS_WIN

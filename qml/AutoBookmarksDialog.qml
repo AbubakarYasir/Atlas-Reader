@@ -290,7 +290,7 @@ DialogWindow {
                         text: dialog.scanning ? I18n.t("autoBookmarks.checking", dialog.pagesDone, dialog.pageCount) : I18n.t("autoBookmarks.none")
                         color: Theme.muted
                     }
-                    ProgressBar {
+                    AtlasProgressBar {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.sm }
                         visible: dialog.scanning
                         from: 0

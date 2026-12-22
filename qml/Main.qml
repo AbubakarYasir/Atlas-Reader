@@ -115,7 +115,7 @@ ApplicationWindow {
 
     // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
     function nextPart(step) {
-        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts(), [readerDialogs.notices.closeButton])
+        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts(), [readerDialogs.notices.actionButton, readerDialogs.notices.closeButton])
             .filter(part => part.visible && part.enabled)
         const from = parts.findIndex(part => root.hasKeyboard(part))
         for (let i = 1; i <= parts.length; ++i) {
@@ -295,7 +295,7 @@ ApplicationWindow {
         case "copy": if (!root.currentHub.annotations.copySelected()) view.copySelection(); break
         case "selectAll": view.selectAll(); break
         case "selectAllPage": view.selectAllOnPage(); break
-        case "textCursor": AppState.textCursor = !AppState.textCursor; break
+        case "textCursor": preferences.textCursor = !preferences.textCursor; break
         case "marqueeZoom": view.tool = ReaderViewport.MarqueeTool; break
         case "colors0": case "colors1": case "colors2": case "colors3": case "colors4": case "colors5":
             preferences.readingColors = parseInt(command.slice(6)); break
@@ -378,7 +378,7 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+5"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.MarqueeTool }
     Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
     Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
-    Shortcut { sequence: "F7"; enabled: root.activeViewport !== null; onActivated: AppState.textCursor = !AppState.textCursor }
+    Shortcut { sequence: "F7"; enabled: root.activeViewport !== null; onActivated: preferences.textCursor = !preferences.textCursor }
     Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
     // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
@@ -541,6 +541,7 @@ ApplicationWindow {
             else if (qaShow === "bookmarks") preferences.navPanel = "bookmarks"
             else if (qaShow.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(qaShow.slice(10))
             else if (qaShow.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(qaShow.slice(9)) }
+            else if (qaShow === "toast-button") readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => {})
             else if (qaShow.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(qaShow.slice(8)) }
             else if (qaShow === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
             else if (qaShow === "signatures" || qaShow === "pages") preferences.navPanel = qaShow
@@ -574,7 +575,7 @@ ApplicationWindow {
         onTriggered: console.info("ATLAS_A11Y_DUMP", qaAccessibility.write(
             preferencesDialog.item && preferencesDialog.item.visible ? preferencesDialog.item.contentItem : root.contentItem, file), file)
     }
-    AboutDialog { id: aboutDialog }
+    AboutDialog { id: aboutDialog; onCheckUpdatesRequested: updateDialog.checkNow() }
     ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }
     Timer { // the drive may go, or another program may move the open file, while it is read
         interval: 5000
@@ -597,6 +598,7 @@ ApplicationWindow {
     Component.onCompleted: {
         if (readerController.lastEnd === "atStart") readerDialogs.showProblem(I18n.t("start.booksLeftClosed"))
         else if (readerController.lastEnd === "early") readerDialogs.showToast(I18n.t("start.endedEarly"))
+        else if (updates.justUpdated) readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => updates.openWhatsNew())
     }
     UpdateDialog { id: updateDialog }
     Timer {
@@ -607,7 +609,8 @@ ApplicationWindow {
     Connections {
         target: updates
         function onUpdateNoticed(version, ready) {
-            readerDialogs.showToast(I18n.t(ready ? "updates.readyNotice" : "updates.foundNotice", I18n.ltr(version)))
+            readerDialogs.showToast(I18n.t(!ready ? "updates.foundNotice" : updates.installsOnClose ? "updates.readyOnClose" : "updates.ready", I18n.ltr(version)),
+                                    I18n.t(ready ? "updates.restart" : "updates.open"), () => updateDialog.show())
         }
     }
     Connections {
@@ -708,6 +711,7 @@ ApplicationWindow {
             whyNot: root.whyNot
             settingsFor: (words, most) => preferencesDialog.item ? preferencesDialog.item.settingsWith(words, most) : []
             bookmarks: root.currentBookmarks
+            onUpdateRequested: updateDialog.show()
             onCommandRequested: (command) => root.runCommand(command)
             onBookRequested: (documentId, path) => libraryController.openFoundBook(documentId, path)
             onBookmarkRequested: (found) => { if (reader.currentTab) reader.currentTab.goToBookmark(found) }

@@ -53,7 +53,12 @@ UpdateService::UpdateService(QString currentVersion, AppPreferences& preferences
                              QObject* parent)
     : QObject{parent}, currentVersion_{std::move(currentVersion)}, preferences_{preferences},
       copy_{[&system] { return Copy{system.installed(), system.installedForAllUsers()}; }},
-      folder_{QDir{QStandardPaths::writableLocation(QStandardPaths::TempLocation)}.filePath(QStringLiteral("AtlasReaderUpdate"))} {}
+      folder_{QDir{QStandardPaths::writableLocation(QStandardPaths::TempLocation)}.filePath(QStringLiteral("AtlasReaderUpdate"))} {
+    // Before beta 4 no version was kept, so an empty one in a used profile is an older Atlas.
+    const QString last = preferences_.lastVersion();
+    justUpdated_ = preferences_.welcomeShown() && (last.isEmpty() || update::compareVersions(last, currentVersion_).value_or(0) < 0);
+    preferences_.setLastVersion(currentVersion_);
+}
 
 UpdateService::~UpdateService() {
     if (reply_) {
@@ -79,6 +84,24 @@ bool UpdateService::canInstall() const {
 bool UpdateService::installsOnClose() const {
     return state_ == QStringLiteral("ready") && preferences_.installUpdates() && !copy_().allUsers
         && preferences_.triedUpdate() != offer_->version;
+}
+
+QString UpdateService::waitingVersion() const {
+    if (offer_) {
+        const bool byItself = quiet_ && (state_ == QStringLiteral("downloading") || state_ == QStringLiteral("verifying"));
+        if (!byItself && !installsOnClose()) return offer_->version;
+    }
+    const QString told = preferences_.noticedUpdate();
+    if (installsOnClose() || told == preferences_.skippedUpdate()) return {};
+    return update::compareVersions(currentVersion_, told).value_or(0) < 0 ? told : QString{};
+}
+
+void UpdateService::goOnInBackground() {
+    if (!quiet_ && (state_ == QStringLiteral("downloading") || state_ == QStringLiteral("verifying"))) background_ = true;
+}
+
+void UpdateService::openWhatsNew() const {
+    QDesktopServices::openUrl(QUrl{QString::fromLatin1(kReleasesPage) + QStringLiteral("/tag/v") + currentVersion_});
 }
 
 void UpdateService::setState(const QString& state) {
@@ -174,6 +197,7 @@ QString UpdateService::setupFolder() const { return folder_; }
 
 void UpdateService::startDownload(bool quiet) {
     quiet_ = quiet;
+    background_ = false;
     progress_ = 0;
     emit progressChanged();
     setState(QStringLiteral("downloading"));
@@ -245,7 +269,8 @@ void UpdateService::verify() {
         watcher->deleteLater();
         if (watcher->result() == expectedSha256_) {
             setState(QStringLiteral("ready"));
-            if (!quiet_) setupReady();
+            if (background_) emit updateNoticed(offer_->version, true);
+            else if (!quiet_) setupReady();
             else if (!installsOnClose()) notice(true);
         } else if (fresh) {
             downloadEnded(false);

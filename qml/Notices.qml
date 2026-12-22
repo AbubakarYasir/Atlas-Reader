@@ -14,8 +14,13 @@ Item {
     property var problems: []
     readonly property bool problemShown: problems.length > 0
     readonly property Item closeButton: problemBar.closeButton // F6 comes here
+    readonly property Item actionButton: toast.actionButton    // and here
+    property string offered: ""   // the words of a button in the passing message
+    property var offer: null      // and what it does
 
-    function say(text) {
+    function say(text, button, action) {
+        offered = button || ""
+        offer = action || null
         passing = text
         timer.restart()
         toast.announce(text, false)
@@ -30,13 +35,19 @@ Item {
     onBusyTextChanged: if (busyText.length > 0) toast.announce(busyText, false)
 
     // Long enough to read: about fifteen letters a second.
-    Timer { id: timer; interval: Math.max(2500, 1000 + notices.passing.length * 65); onTriggered: notices.passing = "" }
+    Timer {
+        id: timer
+        interval: notices.offer ? 12000 : Math.max(2500, 1000 + notices.passing.length * 65)
+        // Not from under the hand of somebody about to press its button.
+        onTriggered: if (toast.actionButton.hovered || toast.actionButton.activeFocus) restart(); else notices.passing = ""
+    }
 
     component Notice: Popup {
         id: notice
         property string text: ""
         property bool problem: false
         property alias closeButton: closer
+        property alias actionButton: actor
         // From the label: Accessible is not available on a Popup.
         function announce(words, urgent) { label.Accessible.announce(words, urgent ? Accessible.Assertive : Accessible.Polite) }
         x: Math.round((notices.width - width) / 2)
@@ -62,6 +73,31 @@ Item {
                 color: Theme.raised
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignLeft
+            }
+            AbstractButton {
+                id: actor
+                visible: !notice.problem && notices.offer !== null && notices.passing.length > 0
+                text: notices.offered
+                padding: Theme.xs
+                hoverEnabled: true
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: text
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                onClicked: { const run = notices.offer; notices.passing = ""; run() }
+                contentItem: Label {
+                    text: actor.text
+                    color: Theme.raised
+                    font.weight: Font.DemiBold
+                    font.underline: actor.hovered
+                }
+                background: Rectangle {
+                    color: actor.down ? Qt.alpha(Theme.raised, 0.3) : actor.hovered ? Qt.alpha(Theme.raised, 0.2) : "transparent"
+                    radius: Theme.radiusSmall
+                    border.width: actor.visualFocus ? 2 : 0
+                    border.color: Theme.raised
+                }
             }
             AtlasIconButton {
                 id: closer

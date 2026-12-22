@@ -14,6 +14,7 @@ Rectangle {
     signal openPdfRequested()
     signal saveRequested()
     signal undoRequested()
+    signal updateRequested()
     signal redoRequested()
     property string placeTitle: ""
     property bool canSave: false
@@ -196,6 +197,30 @@ Rectangle {
             onBookRequested: (documentId, path) => bar.bookRequested(documentId, path)
             onBookmarkRequested: (found) => bar.bookmarkRequested(found)
             onTextRequested: (words) => bar.textRequested(words)
+        }
+        // An update waits for the reader. It stays until the update is installed or skipped.
+        AtlasIconButton {
+            visible: updates.waitingVersion.length > 0
+            Layout.rightMargin: bar.customFrame ? 6 : 10
+            implicitWidth: Theme.qatButton
+            implicitHeight: Theme.qatButton
+            iconSize: 20
+            iconName: "arrow_sync"
+            iconColor: Theme.titleBarText
+            hoverColor: Theme.titleBarHover
+            cornerRadius: 2
+            text: I18n.t("updates.available.short")
+            help: I18n.t(updates.state === "ready" ? "updates.ready" : "updates.foundNotice", I18n.ltr(updates.waitingVersion))
+            onClicked: bar.updateRequested()
+            Rectangle { // the mark of something new
+                x: parent.width - width - 4
+                y: 4
+                width: 7
+                height: 7
+                radius: width / 2
+                color: Theme.titleBarText
+                Accessible.ignored: true
+            }
         }
         Rectangle { visible: bar.customFrame; Layout.rightMargin: 4; Layout.preferredWidth: 1; Layout.preferredHeight: 16; color: Qt.alpha(Theme.titleBarText, 0.45) }
 

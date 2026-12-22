@@ -20,6 +20,12 @@
 namespace atlas::app {
 
 namespace {
+bool followsText(int tool) {
+    return tool == ReaderViewport::SelectTool || (tool >= ReaderViewport::HighlightTool && tool <= ReaderViewport::SquigglyTool);
+}
+} // namespace
+
+namespace {
 constexpr qreal kDragThreshold = 4.0;
 }
 
@@ -218,8 +224,10 @@ void ReaderViewport::onSelected(quint64 requestId, int page, const QString& text
     selectionPage_ = page;
     selectionRects_ = rects;
     selectedText_ = text;
+    selectionArrived_ = true;
     emit selectionChanged();
     update();
+    if (markupPending_ >= 0) markWhenSelected();
 }
 
 void ReaderViewport::copySelection() {
@@ -403,11 +411,15 @@ QPointF ReaderViewport::contentToPoints(std::size_t page, QPointF content) const
 // ----------------------------------------------------------------- tools
 
 void ReaderViewport::setTool(int tool) {
-    tool = std::clamp(tool, 0, 3);
+    tool = std::clamp(tool, static_cast<int>(HandTool), static_cast<int>(TypewriterTool));
     if (tool == tool_) return;
+    endGesture(true);
     tool_ = tool;
-    setCursor(tool_ == SelectTool ? Qt::IBeamCursor : (tool_ == HandTool ? Qt::OpenHandCursor : Qt::CrossCursor));
+    markupPending_ = -1;
+    lastDrawing_.clear(); // the next drawing is a new one
+    updateToolCursor();
     emit toolChanged();
+    scheduleRender(); // a drawing tool wants the page image at hand
 }
 
 void ReaderViewport::mousePressEvent(QMouseEvent* event) {
@@ -418,6 +430,18 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::RightButton) {
+        if (gesture_ != Gesture::none) {
+            event->accept();
+            return;
+        }
+        if (const QString id = annotationAt(event->position().x(), event->position().y()); !id.isEmpty()) {
+            const std::string key = id.toStdString();
+            const auto& selected = annotations_->selected();
+            if (std::find(selected.begin(), selected.end(), key) == selected.end()) annotations_->select({key});
+            emit annotationMenuRequested(id, event->position().x(), event->position().y());
+            event->accept();
+            return;
+        }
         emit contextMenuRequested(event->position().x(), event->position().y());
         event->accept();
         return;
@@ -427,13 +451,23 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     pressPos_ = event->position();
     pressScroll_ = {contentX_, contentY_};
     pressPage_ = pageAtContent(toContent(pressPos_));
-    if (tool_ == HandTool) setCursor(Qt::ClosedHandCursor);
-    if (tool_ == SelectTool) clearSelection();
+    if (annotationPress(event)) {
+        if (gesture_ == Gesture::none) pressed_ = false; // the click did all there was to do
+        event->accept();
+        return;
+    }
+    if (tool_ == HandTool) updateToolCursor();
+    if (followsText(tool_)) clearSelection();
     event->accept();
 }
 
 void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
     if (!pressed_) return;
+    if (gesture_ != Gesture::none) {
+        annotationMove(event);
+        event->accept();
+        return;
+    }
     const QPointF delta = event->position() - pressPos_;
     if (!dragged_ && std::hypot(delta.x(), delta.y()) < kDragThreshold) return;
     dragged_ = true;
@@ -443,14 +477,13 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
         setContentY(pressScroll_.y() - delta.y());
         break;
     case SelectTool:
-        if (pressPage_ && textWorker_) {
-            const QPointF start = contentToPoints(*pressPage_, toContent(pressPos_));
-            const QPointF end = contentToPoints(*pressPage_, toContent(event->position()));
-            const quint64 id = ++selectionRequest_;
-            const int page = static_cast<int>(*pressPage_);
-            QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, page, start, end] {
-                worker->select(id, page, start, end);
-            }, Qt::QueuedConnection);
+    case HighlightTool:
+    case UnderlineTool:
+    case StrikeoutTool:
+    case SquigglyTool:
+        if (pressPage_) {
+            selectText(*pressPage_, contentToPoints(*pressPage_, toContent(pressPos_)),
+                       contentToPoints(*pressPage_, toContent(event->position())));
         }
         break;
     default:
@@ -464,7 +497,13 @@ void ReaderViewport::mouseMoveEvent(QMouseEvent* event) {
 void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
     if (!pressed_) return;
     pressed_ = false;
-    if (tool_ == HandTool) setCursor(Qt::OpenHandCursor);
+    if (gesture_ != Gesture::none) {
+        annotationRelease(event);
+        event->accept();
+        return;
+    }
+    if (tool_ == HandTool) updateToolCursor();
+    if (dragged_ && tool_ != SelectTool && followsText(tool_)) markWhenSelected();
     if (!dragged_) {
         // A click: follow a link (any tool), otherwise clear the selection.
         followLinkAt(event->position().x(), event->position().y());
@@ -479,16 +518,18 @@ void ReaderViewport::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (tool_ == SelectTool && textWorker_) {
+    if (followsText(tool_)) {
         // Double-click selects the word under the pointer (tiny drag box).
-        const auto page = pageAtContent(toContent(event->position()));
-        if (page) {
+        if (const auto page = pageAtContent(toContent(event->position()))) {
             const QPointF at = contentToPoints(*page, toContent(event->position()));
-            const quint64 id = ++selectionRequest_;
-            const int p = static_cast<int>(*page);
-            QMetaObject::invokeMethod(textWorker_, [worker = textWorker_, id, p, at] {
-                worker->select(id, p, at - QPointF{2, 0}, at + QPointF{2, 0});
-            }, Qt::QueuedConnection);
+            selectText(*page, at - QPointF{2, 0}, at + QPointF{2, 0});
+            if (tool_ != SelectTool) markWhenSelected();
+        }
+    } else if (tool_ == HandTool || tool_ == SelectAnnotationTool) {
+        if (const QString id = annotationAt(event->position().x(), event->position().y()); !id.isEmpty()) {
+            pressed_ = false;
+            endGesture(false);
+            emit noteRequested(id);
         }
     }
     event->accept();
@@ -504,8 +545,19 @@ void ReaderViewport::hoverMoveEvent(QHoverEvent* event) {
         hoveredLink_ = target;
         emit hoveredLinkChanged();
         if (!target.isEmpty()) setCursor(Qt::PointingHandCursor);
-        else setCursor(tool_ == SelectTool ? Qt::IBeamCursor : (tool_ == HandTool ? Qt::OpenHandCursor : Qt::CrossCursor));
+        else updateToolCursor();
     }
+    int kind = -1;
+    if (annotations_ && (tool_ == HandTool || tool_ == SelectAnnotationTool || tool_ == LassoTool)) {
+        kind = handleAt(event->position());
+        if (kind < 0 && !annotationAt(event->position().x(), event->position().y()).isEmpty()) kind = 8;
+    }
+    if (kind == hoverKind_) return;
+    hoverKind_ = kind;
+    if (kind == 8) setCursor(Qt::SizeAllCursor);
+    else if (kind >= 0) setCursor(kind % 2 != 0 ? (kind == 1 || kind == 5 ? Qt::SizeVerCursor : Qt::SizeHorCursor)
+                                                : (kind == 0 || kind == 4 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor));
+    else updateToolCursor();
 }
 
 void ReaderViewport::finishSnapshot(const QRectF& itemRect) {

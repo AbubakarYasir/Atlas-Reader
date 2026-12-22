@@ -16,6 +16,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -65,6 +66,9 @@ public:
     Q_INVOKABLE void clearSelection() { select({}); }
     Q_INVOKABLE bool removeSelected();
     Q_INVOKABLE bool duplicateSelected();
+    Q_INVOKABLE bool copySelected(); // to Atlas's own clipboard, shared by all open books
+    Q_INVOKABLE bool paste(int page);
+    Q_INVOKABLE static bool canPaste();
     Q_INVOKABLE bool styleSelected(const QColor& color, qreal opacity, qreal width); // negative: leave as it is
     Q_INVOKABLE void resolve(const QString& id, bool keepAtlas);
 
@@ -75,8 +79,14 @@ public:
     // A new annotation of Atlas's own; the ID, author and time are filled in.
     // Returns its ID, or "" when it was refused.
     std::string add(annotations::Annotation annotation);
-    bool translateSelected(double dx, double dy);
-    bool scaleSelected(const annotations::Rect& from, const annotations::Rect& to);
+    // One more stroke for a drawing made a moment ago; false when it cannot take it.
+    bool addStroke(const std::string& id, annotations::Stroke stroke);
+    // Moves and resizes the selection while it is dragged. Each call starts from
+    // where the drag began; endDrag() keeps the result as one undo step or not.
+    void dragBy(double dx, double dy);
+    void dragTo(const annotations::Rect& from, const annotations::Rect& to);
+    void endDrag(bool keep);
+    [[nodiscard]] bool isDragging() const { return dragging_; }
     bool beginErase(int page, double radius, annotations::PageSize size, bool partial);
     void extendErase(std::span<const annotations::Point> path);
     void endErase(bool keep);
@@ -101,6 +111,7 @@ private:
     [[nodiscard]] QSet<int> pagesOf(const std::vector<std::string>& ids) const;
     void store();
     void flush();
+    void drag(const std::function<annotations::EditResult()>& edit);
 
     QPointer<AnnotationService> service_;
     annotations::AnnotationEditor editor_{""};
@@ -113,6 +124,9 @@ private:
     std::unordered_map<std::string, int> pageOf_; // where each one is, or was before it was deleted
     quint64 generation_{}; // answers for an earlier book are dropped
     bool writing_{false};
+    bool dragRefused_{false}; // said once for each drag
+    bool dragging_{false}; // the last undo step is the drag so far
+    std::vector<std::string> dragged_;
     bool notStored_{false};
     QTimer retry_;
 };

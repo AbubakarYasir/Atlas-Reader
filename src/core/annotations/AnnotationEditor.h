@@ -169,6 +169,9 @@ public:
     [[nodiscard]] std::optional<EditKind> undoKind() const;
     [[nodiscard]] std::optional<EditKind> redoKind() const;
     EditResult undo();
+    // Undoes the last command and forgets it, so there is nothing to redo: a drag
+    // that goes on from where it began, or was given up.
+    EditResult takeBack();
     EditResult redo();
 
     // The store's revision that holds every change up to the last confirmed one.

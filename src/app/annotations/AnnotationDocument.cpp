@@ -17,6 +17,16 @@ constexpr double duplicateOffsetPoints = 12.0;
 
 std::string newId() { return QUuid::createUuid().toString(QUuid::Id128).toStdString(); }
 
+// What was copied last, in any open book, and how often it was pasted.
+struct Copied final {
+    std::vector<Annotation> annotations;
+    int pasted{};
+};
+Copied& copied() {
+    static Copied last;
+    return last;
+}
+
 std::string utf8(const QString& text) {
     const QByteArray bytes = text.toUtf8();
     return {bytes.constData(), static_cast<std::size_t>(bytes.size())};
@@ -176,7 +186,7 @@ bool AnnotationDocument::finish(const EditResult& result) {
 }
 
 void AnnotationDocument::store() {
-    if (writing_ || !service_ || documentId_.empty() || !editor_.hasUnstored()) return;
+    if (writing_ || dragging_ || !service_ || documentId_.empty() || !editor_.hasUnstored()) return;
     AnnotationChange change = editor_.unstored();
     const auto sequence = change.sequence;
     writing_ = true;
@@ -196,6 +206,7 @@ void AnnotationDocument::store() {
 }
 
 void AnnotationDocument::flush() {
+    dragging_ = false;
     if (editor_.isErasing()) editor_.cancelErase();
     if (service_ && !documentId_.empty() && editor_.hasUnstored()) {
         service_->flush(documentId_, editor_.revision(), editor_.unstored());
@@ -238,6 +249,40 @@ bool AnnotationDocument::duplicateSelected() {
     return true;
 }
 
+bool AnnotationDocument::copySelected() {
+    std::vector<Annotation> list;
+    for (const auto& id : selection_) {
+        const Annotation* a = editor_.find(id);
+        if (a != nullptr && a->kind != Kind::other) list.push_back(*a);
+    }
+    if (list.empty()) return false;
+    std::sort(list.begin(), list.end(), [](const Annotation& a, const Annotation& b) {
+        return std::pair{a.page, a.order} < std::pair{b.page, b.order};
+    });
+    copied() = {std::move(list), 0};
+    return true;
+}
+
+bool AnnotationDocument::canPaste() { return !copied().annotations.empty(); }
+
+bool AnnotationDocument::paste(int page) {
+    if (!editable() || page < 0 || !canPaste()) return false;
+    std::vector<Annotation> list = copied().annotations;
+    // Beside the original on its own page, in the same place on another.
+    const bool samePage = list.front().page == static_cast<std::uint32_t>(page);
+    const double steps = copied().pasted + (samePage ? 1 : 0);
+    std::vector<std::string> ids;
+    for (Annotation& a : list) {
+        a.id = newId();
+        a.page = static_cast<std::uint32_t>(page);
+        ids.push_back(a.id);
+    }
+    if (!finish(editor_.paste(std::move(list), steps * duplicateOffsetPoints / 612.0, steps * duplicateOffsetPoints / 792.0))) return false;
+    ++copied().pasted;
+    select(std::move(ids));
+    return true;
+}
+
 bool AnnotationDocument::styleSelected(const QColor& color, qreal opacity, qreal width) {
     if (!editable() || selection_.empty()) return false;
     Style style;
@@ -263,12 +308,46 @@ void AnnotationDocument::resolve(const QString& id, bool keepAtlas) {
     });
 }
 
-bool AnnotationDocument::translateSelected(double dx, double dy) {
-    return editable() && !selection_.empty() && finish(editor_.translate(selection_, dx, dy));
+bool AnnotationDocument::addStroke(const std::string& id, Stroke stroke) {
+    if (!editable()) return false;
+    const EditResult result = editor_.addStroke(id, std::move(stroke));
+    return result.ok && finish(result);
 }
 
-bool AnnotationDocument::scaleSelected(const Rect& from, const Rect& to) {
-    return editable() && !selection_.empty() && finish(editor_.scale(selection_, from, to));
+void AnnotationDocument::drag(const std::function<EditResult()>& edit) {
+    if (!editable() || selection_.empty()) return;
+    if (dragging_) static_cast<void>(editor_.takeBack());
+    dragging_ = false;
+    const EditResult result = edit();
+    if (result.ok) {
+        dragging_ = true;
+        dragged_ = result.ids;
+    } else if (result.reason != "noChange" && !std::exchange(dragRefused_, true)) {
+        emit refused(QString::fromStdString(result.reason));
+    }
+    emit pagesChanged(pagesOf(selection_));
+}
+
+void AnnotationDocument::dragBy(double dx, double dy) {
+    drag([&] { return editor_.translate(selection_, dx, dy); });
+}
+
+void AnnotationDocument::dragTo(const Rect& from, const Rect& to) {
+    drag([&] { return editor_.scale(selection_, from, to); });
+}
+
+void AnnotationDocument::endDrag(bool keep) {
+    dragRefused_ = false;
+    if (!dragging_) {
+        store(); // a drag that ended where it began still numbered its steps
+        return;
+    }
+    dragging_ = false;
+    if (!keep) static_cast<void>(editor_.takeBack());
+    emit pagesChanged(pagesOf(dragged_));
+    emit historyChanged();
+    emit changed();
+    store();
 }
 
 bool AnnotationDocument::beginErase(int page, double radius, PageSize size, bool partial) {

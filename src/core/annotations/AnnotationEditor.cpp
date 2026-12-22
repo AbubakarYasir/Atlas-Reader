@@ -411,6 +411,8 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         a.state = StorageState::localOnly;
         a.pdfRef.clear();
         a.pdfIndex.reset();
+        a.pdfName.clear(); // a name belongs to one annotation in the PDF
+        a.hiddenInPdf = false;
         a.editable = true;
         a.hidden = false;
         a.order = nextOrder_++;
@@ -663,6 +665,12 @@ EditResult AnnotationEditor::undo() {
     undo_.pop_back();
     EditResult result = apply(entry, false);
     redo_.push_back(std::move(entry));
+    return result;
+}
+
+EditResult AnnotationEditor::takeBack() {
+    EditResult result = undo();
+    if (result.ok) redo_.pop_back();
     return result;
 }
 

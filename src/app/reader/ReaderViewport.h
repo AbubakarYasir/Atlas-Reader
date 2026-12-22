@@ -8,11 +8,15 @@
 // draws the resulting textures in the Qt Quick scene graph. No PDF work runs on
 // the GUI or render thread.
 
+#include "app/annotations/AnnotationDocument.h"
+#include "app/annotations/AnnotationPainter.h"
+#include "core/annotations/PagePaint.h"
 #include "core/reader/RenderPlanner.h"
 #include "core/reader/ViewHistory.h"
 #include "core/reader/ViewportLayout.h"
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPointer>
 #include <QQuickItem>
@@ -28,11 +32,17 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class QSGTexture;
 
 namespace atlas::app {
+
+// Page images are repainted in square parts of this many pixels.
+inline constexpr int inkTileSize = 256;
+[[nodiscard]] inline int inkTileColumns(QSize pixels) { return (pixels.width() + inkTileSize - 1) / inkTileSize; }
+[[nodiscard]] QRect inkTileRect(int tile, QSize pixels);
 
 class DocumentTextWorker;
 class PdfRenderWorker;
@@ -77,6 +87,20 @@ class ReaderViewport : public QQuickItem {
     Q_PROPERTY(bool copyAllowed MEMBER copyAllowed_ NOTIFY copyAllowedChanged)
     Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
     Q_PROPERTY(int tool READ tool WRITE setTool NOTIFY toolChanged)
+    // N6: this book's annotations, and how the drawing tools draw.
+    Q_PROPERTY(atlas::app::AnnotationDocument* annotations READ annotations WRITE setAnnotations NOTIFY annotationsChanged)
+    Q_PROPERTY(QColor inkColor MEMBER inkColor_ WRITE setInkColor NOTIFY inkStyleChanged)
+    Q_PROPERTY(qreal inkWidth MEMBER inkWidth_ WRITE setInkWidth NOTIFY inkStyleChanged) // points
+    Q_PROPERTY(qreal inkOpacity MEMBER inkOpacity_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(qreal eraserSize MEMBER eraserSize_ WRITE setEraserSize NOTIFY inkStyleChanged) // points across
+    Q_PROPERTY(bool eraserPartial MEMBER eraserPartial_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(bool penPressure MEMBER penPressureOn_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(int joinStrokesMs MEMBER joinStrokesMs_ NOTIFY inkStyleChanged)
+    Q_PROPERTY(bool keepTool MEMBER keepTool_ NOTIFY inkStyleChanged)
+    // The selected annotations' frame in item coordinates; empty when none is in view.
+    Q_PROPERTY(QRectF selectionFrame READ selectionFrame NOTIFY selectionFrameChanged)
+    Q_PROPERTY(bool selectionResizable READ selectionResizable NOTIFY selectionFrameChanged)
+    Q_PROPERTY(bool drawing READ drawing NOTIFY drawingChanged) // a pen, eraser or drag is down
     Q_PROPERTY(bool autoScrolling READ autoScrolling NOTIFY autoScrollChanged)
     Q_PROPERTY(QString hoveredLink READ hoveredLink NOTIFY hoveredLinkChanged)
     // Text of the current page for screen readers (C04); empty for image-only pages.
@@ -142,7 +166,28 @@ public:
     // Reverse View: spreads read right to left (independent of the interface language).
     [[nodiscard]] bool rightToLeft() const { return layout_.settings().rightToLeft; }
     void setRightToLeft(bool rightToLeft);
-    enum Tool { HandTool = 0, SelectTool = 1, SnapshotTool = 2, MarqueeTool = 3 };
+    enum Tool {
+        HandTool = 0,
+        SelectTool = 1,
+        SnapshotTool = 2,
+        MarqueeTool = 3,
+        SelectAnnotationTool = 4, // a frame around annotations
+        LassoTool = 5,
+        PencilTool = 6,
+        MarkerTool = 7, // free-hand highlighter
+        EraserTool = 8,
+        HighlightTool = 9, // the four that follow the text
+        UnderlineTool = 10,
+        StrikeoutTool = 11,
+        SquigglyTool = 12,
+        AreaHighlightTool = 13,
+        LineTool = 14,
+        ArrowTool = 15,
+        RectangleTool = 16,
+        EllipseTool = 17,
+        NoteTool = 18,
+        TypewriterTool = 19,
+    };
     Q_ENUM(Tool)
 
     [[nodiscard]] QVariantList outline() const { return outline_; }
@@ -157,6 +202,20 @@ public:
     [[nodiscard]] QString selectedText() const { return selectedText_; }
     [[nodiscard]] int tool() const { return tool_; }
     void setTool(int tool);
+    [[nodiscard]] AnnotationDocument* annotations() const { return annotations_; }
+    void setAnnotations(AnnotationDocument* annotations);
+    void setInkColor(const QColor& color);
+    void setInkWidth(qreal width);
+    void setEraserSize(qreal size);
+    [[nodiscard]] QRectF selectionFrame() const;
+    [[nodiscard]] bool selectionResizable() const;
+    [[nodiscard]] bool drawing() const { return gesture_ != Gesture::none; }
+    // Marks the selected text; kind is a Tool from HighlightTool to SquigglyTool.
+    Q_INVOKABLE bool markSelection(int tool);
+    // Typed text at a place on a page, sized to fit what was typed.
+    Q_INVOKABLE QString addText(int page, qreal fx, qreal fy, const QString& text, qreal fontSize);
+    Q_INVOKABLE void selectAnnotation(const QString& id, bool show); // show: bring it into view
+    Q_INVOKABLE QString annotationAt(qreal x, qreal y) const;
     [[nodiscard]] bool autoScrolling() const { return autoScrollTimer_.isActive(); }
     [[nodiscard]] QString hoveredLink() const { return hoveredLink_; }
     [[nodiscard]] QString pageText() const { return pageText_; }
@@ -232,6 +291,14 @@ signals:
     void rowChanged();
     void copyAllowedChanged();
     void contextMenuRequested(qreal x, qreal y);
+    void annotationsChanged();
+    void inkStyleChanged();
+    void selectionFrameChanged();
+    void drawingChanged();
+    // The reader wants to write in it: a new note, or a double-click.
+    void noteRequested(const QString& id);
+    void typingRequested(int page, qreal fx, qreal fy, qreal x, qreal y);
+    void annotationMenuRequested(const QString& id, qreal x, qreal y);
 
 protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) override;
@@ -243,10 +310,56 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
+    void updatePolish() override;
+    void mouseUngrabEvent() override;
+    bool eventFilter(QObject* watched, QEvent* event) override; // pen pressure and eraser end
     void releaseResources() override;
     void itemChange(ItemChange change, const ItemChangeData& value) override;
 
 private:
+    enum class Gesture : std::uint8_t { none, stroke, erase, lasso, frame, shape, move, resize, pan };
+    struct InkRaster final {
+        QSize pixels;
+        QImage base;                                               // the page under Atlas's drawing
+        std::shared_ptr<const atlas::annotations::PagePaint> paint; // what its texture and tiles show
+        bool stale{};                                              // the page under it changed: render again
+        std::unordered_map<int, QImage> settled;                   // tiles without the stroke being drawn
+        std::unordered_set<int> dirty;                             // tiles to paint before the next frame
+    };
+    [[nodiscard]] atlas::annotations::PageSize pageSize(std::size_t page) const;
+    [[nodiscard]] PageRaster rasterFor(const atlas::reader::TextureKey& key, QSize pixels) const;
+    [[nodiscard]] std::shared_ptr<const atlas::annotations::PagePaint> paintFor(int page);
+    [[nodiscard]] atlas::annotations::Point toFraction(std::size_t page, QPointF itemPos) const;
+    [[nodiscard]] QRectF toItem(std::size_t page, const atlas::annotations::Rect& area) const;
+    void onAnnotationPages(const QSet<int>& pages);
+    void redrawAnnotations();
+    void markTiles(const atlas::reader::TextureKey& key, InkRaster& raster, const atlas::annotations::Rect& area, bool settledToo);
+    void markDifference(const atlas::reader::TextureKey& key, InkRaster& raster,
+                        const atlas::annotations::PagePaint& before, const atlas::annotations::PagePaint& after);
+    void setLive(std::optional<atlas::annotations::Annotation> live);
+    void markLive(const atlas::annotations::Rect& area);
+    void dropRaster(const atlas::reader::TextureKey& key);
+    [[nodiscard]] bool annotationPress(QMouseEvent* event);
+    void annotationMove(QMouseEvent* event);
+    void annotationRelease(QMouseEvent* event);
+    void endGesture(bool keep);
+    void setGesture(Gesture gesture);
+    void addPoint(QPointF itemPos, qreal pressure);
+    void finishStroke();
+    void finishShape();
+    void finishSelecting(bool byLasso);
+    void updateShape(QPointF itemPos, Qt::KeyboardModifiers modifiers);
+    [[nodiscard]] atlas::annotations::Annotation styled(atlas::annotations::Kind kind, std::size_t page) const;
+    [[nodiscard]] std::optional<atlas::annotations::Rect> selectionBounds(int* page = nullptr) const;
+    [[nodiscard]] int handleAt(QPointF itemPos) const; // 0-7 clockwise from the top left, or -1
+    [[nodiscard]] int activeTool() const { return penErasing_ ? static_cast<int>(EraserTool) : tool_; }
+    void updateToolCursor();
+    void toolDone();
+    void selectText(std::size_t page, QPointF start, QPointF end);
+    void markWhenSelected();
+    void nudge(QPointF pixels);
+    [[nodiscard]] bool needsRender(const atlas::reader::TextureKey& key) const;
+    [[nodiscard]] std::vector<QSGTexture*> takeTextures(); // render thread, or none is running
     void ensureWorker();
     void stopWorker();
     void openDocument();
@@ -336,6 +449,7 @@ private:
     int tool_{HandTool};
     bool pressed_{};
     bool dragged_{};
+    int hoverKind_{-1}; // 0-7 a handle, 8 an annotation, -1 neither
     QPointF pressPos_;
     QPointF pressScroll_;
     std::optional<std::size_t> pressPage_;
@@ -367,6 +481,40 @@ private:
     bool releaseAll_{};
     std::unordered_map<atlas::reader::TextureKey, QSGTexture*, atlas::reader::TextureKeyHash>
         textures_; // render thread only
+
+    // N6 drawing. GUI thread, except the last three (hand-over like uploads_).
+    QPointer<AnnotationDocument> annotations_;
+    std::unordered_map<atlas::reader::TextureKey, InkRaster, atlas::reader::TextureKeyHash> rasters_;
+    std::unordered_map<int, std::shared_ptr<const atlas::annotations::PagePaint>> paints_;
+    std::unordered_map<quint64, std::shared_ptr<const atlas::annotations::PagePaint>> ticketPaints_;
+    std::optional<atlas::annotations::Annotation> live_; // being drawn, not in the document yet
+    Gesture gesture_{Gesture::none};
+    QColor inkColor_{229, 72, 77};
+    qreal inkWidth_{1.5};
+    qreal inkOpacity_{1.0};
+    qreal eraserSize_{12.0};
+    bool eraserPartial_{true};
+    bool penPressureOn_{true};
+    int joinStrokesMs_{2000};
+    bool keepTool_{false};
+    std::size_t gesturePage_{};
+    atlas::annotations::Point gestureStart_{};
+    atlas::annotations::Rect gestureFrom_{};
+    int gestureHandle_{-1};
+    std::vector<atlas::annotations::Point> lasso_;
+    std::string lastDrawing_; // the next stroke may join it
+    QElapsedTimer sinceStroke_;
+    qreal pen_{-1};           // pressure of the pen that is down, or -1
+    bool penErasing_{};       // its eraser end, or its button
+    QElapsedTimer sincePen_;  // for resting hands
+    int markupPending_{-1};   // a markup tool waits for the text under the drag
+    bool selectionArrived_{};
+    bool strokeJoins_{}; // begun soon enough after the last one
+    QPointer<QQuickWindow> filtered_;
+    std::unordered_map<atlas::reader::TextureKey, std::unordered_map<int, QImage>, atlas::reader::TextureKeyHash> tileUploads_;
+    std::vector<atlas::reader::TextureKey> tileReleases_;
+    std::unordered_map<atlas::reader::TextureKey, std::unordered_map<int, QSGTexture*>, atlas::reader::TextureKeyHash>
+        tileTextures_; // render thread only
 
     QMetaObject::Connection invalidatedConnection_;
     QThread workerThread_;

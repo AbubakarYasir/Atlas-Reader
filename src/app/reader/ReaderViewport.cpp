@@ -66,13 +66,21 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
     connect(this, &ReaderViewport::currentPageChanged, this, [this] { pageTextTimer_.start(); });
 }
 
+std::vector<QSGTexture*> ReaderViewport::takeTextures() {
+    std::vector<QSGTexture*> taken;
+    for (auto& [key, texture] : textures_) taken.push_back(texture);
+    for (auto& [key, tiles] : tileTextures_) {
+        for (auto& [tile, texture] : tiles) taken.push_back(texture);
+    }
+    textures_.clear();
+    tileTextures_.clear();
+    return taken;
+}
+
 ReaderViewport::~ReaderViewport() {
     stopTextWorker();
     stopWorker();
-    if (!textures_.empty()) {
-        std::vector<QSGTexture*> textures;
-        for (auto& [key, texture] : textures_) textures.push_back(texture);
-        textures_.clear();
+    if (std::vector<QSGTexture*> textures = takeTextures(); !textures.empty()) {
         if (QQuickWindow* w = window()) {
             w->scheduleRenderJob(new TextureCleanupJob(std::move(textures)),
                                  QQuickWindow::BeforeSynchronizingStage);
@@ -475,6 +483,10 @@ void ReaderViewport::openDocument() {
     cancellation_->clear();
     ticketKeys_.clear();
     scheduler_.reset();
+    endGesture(false);
+    ticketPaints_.clear();
+    paints_.clear();
+    lastDrawing_.clear();
     queueTextureRelease(cache_.clear());
     QMetaObject::invokeMethod(worker_, "open", Qt::QueuedConnection,
                               Q_ARG(QString, source->path), Q_ARG(QString, source->password),
@@ -521,8 +533,11 @@ void ReaderViewport::onOpened(quint64 revision, int error, const QList<QSizeF>& 
 }
 
 void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, const QImage& image, const QImage& base) {
-    Q_UNUSED(page);
-    Q_UNUSED(base);
+    std::shared_ptr<const atlas::annotations::PagePaint> shown;
+    if (const auto it = ticketPaints_.find(ticket); it != ticketPaints_.end()) {
+        shown = std::move(it->second);
+        ticketPaints_.erase(it);
+    }
     const auto keyIt = ticketKeys_.find(ticket);
     const bool current = revision == documentRevision_ && keyIt != ticketKeys_.end() &&
                          scheduler_.isCurrent(ticket);
@@ -536,7 +551,22 @@ void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, cons
     const auto bytes = static_cast<std::size_t>(image.sizeInBytes());
     queueTextureRelease(cache_.insert(key, bytes));
     uploads_[key] = image;
+    // This image has everything Atlas drew when it was asked for. What changed
+    // since then is painted over it.
+    dropRaster(key);
+    InkRaster& raster = rasters_[key];
+    raster.pixels = image.size();
+    raster.base = base;
+    raster.paint = paintFor(page);
+    if (shown) {
+        raster.stale = !shown->samePage(*raster.paint);
+        markDifference(key, raster, *shown, *raster.paint);
+    }
+    if (live_ && gesturePage_ == key.page) markTiles(key, raster, atlas::annotations::paintedArea(*live_, pageSize(key.page)), false);
+    const bool again = raster.stale;
     dispatch(scheduler_.finished(ticket));
+    if (again) scheduleRender();
+    polish();
     update();
 }
 
@@ -544,6 +574,7 @@ void ReaderViewport::onRenderFailed(quint64 ticket, quint64 revision, int page) 
     Q_UNUSED(revision);
     Q_UNUSED(page);
     ticketKeys_.erase(ticket);
+    ticketPaints_.erase(ticket);
     dispatch(scheduler_.finished(ticket));
 }
 
@@ -576,8 +607,17 @@ void ReaderViewport::runSchedule() {
     }
     queueTextureRelease(cache_.pin(visible));
 
+    // Page images are kept in memory only near what is shown.
+    for (auto& [key, raster] : rasters_) {
+        const bool near = std::any_of(plan.requests.begin(), plan.requests.end(),
+                                      [&key](const auto& request) { return request.key == key; });
+        if (!near) {
+            raster.base = {};
+            raster.settled.clear();
+        }
+    }
     const auto isCached = [this](const TextureKey& key) {
-        return cache_.contains(key) || uploads_.contains(key);
+        return (cache_.contains(key) || uploads_.contains(key)) && !needsRender(key);
     };
     dispatch(scheduler_.update(plan, isCached));
     update();
@@ -587,17 +627,19 @@ void ReaderViewport::dispatch(const atlas::reader::SchedulerActions& actions) {
     for (const auto ticket : actions.cancel) {
         cancellation_->cancel(ticket);
         ticketKeys_.erase(ticket);
+        ticketPaints_.erase(ticket);
     }
     for (const auto& [ticket, request] : actions.start) {
         ticketKeys_[ticket] = request.key;
         const QSize pixels{static_cast<int>(request.pixelSize.width),
                            static_cast<int>(request.pixelSize.height)};
-        QMetaObject::invokeMethod(worker_, "render", Qt::QueuedConnection, Q_ARG(quint64, ticket),
-                                  Q_ARG(quint64, request.key.documentRevision),
-                                  Q_ARG(int, static_cast<int>(request.key.page)),
-                                  Q_ARG(QSize, pixels),
-                                  Q_ARG(int, static_cast<int>(layout_.settings().viewRotation)),
-                                  Q_ARG(int, static_cast<int>(request.key.theme)));
+        const auto paint = paintFor(static_cast<int>(request.key.page));
+        ticketPaints_[ticket] = paint;
+        QMetaObject::invokeMethod(worker_, [worker = worker_, ticket = ticket, key = request.key, pixels, paint,
+                                            turns = static_cast<int>(layout_.settings().viewRotation)] {
+            worker->render(ticket, key.documentRevision, static_cast<int>(key.page), pixels, turns,
+                           static_cast<int>(key.theme), paint);
+        }, Qt::QueuedConnection);
     }
 }
 
@@ -729,9 +771,43 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
         default: break;
         }
     }
+    // A selected annotation takes these keys first.
+    if (gesture_ != Gesture::none && event->key() == Qt::Key_Escape) {
+        pressed_ = false;
+        endGesture(false);
+        event->accept();
+        return;
+    }
+    if (annotations_ && !annotations_->selected().empty() && !event->modifiers().testFlag(Qt::AltModifier)) {
+        const qreal step = (shift ? 10.0 : 1.0) * zoom() * atlas::reader::kPointsToLogicalPixels;
+        bool used = true;
+        switch (event->key()) {
+        case Qt::Key_Escape: annotations_->clearSelection(); break;
+        case Qt::Key_Delete:
+        case Qt::Key_Backspace: annotations_->removeSelected(); break;
+        case Qt::Key_Left: nudge({-step, 0}); break;
+        case Qt::Key_Right: nudge({step, 0}); break;
+        case Qt::Key_Up: nudge({0, -step}); break;
+        case Qt::Key_Down: nudge({0, step}); break;
+        case Qt::Key_C: used = ctrl && annotations_->copySelected(); break;
+        default: used = false; break;
+        }
+        if (used) {
+            event->accept();
+            return;
+        }
+    }
+    if (event->key() == Qt::Key_Escape && selectedText().isEmpty() && tool_ > MarqueeTool) {
+        setTool(HandTool); // Escape puts the pen away
+        event->accept();
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Down: scrollBy(kLineStep); break;
     case Qt::Key_Up: scrollBy(-kLineStep); break;
+    case Qt::Key_V:
+        if (!ctrl || !annotations_ || currentPage_ < 1 || !annotations_->paste(currentPage_ - 1)) return QQuickItem::keyPressEvent(event);
+        break;
     case Qt::Key_C:
         if (!ctrl || selectedText().isEmpty()) return QQuickItem::keyPressEvent(event);
         copySelection();
@@ -819,6 +895,7 @@ void ReaderViewport::keyPressEvent(QKeyEvent* event) {
 void ReaderViewport::queueTextureRelease(const std::vector<TextureKey>& keys) {
     for (const auto& key : keys) {
         uploads_.erase(key);
+        dropRaster(key);
         releases_.push_back(key);
     }
     if (!keys.empty()) update();
@@ -829,18 +906,20 @@ void ReaderViewport::dropAllTextures() {
         for (const auto& entry : ticketKeys_) cancellation_->cancel(entry.first);
     }
     ticketKeys_.clear();
+    ticketPaints_.clear();
     scheduler_.reset();
     (void)cache_.clear();
     uploads_.clear();
     releases_.clear();
+    rasters_.clear();
+    tileUploads_.clear();
+    tileReleases_.clear();
     releaseAll_ = true;
     update();
 }
 
 void ReaderViewport::releaseResources() {
-    std::vector<QSGTexture*> textures;
-    for (auto& [key, texture] : textures_) textures.push_back(texture);
-    textures_.clear();
+    std::vector<QSGTexture*> textures = takeTextures();
     if (QQuickWindow* w = window(); w && !textures.empty()) {
         w->scheduleRenderJob(new TextureCleanupJob(std::move(textures)),
                              QQuickWindow::BeforeSynchronizingStage);
@@ -848,25 +927,33 @@ void ReaderViewport::releaseResources() {
     (void)cache_.clear();
     uploads_.clear();
     releases_.clear();
+    rasters_.clear();
+    tileUploads_.clear();
+    tileReleases_.clear();
 }
 
 void ReaderViewport::itemChange(ItemChange change, const ItemChangeData& value) {
     QQuickItem::itemChange(change, value);
     if (change == ItemSceneChange) {
         disconnect(invalidatedConnection_);
+        if (filtered_) filtered_->removeEventFilter(this);
+        filtered_ = value.window;
+        if (filtered_) filtered_->installEventFilter(this);
     }
     if (change == ItemSceneChange && value.window) {
         invalidatedConnection_ = connect(value.window, &QQuickWindow::sceneGraphInvalidated, this,
                 [this] {
                     // Render thread: the scene graph is gone, so are our textures.
-                    for (auto& [key, texture] : textures_) delete texture;
-                    textures_.clear();
+                    for (QSGTexture* texture : takeTextures()) delete texture;
                     QMetaObject::invokeMethod(
                         this,
                         [this] {
                             (void)cache_.clear();
                             uploads_.clear();
                             releases_.clear();
+                            rasters_.clear();
+                            tileUploads_.clear();
+                            tileReleases_.clear();
                             scheduleRender();
                         },
                         Qt::QueuedConnection);
@@ -886,8 +973,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     }
 
     if (releaseAll_) {
-        for (auto& [key, texture] : textures_) delete texture;
-        textures_.clear();
+        for (QSGTexture* texture : takeTextures()) delete texture;
         releaseAll_ = false;
     }
     for (const auto& key : releases_) {
@@ -897,6 +983,13 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         }
     }
     releases_.clear();
+    for (const auto& key : tileReleases_) {
+        if (const auto it = tileTextures_.find(key); it != tileTextures_.end()) {
+            for (auto& [tile, texture] : it->second) delete texture;
+            tileTextures_.erase(it);
+        }
+    }
+    tileReleases_.clear();
 
     QQuickWindow* w = window();
     if (w) {
@@ -911,6 +1004,16 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
             }
         }
         uploads_.clear(); // no duplicate CPU copy once on the GPU
+        for (auto& [key, tiles] : tileUploads_) {
+            auto& shown = tileTextures_[key];
+            for (auto& [tile, image] : tiles) {
+                QSGTexture* texture = w->createTextureFromImage(image);
+                if (texture == nullptr) continue;
+                texture->setFiltering(QSGTexture::Linear);
+                delete std::exchange(shown[tile], texture);
+            }
+        }
+        tileUploads_.clear();
     }
 
     if (!documentReady_ || !active_ || layout_.pageCount() == 0) return root;
@@ -951,6 +1054,23 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         node->setFiltering(QSGTexture::Linear);
         node->setRect(rect);
         root->appendChildNode(node);
+
+        // The parts painted since, over it.
+        const auto tiles = tileTextures_.find(*best);
+        const auto raster = rasters_.find(*best);
+        if (tiles == tileTextures_.end() || raster == rasters_.end()) continue;
+        const QSize pixels = raster->second.pixels;
+        const qreal sx = rect.width() / pixels.width();
+        const qreal sy = rect.height() / pixels.height();
+        for (const auto& [tile, tileTexture] : tiles->second) {
+            const QRect part = inkTileRect(tile, pixels);
+            auto* over = new QSGSimpleTextureNode;
+            over->setOwnsTexture(false);
+            over->setTexture(tileTexture);
+            over->setFiltering(QSGTexture::Linear);
+            over->setRect(QRectF{rect.x() + part.x() * sx, rect.y() + part.y() * sy, part.width() * sx, part.height() * sy});
+            root->appendChildNode(over);
+        }
     }
 
     // Overlays: search hits (current hit stronger), text selection, rubber band.

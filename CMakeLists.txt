@@ -269,6 +269,7 @@ add_library(atlas_reader_ui STATIC
     src/app/reader/DocumentTextWorker.h
     src/app/reader/SearchSnippet.cpp
     src/app/reader/SearchSnippet.h
+    src/app/reader/ReaderViewportInk.cpp
     src/app/reader/ReaderViewportText.cpp
     src/app/reader/PageThumbnailProvider.h
     src/app/reader/PdfRenderWorker.h
@@ -581,6 +582,13 @@ target_compile_definitions(atlas_annotation_document_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_annotation_document_tests)
 add_test(NAME atlas_annotation_document COMMAND atlas_annotation_document_tests)
+
+add_executable(atlas_annotation_tools_tests tests/annotations/annotation_tools_tests.cpp)
+target_link_libraries(atlas_annotation_tools_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
+target_compile_definitions(atlas_annotation_tools_tests PRIVATE
+    ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
+atlas_enable_warnings(atlas_annotation_tools_tests)
+add_test(NAME atlas_annotation_tools COMMAND atlas_annotation_tools_tests)
 
 add_executable(atlas_annotation_paint_tests tests/annotations/annotation_paint_tests.cpp)
 target_link_libraries(atlas_annotation_paint_tests PRIVATE atlas_reader_ui)

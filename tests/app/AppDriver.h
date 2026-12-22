@@ -138,6 +138,11 @@ public:
         if (strings) QMetaObject::invokeMethod(strings, "t", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QString::fromLatin1(key)));
         return result.toString() == QLatin1String(key) ? QString{} : result.toString();
     }
+    // As if chosen in the title bar search.
+    void runCommand(const QString& command) const {
+        require(QMetaObject::invokeMethod(main, "runCommand", Q_ARG(QVariant, command)), "Atlas takes commands by name.");
+        wait(100);
+    }
     // The last things done, for the report of a crash.
     void trace(int step, const std::string& what) const {
         if (qEnvironmentVariableIsSet("ATLAS_TRACE")) std::cerr << "step " << step << ": " << what << std::endl;
@@ -204,7 +209,7 @@ public:
         QTest::mouseDClick(main, Qt::LeftButton, {}, place);
         wait(100);
     }
-    void drag(const std::vector<QPoint>& path, Qt::KeyboardModifiers keys = {}) {
+    void drag(const std::vector<QPoint>& path, Qt::KeyboardModifiers keys = {}, int rest = 80) {
         QTest::mousePress(main, Qt::LeftButton, keys, path.front());
         for (std::size_t i = 1; i < path.size(); ++i) {
             for (int step = 1; step <= 10; ++step) {
@@ -213,7 +218,7 @@ public:
             }
         }
         QTest::mouseRelease(main, Qt::LeftButton, keys, path.back());
-        wait(80);
+        if (rest > 0) wait(rest);
     }
     void wheel(QPoint place, int notches, Qt::KeyboardModifiers keys = {}) {
         QWheelEvent event{place, main->mapToGlobal(place), {}, {0, notches * 120}, Qt::NoButton, keys, Qt::NoScrollPhase, false};

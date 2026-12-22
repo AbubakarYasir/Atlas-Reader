@@ -573,7 +573,8 @@ target_link_libraries(atlas_whole_app_tests PRIVATE atlas_core atlas_app_support
 atlas_enable_warnings(atlas_whole_app_tests)
 foreach(scenario IN ITEMS study closing leaving tabs keys tool-keys finding preferences menus file-page
         drop bookmarks comment-list library save-as outside
-        drawing editing exchange reverting ribbon words searching headings looks all-menus odd-books monkey)
+        drawing editing exchange reverting ribbon words searching headings looks all-menus odd-books
+        impatient file-names two-books contrast monkey)
     string(MAKE_C_IDENTIFIER ${scenario} scenario_name)
     add_test(NAME atlas_whole_app_${scenario_name} COMMAND atlas_whole_app_tests ${scenario})
     set_tests_properties(atlas_whole_app_${scenario_name} PROPERTIES

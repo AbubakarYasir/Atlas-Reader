@@ -12,12 +12,14 @@
 #include <QNetworkProxy>
 #include <QPageSize>
 #include <QPdfBookmarkModel>
+#include <QPalette>
 #include <QPdfDocument>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <random>
 
@@ -59,7 +61,15 @@ struct Desk {
 QString title(int which) { return QStringLiteral("book %1").arg(which); }
 
 int countIn(const QString& path) {
-    const auto reading = atlas::app::QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), path, {});
+    // While Atlas puts a saved file in place, Windows may refuse to open it for a moment.
+    // Whatever can be opened has to be whole.
+    QFile file{path};
+    AppDriver::until([&] { return file.open(QIODevice::ReadOnly); }, "the file can be opened", 3000);
+    const QTemporaryDir aside;
+    QFile seen{aside.filePath(QStringLiteral("seen.pdf"))};
+    require(seen.open(QIODevice::WriteOnly) && seen.write(file.readAll()) == file.size() && seen.flush(), "A copy of it.");
+    seen.close();
+    const auto reading = atlas::app::QpdfAnnotationReader::read(atlas::app::QpdfInspector::locate(), seen.fileName(), {});
     require(reading.ok, "The file on the disk is a whole PDF.");
     return static_cast<int>(reading.annotations.size());
 }
@@ -756,6 +766,13 @@ void words(AppDriver& app, const Desk&) {
     app.clickAt(app.main, app.at(0.8, 0.3));
     app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)});
     taken(QStringLiteral("Reading at the desk"), "a drag takes the line");
+    // Marked at once after the drag, before the words can have come.
+    app.clickAt(app.main, app.at(0.8, 0.3));
+    app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)}, {}, 0);
+    app.key(Qt::Key_H, Qt::ShiftModifier);
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a highlight right after the drag");
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "taken back");
     app.key(Qt::Key_A, Qt::ControlModifier);
     taken(QStringLiteral("Reading at the desk The second page The last page"), "Ctrl+A takes the book");
     app.key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
@@ -939,6 +956,155 @@ void monkey(AppDriver& app, const Desk& desk) {
     require(countIn(desk.book(1)) >= 0 && countIn(desk.book(2)) >= 0, "The books are whole.");
 }
 
+// Somebody in a hurry: nothing is waited for, and things are left half done.
+void impatient(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    app.click(QStringLiteral("Pencil"));
+    // Escape while the line is being drawn: no line.
+    QTest::mousePress(app.main, Qt::LeftButton, {}, app.at(0.2, 0.2));
+    for (int i = 1; i < 10; ++i) QTest::mouseMove(app.main, app.at(0.2 + i * 0.03, 0.2));
+    app.key(Qt::Key_Escape);
+    QTest::mouseRelease(app.main, Qt::LeftButton, {}, app.at(0.5, 0.2));
+    AppDriver::wait(200);
+    require(app.comments()->count() <= 1, "One line at most, there are " + std::to_string(app.comments()->count()));
+    app.comments()->select(app.comments()->editor().all().empty() ? std::vector<std::string>{} : std::vector<std::string>{app.comments()->editor().all().front()->id});
+    app.comments()->removeSelected();
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "a clean page");
+    // A comment deleted while its answer is being changed.
+    app.key(Qt::Key_Escape);
+    app.click(QStringLiteral("Note"));
+    app.clickAt(app.main, app.at(0.3, 0.2));
+    app.type(QStringLiteral("a question"));
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "the question");
+    const QString asked = QString::fromStdString(app.comments()->editor().all().front()->id);
+    app.comments()->reply(asked, QStringLiteral("an answer"));
+    AppDriver::wait(300);
+    app.click(app.word("comments.reply"), QAccessible::EditableText);
+    app.type(QStringLiteral("more "));
+    app.comments()->select({asked.toStdString()});
+    app.comments()->removeSelected();
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "both are gone");
+    AppDriver::wait(300);
+    app.key(Qt::Key_Escape);
+    // Another tab in the middle of a line.
+    app.drop({desk.book(2)}, {app.main->width() / 2, app.main->height() / 2});
+    app.bookIsOpen();
+    app.click(title(1), QAccessible::PageTab);
+    app.bookIsOpen();
+    app.click(QStringLiteral("Pencil"));
+    QTest::mousePress(app.main, Qt::LeftButton, {}, app.at(0.2, 0.3));
+    for (int i = 1; i < 10; ++i) QTest::mouseMove(app.main, app.at(0.2 + i * 0.03, 0.3));
+    app.key(Qt::Key_Tab, Qt::ControlModifier);
+    QTest::mouseRelease(app.main, Qt::LeftButton, {}, app.at(0.5, 0.3));
+    app.bookIsOpen();
+    require(app.page()->pageCount() == 2 && app.comments()->count() == 0, "Nothing of it is in the other book.");
+    app.click(title(1), QAccessible::PageTab);
+    app.bookIsOpen();
+    require(app.comments()->count() <= 1, "At most the one line in its own book.");
+    const int lines = app.comments()->count();
+    // The tab is closed while a note is being written.
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_Escape);
+    app.click(QStringLiteral("Note"));
+    app.clickAt(app.main, app.at(0.7, 0.25));
+    app.type(QStringLiteral("half a thou"));
+    app.key(Qt::Key_W, Qt::ControlModifier);
+    AppDriver::wait(300);
+    if (app.front() != app.main) app.click(QStringLiteral("Don't Save"));
+    AppDriver::until([&] { return !app.shows(title(1), QAccessible::PageTab); }, "the closed tab");
+    app.key(Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+    AppDriver::until([&] { return app.shows(title(1), QAccessible::PageTab); }, "the tab again");
+    app.bookIsOpen();
+    AppDriver::until([&] { return app.comments()->count() == lines + 1; }, "the note is kept");
+    bool found = false;
+    for (const auto* one : app.comments()->editor().all()) found = found || one->contents == "half a thou";
+    require(found, "With the words written so far.");
+    // Save pressed again and again, and drawing while it saves.
+    app.click(QStringLiteral("Pencil"));
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+    for (int i = 0; i < 4; ++i) {
+        app.key(Qt::Key_S, Qt::ControlModifier);
+        if (app.front() == app.main) app.drag({app.at(0.2, 0.12 + i * 0.03), app.at(0.6, 0.12 + i * 0.03)});
+        else app.key(Qt::Key_Escape);
+        AppDriver::wait(100);
+    }
+    AppDriver::until([&] { return !app.comments()->isSaving(); }, "the save ends", 30000);
+    AppDriver::wait(1500);
+    const int all = app.comments()->count();
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+    AppDriver::until([&] { return countIn(desk.book(1)) == all; }, "all " + std::to_string(all) + " in the file", 30000);
+}
+
+// File names with signs that mean something in an address, and in Arabic and Urdu.
+void fileNames(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    const QStringList names{QStringLiteral("100% #1 & more; a+b.pdf"), QStringLiteral("كتاب الصلاة (٢).pdf"), QStringLiteral("نماز کی کتاب #۳.pdf"),
+                            QStringLiteral("%20 [x] {y} 'z'.pdf")};
+    int comments = 0;
+    for (const QString& name : names) {
+        const std::string said = name.toStdString();
+        app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+        app.click(QStringLiteral("Pencil"));
+        app.drag({app.at(0.2, 0.2 + comments * 0.05), app.at(0.6, 0.2 + comments * 0.05)});
+        ++comments;
+        AppDriver::until([&] { return app.comments()->count() == comments; }, "a drawing for " + said);
+        AppDriver::wait(1200);
+        app.key(Qt::Key_Escape);
+        app.key(Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        AppDriver::until([&] { return app.front() != app.main; }, "Save As for " + said);
+        if (!AppDriver::isFileWindow(app.front())) app.click(QStringLiteral("Save As…"));
+        app.chooseFile(name);
+        const QString target = desk.folder + QLatin1Char('/') + name;
+        AppDriver::until([&] { return QFileInfo::exists(target); }, "written: " + said, 30000);
+        AppDriver::until([&] { return app.shows(QFileInfo{target}.completeBaseName(), QAccessible::PageTab); }, "its tab: " + said);
+        app.bookIsOpen();
+        require(countIn(target) == comments, "The comments are in " + said);
+        // Closed and opened again as a dropped file.
+        app.key(Qt::Key_W, Qt::ControlModifier);
+        AppDriver::until([&] { return app.page() == nullptr; }, "closed: " + said);
+        app.drop({target}, {app.main->width() / 2, app.main->height() / 2});
+        app.bookIsOpen();
+        require(app.comments()->count() == comments, "All there again in " + said);
+    }
+    require(countIn(desk.book(1)) == 0, "The first book is as it was.");
+}
+
+// Two books marked in turn: each keeps its own, and Undo stays in its book.
+void twoBooks(AppDriver& app, const Desk& desk) {
+    app.bookIsOpen();
+    app.drop({desk.book(2)}, {app.main->width() / 2, app.main->height() / 2});
+    AppDriver::until([&] { return app.shows(title(2), QAccessible::PageTab); }, "the second book");
+    app.bookIsOpen();
+    app.click(QStringLiteral("Comment"), QAccessible::PageTab);
+    int made[3]{};
+    for (int turn = 0; turn < 6; ++turn) {
+        const int which = turn % 2 + 1;
+        app.click(title(which), QAccessible::PageTab);
+        app.bookIsOpen();
+        app.page()->setProperty("tool", int(View::RectangleTool));
+        app.drag({app.at(0.2 + turn * 0.05, 0.12 + turn * 0.02), app.at(0.4 + turn * 0.05, 0.2 + turn * 0.02)});
+        ++made[which];
+        AppDriver::until([&] { return app.comments()->count() == made[which]; }, "a rectangle in book " + std::to_string(which));
+    }
+    app.click(title(1), QAccessible::PageTab);
+    app.bookIsOpen();
+    app.key(Qt::Key_Z, Qt::ControlModifier);
+    AppDriver::until([&] { return app.comments()->count() == 2; }, "Undo in the first book");
+    app.click(title(2), QAccessible::PageTab);
+    app.bookIsOpen();
+    require(app.comments()->count() == 3, "The second book keeps its three.");
+    for (const int which : {1, 2}) {
+        app.click(title(which), QAccessible::PageTab);
+        app.bookIsOpen();
+        app.key(Qt::Key_S, Qt::ControlModifier);
+        if (app.front() != app.main) app.click(QStringLiteral("Save"), QAccessible::Button);
+        AppDriver::until([&] { return countIn(desk.book(which)) == which + 1; }, "book " + std::to_string(which) + " saved with its own", 30000);
+    }
+}
+
 // Every difficult PDF of the test set: opened, written in where it allows that, saved and closed.
 void oddBooks(AppDriver& app, const Desk& desk) {
     app.bookIsOpen();
@@ -1045,9 +1211,108 @@ void allMenus(AppDriver& app, const Desk&) {
     require(number >= 20, "The menus are found, not only " + std::to_string(number));
 }
 
+double brightness(const QColor& color) {
+    const auto part = [](double value) { return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4); };
+    return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF()) + 0.0722 * part(color.blueF());
+}
+
+// Every word on the screen against what is really behind it. Greyed words may be weaker,
+// but the contrast themes of Windows keep those readable too.
+void readWords(QQuickItem* item, const QImage& screen, const std::string& where, QStringList& weak, int& seen, bool greyed) {
+    if (!item->isVisible() || item->opacity() < 0.99) return;
+    if (item->inherits("QQuickText") && (item->isEnabled() || greyed) && !item->property("text").toString().trimmed().isEmpty()) {
+        const QRect place = item->mapRectToScene(item->boundingRect()).toAlignedRect().intersected(screen.rect());
+        QColor ink = item->property("color").value<QColor>();
+        if (place.width() > 4 && place.height() > 4 && ink.alphaF() > (item->isEnabled() ? 0.99 : 0.1)) {
+            QHash<QRgb, int> found;
+            for (int y = place.top(); y <= place.bottom(); ++y) for (int x = place.left(); x <= place.right(); ++x) ++found[screen.pixel(x, y)];
+            const QRgb behind = std::max_element(found.begin(), found.end()).key();
+            const double part = ink.alphaF();
+            const auto mixed = [&](int over, int under) { return int(over * part + under * (1 - part)); };
+            ink = QColor{mixed(ink.red(), qRed(behind)), mixed(ink.green(), qGreen(behind)), mixed(ink.blue(), qBlue(behind))};
+            const bool drawn = std::any_of(found.keyBegin(), found.keyEnd(), [&](QRgb one) {
+                return std::abs(qRed(one) - ink.red()) + std::abs(qGreen(one) - ink.green()) + std::abs(qBlue(one) - ink.blue()) < 60;
+            });
+            const double a = brightness(ink);
+            const double b = brightness(QColor{behind});
+            const double ratio = (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+            const bool covered = !item->isEnabled() && ratio < 1.05; // by the File page
+            if (drawn && !covered) ++seen;
+            if (drawn && !covered && ratio < (item->isEnabled() ? 4.5 : 3.0)) {
+                const QString line = QStringLiteral("%1: \"%2\" %3 on %4 is %5").arg(QString::fromStdString(where), item->property("text").toString().left(30), ink.name(),
+                                                                                     QColor{behind}.name(), QString::number(ratio, 'f', 2));
+                if (!weak.contains(line)) weak << line;
+            }
+        }
+    }
+    for (QQuickItem* child : item->childItems()) readWords(child, screen, where, weak, seen, greyed);
+}
+
+// The main screens in light, dark and the four contrast themes of Windows 11 (their own colours).
+void contrast(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    struct Look { const char* name; const char* window; const char* words; const char* mark; const char* onMark; const char* grey; };
+    const std::vector<Look> looks{{"light", nullptr, nullptr, nullptr, nullptr, nullptr}, {"dark", nullptr, nullptr, nullptr, nullptr, nullptr},
+        {"aquatic", "#202020", "#ffffff", "#8ee3f0", "#263b50", "#a6a6a6"}, {"desert", "#fffaef", "#3d3d3d", "#903909", "#fff5e3", "#676767"},
+        {"dusk", "#2d3236", "#ffffff", "#a1bfde", "#212d3b", "#a6a6a6"}, {"night-sky", "#000000", "#ffffff", "#d6b4fd", "#2b2b2b", "#a6a6a6"}};
+    QQmlEngine* engine = qmlEngine(app.main);
+    auto* theme = engine->singletonInstance<QObject*>("AtlasReader", "Theme");
+    require(theme != nullptr, "The theme.");
+    const QString pictures = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+    QStringList weak;
+    int seen = 0;
+    const auto look = [&](const std::string& where) {
+        AppDriver::wait(250);
+        QQuickWindow* window = app.front();
+        const QImage screen = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        if (!pictures.isEmpty()) screen.save(pictures + QLatin1Char('/') + QString::fromStdString(where) + QStringLiteral(".png"));
+        readWords(window->contentItem(), screen, where, weak, seen, theme->property("highContrast").toBool());
+    };
+    for (const Look& one : looks) {
+        const std::string name = one.name;
+        app.runCommand(name == "dark" ? QStringLiteral("mode:dark") : QStringLiteral("mode:light"));
+        if (one.window) {
+            QPalette colors;
+            for (const auto role : {QPalette::Window, QPalette::Base, QPalette::Button, QPalette::ToolTipBase}) colors.setColor(role, QColor{one.window});
+            for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText}) colors.setColor(role, QColor{one.words});
+            colors.setColor(QPalette::Highlight, QColor{one.mark});
+            colors.setColor(QPalette::HighlightedText, QColor{one.onMark});
+            for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) colors.setColor(QPalette::Disabled, role, QColor{one.grey});
+            QGuiApplication::setPalette(colors);
+            theme->setProperty("qaHighContrast", true);
+        }
+        for (const char* tab : {"ribbon.home", "ribbon.comment", "ribbon.view", "ribbon.accessibility"}) {
+            app.click(app.word(tab), QAccessible::PageTab);
+            look(name + "-" + tab);
+        }
+        for (const char* panel : {"bookmarksPanel", "commentsPanel", "formatPanel"}) {
+            app.runCommand(QString::fromLatin1(panel));
+            look(name + "-" + panel);
+        }
+        app.key(Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        look(name + "-search");
+        app.clickAt(app.main, app.at(0.3, 0.2), Qt::RightButton);
+        look(name + "-menu");
+        app.key(Qt::Key_Escape);
+        app.key(Qt::Key_K, Qt::ControlModifier);
+        AppDriver::until([&] { return app.front() != app.main; }, "Preferences");
+        look(name + "-preferences");
+        app.key(Qt::Key_Escape);
+        AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed");
+        app.click(app.word("ribbon.file"), QAccessible::PageTab);
+        look(name + "-file");
+        app.key(Qt::Key_Escape);
+    }
+    std::cout << "words read: " << seen << ", weak: " << weak.size() << std::endl;
+    for (const QString& line : weak) std::cout << "weak " << line.toStdString() << std::endl;
+    require(seen > 1000, "The words were read.");
+    require(weak.isEmpty(), "Every word stands out from what is behind it.");
+}
+
 const std::map<QString, void (*)(AppDriver&, const Desk&)> scenarios{
     {QStringLiteral("study"), study}, {QStringLiteral("closing"), closing}, {QStringLiteral("tabs"), tabs},
     {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus}, {QStringLiteral("all-menus"), allMenus}, {QStringLiteral("odd-books"), oddBooks},
+    {QStringLiteral("impatient"), impatient}, {QStringLiteral("file-names"), fileNames}, {QStringLiteral("two-books"), twoBooks}, {QStringLiteral("contrast"), contrast},
     {QStringLiteral("words"), words}, {QStringLiteral("searching"), searching}, {QStringLiteral("headings"), headings}, {QStringLiteral("looks"), looks},
     {QStringLiteral("drawing"), drawing}, {QStringLiteral("editing"), editing},
     {QStringLiteral("exchange"), exchange}, {QStringLiteral("reverting"), reverting}, {QStringLiteral("ribbon"), ribbon}, {QStringLiteral("finding"), finding}, {QStringLiteral("tool-keys"), toolKeys},

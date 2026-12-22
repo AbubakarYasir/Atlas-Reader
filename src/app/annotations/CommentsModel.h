@@ -33,6 +33,10 @@ class CommentsModel : public QAbstractListModel {
     Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY viewChanged)
     Q_PROPERTY(QStringList authors READ authors WRITE setAuthors NOTIFY viewChanged)
     Q_PROPERTY(QStringList colors READ colors WRITE setColors NOTIFY viewChanged) // "#rrggbb"
+    Q_PROPERTY(QStringList statuses READ statuses WRITE setStatuses NOTIFY viewChanged) // "none" for without one
+    Q_PROPERTY(QStringList checks READ checks WRITE setChecks NOTIFY viewChanged)       // "yes", "no"
+    Q_PROPERTY(QStringList allStatuses READ allStatuses NOTIFY countsChanged)
+    Q_PROPERTY(QStringList allChecks READ allChecks NOTIFY countsChanged)
     Q_PROPERTY(QStringList allKinds READ allKinds NOTIFY countsChanged) // that the book has
     Q_PROPERTY(QStringList allAuthors READ allAuthors NOTIFY countsChanged)
     Q_PROPERTY(QStringList allColors READ allColors NOTIFY countsChanged)
@@ -41,7 +45,7 @@ class CommentsModel : public QAbstractListModel {
 
 public:
     // QML sees only names that start with a capital.
-    enum Sort : std::uint8_t { ByPage, ByType, ByAuthor, ByDate, ByColor };
+    enum Sort : std::uint8_t { ByPage, ByType, ByAuthor, ByDate, ByColor, ByStatus, ByCheck };
     Q_ENUM(Sort)
     enum RowType : std::uint8_t { HeaderRow, CommentRow, ReplyRow };
     Q_ENUM(RowType)
@@ -62,6 +66,9 @@ public:
         EditableRole,
         ConflictRole,
         SavedRole,   // as the PDF has it
+        StatusRole,
+        StatusByRole,
+        CheckedRole,
     };
 
     explicit CommentsModel(QObject* parent = nullptr);
@@ -85,6 +92,12 @@ public:
     [[nodiscard]] QStringList allColors() const { return allColors_; }
     [[nodiscard]] QStringList colors() const { return colors_; }
     void setColors(const QStringList& colors);
+    [[nodiscard]] QStringList statuses() const { return statuses_; }
+    void setStatuses(const QStringList& statuses);
+    [[nodiscard]] QStringList checks() const { return checks_; }
+    void setChecks(const QStringList& checks);
+    [[nodiscard]] QStringList allStatuses() const { return allStatuses_; }
+    [[nodiscard]] QStringList allChecks() const { return allChecks_; }
     [[nodiscard]] int total() const { return total_; }
     [[nodiscard]] int shown() const { return shown_; }
 
@@ -128,6 +141,7 @@ private:
     };
 
     void rebuild();
+    void setFilter(QStringList& filter, const QStringList& values);
     void replaceRows(std::vector<Row> rows);
     void askForText();
     void runExport();
@@ -144,6 +158,10 @@ private:
     QStringList authors_;
     QStringList colors_;
     QStringList allColors_;
+    QStringList statuses_;
+    QStringList checks_;
+    QStringList allStatuses_;
+    QStringList allChecks_;
     std::vector<std::string> order_; // the comments shown, in closed groups too
     QSet<std::uint32_t> rtlPages_;   // as the marked words on them run
     QSet<std::uint32_t> ltrPages_;

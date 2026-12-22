@@ -53,8 +53,8 @@ constexpr std::array<std::pair<StorageState, std::string_view>, 6> stateNames{{
 constexpr const char* sharedColumns =
     "document_id, annotation_id, page_index, draw_order, kind, color, opacity, width, geometry, contents, author, "
     "created, modified, hidden, editable, pdf_ref, pdf_index, pdf_name, font_size, pdf_hidden, reply_to, pdf_not_drawn, "
-    "fill, dash, frame, cloud, line_ends, text_look, locked, subject";
-constexpr int sharedColumnCount = 30;
+    "fill, dash, frame, cloud, line_ends, text_look, locked, subject, status, status_by, status_at, checked, checked_by, checked_at";
+constexpr int sharedColumnCount = 36;
 
 void bindShared(Statement& statement, std::string_view documentId, const Annotation& a) {
     statement.text(1, documentId);
@@ -88,6 +88,12 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     statement.text(28, textLookText(a.text));
     statement.integer(29, a.locked ? 1 : 0);
     statement.text(30, a.subject);
+    statement.text(31, a.review.status);
+    statement.text(32, a.review.statusBy);
+    statement.text(33, a.review.statusAt);
+    statement.integer(34, a.review.checked ? 1 : 0);
+    statement.text(35, a.review.checkedBy);
+    statement.text(36, a.review.checkedAt);
 }
 
 [[nodiscard]] std::uint32_t unsigned32(std::int64_t value) {
@@ -137,6 +143,7 @@ void bindShared(Statement& statement, std::string_view documentId, const Annotat
     a.text = std::move(*look);
     a.locked = row.int64(28) != 0;
     a.subject = row.string(29);
+    a.review = {row.string(30), row.string(31), row.string(32), row.int64(33) != 0, row.string(34), row.string(35)};
     return a;
 }
 
@@ -221,7 +228,7 @@ public:
                                .c_str()},
           write_{db, (std::string{"INSERT INTO annotations("} + sharedColumns +
                       ", storage_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, "
-                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
+                      "?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37) ON CONFLICT(document_id, annotation_id) DO UPDATE SET "
                       "page_index = excluded.page_index, draw_order = excluded.draw_order, kind = excluded.kind, "
                       "color = excluded.color, opacity = excluded.opacity, width = excluded.width, "
                       "geometry = excluded.geometry, contents = excluded.contents, author = excluded.author, "
@@ -231,12 +238,14 @@ public:
                       "reply_to = excluded.reply_to, pdf_not_drawn = excluded.pdf_not_drawn, "
                       "fill = excluded.fill, dash = excluded.dash, frame = excluded.frame, cloud = excluded.cloud, "
                       "line_ends = excluded.line_ends, text_look = excluded.text_look, locked = excluded.locked, subject = excluded.subject, "
+                    "status = excluded.status, status_by = excluded.status_by, status_at = excluded.status_at, "
+                    "checked = excluded.checked, checked_by = excluded.checked_by, checked_at = excluded.checked_at, "
                       "storage_state = excluded.storage_state, updated_utc_ms = unixepoch('subsec') * 1000, "
                       "deleted_utc_ms = NULL")
                          .c_str()},
           writeVersion_{db, (std::string{"INSERT INTO annotation_pdf_versions("} + sharedColumns +
                              ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, "
-                             "?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)")
+                             "?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)")
                                 .c_str()},
           dropVersion_{db, "DELETE FROM annotation_pdf_versions WHERE document_id = ?1 AND annotation_id = ?2"},
           retire_{db, "UPDATE annotations SET deleted_utc_ms = unixepoch('subsec') * 1000 "

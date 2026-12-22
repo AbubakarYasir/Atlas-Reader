@@ -177,6 +177,9 @@ public:
     EditResult setLocked(std::span<const std::string> ids, bool locked);
     EditResult setStyle(std::span<const std::string> ids, const Style& style);
     EditResult setContents(std::string_view id, std::string contents);
+    // What a reviewer says of them. For locked and read-only ones too: the comment stays as it is.
+    EditResult setStatus(std::span<const std::string> ids, std::string_view status, const std::string& by);
+    EditResult setChecked(std::span<const std::string> ids, bool checked, const std::string& by);
     // Who wrote them and what they are about; nothing for what stays.
     EditResult setDetails(std::span<const std::string> ids, const std::optional<std::string>& author, const std::optional<std::string>& subject);
     // Typed text on the page: its words, box and size as one step.
@@ -186,8 +189,9 @@ public:
     // moved together by (dx, dy). The caller sets their new IDs and page. All or none.
     EditResult paste(std::vector<Annotation> annotations, double dx, double dy);
     // Comments out of a file, as Atlas's own: they keep their place, author and dates,
-    // and a reply its comment. All or none, one undo step.
-    EditResult importAll(std::vector<Annotation> annotations);
+    // and a reply its comment. `reviews`: what the file says of comments that are here
+    // already, by their IDs here. All or none, one undo step.
+    EditResult importAll(std::vector<Annotation> annotations, const std::vector<std::pair<std::string, Review>>& reviews = {});
     // Copies with new IDs (given by the caller), moved together by (dx, dy).
     EditResult duplicate(std::span<const std::string> ids, std::span<const std::string> newIds, double dx, double dy);
     // Eraser on one page's ink. partial: cut strokes where the eraser passed;
@@ -269,7 +273,10 @@ private:
     EditResult place(std::span<const std::string> ids, const std::function<void(std::vector<Rect>&)>& arrange);
     // Records and changes, unless nothing would be different.
     void edit(Entry& entry, const Annotation& current, Annotation changed);
-    EditResult insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy);
+    EditResult insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy,
+                         const std::vector<std::pair<std::string, Review>>& reviews = {});
+    // For what is said beside a comment, whatever its kind or lock.
+    EditResult setBeside(std::span<const std::string> ids, const std::function<void(Annotation&)>& change);
     EditResult commit(Entry entry);
     EditResult apply(const Entry& entry, bool forward);
     // Numbers a change to these IDs and returns it for the store.

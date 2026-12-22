@@ -137,6 +137,25 @@
                 "subject": {
                     "type": "string"
                 },
+                "status": {
+                    "type": "string",
+                    "enum": ["accepted", "rejected", "cancelled", "completed", "deferred", "future"]
+                },
+                "statusBy": {
+                    "type": "string"
+                },
+                "statusAt": {
+                    "type": "string"
+                },
+                "checked": {
+                    "const": true
+                },
+                "checkedBy": {
+                    "type": "string"
+                },
+                "checkedAt": {
+                    "type": "string"
+                },
                 "created": {
                     "type": "string"
                 },

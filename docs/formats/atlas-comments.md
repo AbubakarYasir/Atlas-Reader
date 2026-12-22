@@ -32,6 +32,9 @@ A comment:
 | `markedText` | text marks | The words under the mark. Left out when the PDF does not allow copying. |
 | `author`, `created`, `modified` | when known | Times are ISO 8601. |
 | `subject` | when written | What the comment is about. |
+| `status` | reviewed comments | `accepted`, `rejected`, `cancelled`, `completed`, `deferred` or `future`. |
+| `checked` | comments with a checkmark | `true`. |
+| `statusBy`, `statusAt`, `checkedBy`, `checkedAt` | when known | Who said it last, and when (ISO 8601). |
 | `quads` | text marks | One `[topLeft, topRight, bottomRight, bottomLeft]` for each line of text. |
 | `strokes` | ink | `{points, pressure}`. `pressure` has one value from 0 to 1 for each point, and is there only when a pen gave it. |
 | `from`, `to` | line, arrow | The two ends. |
@@ -56,8 +59,8 @@ Never in the file: passwords, file paths, database IDs.
 
 Atlas reads this file, FDF, XFDF and another copy of the PDF (Comment → Manage Comments → Import Comments).
 
-- The comments become Atlas's own in the open book, in the same places, with their author, subject and dates. They get new IDs; `replyTo` still ties a reply to its comment.
-- A comment of the same kind, in the same place and with the same note as one in the book is not added again.
+- The comments become Atlas's own in the open book, in the same places, with their author, subject, dates, status and checkmark. They get new IDs; `replyTo` still ties a reply to its comment.
+- A comment of the same kind, in the same place and with the same note as one in the book is not added again. If the file has a later status or a checkmark for it, the one in the book gets that.
 - Left out and counted for the reader: comments of kind `other`, hidden ones, ones with missing or impossible members, and ones for a page the book does not have.
 - A file with another `format`, or a major version other than 1, is refused.
 - `document` is for people. It never decides which book the comments go to.

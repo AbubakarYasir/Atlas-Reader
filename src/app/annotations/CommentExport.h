@@ -27,7 +27,7 @@ struct CommentExportInfo final {
     QString fileName;
     int pageCount{};
     QStringList pageLabels;           // the book's own page numbers, or empty
-    QHash<QString, QString> kindNames; // in the reader's language, for Markdown
+    QHash<QString, QString> kindNames; // in the reader's language, for Markdown; also "status.accepted" … and "checked"
     QString pageHeading;              // "Page %1" in the reader's language
 };
 

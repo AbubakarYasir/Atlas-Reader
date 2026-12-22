@@ -332,6 +332,8 @@ QVariantMap AnnotationDocument::selectionInfo() const {
          })},
     });
     if (all([&first](const Annotation& a) { return a.author == first.author; })) out.insert(QStringLiteral("author"), qs(first.author));
+    if (all([&first](const Annotation& a) { return a.review.status == first.review.status; })) out.insert(QStringLiteral("status"), qs(first.review.status));
+    out.insert(QStringLiteral("checked"), all([](const Annotation& a) { return a.review.checked; }));
     if (all([&first](const Annotation& a) { return a.subject == first.subject; })) out.insert(QStringLiteral("subject"), qs(first.subject));
     return out;
 }
@@ -346,6 +348,9 @@ QVariantMap AnnotationDocument::info(const QString& id) const {
         {QStringLiteral("page"), static_cast<int>(a->page)},
         {QStringLiteral("author"), qs(a->author)},
         {QStringLiteral("subject"), qs(a->subject)},
+        {QStringLiteral("status"), qs(a->review.status)},
+        {QStringLiteral("statusBy"), qs(a->review.statusBy)},
+        {QStringLiteral("checked"), a->review.checked},
         {QStringLiteral("created"), qs(a->created)},
         {QStringLiteral("modified"), qs(a->modified)},
         {QStringLiteral("contents"), qs(a->contents)},
@@ -560,7 +565,7 @@ void AnnotationDocument::importFrom(const QUrl& file) {
 }
 
 void AnnotationDocument::addImported(ImportedComments found) {
-    if (!found.error.isEmpty()) return emit imported(found.error, 0, 0, 0, 0);
+    if (!found.error.isEmpty()) return emit imported(found.error, 0, 0, 0, 0, 0);
     if (!allowed()) return;
     // The same comment again: of one kind, in one place, with the same words.
     const auto same = [](const Annotation& a, const Annotation& b) {
@@ -574,6 +579,7 @@ void AnnotationDocument::addImported(ImportedComments found) {
     for (const Annotation* a : editor_.all()) here[a->page].push_back(a);
     std::unordered_map<std::string, std::string> ids; // in the file -> in the book
     std::vector<Annotation> fresh;
+    std::vector<std::pair<std::string, Review>> reviews;
     int already = 0;
     for (Annotation& a : found.comments) {
         const auto& list = here[a.page];
@@ -581,14 +587,29 @@ void AnnotationDocument::addImported(ImportedComments found) {
         const std::string id = twin == list.end() ? newId() : (*twin)->id;
         ids.emplace(std::exchange(a.id, id), id);
         if (twin == list.end()) fresh.push_back(std::move(a));
-        else ++already;
+        else {
+            ++already;
+            const Review& mine = (*twin)->review;
+            Review both = mine;
+            if (!a.review.status.empty() && a.review.status != mine.status && (mine.statusAt.empty() || a.review.statusAt > mine.statusAt)) {
+                both.status = a.review.status;
+                both.statusBy = a.review.statusBy;
+                both.statusAt = a.review.statusAt;
+            }
+            if (a.review.checked && !mine.checked && (mine.checkedAt.empty() || a.review.checkedAt > mine.checkedAt)) {
+                both.checked = true;
+                both.checkedBy = a.review.checkedBy;
+                both.checkedAt = a.review.checkedAt;
+            }
+            if (both != mine) reviews.emplace_back(id, std::move(both));
+        }
     }
-    if (fresh.empty()) return emit imported({}, 0, already, found.leftOut, 0);
+    if (fresh.empty() && reviews.empty()) return emit imported({}, 0, already, found.leftOut, 0, 0);
     for (Annotation& a : fresh) {
         if (!a.replyTo.empty()) a.replyTo = ids.at(a.replyTo);
     }
     const int added = static_cast<int>(fresh.size());
-    if (finish(editor_.importAll(std::move(fresh)))) emit imported({}, added, already, found.leftOut, found.simplified);
+    if (finish(editor_.importAll(std::move(fresh), reviews))) emit imported({}, added, already, found.leftOut, found.simplified, static_cast<int>(reviews.size()));
 }
 
 bool AnnotationDocument::selectPage(int page) {
@@ -623,6 +644,9 @@ bool AnnotationDocument::markSelectedAs(const QString& kind) {
 }
 
 bool AnnotationDocument::lockSelected(bool locked) { return allowed() && finish(editor_.setLocked(selection_, locked)); }
+
+bool AnnotationDocument::setReviewStatus(const QString& status) { return allowed() && finish(editor_.setStatus(selection_, utf8(status), utf8(author_))); }
+bool AnnotationDocument::checkSelected(bool checked) { return allowed() && finish(editor_.setChecked(selection_, checked, utf8(author_))); }
 
 bool AnnotationDocument::canPaste() {
     if (copied().annotations.empty()) return false;
@@ -662,6 +686,7 @@ bool AnnotationDocument::pasteList(int page, const std::function<Point(const Rec
         a.id = newId();
         a.page = static_cast<std::uint32_t>(page);
         a.locked = false;
+        a.review = {};
         ids.push_back(a.id);
     }
     if (!finish(editor_.paste(std::move(list), by.x, by.y))) return false;

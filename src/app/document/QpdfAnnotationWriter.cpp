@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QSet>
 #include <QTransform>
+#include <QUuid>
 
 #include <algorithm>
 #include <cmath>
@@ -299,8 +300,40 @@ bool sameDrawing(const Annotation& now, const Annotation& before) {
     words.author = before.author;
     words.subject = before.subject;
     words.locked = before.locked;
+    words.review = before.review;
     if (now.kind == Kind::note) words.rect = before.rect; // moved: the same picture, elsewhere
     return (now.kind != Kind::freeText || now.contents == before.contents) && sameLook(words, before);
+}
+
+// On how many pages an annotation is listed, by its reference.
+std::unordered_map<std::string, int> usesOf(const PdfAnnotations& reading) {
+    std::unordered_map<std::string, int> uses;
+    for (const Annotation& a : reading.annotations) {
+        if (!a.pdfRef.empty()) ++uses[a.pdfRef];
+    }
+    return uses;
+}
+
+// The hidden note other programs read a status or a checkmark from.
+QJsonObject reviewNote(const Annotation& a, bool tick, const QJsonValue& answers, const std::string& at) {
+    const QString date = pdfDate(at);
+    const Review& review = a.review;
+    QString state = tick ? QString::fromLatin1(review.checked ? "Marked" : "Unmarked") : review.status.empty() ? QStringLiteral("None") : qs(review.status);
+    state[0] = state[0].toUpper();
+    const std::string& by = tick ? review.checkedBy : review.statusBy;
+    constexpr int hiddenPrintedUnscaled = 2 | 4 | 8 | 16;
+    QJsonObject dict{{QStringLiteral("/Type"), QStringLiteral("/Annot")}, {QStringLiteral("/Subtype"), QStringLiteral("/Text")},
+                     {QStringLiteral("/F"), hiddenPrintedUnscaled}, {QStringLiteral("/IRT"), answers},
+                     {QStringLiteral("/StateModel"), tick ? QStringLiteral("u:Marked") : QStringLiteral("u:Review")},
+                     {QStringLiteral("/State"), QStringLiteral("u:") + state},
+                     {QStringLiteral("/Contents"), QStringLiteral("u:") + (by.empty() ? state : state + QStringLiteral(" set by ") + qs(by))},
+                     {QStringLiteral("/NM"), QStringLiteral("u:") + QUuid::createUuid().toString(QUuid::Id128)}};
+    if (!by.empty()) dict.insert(QStringLiteral("/T"), pdfText(by));
+    if (!date.isEmpty()) {
+        dict.insert(QStringLiteral("/M"), date);
+        dict.insert(QStringLiteral("/CreationDate"), date);
+    }
+    return dict;
 }
 
 } // namespace
@@ -350,6 +383,7 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
     plan.changed = static_cast<int>(work.overrides.size());
     plan.removed = static_cast<int>(work.deletions.size());
 
+    auto uses = usesOf(reading);
     for (auto& [page, entries] : plan.pages) {
         const QJsonArray annots = annotsOf(source, page);
         QSet<int>& gone = removed[page];
@@ -382,6 +416,14 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
         for (std::size_t i = 0; i < entries.size(); ++i) {
             if (entries[i].atlas != nullptr) plan.places.emplace(entries[i].atlas->id, std::pair{page, i});
         }
+        for (std::size_t i = 0, count = entries.size(); i < count; ++i) {
+            const PlannedAnnotation entry = entries[i];
+            if (entry.atlas == nullptr) continue;
+            // One that other pages list too gets an object of its own, which nobody has spoken of yet.
+            const Review was = entry.before && uses[entry.atlas->pdfRef] <= 1 ? listed.at({page, *entry.before})->review : Review{};
+            if (entry.atlas->review.status != was.status) entries.push_back({std::nullopt, nullptr, entry.atlas, false});
+            if (entry.atlas->review.checked != was.checked) entries.push_back({std::nullopt, nullptr, entry.atlas, true});
+        }
     }
     for (const Annotation& a : work.answered) {
         const auto place = placeOf(a);
@@ -401,10 +443,7 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
                                           const AnnotationSavePlan& plan, int& next) {
     QJsonObject out;
     const auto listed = byPlace(reading);
-    std::unordered_map<std::string, int> uses;
-    for (const Annotation& a : reading.annotations) {
-        if (!a.pdfRef.empty()) ++uses[a.pdfRef];
-    }
+    auto uses = usesOf(reading);
     const auto onOtherPages = [&uses](const PlannedAnnotation& entry) {
         return entry.before && entry.atlas != nullptr && uses[entry.atlas->pdfRef] > 1;
     };
@@ -429,6 +468,23 @@ QJsonObject QpdfAnnotationWriter::objects(const PdfSourceOutline& source, const 
             const PlannedAnnotation& entry = entries[i];
             const QString ref = refs[page].at(static_cast<qsizetype>(i));
             written.append(ref);
+            if (entry.reviewed != nullptr) {
+                const Annotation& a = *entry.reviewed;
+                const auto& [parentPage, parentPlace] = plan.places.at(a.id);
+                // One person's next word answers the last, and is never older than what is there.
+                QJsonValue answers = refs[parentPage].at(static_cast<qsizetype>(parentPlace));
+                std::string date = entry.tick ? a.review.checkedAt : a.review.statusAt;
+                for (const PdfReviewMark& mark : reading.reviewMarks) {
+                    if (a.pdfRef.empty() || uses[a.pdfRef] > 1 || mark.comment != a.pdfRef || mark.tick != entry.tick) continue;
+                    date = std::max(date, mark.date);
+                    if (!mark.ref.empty() && mark.by == (entry.tick ? a.review.checkedBy : a.review.statusBy)) answers = qs(mark.ref);
+                }
+                QJsonObject note = reviewNote(a, entry.tick, answers, date);
+                note.insert(QStringLiteral("/P"), source.pageRefs.at(static_cast<qsizetype>(page)));
+                note.insert(QStringLiteral("/Rect"), rectArray(frame.toPdf(bounds(a))));
+                putObject(out, ref, note);
+                continue;
+            }
             QJsonObject dict = entry.before ? source.objects.resolve(annots.at(*entry.before)).toObject() : QJsonObject{};
             if (entry.atlas == nullptr) {
                 if (!isRef(annots.at(*entry.before))) putObject(out, ref, dict);
@@ -500,6 +556,15 @@ StandaloneAnnotations QpdfAnnotationWriter::standalone(const std::vector<Annotat
         }
         putObject(out.objects, ref, dict);
         out.list.emplace_back(ref, &a);
+        for (const bool tick : {false, true}) {
+            if (tick ? !a.review.checked : a.review.status.empty()) continue;
+            QJsonObject note = reviewNote(a, tick, dict.value(QStringLiteral("/NM")), tick ? a.review.checkedAt : a.review.statusAt);
+            note.insert(QStringLiteral("/Page"), static_cast<int>(a.page));
+            note.insert(QStringLiteral("/Rect"), dict.value(QStringLiteral("/Rect")));
+            const QString noteRef = refOf(next++);
+            putObject(out.objects, noteRef, note);
+            out.reviews << noteRef;
+        }
     }
     return out;
 }
@@ -508,7 +573,7 @@ AnnotsMask QpdfAnnotationWriter::maskBefore(const AnnotationSavePlan& plan) {
     AnnotsMask mask;
     for (const auto& [page, entries] : plan.pages) {
         auto& list = mask.pages[static_cast<int>(page)];
-        for (const PlannedAnnotation& entry : entries) list.push_back({entry.before ? static_cast<int>(*entry.before) : -1, entry.atlas == nullptr});
+        for (const PlannedAnnotation& entry : entries) list.push_back({entry.before ? static_cast<int>(*entry.before) : -1, entry.stays()});
     }
     return mask;
 }
@@ -517,7 +582,7 @@ AnnotsMask QpdfAnnotationWriter::maskAfter(const AnnotationSavePlan& plan) {
     AnnotsMask mask;
     for (const auto& [page, entries] : plan.pages) {
         auto& list = mask.pages[static_cast<int>(page)];
-        for (const PlannedAnnotation& entry : entries) list.push_back({static_cast<int>(list.size()), entry.atlas == nullptr});
+        for (const PlannedAnnotation& entry : entries) list.push_back({static_cast<int>(list.size()), entry.stays()});
     }
     return mask;
 }
@@ -579,6 +644,7 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
         return out;
     };
     Flattened result;
+    int drawn = 0;
     for (std::uint32_t page = 0; page < static_cast<std::uint32_t>(source.pageRefs.size()); ++page) {
         QJsonObject dict = pageDict(source, page);
         const QJsonArray annots = annotsOf(source, page);
@@ -599,7 +665,8 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
                 !wrapper.contains(QStringLiteral("stream"))) {
                 look = objects.resolve(look).toObject().value(annot.value(QStringLiteral("/AS")).toString());
             }
-            const bool hidden = known != listed.end() && known->second->hiddenInPdf;
+            constexpr int hiddenOrNoView = 2 | 32;
+            const bool hidden = known != listed.end() ? known->second->hiddenInPdf : (annot.value(QStringLiteral("/F")).toInt() & hiddenOrNoView) != 0;
             const bool onlyListed = annot.contains(QStringLiteral("/IRT"));
             QString picture;
             QTransform place;
@@ -627,14 +694,14 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
                 continue; // no look to draw: it stays a comment
             }
             if (!picture.isEmpty()) {
-                const QString name = QpdfOutlineWriter::flattenedName() + QString::number(result.count + 1);
+                const QString name = QpdfOutlineWriter::flattenedName() + QString::number(++drawn);
                 pictures.insert(name, picture);
                 drawing += "q ";
                 for (const double v : {place.m11(), place.m12(), place.m21(), place.m22(), place.dx(), place.dy()})
                     drawing += QByteArray::number(v, 'f', 5) + ' ';
                 drawing += "cm " + name.toLatin1() + " Do Q\n";
             }
-            ++result.count;
+            if (!annot.contains(QStringLiteral("/StateModel"))) ++result.count;
             out.insert(i);
             if (isRef(annots.at(i))) gone.insert(annots.at(i).toString());
         }

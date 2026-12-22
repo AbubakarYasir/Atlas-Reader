@@ -97,7 +97,8 @@ public:
     Q_INVOKABLE bool pasteInPlace(int page); // exactly where it was, on this page
     bool pasteAt(int page, annotations::Point centre);
     // Comments out of a file: read in the background, then added as one step.
-    // `imported` tells how it went; those already in the book are not added again.
+    // `imported` tells how it went; those already in the book are not added again,
+    // but get the status or tick they have in the file when it is the later one (`reviewed`).
     Q_INVOKABLE void importFrom(const QUrl& file);
     Q_INVOKABLE void choose(const QStringList& ids);      // these and no others, on any page
     Q_INVOKABLE void toggleChosen(const QString& id);
@@ -108,6 +109,8 @@ public:
     Q_INVOKABLE bool matchSelected(const QString& what); // width, height, both: like the one chosen last
     Q_INVOKABLE bool markSelectedAs(const QString& kind); // highlight, underline, strikeout, squiggly
     Q_INVOKABLE bool lockSelected(bool locked);
+    Q_INVOKABLE bool setReviewStatus(const QString& status); // of the selection: a name of core reviewStatuses, or ""
+    Q_INVOKABLE bool checkSelected(bool checked);
     Q_INVOKABLE static bool canPaste();      // comments; false when something else was copied since
     Q_INVOKABLE static QString pasteText();  // words another program or a page put on the clipboard
     // Any keys of a look but those of typed words (ReaderViewport::styleText); what is missing stays.
@@ -177,7 +180,7 @@ signals:
     void authorChanged();
     void unplacedChanged();
     // error: "", or as in ImportedComments, or why nothing can be added.
-    void imported(const QString& error, int added, int already, int leftOut, int simplified);
+    void imported(const QString& error, int added, int already, int leftOut, int simplified, int reviewed);
     void refused(const QString& reason);
     void aboutToSave(); // finish what is being drawn or typed
     // The PDF was changed by another program since Atlas last read it.

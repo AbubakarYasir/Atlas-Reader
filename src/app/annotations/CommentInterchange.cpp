@@ -140,6 +140,7 @@ QByteArray commentsToFdf(const std::vector<Annotation>& comments, const PdfAnnot
     const StandaloneAnnotations made = QpdfAnnotationWriter::standalone(comments, pdf, next);
     QJsonArray refs;
     for (const auto& [ref, annotation] : made.list) refs.append(ref);
+    for (const QString& ref : made.reviews) refs.append(ref);
     const QJsonObject file{{QStringLiteral("/Type"), QStringLiteral("/Filespec")}, {QStringLiteral("/F"), QStringLiteral("u:") + fileName},
                      {QStringLiteral("/UF"), QStringLiteral("u:") + fileName}};
     const QJsonObject fdf{{QStringLiteral("/Annots"), refs},
@@ -241,6 +242,20 @@ QByteArray commentsToXfdf(const std::vector<Annotation>& comments, const PdfAnno
             }
             xml.writeEndElement();
         }
+        xml.writeEndElement();
+    }
+    for (const QString& ref : made.reviews) {
+        const QJsonObject dict = made.objects.value(QStringLiteral("obj:") + ref).toObject().value(QStringLiteral("value")).toObject();
+        const auto text = [&dict](const char* key) { return xmlText(dict.value(QLatin1String(key)).toString().mid(2)); };
+        xml.writeStartElement(QStringLiteral("text"));
+        xml.writeAttribute(QStringLiteral("page"), QString::number(dict.value(QStringLiteral("/Page")).toInt()));
+        xml.writeAttribute(QStringLiteral("rect"), list(dict.value(QStringLiteral("/Rect")).toArray()));
+        xml.writeAttribute(QStringLiteral("flags"), QStringLiteral("hidden,print,nozoom,norotate"));
+        for (const auto& [name, key] : {std::pair{"name", "/NM"}, std::pair{"title", "/T"}, std::pair{"creationdate", "/CreationDate"}, std::pair{"date", "/M"},
+                                        std::pair{"inreplyto", "/IRT"}, std::pair{"statemodel", "/StateModel"}, std::pair{"state", "/State"}}) {
+            if (const QString value = text(key); !value.isEmpty()) xml.writeAttribute(QLatin1String(name), value);
+        }
+        xml.writeTextElement(QStringLiteral("contents"), text("/Contents"));
         xml.writeEndElement();
     }
     xml.writeEndElement();

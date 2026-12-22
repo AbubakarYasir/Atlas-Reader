@@ -97,7 +97,7 @@ std::string looks(const Annotation& a) {
 
 ImportResult imported(AnnotationDocument& document, const QString& file) {
     std::optional<ImportResult> result;
-    const auto link = QObject::connect(&document, &AnnotationDocument::imported, [&](const QString& error, int added, int already, int leftOut, int) {
+    const auto link = QObject::connect(&document, &AnnotationDocument::imported, [&](const QString& error, int added, int already, int leftOut, int, int) {
         result = ImportResult{error, added, already, leftOut};
     });
     document.importFrom(QUrl::fromLocalFile(file));
@@ -159,7 +159,8 @@ void checkImport(AnnotationDocument& source, const QString& sourceId, const QStr
             const Annotation& b = **twin;
             require(a->author == b.author && (a->subject == b.subject || name == pdf) && a->color == b.color && a->fill == b.fill && a->dash == b.dash && std::abs(a->opacity - b.opacity) < 0.01f
                         && std::abs(a->width - b.width) < 0.01f && a->cloud == b.cloud && a->toEnd == b.toEnd && a->strokes.size() == b.strokes.size()
-                        && a->quads.size() == b.quads.size() && a->replyTo.empty() == b.replyTo.empty() && a->locked == b.locked,
+                        && a->quads.size() == b.quads.size() && a->replyTo.empty() == b.replyTo.empty() && a->locked == b.locked
+                        && (a->review == b.review || (name == pdf && b.review == atlas::annotations::Review{})),
                     what + " looks the same: " + looks(*a) + " | " + looks(b));
             require(a->modified.empty() || a->modified == b.modified || (name == pdf && !a->subject.empty()), what + " keeps its date.");
         }
@@ -272,6 +273,35 @@ void check(const QString& folder) {
     require(model.shown() >= 1 && model.shown() < 17 && model.shownIds().contains(note) && model.allColors().size() > 1, "Only one colour.");
     model.setColors({});
 
+    // Reviewed: listed by status and by checkmark, and shown alone.
+    document.choose(shown.mid(0, 3));
+    require(document.setReviewStatus(QStringLiteral("rejected")) && document.checkSelected(true), "Three are reviewed, the first of a kind that files leave out.");
+    document.choose(shown.mid(2, 1));
+    require(document.setReviewStatus(QStringLiteral("accepted")) && document.selectionInfo().value(QStringLiteral("status")).toString() == QStringLiteral("accepted")
+                && document.selectionInfo().value(QStringLiteral("checked")).toBool(), "One again.");
+    document.choose({});
+    model.setSortBy(CommentsModel::ByStatus);
+    const auto groups = [&model] {
+        QStringList found;
+        for (int row = 0; row < model.rowCount(); ++row) {
+            const auto at = model.index(row);
+            if (model.data(at, CommentsModel::RowTypeRole).toInt() == CommentsModel::HeaderRow) found << model.data(at, CommentsModel::GroupRole).toString();
+        }
+        return found;
+    };
+    const QStringList inMenuOrder{QStringLiteral("accepted"), QStringLiteral("rejected"), QStringLiteral("none")};
+    require(groups() == inMenuOrder && model.allStatuses() == inMenuOrder, "In the order of the menu: " + groups().join(u' ').toStdString());
+    model.setStatuses({QStringLiteral("rejected")});
+    require(model.shown() == 2, "Only the rejected.");
+    model.setChecks({QStringLiteral("no")});
+    require(model.shown() == 0, "None of them without a tick.");
+    model.setStatuses({});
+    require(model.shown() == 14, "The rest.");
+    model.setChecks({});
+    model.setSortBy(CommentsModel::ByCheck);
+    require(groups() == QStringList{QStringLiteral("no"), QStringLiteral("yes")}, "Without a tick first: they are left to do.");
+    model.setSortBy(CommentsModel::ByPage);
+
     // The words under a highlight can be searched once they are read.
     require(!wanted.isEmpty(), "Highlights ask for their words.");
     QVariantMap words;
@@ -302,7 +332,7 @@ void check(const QString& folder) {
         const QString markdown = QString::fromUtf8(exported(model, folder + QStringLiteral("/all.md"), QStringLiteral("markdown"),
                                                             QStringLiteral("all"), error));
         require(markdown.startsWith(QStringLiteral("# My \\*book\\*\n\n## Page 1\n")) && markdown.contains(QStringLiteral("> كِتَابٌ عظيم"))
-                    && markdown.contains(QStringLiteral("  - **note**")),
+                    && markdown.contains(QStringLiteral("  - **note**")) && markdown.count(QStringLiteral(", rejected")) == 1 && markdown.count(QStringLiteral(", checked")) == 2,
                 "Markdown has headings, quotes and indented replies:\n" + markdown.left(400).toStdString());
         const QString text = QString::fromUtf8(exported(model, folder + QStringLiteral("/words.txt"), QStringLiteral("text"),
                                                         QStringLiteral("all"), error));
@@ -316,7 +346,7 @@ void check(const QString& folder) {
         const auto own = std::ranges::count_if(list, [](const auto& c) { return c.toObject().value(QStringLiteral("kind")) != QStringLiteral("other"); });
         const QByteArray fdf = exported(model, folder + QStringLiteral("/all.fdf"), QStringLiteral("fdf"), QStringLiteral("all"), error);
         require(error.isEmpty() && fdf.startsWith("%FDF-1.2") && fdf.endsWith("%%EOF\n") && fdf.contains("/F (book.pdf)"), "FDF is written.");
-        require(fdf.count("/Type /Annot ") == own && fdf.count("/IRT ") == 1 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
+        require(fdf.count("/Type /Annot ") == own + 4 && fdf.count("/IRT ") == 1 + 4 && fdf.count("/StateModel ") == 4 && fdf.count("/QuadPoints ") >= 1, "With every comment.");
         const QByteArray xfdf = exported(model, folder + QStringLiteral("/all.xfdf"), QStringLiteral("xfdf"), QStringLiteral("all"), error);
         // A border Atlas does not draw goes out as the PDF has it; nothing black behind typed words.
         require(fdf.contains("/BE ") && fdf.contains("/IC "), "The cloudy box and the filled ellipse stay so in FDF.");
@@ -329,7 +359,7 @@ void check(const QString& folder) {
             require(xml.name() != QStringLiteral("freetext") || !xml.attributes().hasAttribute(QStringLiteral("color")), "No box behind typed words.");
             answers += xml.attributes().hasAttribute(QStringLiteral("inreplyto")) ? 1 : 0;
         }
-        require(error.isEmpty() && !xml.hasError() && written == own && answers == 1, "XFDF is whole: " + std::to_string(written));
+        require(error.isEmpty() && !xml.hasError() && written == own + 4 && answers == 1 + 4, "XFDF is whole: " + std::to_string(written));
         exported(model, pdf, QStringLiteral("json"), QStringLiteral("all"), error);
         require(error == QStringLiteral("isPdf"), "Never over the book.");
         exported(model, folder + QStringLiteral("/no such folder/x.json"), QStringLiteral("json"), QStringLiteral("all"), error);

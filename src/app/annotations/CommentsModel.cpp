@@ -37,6 +37,11 @@ QColor qColor(std::uint32_t rgba) {
 }
 const std::string& dateOf(const Annotation& a) { return a.modified.empty() ? a.created : a.modified; }
 
+QString statusName(const Annotation& a) { return a.review.status.empty() ? QStringLiteral("none") : qs(a.review.status); }
+QString checkName(const Annotation& a) { return a.review.checked ? QStringLiteral("yes") : QStringLiteral("no"); }
+// In the order of the menu, without one last.
+std::ptrdiff_t statusPlace(const QString& name) { return std::ranges::find(annotations::reviewStatuses, name.toStdString()) - annotations::reviewStatuses.begin(); }
+
 } // namespace
 
 CommentsModel::CommentsModel(QObject* parent) : QAbstractListModel(parent) {
@@ -61,7 +66,7 @@ void CommentsModel::setDocument(AnnotationDocument* document) {
 }
 
 void CommentsModel::setSortBy(int sort) {
-    sort = std::clamp<int>(sort, ByPage, ByColor);
+    sort = std::clamp<int>(sort, ByPage, ByCheck);
     if (sort_ == sort) return;
     sort_ = sort;
     collapsed_.clear();
@@ -76,26 +81,20 @@ void CommentsModel::setQuery(const QString& query) {
     rebuild();
 }
 
-void CommentsModel::setKinds(const QStringList& kinds) {
-    if (kinds_ == kinds) return;
-    kinds_ = kinds;
+void CommentsModel::setFilter(QStringList& filter, const QStringList& values) {
+    if (filter == values) return;
+    filter = values;
     emit viewChanged();
     rebuild();
 }
 
-void CommentsModel::setAuthors(const QStringList& authors) {
-    if (authors_ == authors) return;
-    authors_ = authors;
-    emit viewChanged();
-    rebuild();
-}
+void CommentsModel::setKinds(const QStringList& kinds) { setFilter(kinds_, kinds); }
 
-void CommentsModel::setColors(const QStringList& colors) {
-    if (colors_ == colors) return;
-    colors_ = colors;
-    emit viewChanged();
-    rebuild();
-}
+void CommentsModel::setAuthors(const QStringList& authors) { setFilter(authors_, authors); }
+
+void CommentsModel::setColors(const QStringList& colors) { setFilter(colors_, colors); }
+void CommentsModel::setStatuses(const QStringList& statuses) { setFilter(statuses_, statuses); }
+void CommentsModel::setChecks(const QStringList& checks) { setFilter(checks_, checks); }
 
 void CommentsModel::collapseAll(bool collapsed) {
     collapsed_.clear();
@@ -271,6 +270,8 @@ QString CommentsModel::groupOf(const Annotation& a) const {
         return at.isValid() ? at.toLocalTime().date().toString(Qt::ISODate) : QString{};
     }
     case ByColor: return qColor(a.color).name();
+    case ByStatus: return statusName(a);
+    case ByCheck: return checkName(a);
     default: return QString::number(a.page + 1);
     }
 }
@@ -287,6 +288,8 @@ void CommentsModel::rebuild() {
     QSet<QString> kindsHere;
     QSet<QString> authorsHere;
     QSet<QString> colorsHere;
+    QSet<QString> statusesHere;
+    QSet<QString> checksHere;
     if (document_) {
         for (const Annotation* a : document_->editor().all()) {
             if (!a->replyTo.empty()) {
@@ -298,6 +301,8 @@ void CommentsModel::rebuild() {
             kindsHere.insert(QString::fromLatin1(shownKindName(*a)));
             authorsHere.insert(qs(a->author));
             colorsHere.insert(qColor(a->color).name());
+            statusesHere.insert(statusName(*a));
+            checksHere.insert(checkName(*a));
         }
     }
     const int total = static_cast<int>(comments.size());
@@ -323,6 +328,8 @@ void CommentsModel::rebuild() {
         if (!kinds_.isEmpty() && !kinds_.contains(QString::fromLatin1(shownKindName(*a)))) return true;
         if (!authors_.isEmpty() && !authors_.contains(qs(a->author))) return true;
         if (!colors_.isEmpty() && !colors_.contains(qColor(a->color).name())) return true;
+        if (!statuses_.isEmpty() && !statuses_.contains(statusName(*a))) return true;
+        if (!checks_.isEmpty() && !checks_.contains(checkName(*a))) return true;
         if (needle.empty() || matches(*a, needle)) return false;
         const auto thread = threadOf(*a);
         return std::none_of(thread.begin(), thread.end(), [&](const Annotation* reply) { return matches(*reply, needle); });
@@ -348,6 +355,10 @@ void CommentsModel::rebuild() {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first.localeAwareCompare(y.first) < 0; });
     } else if (sort_ == ByType) {
         std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.second.front()->kind < y.second.front()->kind; });
+    } else if (sort_ == ByStatus) {
+        std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return statusPlace(x.first) < statusPlace(y.first); });
+    } else if (sort_ == ByCheck) {
+        std::stable_sort(groups.begin(), groups.end(), [](const auto& x, const auto& y) { return x.first < y.first; }); // what is left to do first
     }
 
     std::vector<Row> rows;
@@ -369,6 +380,10 @@ void CommentsModel::rebuild() {
     allAuthors_ = QStringList{authorsHere.begin(), authorsHere.end()};
     allColors_ = QStringList{colorsHere.begin(), colorsHere.end()};
     allColors_.sort();
+    allStatuses_ = QStringList{statusesHere.begin(), statusesHere.end()};
+    std::ranges::sort(allStatuses_, {}, statusPlace);
+    allChecks_ = QStringList{checksHere.begin(), checksHere.end()};
+    allChecks_.sort();
     allKinds_.sort();
     allAuthors_.sort(Qt::CaseInsensitive);
     emit countsChanged();
@@ -429,6 +444,9 @@ QVariant CommentsModel::data(const QModelIndex& index, int role) const {
         return a != nullptr && document_->canEdit() && a->editable && a->kind != Kind::other && a->state != StorageState::conflict;
     case ConflictRole: return a != nullptr && a->state == StorageState::conflict;
     case SavedRole: return a != nullptr && a->state == StorageState::embedded;
+    case StatusRole: return a ? qs(a->review.status) : QString{};
+    case StatusByRole: return a ? qs(a->review.statusBy) : QString{};
+    case CheckedRole: return a != nullptr && a->review.checked;
     default: return {};
     }
 }
@@ -437,7 +455,8 @@ QHash<int, QByteArray> CommentsModel::roleNames() const {
     return {{RowTypeRole, "rowType"}, {IdRole, "annotationId"}, {GroupRole, "group"}, {MembersRole, "members"},
             {CollapsedRole, "collapsed"}, {KindRole, "kind"}, {AuthorRole, "author"}, {ContentsRole, "contents"},
             {MarkedTextRole, "markedText"}, {DateRole, "date"}, {ColorRole, "markColor"}, {PageRole, "page"},
-            {SelectedRole, "isSelected"}, {EditableRole, "isEditable"}, {ConflictRole, "isConflict"}, {SavedRole, "isSaved"}};
+            {SelectedRole, "isSelected"}, {EditableRole, "isEditable"}, {ConflictRole, "isConflict"}, {SavedRole, "isSaved"}, {StatusRole, "status"},
+            {StatusByRole, "statusBy"}, {CheckedRole, "isChecked"}};
 }
 
 } // namespace atlas::app

@@ -285,6 +285,26 @@ void checkEditor() {
 
     // Read-only PDF types: hide or delete, never edit.
     const std::vector<std::string> stampIds{"pdf-stamp"};
+    {
+        // A status is said about a comment: the comment, its date and its lock stay as they are.
+        const Annotation was = *editor.find("pdf-stamp");
+        require(editor.setStatus(stampIds, "accepted", "سعيد").ok && editor.setChecked(stampIds, true, "Sara").ok, "A stamp can be reviewed.");
+        const Annotation& now = *editor.find("pdf-stamp");
+        require(now.review.status == "accepted" && now.review.statusBy == "سعيد" && !now.review.statusAt.empty() && now.review.checked
+                    && now.review.checkedBy == "Sara" && now.modified == was.modified && now.state == StorageState::localOverride,
+                "Who said it and when, and the comment's own date.");
+        require(editor.setStatus(stampIds, "accepted", "Other").reason == "noChange", "The same status is no change.");
+        require(editor.setStatus(stampIds, "perhaps", "").reason == "invalidStatus" && editor.setStatus(stampIds, "", "\xff").reason == "invalidText",
+                "Only what other programs know.");
+        require(editor.setStatus(stampIds, "", "Other").ok && editor.setChecked(stampIds, false, "Other").ok
+                    && *editor.find("pdf-stamp") == was,
+                "Taken back, it is as the PDF has it.");
+        for (int step = 0; step < 4; ++step) require(editor.undo().ok, "Each is a step.");
+        require(*editor.find("pdf-stamp") == was, "Undone.");
+        require(editor.importAll({}, {{"pdf-stamp", Review{"rejected", "Omar", "2026-12-20T00:00:00Z", false, {}, {}}}, {"not here", Review{}}}).ok
+                    && editor.find("pdf-stamp")->review.statusBy == "Omar" && editor.undo().ok && *editor.find("pdf-stamp") == was,
+                "A file's status comes over in one step.");
+    }
     require(editor.translate(stampIds, 0.1, 0.0).reason == "readOnly", "A stamp cannot be moved.");
     require(editor.setHidden(stampIds, true).ok && editor.find("pdf-stamp")->state == StorageState::embedded,
             "Hiding never changes what is stored.");

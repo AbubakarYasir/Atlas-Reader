@@ -280,7 +280,8 @@ bool sameLook(const Annotation& a, const Annotation& b) {
            && a.fromEnd == b.fromEnd && a.toEnd == b.toEnd && a.text == b.text && a.locked == b.locked
            && std::ranges::equal(a.dash, b.dash, [](float one, float other) { return near(one, other, 0.01); })
            && (a.kind != Kind::freeText || near(a.fontSize, b.fontSize, 0.01)) && a.contents == b.contents
-           && a.author == b.author && a.subject == b.subject;
+           && a.author == b.author && a.subject == b.subject
+           && a.review.status == b.review.status && a.review.checked == b.review.checked;
 }
 
 Resolution resolveConflict(StoredAnnotations stored, std::string_view id, ConflictChoice choice) {

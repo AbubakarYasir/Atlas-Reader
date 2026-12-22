@@ -33,6 +33,8 @@ DYNAMIC = {
               "squiggly", "callout", "polygon", "cloud", "polyline")]
              + ["cmd." + layout for layout in ("singlePage", "continuous", "facing", "continuousFacing")],
     "comment.": ["typewriter", "textbox", "callout", "fromEnd", "toEnd"],
+    "comment.status.": ["none", "accepted", "rejected", "cancelled", "completed", "deferred", "future"],
+    "comments.checked.": ["yes", "no"],
     "comment.text.": ["bold", "italic", "underline", "strikeout"],
     "comment.align.": ["left", "center", "right", "top", "middle", "bottom"],
     "comment.end.": ["none", "openArrow", "closedArrow", "reverseOpenArrow", "reverseClosedArrow", "butt", "circle",

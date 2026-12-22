@@ -8,6 +8,7 @@
 // when a save writes them; nothing else in Atlas needs PDF units. Widths are in
 // points (1/72 inch) so a stroke keeps its thickness at every zoom.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -108,6 +109,18 @@ struct TextLook final {
     friend bool operator==(const TextLook&, const TextLook&) = default;
 };
 
+// What reviewers said of a comment. Other people's are read from the PDF; the last one counts.
+struct Review final {
+    std::string status;    // one of reviewStatuses, or empty
+    std::string statusBy;
+    std::string statusAt;  // ISO 8601 UTC, like the dates of the comment
+    bool checked{false};   // a tick beside it in the list
+    std::string checkedBy;
+    std::string checkedAt;
+    friend bool operator==(const Review&, const Review&) = default;
+};
+inline constexpr std::array<std::string_view, 6> reviewStatuses{"accepted", "rejected", "cancelled", "completed", "deferred", "future"};
+
 struct Annotation final {
     std::string id;           // Atlas's ID (UUID text); stable across saves
     std::uint32_t page{};     // zero-based page index
@@ -133,6 +146,7 @@ struct Annotation final {
     std::string contents;     // note or comment text, UTF-8 exactly as typed
     std::string author;       // from Preferences → Identity, as typed
     std::string subject;      // a heading the reader or another program gave it
+    Review review;
     std::string created;      // ISO 8601 UTC
     std::string modified;     // ISO 8601 UTC
     bool hidden{false};       // shown or hidden in Atlas (C16); never a deletion

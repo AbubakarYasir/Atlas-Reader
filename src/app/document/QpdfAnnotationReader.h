@@ -26,6 +26,16 @@ namespace atlas::app {
 // The keys that make a border, fill, callout or mixed text (see PdfAnnotations::unknownLooks).
 inline constexpr const char* unknownLookKeys[]{"/BS", "/Border", "/BE", "/IC", "/C", "/CL", "/LE", "/IT", "/RC", "/DS", "/DA", "/RD", "/LL", "/LLE", "/LLO", "/Cap", "/CP", "/CO", "/Measure", "/Path"};
 
+// One thing a reviewer said of a comment: a hidden note that answers it, or the last such note.
+struct PdfReviewMark final {
+    std::string ref;      // of the hidden note, or empty
+    std::string comment;  // the annotation it is about
+    bool tick{false};     // a checkmark, not a status
+    std::string state;    // "accepted", "marked" … in small letters
+    std::string by;
+    std::string date;     // ISO 8601 UTC, or empty
+};
+
 struct PdfAnnotations final {
     bool ok{false};
     QString error;       // stable reason when !ok: "qpdfUnavailable", "unreadable", "pageGeometry"
@@ -36,6 +46,7 @@ struct PdfAnnotations final {
     std::vector<annotations::Annotation> annotations;
     // The PDF's own keys for a border, fill or callout Atlas does not draw, by pdfRef.
     std::unordered_map<std::string, QJsonObject> unknownLooks;
+    std::vector<PdfReviewMark> reviewMarks; // the later one counts; Annotation::review has the outcome
 };
 
 class QpdfAnnotationReader final {

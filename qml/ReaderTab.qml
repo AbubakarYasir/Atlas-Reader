@@ -84,6 +84,14 @@ Rectangle {
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
         else if (action === "filter") commentsPanel.openFilter()
+        else if (action === "review" || action === "review-filter") {
+            const all = hub.annotations.idsWithText()
+            const set = (ids, status, ticked) => { hub.annotations.choose(ids); if (status) hub.annotations.setReviewStatus(status); if (ticked) hub.annotations.checkSelected(true) }
+            set(all.slice(2, 3), "rejected", false)
+            set(all.slice(0, 2), "accepted", true)
+            commentsPanel.sortBy(CommentsModel.ByStatus)
+            if (action === "review-filter") commentsPanel.openFilter()
+        }
         else if (action === "reply") commentsPanel.reply(first)
         else if (action === "typing") { view.tool = ReaderViewport.TypewriterTool; overlay.typeNew("typewriter", 0, Qt.rect(0.4, 0.3, 0, 0), Qt.point(0, 0)) }
         else if (action === "textbox") { view.tool = ReaderViewport.TextboxTool; overlay.typeNew("textbox", 0, Qt.rect(0.3, 0.3, 0.3, 0.08), Qt.point(0, 0)) }

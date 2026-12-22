@@ -25,6 +25,7 @@ Rectangle {
     property string editingId: ""
     property string replyingTo: ""
     readonly property bool filtered: comments.kinds.length > 0 || comments.authors.length > 0 || comments.colors.length > 0
+                                     || comments.statuses.length > 0 || comments.checks.length > 0
 
     color: Theme.panel
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
@@ -48,7 +49,9 @@ Rectangle {
         list.positionViewAtIndex(row, ListView.Contain)
     }
     function openFilter() { filterPopup.open() }
-    function clearFilters() { findField.text = ""; comments.query = ""; comments.kinds = []; comments.authors = []; comments.colors = [] }
+    function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
+    function clearFilters() { findField.text = ""; comments.query = ""; clearChoices() }
+    function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = [] }
     // The next or the one before, in the order of the list and in closed groups too.
     function step(by) {
         const chosen = annotations.selection
@@ -68,6 +71,8 @@ Rectangle {
             const parts = group.split("-")
             return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(Qt.locale(I18n.language), Locale.LongFormat)
         }
+        case CommentsModel.ByStatus: return I18n.t("comment.status." + group)
+        case CommentsModel.ByCheck: return I18n.t("comments.checked." + group)
         default: return CommentTools.colorName(group)
         }
     }
@@ -313,6 +318,11 @@ Rectangle {
                 required property bool isSelected
                 required property bool isEditable
                 required property bool isConflict
+                required property string status
+                required property string statusBy
+                required property bool isChecked
+                readonly property string statusText: status.length === 0 ? "" : statusBy.length === 0 ? I18n.t("comment.status." + status)
+                                                     : I18n.t("comment.statusBy", I18n.t("comment.status." + status), I18n.isolate(statusBy))
                 readonly property bool isLeft: isConflict && panel.annotations.info(annotationId).left === true
                 readonly property bool isHeader: rowType === CommentsModel.HeaderRow
                 readonly property bool isReply: rowType === CommentsModel.ReplyRow
@@ -340,7 +350,7 @@ Rectangle {
                 height: isHeader ? 28 + Theme.scriptExtra : body.implicitHeight + Theme.sm * 2 + 1
                 Accessible.role: Accessible.ListItem
                 Accessible.name: isHeader ? I18n.t("comments.groupA11y", panel.groupTitle(group), members)
-                    : [kindName, author, words, CommentTools.dateText(date)].filter(s => s.length > 0).join(", ")
+                    : [kindName, author, words, statusText, isChecked ? I18n.t("comments.checked.yes") : "", CommentTools.dateText(date)].filter(s => s.length > 0).join(", ")
                 Accessible.selected: isSelected
                 Accessible.onPressAction: activate()
 
@@ -447,6 +457,12 @@ Rectangle {
                                 font.pixelSize: Theme.fontCaption
                                 font.weight: Font.DemiBold
                             }
+                            IconImage {
+                                visible: card.isChecked
+                                source: Theme.icon("checkmark")
+                                sourceSize.width: 14; sourceSize.height: 14
+                                color: Theme.ink
+                            }
                             Tool {
                                 id: more
                                 implicitWidth: 22; implicitHeight: 20
@@ -489,6 +505,15 @@ Rectangle {
                                     if (panel.editingId === card.annotationId) panel.editingId = ""
                                 }
                             }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            horizontalAlignment: Text.AlignLeft
+                            text: card.statusText
+                            color: Theme.ink
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontCaption
                         }
                         Label {
                             Layout.fillWidth: true
@@ -571,14 +596,15 @@ Rectangle {
             model: [
                 { by: CommentsModel.ByPage, key: "comments.byPage" }, { by: CommentsModel.ByType, key: "comments.byType" },
                 { by: CommentsModel.ByAuthor, key: "comments.byAuthor" }, { by: CommentsModel.ByDate, key: "comments.byDate" },
-                { by: CommentsModel.ByColor, key: "comments.byColor" }
+                { by: CommentsModel.ByColor, key: "comments.byColor" }, { by: CommentsModel.ByStatus, key: "comments.byStatus" },
+                { by: CommentsModel.ByCheck, key: "comments.byCheck" }
             ]
             delegate: AtlasMenuItem {
                 required property var modelData
                 text: I18n.t(modelData.key)
                 choice: true
                 on: panel.comments.sortBy === modelData.by
-                onTriggered: panel.comments.sortBy = modelData.by
+                onTriggered: panel.sortBy(modelData.by)
             }
         }
         AtlasMenuSeparator {}
@@ -586,7 +612,7 @@ Rectangle {
         AtlasMenuItem { iconName: "arrow_collapse_all"; text: I18n.t("bookmarks.collapseAll"); onTriggered: panel.comments.collapseAll(true) }
     }
 
-    // Kinds and authors to show. Nothing ticked means everything.
+    // What to show. Nothing ticked means everything.
     Popup {
         id: filterPopup
         x: panel.mirrored ? panel.width - width - Theme.sm : Theme.sm
@@ -603,7 +629,31 @@ Rectangle {
             ColumnLayout {
                 width: filterScroll.availableWidth
                 spacing: 2
-                Label { text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Label { visible: statusRows.count > 1; text: I18n.t("comments.byStatus"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    id: statusRows
+                    model: panel.comments.allStatuses
+                    delegate: AtlasCheckBox {
+                        required property string modelData
+                        visible: statusRows.count > 1 || checked
+                        text: I18n.t("comment.status." + modelData)
+                        checked: panel.comments.statuses.indexOf(modelData) >= 0
+                        onToggled: panel.comments.statuses = filterPopup.toggled(panel.comments.statuses, modelData, checked)
+                    }
+                }
+                Label { Layout.topMargin: statusRows.count > 1 ? Theme.sm : 0; visible: checkRows.count > 1; text: I18n.t("comments.byCheck"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
+                Repeater {
+                    id: checkRows
+                    model: panel.comments.allChecks
+                    delegate: AtlasCheckBox {
+                        required property string modelData
+                        visible: checkRows.count > 1 || checked
+                        text: I18n.t("comments.checked." + modelData)
+                        checked: panel.comments.checks.indexOf(modelData) >= 0
+                        onToggled: panel.comments.checks = filterPopup.toggled(panel.comments.checks, modelData, checked)
+                    }
+                }
+                Label { Layout.topMargin: statusRows.count > 1 || checkRows.count > 1 ? Theme.sm : 0; text: I18n.t("comments.filterType"); color: Theme.muted; font.pixelSize: Theme.fontCaption }
                 Repeater {
                     model: panel.comments.allKinds
                     delegate: AtlasCheckBox {
@@ -647,7 +697,7 @@ Rectangle {
                     Layout.topMargin: Theme.sm
                     text: I18n.t("comments.clearFilter")
                     enabled: panel.filtered
-                    onClicked: { panel.comments.kinds = []; panel.comments.authors = []; panel.comments.colors = [] }
+                    onClicked: panel.clearChoices()
                 }
             }
         }

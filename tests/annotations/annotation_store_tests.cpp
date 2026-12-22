@@ -84,6 +84,7 @@ Annotation ink(std::string id, double x = 0.1) {
     a.contents = "حاشیہ ہ\u200C ٱلله\nline 2";
     a.author = "أبو بكر";
     a.subject = "باب";
+    a.review = {"deferred", "سعيد", "2026-12-22T08:00:00Z", true, "Sara", "2026-12-22T09:00:00Z"};
     return a;
 }
 

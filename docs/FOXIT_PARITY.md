@@ -211,7 +211,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · Summarize Track D · FDF via e-mail Track I |
 | Selected words | A small bar beside them: copy, highlight, underline, strikeout, squiggly | Implemented (N6), with five highlight colours in one click and Highlight and Add Note |
 | Paste (Ctrl+V) | A copied comment | Implemented (N6): the newest of a copied comment and copied words; words become typewriter text |
-| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties (author, subject, dates, locked; also for several), set as default N6 · status, checkmark, labels Track I |
+| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties (author, subject, dates, locked; also for several), set as default, Set Status and Mark with Checkmark (several at once, saved as other programs read them) N6 · labels Track I |
 | Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
 
 #### 3.8.1 How the Comment tools behave
@@ -224,7 +224,7 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The tool stays chosen. | Same, without the round handles |
 | Selected mark | A small floating bar opens beside it: copy text (text marks only), open note, colour, Format pane. | Same |
 | Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
-| Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order. Status and checkmark wait for the review features. |
+| Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order |
 | Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
 | Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
 | Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same without rotation, which the ink model does not have |
@@ -234,8 +234,8 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Typewriter | Click and type. Escape finishes the text and returns to Hand. Default text is blue, 9 pt. | Same |
 | Escape | Leaves the tool and clears the selection. | Same in one press. In Read mode and Full screen the next press leaves that mode |
 | Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same. Ctrl+click and Shift+click choose several cards, on any pages. Comments on one line are listed the way the words of the page run |
-| Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Page, Type, Author, Date, Color |
-| Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Type, author and color. Escape closes it. |
+| Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Same |
+| Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Type, author, color, status and checkmark. A choice acts at once, and Escape closes it. |
 | Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. Arrange is in the right-click menu |
 | Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same without Arc |
 | Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |

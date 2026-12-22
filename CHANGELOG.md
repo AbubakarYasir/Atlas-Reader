@@ -118,6 +118,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The panel lists comments in reading order, right to left on Arabic and Urdu pages.
 - Select words and highlight them in one of five colors with one click, or highlight and write a note in one step.
 - Properties shows who wrote a comment, its subject and dates, and changes them for one comment or several.
+- Give a comment a status (Accepted, Rejected, Cancelled, Completed, Deferred, Future) or a checkmark, one or several at once. Atlas shows the ones Foxit and Acrobat set, and they see yours. Sort and filter by both. Importing a colleague's file brings their status to comments you already have.
 - Ctrl+V puts copied words on the page as text. Copied comments give their words to other programs.
 - By a setting, the note of a new highlight, underline or strikeout has the marked words in it.
 - More shortcuts: Callout Shift+C, Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A. Single letters can be turned on in Preferences → General.

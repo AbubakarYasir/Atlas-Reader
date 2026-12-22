@@ -8,6 +8,8 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
 
 #include <cmath>
 #include <iostream>
@@ -116,6 +118,33 @@ void checkFixture(const QString& qpdf) {
     require(loaded.ok, loaded.ok ? "" : "The editor refused " + loaded.rejected.front().id + ": " + loaded.rejected.front().reason);
 }
 
+// As Acrobat and Foxit write them: each next word answers the last, dates may be missing.
+void checkReviewMarks() {
+    const auto note = [](const char* answers, const char* model, const char* state, const char* by, const char* date) {
+        QJsonObject dict{{"/Subtype", "/Text"}, {"/F", 30}, {"/IRT", answers}, {"/StateModel", model}, {"/State", state}, {"/T", by}, {"/Rect", QJsonArray{0, 0, 9, 9}}};
+        if (*date != 0) dict.insert(QStringLiteral("/M"), QString::fromLatin1(date));
+        return QJsonObject{{"value", dict}};
+    };
+    const QJsonObject comment{{"value", QJsonObject{{"/Subtype", "/Text"}, {"/Rect", QJsonArray{10, 10, 30, 30}}, {"/Contents", "u:x"}}}};
+    const QJsonObject objects{
+        {"obj:1 0 R", QJsonObject{{"value", QJsonObject{{"/MediaBox", QJsonArray{0, 0, 100, 100}},
+                                                        {"/Annots", QJsonArray{"9 0 R", "2 0 R", "3 0 R", "4 0 R", "5 0 R", "6 0 R", "7 0 R", "8 0 R", "10 0 R"}}}}}},
+        {"obj:2 0 R", comment}, {"obj:3 0 R", comment},
+        {"obj:4 0 R", note("2 0 R", "u:Review", "u:Accepted", "u:Sara", "u:D:20261220100000Z")},
+        {"obj:9 0 R", note("4 0 R", "u:Review", "u:Rejected", "u:Sara", "u:D:20261221100000Z")}, // later, though it stands first
+        {"obj:5 0 R", note("2 0 R", "u:Marked", "u:Marked", "u:Omar", "")},
+        {"obj:6 0 R", note("3 0 R", "/Review", "/Completed", "u:Omar", "")},
+        {"obj:7 0 R", note("3 0 R", "u:Migration", "u:NotMigrated", "u:x", "")},
+        {"obj:8 0 R", note("8 0 R", "u:Review", "u:Accepted", "u:itself", "")}, // answers itself: must end
+        {"obj:10 0 R", note("77 0 R", "u:Review", "u:Accepted", "u:nobody", "")}};
+    const auto pdf = QpdfAnnotationReader::parse(QJsonObject{{"pages", QJsonArray{QJsonObject{{"object", "1 0 R"}}}}, {"qpdf", QJsonArray{QJsonObject{}, objects}}});
+    require(pdf.ok && pdf.annotations.size() == 2, "Only the two notes are comments.");
+    const Review& first = byRef(pdf, "2").review;
+    const Review& second = byRef(pdf, "3").review;
+    require(first == Review{"rejected", "Sara", "2026-12-21T10:00:00Z", true, "Omar", ""}, "The last status, and the tick beside it.");
+    require(second == Review{"completed", "Omar", "", false, "", ""}, "Without a date, and what programs keep for themselves is no status.");
+}
+
 void checkOtherFiles(const QString& qpdf) {
     const auto file = [](const char* name) { return QStringLiteral(ATLAS_FIXTURE_DIR "/") + QString::fromLatin1(name); };
     const auto links = QpdfAnnotationReader::read(qpdf, file("A003_outlines_links.pdf"), {});
@@ -135,6 +164,7 @@ int main(int argc, char** argv) {
     QCoreApplication app{argc, argv};
     try {
         checkDates();
+        checkReviewMarks();
         for (const auto* bad : {"", "{}", "[]", "{\"qpdf\":[{},{}]", "{\"qpdf\":[1]}"}) {
             require(!QpdfAnnotationReader::parse(bad).ok, "Damaged output is refused.");
         }

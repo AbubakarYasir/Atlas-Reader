@@ -59,6 +59,12 @@ QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<Q
         text("markedText", marked.value(qs(a.id)));
         text("author", qs(a.author));
         text("subject", qs(a.subject));
+        text("status", qs(a.review.status));
+        text("statusBy", qs(a.review.statusBy));
+        text("statusAt", qs(a.review.statusAt));
+        if (a.review.checked) item.insert(QStringLiteral("checked"), true);
+        text("checkedBy", qs(a.review.checkedBy));
+        text("checkedAt", qs(a.review.checkedAt));
         text("created", qs(a.created));
         text("modified", qs(a.modified));
         item.insert(QStringLiteral("color"), QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0')));
@@ -164,6 +170,12 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
         if (!a.author.empty()) head << escaped(qs(a.author).simplified());
         const QDateTime when = QDateTime::fromString(qs(a.modified.empty() ? a.created : a.modified), Qt::ISODate);
         if (when.isValid()) head << when.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        if (!a.review.status.empty()) {
+            const QString status = QStringLiteral("status.") + qs(a.review.status);
+            const QString by = escaped(qs(a.review.statusBy).simplified());
+            head << escaped(info.kindNames.value(status, qs(a.review.status))) + (by.isEmpty() ? by : QStringLiteral(" (%1)").arg(by));
+        }
+        if (a.review.checked) head << escaped(info.kindNames.value(QStringLiteral("checked"), QStringLiteral("checked")));
         out += indent + QStringLiteral("- ") + head.join(QStringLiteral(", ")) + u'\n';
         const QString words = marked.value(qs(a.id)).trimmed();
         if (!words.isEmpty()) out += u'\n' + quoted(words, indent + QStringLiteral("  ")) + u'\n';

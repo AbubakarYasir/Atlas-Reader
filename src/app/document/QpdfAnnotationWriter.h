@@ -15,6 +15,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <map>
@@ -29,6 +30,9 @@ namespace atlas::app {
 struct PlannedAnnotation final {
     std::optional<std::uint32_t> before;              // its place in /Annots now; empty: new
     const annotations::Annotation* atlas{nullptr};    // what to write; null: stays as it is
+    const annotations::Annotation* reviewed{nullptr}; // a new hidden note with this comment's status or tick
+    bool tick{false};
+    [[nodiscard]] bool stays() const noexcept { return atlas == nullptr && reviewed == nullptr; }
 };
 
 struct AnnotationSavePlan final {
@@ -46,6 +50,7 @@ struct AnnotationSavePlan final {
 struct StandaloneAnnotations final {
     QJsonObject objects;
     std::vector<std::pair<QString, const annotations::Annotation*>> list; // reference, and what it was made from
+    QStringList reviews; // references of the hidden notes with a status or a tick
 };
 
 class QpdfAnnotationWriter final {

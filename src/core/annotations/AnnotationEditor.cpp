@@ -27,7 +27,9 @@ EditResult refuse(std::string reason) { return {false, std::move(reason), {}, {}
 std::string validate(const Annotation& annotation) {
     if (annotation.id.empty()) return "missingId";
     if (!bookmarks::isValidUtf8(annotation.contents) || !bookmarks::isValidUtf8(annotation.author)
-        || !bookmarks::isValidUtf8(annotation.subject)) return "invalidText";
+        || !bookmarks::isValidUtf8(annotation.subject) || !bookmarks::isValidUtf8(annotation.review.statusBy)
+        || !bookmarks::isValidUtf8(annotation.review.checkedBy)) return "invalidText";
+    if (!annotation.review.status.empty() && std::ranges::find(reviewStatuses, annotation.review.status) == reviewStatuses.end()) return "invalidStatus";
     if (annotation.contents.size() > AnnotationEditor::maxContentsBytes) return "tooLong";
     if (!annotation.replyTo.empty() && (annotation.kind != Kind::note || annotation.replyTo == annotation.id)) return "invalidReply";
     if (!validColor(annotation.opacity) || !std::isfinite(annotation.width) || annotation.width < 0.0f
@@ -270,7 +272,14 @@ void AnnotationEditor::change(const Annotation& current, Annotation changed) {
         pdfVersions_.insert_or_assign(current.id, current);
         if (changed.state == StorageState::embedded) changed.state = StorageState::localOverride;
     }
-    changed.modified = now();
+    // What a reviewer says of a comment has its own date; the comment is as old as it was.
+    const bool onlyReviewed = changed.review != current.review && [&] {
+        Annotation apart = changed;
+        apart.review = current.review;
+        apart.state = current.state;
+        return apart == current;
+    }();
+    if (!onlyReviewed) changed.modified = now();
     if (changed.state == StorageState::localOverride) {
         const auto pdfVersion = pdfVersions_.find(changed.id);
         if (pdfVersion != pdfVersions_.end() && matchesPdf(changed, pdfVersion->second)) {
@@ -442,7 +451,8 @@ EditResult AnnotationEditor::addStroke(std::string_view id, Stroke stroke) {
     return commit(std::move(entry));
 }
 
-EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy) {
+EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> annotations, double dx, double dy,
+                                       const std::vector<std::pair<std::string, Review>>& reviews) {
     if (!std::isfinite(dx) || !std::isfinite(dy)) return refuse("invalidGeometry");
     std::unordered_set<std::string_view> fresh;
     Rect together{};
@@ -473,6 +483,13 @@ EditResult AnnotationEditor::insertNew(EditKind kind, std::vector<Annotation> an
         entry.items.emplace_back(a.id, Snapshot{});
         put(std::move(a));
     }
+    for (const auto& [id, review] : reviews) {
+        const Annotation* a = find(id);
+        if (a == nullptr || a->state == StorageState::conflict) continue;
+        Annotation reviewed = *a;
+        reviewed.review = review;
+        if (validate(reviewed).empty()) edit(entry, *a, std::move(reviewed));
+    }
     return commit(std::move(entry));
 }
 
@@ -482,10 +499,10 @@ EditResult AnnotationEditor::paste(std::vector<Annotation> annotations, double d
     return insertNew(EditKind::paste, std::move(annotations), dx, dy);
 }
 
-EditResult AnnotationEditor::importAll(std::vector<Annotation> annotations) {
+EditResult AnnotationEditor::importAll(std::vector<Annotation> annotations, const std::vector<std::pair<std::string, Review>>& reviews) {
     if (gesture_) return refuse("busy");
-    if (annotations.empty()) return refuse("nothingSelected");
-    return insertNew(EditKind::importFile, std::move(annotations), 0, 0);
+    if (annotations.empty() && reviews.empty()) return refuse("nothingSelected");
+    return insertNew(EditKind::importFile, std::move(annotations), 0, 0, reviews);
 }
 
 EditResult AnnotationEditor::duplicate(std::span<const std::string> ids, std::span<const std::string> newIds, double dx,
@@ -727,19 +744,49 @@ EditResult AnnotationEditor::setMarkup(std::span<const std::string> ids, Kind ki
     return commit(std::move(entry));
 }
 
-EditResult AnnotationEditor::setLocked(std::span<const std::string> ids, bool locked) {
+EditResult AnnotationEditor::setBeside(std::span<const std::string> ids, const std::function<void(Annotation&)>& change) {
     std::vector<const Annotation*> selected;
     if (std::string reason = select(ids, false, selected); !reason.empty()) return refuse(std::move(reason));
     for (const Annotation* a : selected) {
         if (a->state == StorageState::conflict) return refuse("resolveFirst");
     }
     Entry entry{EditKind::style, {}};
-    for (const Annotation* a : selected) { // a stamp too: that is only a flag beside its look
+    for (const Annotation* a : selected) {
         Annotation changed = *a;
-        changed.locked = locked;
+        change(changed);
         edit(entry, *a, std::move(changed));
     }
     return commit(std::move(entry));
+}
+
+EditResult AnnotationEditor::setLocked(std::span<const std::string> ids, bool locked) {
+    return setBeside(ids, [locked](Annotation& a) { a.locked = locked; });
+}
+
+EditResult AnnotationEditor::setStatus(std::span<const std::string> ids, std::string_view status, const std::string& by) {
+    if (!status.empty() && std::ranges::find(reviewStatuses, status) == reviewStatuses.end()) return refuse("invalidStatus");
+    if (!bookmarks::isValidUtf8(by)) return refuse("invalidText");
+    return setBeside(ids, [&, at = now()](Annotation& a) {
+        if (a.review.status == status) return;
+        // Back to what the PDF says is no change to it.
+        const auto pdf = pdfVersions_.find(a.id);
+        const bool same = pdf != pdfVersions_.end() && pdf->second.review.status == status;
+        a.review.status = status;
+        a.review.statusBy = same ? pdf->second.review.statusBy : by;
+        a.review.statusAt = same ? pdf->second.review.statusAt : at;
+    });
+}
+
+EditResult AnnotationEditor::setChecked(std::span<const std::string> ids, bool checked, const std::string& by) {
+    if (!bookmarks::isValidUtf8(by)) return refuse("invalidText");
+    return setBeside(ids, [&, at = now()](Annotation& a) {
+        if (a.review.checked == checked) return;
+        const auto pdf = pdfVersions_.find(a.id);
+        const bool same = pdf != pdfVersions_.end() && pdf->second.review.checked == checked;
+        a.review.checked = checked;
+        a.review.checkedBy = same ? pdf->second.review.checkedBy : by;
+        a.review.checkedAt = same ? pdf->second.review.checkedAt : at;
+    });
 }
 
 EditResult AnnotationEditor::setStyle(std::span<const std::string> ids, const Style& style) {

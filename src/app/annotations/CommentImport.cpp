@@ -350,6 +350,9 @@ std::optional<Annotation> fromJson(const QJsonObject& item) {
     a.contents = text("contents");
     a.author = text("author");
     a.subject = text("subject");
+    a.review = {text("status"), text("statusBy"), time("statusAt"), item.value(key("checked")).toBool(), text("checkedBy"), time("checkedAt")};
+    // One a later Atlas knows is no reason to lose the comment.
+    if (std::ranges::find(annotations::reviewStatuses, a.review.status) == annotations::reviewStatuses.end()) a.review.status.clear();
     a.created = time("created");
     a.modified = time("modified");
     a.color = jsonColor(item.value(key("color")), a.color);
@@ -426,17 +429,18 @@ ImportedComments readObjects(const QJsonObject& made, const std::vector<PageFram
     for (const auto& entry : made.value(key("annots")).toArray()) {
         const QJsonObject dict = entry.isString() ? objects.value(key("obj:") + entry.toString()).toObject().value(key("value")).toObject() : entry.toObject();
         const QString subtype = dict.value(key("/Subtype")).toString();
-        if (subtype.isEmpty() || subtype == key("/Popup") || subtype == key("/Link") || subtype == key("/Widget") || dict.contains(key("/StateModel"))) continue;
+        if (subtype.isEmpty() || subtype == key("/Popup") || subtype == key("/Link") || subtype == key("/Widget")) continue;
         const QString ref = entry.isString() ? entry.toString() : QStringLiteral("%1 0 R").arg(next++);
         if (const QString name = dict.value(key("/NM")).toString(); !name.isEmpty()) refs.insert(name, ref);
         list.emplace_back(ref, dict);
     }
     int offered = 0;
     for (auto& [ref, dict] : list) {
-        ++offered;
+        const bool review = dict.contains(key("/StateModel")); // belongs to a comment
+        offered += review ? 0 : 1;
         const double page = dict.value(key("/Page")).toDouble(-1);
         if (page < 0 || page >= static_cast<double>(pages.size())) {
-            ++out.offPage;
+            out.offPage += review ? 0 : 1;
             continue;
         }
         // In these files a reply names its comment; in a PDF it points to it.
@@ -539,6 +543,8 @@ QJsonObject xfdfObjects(const QByteArray& bytes) {
             words("name", "/NM");
             words("title", "/T");
             words("subject", "/Subj");
+            words("statemodel", "/StateModel");
+            words("state", "/State");
             words("date", "/M");
             words("creationdate", "/CreationDate");
             words("inreplyto", "/IRT");

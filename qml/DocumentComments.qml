@@ -28,11 +28,12 @@ Item {
         service: annotationService
         author: preferences.identityName.trim() || preferences.systemUserName
         onRefused: (reason) => hub.warn(CommentTools.refusal(reason))
-        onImported: (error, added, already, leftOut, simplified) => {
+        onImported: (error, added, already, leftOut, simplified, reviewed) => {
             if (error.length > 0) return hub.warn(I18n.t("comments.importError." + error))
-            if (added === 0) return hub.say(I18n.t("comments.importedBefore"))
+            const statuses = reviewed > 0 ? "\n" + I18n.t("comments.importedStatus", reviewed) : ""
+            if (added === 0) return hub.say(I18n.t("comments.importedBefore") + statuses)
             const words = leftOut > 0 ? I18n.t("comments.importedSome", added, leftOut) : I18n.t("comments.imported", added)
-            hub.say(simplified > 0 ? words + "\n" + I18n.t("comments.importedPlain") : words)
+            hub.say((simplified > 0 ? words + "\n" + I18n.t("comments.importedPlain") : words) + statuses)
         }
         onAboutToSave: hub.overlay.finishWriting()
         onStepped: (page) => { if (hub.view.pageFrame(page).y >= hub.view.height || hub.view.pageFrame(page).height <= 0
@@ -206,6 +207,8 @@ Item {
         const name = String(file).toLowerCase()
         const names = {}
         for (const kind in CommentTools.kinds) names[kind] = I18n.t(CommentTools.kinds[kind].key)
+        for (const status of ["accepted", "rejected", "cancelled", "completed", "deferred", "future"]) names["status." + status] = I18n.t("comment.status." + status)
+        names["checked"] = I18n.t("comments.checked.yes")
         comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf" })[name.split(".").pop()] || "json", scope, {
             title: documentTitle, pageCount: view.pageCount, pageLabels: pageLabels, kindNames: names,
             pageHeading: I18n.t("comments.page", "%1"), withText: copyAllowed
@@ -342,6 +345,29 @@ Item {
             choice: true
             on: menu.info.locked === true
             onTriggered: annotations.lockSelected(!on)
+        }
+        AtlasMenuSeparator {}
+        AtlasMenu {
+            title: I18n.t("comment.setStatus")
+            applies: !menu.reply && menu.info.lockable === true
+            Repeater {
+                model: ["none", "accepted", "rejected", "cancelled", "completed", "deferred", "future"]
+                delegate: AtlasMenuItem {
+                    required property string modelData
+                    readonly property string status: modelData === "none" ? "" : modelData
+                    text: I18n.t("comment.status." + modelData)
+                    choice: true
+                    on: menu.info?.status === status
+                    onTriggered: annotations.setReviewStatus(status)
+                }
+            }
+        }
+        AtlasMenuItem {
+            applies: !menu.reply && menu.info.lockable === true
+            text: I18n.t("comment.check")
+            choice: true
+            on: menu.info.checked === true
+            onTriggered: annotations.checkSelected(!on)
         }
         AtlasMenuSeparator {}
         AtlasMenuItem {

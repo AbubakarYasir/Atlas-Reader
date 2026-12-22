@@ -11,6 +11,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -136,8 +137,7 @@ public:
             || subtype == QStringLiteral("/Popup")) {
             return std::nullopt;
         }
-        // Another program's review mark ("Accepted by ..."): kept in the PDF, not a comment.
-        if (dict.contains(QStringLiteral("/IRT")) && dict.contains(QStringLiteral("/StateModel"))) return std::nullopt;
+        if (isReviewMark(dict)) return std::nullopt; // no comment of its own
         Annotation a;
         a.page = page_;
         a.order = index;
@@ -201,6 +201,27 @@ public:
         }
         a.id.clear();
         return a;
+    }
+
+    // "Accepted" or a checkmark: a note nobody sees that answers the comment (ISO 32000-1, 12.5.6.3).
+    [[nodiscard]] static bool isReviewMark(const QJsonObject& dict) {
+        return dict.contains(QStringLiteral("/IRT")) && dict.contains(QStringLiteral("/StateModel"));
+    }
+    [[nodiscard]] std::optional<PdfReviewMark> reviewMark(const QJsonValue& entry) const {
+        const QJsonObject dict = objects_.resolve(entry).toObject();
+        const QJsonValue about = dict.value(QStringLiteral("/IRT"));
+        if (!isReviewMark(dict) || !isRef(about)) return std::nullopt;
+        const auto word = [&](const char* key) {
+            const QJsonValue found = value(dict, key);
+            const QString text = found.toString();
+            return (text.startsWith(u'/') ? text.mid(1) : textString(found)).toLower();
+        };
+        const QString model = word("/StateModel");
+        if (model != QStringLiteral("review") && model != QStringLiteral("marked")) return std::nullopt; // a program's own bookkeeping
+        std::string date = QpdfAnnotationReader::isoDate(textString(value(dict, "/M")));
+        if (date.empty()) date = QpdfAnnotationReader::isoDate(textString(value(dict, "/CreationDate")));
+        return PdfReviewMark{isRef(entry) ? utf8(entry.toString()) : std::string{}, utf8(about.toString()), model == QStringLiteral("marked"),
+                             utf8(word("/State")), utf8(textString(value(dict, "/T"))), std::move(date)};
     }
 
     // The keys of a look Atlas does not draw, with nothing left to look up; empty for any other.
@@ -463,6 +484,39 @@ private:
     PageFrame frame_;
 };
 
+// A later change of status answers the one before it: find the comment they are all about,
+// and give each comment the last status and the last tick.
+void settleReviews(PdfAnnotations& out) {
+    std::unordered_map<std::string, std::string> answers;
+    for (const PdfReviewMark& mark : out.reviewMarks) {
+        if (!mark.ref.empty()) answers.emplace(mark.ref, mark.comment);
+    }
+    std::unordered_map<std::string, std::array<const PdfReviewMark*, 2>> last;
+    for (PdfReviewMark& mark : out.reviewMarks) {
+        for (std::size_t steps = 0; steps <= answers.size(); ++steps) {
+            const auto next = answers.find(mark.comment);
+            if (next == answers.end()) break;
+            mark.comment = next->second;
+        }
+        const PdfReviewMark*& best = last[mark.comment][mark.tick ? 1 : 0];
+        if (best == nullptr || mark.date >= best->date) best = &mark;
+    }
+    for (Annotation& a : out.annotations) {
+        const auto found = last.find(a.pdfRef);
+        if (a.pdfRef.empty() || found == last.end()) continue;
+        if (const PdfReviewMark* status = found->second[0]) {
+            a.review.status = std::ranges::find(reviewStatuses, status->state) == reviewStatuses.end() ? std::string{} : status->state;
+            a.review.statusBy = status->by;
+            a.review.statusAt = status->date;
+        }
+        if (const PdfReviewMark* tick = found->second[1]) {
+            a.review.checked = tick->state == "marked";
+            a.review.checkedBy = tick->by;
+            a.review.checkedAt = tick->date;
+        }
+    }
+}
+
 } // namespace
 
 std::string QpdfAnnotationReader::isoDate(const QString& pdfDate) {
@@ -522,6 +576,7 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
         }
         const PageReader reader{objects, page, frame};
         for (qsizetype i = 0; i < entries.size(); ++i) {
+            if (auto mark = reader.reviewMark(entries.at(i))) out.reviewMarks.push_back(std::move(*mark));
             if (auto annotation = reader.read(entries.at(i), static_cast<std::uint32_t>(i))) {
                 if (const QJsonObject look = reader.unknownLook(entries.at(i)); !look.isEmpty() && !annotation->pdfRef.empty()) {
                     out.unknownLooks.emplace(annotation->pdfRef, look);
@@ -530,6 +585,7 @@ PdfAnnotations QpdfAnnotationReader::parse(const QJsonObject& root) {
             }
         }
     }
+    settleReviews(out);
     out.ok = true;
     return out;
 }

@@ -127,6 +127,8 @@ struct Book final {
         a.id = newId();
         a.author = "أبو بكر";
         a.subject = "مقدمة (1)";
+        a.review = {std::string{reviewStatuses[static_cast<std::size_t>(a.kind) % reviewStatuses.size()]}, "سعيد (1)", "2026-12-22T08:00:00Z",
+                    a.kind != Kind::ink, a.kind != Kind::ink ? "Sara" : "", a.kind != Kind::ink ? "2026-12-22T09:00:00Z" : ""};
         const std::string id = a.id;
         run(editor.add(std::move(a)));
         return id;
@@ -489,7 +491,8 @@ void checkEveryKind(const QString& source, const QString& password = {}) {
         const Annotation* now = book.editor.find(id);
         require(now != nullptr, name + ": a comment keeps its ID.");
         require(sameLook(was, *now), name + ": " + kindName(was.kind) + " comes back as it was.");
-        require(now->author == was.author && now->subject == was.subject && now->created == was.created, name + ": author, subject and date come back.");
+        require(now->author == was.author && now->subject == was.subject && now->created == was.created && now->review == was.review,
+                name + ": author, subject, date and status come back.");
         for (std::size_t i = 0; i < was.strokes.size(); ++i)
             require(now->strokes[i].pressure.size() == was.strokes[i].pressure.size(), name + ": the pen's pressure comes back.");
     }
@@ -573,6 +576,55 @@ void checkChanges() {
     require(emptied.ok, "Deleting everything is saved: " + emptied.reason.toStdString());
     require(book.read(book.pdf).annotations.empty(), "No comment is left in the PDF.");
     requireAllSaved(book, 0, "Deleted");
+}
+
+// A status alone: nothing of the comment is written, and what others said before stays in the file.
+void checkReviews() {
+    Book book{fixture("A020_annotations.pdf")};
+    const auto notes = [&book](const std::string& ref) {
+        std::vector<atlas::app::PdfReviewMark> found;
+        for (const auto& mark : book.read(book.pdf).reviewMarks) {
+            if (mark.comment == ref) found.push_back(mark);
+        }
+        return found;
+    };
+    std::vector<std::string> all;
+    std::map<std::string, Annotation> was;
+    for (const Annotation* a : book.editor.all()) {
+        if (a->pdfRef.empty() || a->hiddenInPdf) continue;
+        all.push_back(a->id);
+        was.emplace(a->id, *a);
+    }
+    const auto count = book.editor.all(true).size();
+    book.run(book.editor.setStatus(all, "accepted", "أبو بكر"));
+    book.run(book.editor.setChecked(all, true, "أبو بكر"));
+    auto saved = book.save();
+    require(saved.ok && saved.commentsAdded == 0, "Statuses are saved: " + saved.reason.toStdString());
+    requireAllSaved(book, count, "Statuses");
+    for (const auto& [id, before] : was) {
+        const Annotation& now = *book.editor.find(id);
+        require(now.review.status == "accepted" && now.review.checked && now.review.statusBy == "أبو بكر" && now.review.statusAt == "2026-12-22T08:15:30Z",
+                "Every kind keeps its status.");
+        require(now.modified == before.modified && now.kind == before.kind && now.editable == before.editable, "The comment is as it was.");
+    }
+    // Another person after the first, then the first again: the last word counts, all three stay.
+    const std::string ids[] = {all.front()};
+    for (const auto& [status, by] : {std::pair{"rejected", "سعيد"}, std::pair{"completed", "أبو بكر"}, std::pair{"", "سعيد"}}) {
+        book.run(book.editor.setStatus(ids, status, by));
+        saved = book.save();
+        require(saved.ok, "A later status is saved: " + saved.reason.toStdString());
+        requireAllSaved(book, count, "Later status");
+        require(book.editor.find(ids[0])->review.status == status, std::string{"The last one counts: "} + status);
+    }
+    require(notes(book.editor.find(ids[0])->pdfRef).size() == 5, "Four statuses and a tick are in the file.");
+    // Deleted with its comment.
+    book.unlockAll();
+    const auto gone = 1 + book.editor.repliesTo(ids[0]).size();
+    book.run(book.editor.remove(ids));
+    require(book.save().ok, "A reviewed comment can be deleted.");
+    requireAllSaved(book, count - gone, "Deleted with its statuses");
+    const auto left = book.read(book.pdf);
+    require(left.reviewMarks.size() == 2 * (all.size() - gone), "And what was said of it goes too: " + std::to_string(left.reviewMarks.size()));
 }
 
 void checkFailures() {
@@ -1033,6 +1085,7 @@ int main(int argc, char** argv) {
         checkOldCodePageName();
         checkOldCipher();
         checkChanges();
+        checkReviews();
         checkFailures();
         checkSharedComment();
         checkOtherKind();

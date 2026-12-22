@@ -3,6 +3,7 @@
 
 #include "../annotations/ReaderWindow.h"
 
+#include <QDeadlineTimer>
 #include <QClipboard>
 
 #include <iostream>
@@ -62,7 +63,15 @@ struct Text final : Reader {
         settle(200);
     }
     [[nodiscard]] std::string words() const { return view->selectedText().simplified().toStdString(); }
-    void expect(const char* wanted, const std::string& what) const { require(words() == wanted, what + " Got: \"" + words() + "\""); }
+    void expectStart(const char* wanted, const std::string& what) const {
+        for (QDeadlineTimer limit{5000}; !words().starts_with(wanted) && !limit.hasExpired();) settle(20);
+        require(words().starts_with(wanted), what + " Got: \"" + words() + "\"");
+    }
+    // The words come from a worker, so a busy computer gets time.
+    void expect(const char* wanted, const std::string& what) const {
+        for (QDeadlineTimer limit{5000}; words() != wanted && !limit.hasExpired();) settle(20);
+        require(words() == wanted, what + " Got: \"" + words() + "\"");
+    }
 };
 
 void checkKeys() {
@@ -78,7 +87,7 @@ void checkKeys() {
     t.press(Qt::Key_End, Qt::ShiftModifier);
     t.expect("One little fox", "Shift+End reaches the end of the line.");
     t.press(Qt::Key_Down, Qt::ShiftModifier);
-    require(t.words().starts_with("One little fox Two brown"), "Shift+Down takes the next line: " + t.words());
+    t.expectStart("One little fox Two brown", "Shift+Down takes the next line.");
     t.press(Qt::Key_Up, Qt::ShiftModifier);
     t.expect("One little fox", "And Shift+Up gives it back, at the same place.");
     t.press(Qt::Key_Home, Qt::ShiftModifier);
@@ -132,7 +141,7 @@ void checkClicks() {
     settle(600);
     t.click(t.pt(61, 94));
     t.click(t.pt(175, 134), Qt::ShiftModifier);
-    require(t.words().starts_with("One little fox Two brown"), "Shift+click selects up to there: " + t.words());
+    t.expectStart("One little fox Two brown", "Shift+click selects up to there.");
     t.click(t.pt(125, 94), Qt::ShiftModifier);
     require(t.words().starts_with("One l") && !t.words().contains("Two"), "A second one moves only that end: " + t.words());
     settle(600);

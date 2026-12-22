@@ -10,8 +10,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QUrl>
+#include <QXmlStreamReader>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -304,6 +309,118 @@ ImportResult importJson(const QByteArray& bytes) {
     };
     walk(root.value(QStringLiteral("bookmarks")).toArray(), 0);
     if (bad) return fail(why);
+    result.ok = true;
+    return result;
+}
+
+namespace {
+
+// Where an ITEM leads, as a location envelope; empty when it leads nowhere Atlas knows.
+std::string foxitPlace(const QXmlStreamAttributes& item, const std::vector<annotations::PageFrame>& frames) {
+    const QUrl address{item.value(QLatin1String("ACTION")).toString().trimmed(), QUrl::StrictMode};
+    if (address.isValid() && (address.scheme() == QLatin1String("https") || address.scheme() == QLatin1String("http") || address.scheme() == QLatin1String("mailto")))
+        return bookmarks::encodeUri(utf8(address.toString(QUrl::FullyEncoded)));
+    bool numbered = false;
+    const int page = item.value(QLatin1String("PAGE")).toInt(&numbered);
+    if (!numbered || page < 1 || page > static_cast<int>(frames.size())) return {};
+    const annotations::PageFrame& frame = frames[static_cast<std::size_t>(page - 1)];
+
+    std::map<QString, double> sides; // "Left=60.000000;Top=755.840027"
+    for (const QString& part : item.value(QLatin1String("VIEWRECT")).toString().split(QLatin1Char(';'))) {
+        bool number = false;
+        const double value = part.section(QLatin1Char('='), 1).toDouble(&number);
+        if (number && std::isfinite(value)) sides[part.section(QLatin1Char('='), 0, 0).trimmed().toLower()] = value;
+    }
+    const auto side = [&sides](const char* name, double otherwise) {
+        const auto found = sides.find(QLatin1String(name));
+        return found == sides.end() ? otherwise : found->second;
+    };
+    const bool hasLeft = sides.contains(QStringLiteral("left"));
+    const bool hasTop = sides.contains(QStringLiteral("top"));
+    const auto corner = frame.fromPdf(annotations::PdfPoint{side("left", frame.box.x0), side("top", frame.box.y1)});
+    const auto inside = [](double value) { return std::clamp(value, 0.0, 1.0); };
+    // On a page lying on its side the left of the PDF is the top of what is shown.
+    const bool turned = frame.rotate % 180 != 0;
+
+    using Kind = bookmarks::DestinationKind;
+    bookmarks::LocationEnvelope envelope;
+    bookmarks::PdfDestination& to = envelope.pdf;
+    to.pageIndex = static_cast<std::uint32_t>(page - 1);
+    const QString kind = item.value(QLatin1String("FITETYPE")).toString().toLower();
+    if (kind == QLatin1String("fith") || kind == QLatin1String("fitbh")) to.kind = kind == QLatin1String("fith") ? Kind::fitH : Kind::fitBH;
+    else if (kind == QLatin1String("fitv") || kind == QLatin1String("fitbv")) to.kind = kind == QLatin1String("fitv") ? Kind::fitV : Kind::fitBV;
+    else if (kind == QLatin1String("fit") || kind == QLatin1String("fitb")) to.kind = kind == QLatin1String("fit") ? Kind::fit : Kind::fitB;
+    else if (kind == QLatin1String("fitr") && sides.size() == 4) {
+        const auto box = frame.fromPdf(annotations::PdfRect{std::min(side("left", 0), side("right", 0)), std::min(side("top", 0), side("bottom", 0)),
+                                                            std::max(side("left", 0), side("right", 0)), std::max(side("top", 0), side("bottom", 0))});
+        to.kind = Kind::fitR;
+        to.left = inside(box.left);
+        to.top = inside(box.top);
+        to.right = inside(box.right);
+        to.bottom = inside(box.bottom);
+    }
+    if (to.kind == Kind::xyz) {
+        if (turned ? hasTop : hasLeft) to.left = inside(corner.x);
+        if (turned ? hasLeft : hasTop) to.top = inside(corner.y);
+        bool zoomed = false;
+        const double zoom = item.value(QLatin1String("ZOOM")).toDouble(&zoomed);
+        if (zoomed && zoom > 0) to.zoom = zoom;
+    } else if (to.kind == Kind::fitH || to.kind == Kind::fitBH) to.top = inside(corner.y);
+    else if (to.kind == Kind::fitV || to.kind == Kind::fitBV) to.left = inside(corner.x);
+    if (!bookmarks::validate(to).empty()) {
+        const auto pageIndex = to.pageIndex;
+        to = {};
+        to.pageIndex = pageIndex;
+        to.kind = Kind::fit;
+    }
+    return bookmarks::encodeLocation(envelope);
+}
+
+} // namespace
+
+bool isFoxitBookmarks(const QByteArray& start) {
+    QXmlStreamReader xml{start};
+    return xml.readNextStartElement() && xml.name() == QLatin1String("BOOKMARKS");
+}
+
+ImportResult importFoxit(const QByteArray& bytes, const std::vector<annotations::PageFrame>& frames) {
+    ImportResult result;
+    const auto fail = [&result](const char* error) {
+        result.error = QString::fromLatin1(error);
+        result.items.clear();
+        return result;
+    };
+    if (bytes.size() > kMaxImportBytes) return fail("tooLarge");
+    QXmlStreamReader xml{bytes};
+    std::uint32_t level = 0; // of the next ITEM
+    while (!xml.atEnd()) {
+        const auto token = xml.readNext();
+        if (token == QXmlStreamReader::DTD) return fail("badItem"); // Foxit writes none
+        if (xml.name() != QLatin1String("ITEM")) continue;
+        if (token == QXmlStreamReader::EndElement) --level;
+        if (token != QXmlStreamReader::StartElement) continue;
+        if (level >= bookmarks::OverlayLimits::maxDepth) return fail("tooDeep");
+        if (result.items.size() >= bookmarks::OverlayLimits::maxNodesPerDocument) return fail("tooMany");
+        const QXmlStreamAttributes item = xml.attributes();
+        ImportedBookmark imported;
+        imported.level = level++;
+        imported.title = utf8(item.value(QLatin1String("NAME")).toString());
+        imported.location = foxitPlace(item, frames);
+        const QStringList color = item.value(QLatin1String("COLOR")).toString().split(QLatin1Char(','));
+        if (color.size() == 3)
+            for (const QString& part : color) imported.look.color = (imported.look.color << 8U) | static_cast<std::uint32_t>(std::clamp(part.toInt(), 0, 255));
+        const QStringList style = item.value(QLatin1String("STYLE")).toString().split(QLatin1Char(','));
+        imported.look.bold = style.contains(QLatin1String("bold"));
+        imported.look.italic = style.contains(QLatin1String("italic"));
+        BookmarkNode probe; // the overlay's own field rules
+        probe.id = "probe";
+        probe.documentId = "probe";
+        probe.title = imported.title;
+        probe.location = imported.location;
+        if (!bookmarks::validateNode(probe).empty()) return fail("badItem");
+        result.items.push_back(std::move(imported));
+    }
+    if (xml.hasError()) return fail("badItem");
     result.ok = true;
     return result;
 }

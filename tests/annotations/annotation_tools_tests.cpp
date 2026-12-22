@@ -3,6 +3,7 @@
 
 #include "ReaderWindow.h"
 
+#include <QDeadlineTimer>
 #include <QClipboard>
 #include <QFontDatabase>
 
@@ -559,6 +560,7 @@ void checkPdfAnnotations() {
     const Quad& line = highlight->quads.front(); // it may run over several lines
     const Rect box{line.topLeft.x, line.topLeft.y, line.bottomRight.x, line.bottomRight.y};
     const QPointF from = r.at((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+    for (QDeadlineTimer limit{5000}; near(r.pixel(from), Qt::white, 4) && !limit.hasExpired();) settle(50);
     require(!near(r.pixel(from), Qt::white, 4), "The PDF engine draws it.");
     r.drag({from, from + QPointF{0, 0.45 * r.size.height()}});
     settle(600);

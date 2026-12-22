@@ -667,7 +667,7 @@ Rectangle {
                             font.pixelSize: panel.titleSize(row.title)
                             // The Arabic and Urdu fonts have no italic face, and asking for a
                             // face a font lacks makes Qt read every installed font on Windows.
-                            font.italic: (row.italic || row.storage === "locally_hidden") && font.family === I18n.systemFamily
+                            font.italic: (row.italic || row.storage === "locally_hidden") && I18n.listFamily(row.title) === I18n.systemFamily
                             font.weight: row.bold ? Font.DemiBold : Font.Normal
                             color: row.storage === "locally_hidden" ? Theme.muted
                                  : row.titleColor.length > 0 ? Theme.readable(Qt.color(row.titleColor), Theme.panel) : Theme.ink

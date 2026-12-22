@@ -119,7 +119,7 @@ Implemented; the file format, versions, refusals and import modes are specified 
 - **Markdown** (readable hierarchy with page references) and **CSV** (UTF-8, documented columns, full breadcrumb, page and storage state) are convenience formats, never called lossless.
 - **Scope:** all, a subtree, or local-only/pending changes. **Import modes** (after a preview): append at the end, append under the selection, merge (skip bookmarks already here), explicit replace. Imports are always Atlas's own (local-only) until the reader saves, even for a writable PDF; one Undo step.
 - **Comments** ([format](formats/atlas-comments.md)): exported as Atlas JSON, FDF, XFDF or Markdown, and imported from Atlas JSON, FDF, XFDF or another PDF. An import runs in the background, refuses a damaged file whole, runs nothing the file contains, adds only to the open book as Atlas's own work, and is one Undo step. The other PDF is only read.
-- Foxit XML only after real round-trip fixtures prove hierarchy, order, destinations and Unicode.
+- **Foxit bookmarks file** (`.xml`), import only: tree, order, titles, colour, bold and italic, page, point and zoom. It was read from a file that Foxit PDF Editor 2026.1.1 wrote. A page the book does not have becomes a heading; web and mail addresses come in, other actions do not; a file with a DTD or a broken end is refused whole.
 
 Import reading, parsing, preview construction, merge preparation, serialization and
 file writes run on the bookmark worker. The interface holds an isolated editor

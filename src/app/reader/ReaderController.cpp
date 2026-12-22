@@ -321,7 +321,7 @@ void ReaderController::sortDropped(const QList<QUrl>& files) {
             else if (!info.isFile()) ++sorted.others;
             else if (name.endsWith(QStringLiteral(".fdf")) || name.endsWith(QStringLiteral(".xfdf"))
                 || name.endsWith(QStringLiteral(".atlas-comments.json"))) sorted.comments.append(path);
-            else if (name.endsWith(QStringLiteral(".atlas-bookmarks.json"))) sorted.bookmarks.append(path);
+            else if (name.endsWith(QStringLiteral(".atlas-bookmarks.json")) || name.endsWith(QStringLiteral(".xml"))) sorted.bookmarks.append(path);
             else {
                 // A PDF is one by what it holds, whatever it is called.
                 QFile content{path};

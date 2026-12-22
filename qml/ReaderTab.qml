@@ -420,7 +420,9 @@ Rectangle {
         id: importFile
         title: I18n.t("exchange.importTitle")
         fileMode: FileDialog.OpenFile
-        nameFilters: [I18n.t("exchange.filterJson") + " (*.atlas-bookmarks.json *.json)"]
+        nameFilters: [I18n.t("exchange.filterAll") + " (*.atlas-bookmarks.json *.json *.xml)",
+                      I18n.t("exchange.filterJson") + " (*.atlas-bookmarks.json *.json)",
+                      I18n.t("exchange.filterFoxit") + " (*.xml)"]
         onAccepted: tab.previewImport(selectedFile)
     }
     function previewImport(file) { bookmarkModel.readImportAsync(file) }

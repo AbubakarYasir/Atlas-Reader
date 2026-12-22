@@ -13,6 +13,7 @@
 //
 // Pure functions over overlay nodes; files are written and read by the caller.
 
+#include "core/annotations/PageGeometry.h"
 #include "core/bookmarks/BookmarkEditor.h"
 
 #include <QByteArray>
@@ -50,7 +51,7 @@ struct ImportedBookmark final {
 
 struct ImportResult final {
     bool ok{false};
-    // notJson, wrongFormat, newerVersion, badVersion, tooLarge, tooMany,
+    // notBookmarks, notJson, wrongFormat, newerVersion, badVersion, tooLarge, tooMany,
     // tooDeep, badItem: the file is refused whole.
     QString error;
     QString schemaVersion;
@@ -94,5 +95,9 @@ exportSelection(const std::vector<const bookmarks::BookmarkNode*>& inOrder, Expo
                                   const QString& target, const std::atomic_bool* cancelled = nullptr);
 
 [[nodiscard]] ImportResult importJson(const QByteArray& bytes);
+// The bookmarks file (XML) that Foxit PDF Editor exports. Its places are points in the PDF, so
+// they need the pages of the book (`frames`); a page the book does not have gives a heading.
+[[nodiscard]] bool isFoxitBookmarks(const QByteArray& start);
+[[nodiscard]] ImportResult importFoxit(const QByteArray& bytes, const std::vector<annotations::PageFrame>& frames);
 
 } // namespace atlas::app

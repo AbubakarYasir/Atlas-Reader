@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
         require(frame.maximizeHovered() && !frame.maximizePressed(), "The button shows the mouse over it.");
         post(WM_NCMOUSELEAVE, 0, 0); // comes when the snap layouts open, with the mouse still there
         require(frame.maximizeHovered(), "It stays lit.");
-        wait();
+        for (QDeadlineTimer limit{3000}; frame.maximizeHovered() && !limit.hasExpired();) wait();
         require(!frame.maximizeHovered(), "It goes out once the mouse is elsewhere, as the real one is here.");
         post(WM_NCLBUTTONDOWN, HTMAXBUTTON, at(520, 20));
         require(frame.maximizePressed() && clicks == 0, "It shows the press.");

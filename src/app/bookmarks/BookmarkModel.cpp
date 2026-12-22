@@ -1,5 +1,7 @@
 #include "app/bookmarks/BookmarkModel.h"
 
+#include "app/document/QpdfAnnotationReader.h"
+#include "app/document/DocumentCapabilityCheck.h"
 #include "app/reader/PdfLinks.h"
 #include "app/reader/SearchSnippet.h"
 #include "core/bookmarks/OutlineSavePlan.h"
@@ -331,7 +333,7 @@ void BookmarkModel::readImportAsync(const QUrl& source) {
     const QPointer<BookmarkModel> self{this};
     emit statusChanged();
     emit historyChanged();
-    service_->exchangeWork([self, token, request, source, bookName] {
+    service_->exchangeWork([self, token, request, source, bookName, book = path_, password = service_->passwordFor(path_)] {
         ImportResult result;
         QFile file{source.isLocalFile() ? source.toLocalFile() : source.toString()};
         if (token->load()) return;
@@ -341,7 +343,12 @@ void BookmarkModel::readImportAsync(const QUrl& source) {
             // Bound the read even if another process grows the file after size().
             const auto bytes = file.read(kMaxImportBytes + 1);
             if (file.error() != QFileDevice::NoError) result.error = QStringLiteral("unreadable");
-            else if (!token->load()) result = importJson(bytes);
+            else if (token->load()) return;
+            else if (isFoxitBookmarks(bytes)) {
+                const PdfAnnotations pdf = QpdfAnnotationReader::read(QpdfInspector::locate(), book, password);
+                if (pdf.frames.empty()) result.error = QStringLiteral("pdfUnread");
+                else result = importFoxit(bytes, pdf.frames);
+            } else result = importJson(bytes);
         }
         if (token->load()) return;
         QVariantMap info{{QStringLiteral("ok"), result.ok}, {QStringLiteral("error"), result.error}};

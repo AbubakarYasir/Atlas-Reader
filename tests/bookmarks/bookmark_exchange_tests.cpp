@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -435,8 +436,59 @@ void checkFuzz() {
 
 } // namespace
 
+// The XML that Foxit PDF Editor 2026.1.1 wrote, with other titles, and what a person might have in one.
+void checkFoxit() {
+    using atlas::annotations::PageFrame;
+    const std::vector<PageFrame> frames{{{0, 0, 600, 800}, 0}, {{10, 20, 610, 820}, 0}, {{0, 0, 600, 800}, 90}};
+    const auto item = [](const char* more, const char* inner = "") {
+        return QByteArray{"<ITEM NAME=\"باب ١ &amp; more\" "} + more + "\n>" + inner + "</ITEM\n>";
+    };
+    const auto file = [](const QByteArray& items) { return QByteArray{"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<BOOKMARKS\n>"} + items + "</BOOKMARKS\n>"; };
+    const auto placeOf = [&](const char* more) {
+        const auto read = importFoxit(file(item(more)), frames);
+        require(read.ok && read.items.size() == 1, "one bookmark");
+        return atlas::bookmarks::placeOf(read.items.front().location);
+    };
+    const auto near = [](const std::optional<double>& value, double wanted) { return value && std::abs(*value - wanted) < 1e-6; };
+
+    const auto tree = importFoxit(file(item(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000" COLOR="255,0,16" STYLE="bold,notitalic" ACTION="" Open="true" INDENT="0")",
+                                            R"(<ITEM NAME="two" PAGE="2" FITETYPE="Fit" COLOR="0,0,0" STYLE="notbold,italic" INDENT="1"/><ITEM NAME="three" PAGE="2" INDENT="1"/>)")
+                                       + item(R"(PAGE="9")")), frames);
+    require(tree.ok && tree.items.size() == 4 && tree.items[0].title == "باب ١ & more", "titles");
+    require(tree.items[0].level == 0 && tree.items[1].level == 1 && tree.items[2].level == 1 && tree.items[3].level == 0, "the tree");
+    require(tree.items[0].look == TitleLook{0xFF0010, true, false} && tree.items[1].look == TitleLook{0, false, true}, "colour and style");
+    require(tree.items[3].location.empty(), "a page this book does not have gives a heading");
+
+    auto place = placeOf(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000")");
+    require(place && place->pageIndex == 0 && near(place->left, 0.1) && near(place->top, 0.25) && !place->zoom, "the point, and the zoom the reader has");
+    place = placeOf(R"(PAGE="2" FITETYPE="XYZ" ZOOM="1.5" VIEWRECT="Left=70;Top=620")");
+    require(place && place->pageIndex == 1 && near(place->left, 0.1) && near(place->top, 0.25) && near(place->zoom, 1.5), "a page whose box does not begin at 0");
+    place = placeOf(R"(PAGE="3" FITETYPE="XYZ" VIEWRECT="Left=60;Top=600")");
+    require(place && near(place->left, 0.75) && near(place->top, 0.1), "a page that is shown turned");
+    place = placeOf(R"(PAGE="1" FITETYPE="FitH" VIEWRECT="Top=600")");
+    require(place && place->kind == DestinationKind::fitH && near(place->top, 0.25), "fit width at a height");
+    place = placeOf(R"(PAGE="1" FITETYPE="FitR" VIEWRECT="Left=60;Bottom=200;Right=300;Top=600")");
+    require(place && place->kind == DestinationKind::fitR && near(place->right, 0.5) && near(place->bottom, 0.75), "a rectangle");
+    place = placeOf(R"(PAGE="1" FITETYPE="Fit")");
+    require(place && place->kind == DestinationKind::fit, "a whole page");
+    place = placeOf(R"(PAGE="1" FITETYPE="XYZ" ZOOM="nan" VIEWRECT="Left=inf;Top=x")");
+    require(place && place->pageIndex == 0 && !place->zoom, "numbers that are none");
+    require(!placeOf(R"(PAGE="1" ACTION="javascript:app.beep")")->zoom, "no script comes in");
+    const auto web = importFoxit(file(item(R"(ACTION="https://example.org/a")")), frames);
+    require(web.ok && atlas::bookmarks::uriOf(web.items.front().location) == "https://example.org/a", "a web address");
+
+    require(atlas::app::isFoxitBookmarks(file("")) && !atlas::app::isFoxitBookmarks("{\"format\":1}") && !atlas::app::isFoxitBookmarks("<html/>"), "recognised");
+    require(!importFoxit(file(item(R"(PAGE="1")")).chopped(20), frames).ok, "cut off: refused whole");
+    require(!importFoxit("<!DOCTYPE x [<!ENTITY a \"b\">]>" + file(item(R"(PAGE="1")")).mid(39), frames).ok, "no entities");
+    QByteArray deep;
+    for (int i = 0; i < 60; ++i) deep += "<ITEM NAME=\"x\">";
+    for (int i = 0; i < 60; ++i) deep += "</ITEM>";
+    require(importFoxit(file(deep), frames).error == QStringLiteral("tooDeep"), "too deep");
+}
+
 int main() {
     try {
+        checkFoxit();
         checkRoundTrip();
         checkLooks();
         checkScopes();

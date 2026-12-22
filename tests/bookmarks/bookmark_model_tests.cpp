@@ -271,6 +271,9 @@ void checkEditing() {
                 listed[0].toMap().value(QStringLiteral("page")).toInt() == 1,
             "Search finds bookmarks.");
     require(model.searchBookmarks(QStringLiteral("فصل"), 2).isEmpty(), "Whole words only.");
+    const auto chapters = model.chapters();
+    require(!chapters.isEmpty() && chapters.front().toMap().value(QStringLiteral("title")).toString() == QStringLiteral("الباب الأول"),
+            "The bookmarks at the top are the chapters.");
 
     // Refusals are reported, not silent.
     refusals.reasons.clear();

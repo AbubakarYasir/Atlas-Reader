@@ -178,6 +178,9 @@ public:
     // The reading position: page (zero-based) and fraction down that page.
     Q_INVOKABLE void setPosition(int page, qreal fy);
     // N5.3 Command Center: matching bookmarks of this book, reading order,
+    // {page, title} of the chapters, for headings in exports: the bookmarks at the top, or under
+    // a single one at the top that only names the book.
+    Q_INVOKABLE QVariantList chapters() const;
     // [{nodeId, title, breadcrumb, page, fx, fy}], at most `limit`, hidden excluded.
     // Those with `text` in the title, the notes or a tag, in the book's order: for the Search panel's
     // list (findInText), with source "bookmark" and what findBookmarks says of its place.

@@ -84,6 +84,16 @@ Rectangle {
         else if (action === "notes") overlay.openAllNotes(hub.annotations.idsWithText())
         else if (action === "menu") hub.openMenu(first, view, 200, 60)
         else if (action === "filter") commentsPanel.openFilter()
+        else if (action === "styles") {
+            view.tool = ReaderViewport.RectangleTool
+            preferences.rightPanel = "format"
+            for (const look of [{ color: "#ff0000", width: 3 }, { color: "#0000ff", fill: "#ffed00", width: 1.5 }, { color: "#33cc00", dash: "4 4", width: 3 }]) preferences.saveStyle("rectangle", look)
+        }
+        else if (action === "color-names" || action === "name-color") {
+            preferences.colorNames = { "#ffcc00": "proof", "#ff0000": "دوبارہ دیکھیں" }
+            commentsPanel.sortBy(CommentsModel.ByColor)
+            if (action === "name-color") commentsPanel.nameColor("#0000ff")
+        }
         else if (action === "review" || action === "review-filter") {
             const all = hub.annotations.idsWithText()
             const set = (ids, status, ticked) => { hub.annotations.choose(ids); if (status) hub.annotations.setReviewStatus(status); if (ticked) hub.annotations.checkSelected(true) }
@@ -1178,6 +1188,7 @@ Rectangle {
                 view: view
                 annotations: hub.annotations
                 onCloseRequested: tab.closeSearch()
+                onSavedStyleChosen: (index) => hub.useSavedStyle(index)
             }
         }
 

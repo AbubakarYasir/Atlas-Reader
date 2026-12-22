@@ -43,6 +43,7 @@ Item {
         { id: "importComments", key: "comments.import", keys: "", icon: "arrow_import", doc: true },
         { id: "exportComments", key: "comments.export", keys: "Ctrl+L", icon: "arrow_export", doc: true },
         { id: "exportHighlights", key: "comments.exportHighlights", keys: "Ctrl+I", icon: "arrow_export", doc: true },
+        { id: "summarizeComments", key: "comments.summarize", keys: "", icon: "text_bullet_list", doc: true },
         { id: "previousComment", key: "comments.previous", keys: "", icon: "chevron_up", doc: true },
         { id: "nextComment", key: "comments.next", keys: "", icon: "chevron_down", doc: true },
         { id: "showComments", key: "comments.showAll", keys: "Ctrl+8", icon: "comment_multiple", doc: true },

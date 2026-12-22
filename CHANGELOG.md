@@ -118,6 +118,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - The panel lists comments in reading order, right to left on Arabic and Urdu pages.
 - Select words and highlight them in one of five colors with one click, or highlight and write a note in one step.
 - Properties shows who wrote a comment, its subject and dates, and changes them for one comment or several.
+- Summarize Comments makes a PDF to read or print: the chapters of the book, the page, the marked words and your notes, in reading order. Comments can also be exported as a CSV table for a spreadsheet.
+- Give a color a name of your own, such as "proof" or "to check" (Preferences → Commenting, or F2 on a color in the Comments panel). The panel, the filter and exported files use it.
+- Keep the looks you use most: up to nine for each tool under My Styles in the Format panel, with Shift+1 to Shift+9.
 - Give a comment a status (Accepted, Rejected, Cancelled, Completed, Deferred, Future) or a checkmark, one or several at once. Atlas shows the ones Foxit and Acrobat set, and they see yours. Sort and filter by both. Importing a colleague's file brings their status to comments you already have.
 - Ctrl+V puts copied words on the page as text. Copied comments give their words to other programs.
 - By a setting, the note of a new highlight, underline or strikeout has the marked words in it.

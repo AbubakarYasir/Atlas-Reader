@@ -3,19 +3,26 @@
 #include "app/annotations/AnnotationDocument.h"
 #include "app/annotations/CommentExport.h"
 #include "app/annotations/CommentImport.h"
+#include "app/annotations/CommentSummary.h"
 #include "app/annotations/CommentsModel.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/history/DocumentHistory.h"
 #include "app/index/SqliteLibraryIndex.h"
 
 #include <QGuiApplication>
+#include <QBuffer>
 #include <QDeadlineTimer>
+#include <QRegularExpression>
 #include <QEventLoop>
 #include <QFile>
+#include <QFontDatabase>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QXmlStreamReader>
 #include <QJsonObject>
+#include <QElapsedTimer>
+#include <QPdfDocument>
+#include <QPdfSelection>
 #include <QTemporaryDir>
 #include <QUrl>
 
@@ -67,14 +74,16 @@ QString idWith(const CommentsModel& model, const QString& contents) {
 }
 
 // Exports through the model and gives back the file, or the error.
-QByteArray exported(CommentsModel& model, const QString& file, const QString& format, const QString& scope, QString& error) {
+QByteArray exported(CommentsModel& model, const QString& file, const QString& format, const QString& scope, QString& error,
+                    const QVariantMap& more = {}) {
     bool done = false;
     const auto link = QObject::connect(&model, &CommentsModel::exportFinished, [&](const QString& why, const QUrl&, int) {
         error = why;
         done = true;
     });
-    model.exportTo(QUrl::fromLocalFile(file), format, scope, {{QStringLiteral("title"), QStringLiteral("My *book*")},
-        {QStringLiteral("pageCount"), 3}, {QStringLiteral("pageHeading"), QStringLiteral("Page %1")}});
+    QVariantMap info{{QStringLiteral("title"), QStringLiteral("My *book*")}, {QStringLiteral("pageCount"), 3}, {QStringLiteral("pageHeading"), QStringLiteral("Page %1")}};
+    info.insert(more);
+    model.exportTo(QUrl::fromLocalFile(file), format, scope, info);
     waitFor([&] { return done; }, "the export");
     QObject::disconnect(link);
     QFile result{file};
@@ -110,6 +119,58 @@ QString written(const QString& path, const QByteArray& bytes) {
     QFile file{path};
     require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "Writing a test file.");
     return path;
+}
+
+// Optional: ATLAS_KEEP_PICTURES names a folder where what was made can be looked at.
+void keepForLooking(const QString& name, const QByteArray& bytes) {
+    const QString folder = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+    if (!folder.isEmpty()) static_cast<void>(written(folder + u'/' + name, bytes));
+}
+
+// A spreadsheet must not run what a stranger wrote, and a long list is made in good time.
+void checkLongSummary() {
+    std::vector<Annotation> many;
+    QHash<QString, QString> words;
+    for (int i = 0; i < 3000; ++i) {
+        Annotation a;
+        a.id = "c" + std::to_string(i);
+        a.kind = i % 3 == 0 ? Kind::note : Kind::highlight;
+        a.page = static_cast<std::uint32_t>(i / 6);
+        a.contents = i == 0 ? "=HYPERLINK(\"x\")" : i % 2 == 0 ? "ملاحظة طويلة على هذا الموضع من الكتاب" : "A note that is long enough to take more than one line of the summary when it is printed on paper.";
+        a.author = "أحمد";
+        a.created = "2026-12-22T08:00:00Z";
+        if (a.kind == Kind::highlight) words.insert(QString::fromStdString(a.id), QStringLiteral("إنما الأعمال بالنيات وإنما لكل امرئ ما نوى"));
+        many.push_back(std::move(a));
+    }
+    atlas::app::CommentExportInfo info;
+    info.fileName = QStringLiteral("book.pdf");
+    info.pageHeading = QStringLiteral("Page %1");
+    info.names = {{QStringLiteral("summary"), QStringLiteral("%1")}, {QStringLiteral("count"), QStringLiteral("%1")}};
+    require(atlas::app::commentsToCsv(many, words, info).contains("\"'=HYPERLINK(\"\"x\"\")\""), "A formula stays text.");
+    QElapsedTimer clock;
+    clock.start();
+    QByteArray pdf = atlas::app::commentsToSummary(many, words, info);
+    std::cout << "summary of 3000 comments: " << clock.elapsed() << " ms, " << pdf.size() / 1024 << " KB\n";
+    keepForLooking(QStringLiteral("long-summary.pdf"), pdf);
+    QBuffer buffer{&pdf};
+    buffer.open(QIODevice::ReadOnly);
+    QPdfDocument made;
+    made.load(&buffer);
+    require(made.pageCount() > 20, "Many pages.");
+    // No page ends with a heading: a comment stands under the last one.
+    for (int page = 0; page < made.pageCount(); page += 7) {
+        const QString text = made.getAllText(page).text();
+        const auto lowest = [&](const char* words) {
+            double y = 0;
+            auto found = QRegularExpression{QString::fromLatin1(words)}.globalMatch(text);
+            while (found.hasNext())
+                y = std::max(y, made.getSelectionAtIndex(page, static_cast<int>(found.next().capturedStart()), 4).boundingRectangle().top());
+            return y;
+        };
+        const double comment = lowest("note|highlight");
+        const double heading = lowest("Page \\d");
+        require(comment > heading, "A heading is alone at the foot of page " + std::to_string(page + 1) + ": " + std::to_string(heading) + " under " + std::to_string(comment));
+    }
 }
 
 // Every kind of file brings the comments back as they left, into another copy of the book.
@@ -334,6 +395,36 @@ void check(const QString& folder) {
         require(markdown.startsWith(QStringLiteral("# My \\*book\\*\n\n## Page 1\n")) && markdown.contains(QStringLiteral("> كِتَابٌ عظيم"))
                     && markdown.contains(QStringLiteral("  - **note**")) && markdown.count(QStringLiteral(", rejected")) == 1 && markdown.count(QStringLiteral(", checked")) == 2,
                 "Markdown has headings, quotes and indented replies:\n" + markdown.left(400).toStdString());
+        // With chapters and the reader's names for colours.
+        const QVariantMap more{{QStringLiteral("chapters"), QVariantList{QVariantMap{{QStringLiteral("page"), 1}, {QStringLiteral("title"), QStringLiteral("باب دوم")}}}},
+                               {QStringLiteral("names"), QVariantMap{{QStringLiteral("named.#ffcc00"), QStringLiteral("proof")}, {QStringLiteral("color.#ffcc00"), QStringLiteral("proof")},
+                                                                     {QStringLiteral("summary"), QStringLiteral("Summary: %1")}, {QStringLiteral("count"), QStringLiteral("Comments: %1")},
+                                                                     {QStringLiteral("csv.page"), QStringLiteral("Page")}}}};
+        const QString parted = QString::fromUtf8(exported(model, folder + QStringLiteral("/parts.md"), QStringLiteral("markdown"), QStringLiteral("all"), error, more));
+        require(parted.contains(QStringLiteral("\n## Page 1\n")) && parted.contains(QStringLiteral("\n## باب دوم\n\n### Page 2\n"))
+                    && parted.contains(QStringLiteral("- **highlight**, proof, Reader")), "Chapters head the pages, and the colour has its name.");
+        const QByteArray table = exported(model, folder + QStringLiteral("/all.csv"), QStringLiteral("csv"), QStringLiteral("all"), error, more);
+        const QString csv = QString::fromUtf8(table);
+        require(table.startsWith("\xEF\xBB\xBF") && csv.startsWith(QStringLiteral("\"Page\",\"csv.chapter\",")) && csv.count(QStringLiteral("\r\n")) == list.size() + 1
+                    && csv.contains(QStringLiteral("\"1\",\"\",\"highlight\",\"proof\",\"Reader\",")) && csv.contains(QStringLiteral("\"rejected")),
+                "A table with a row for each comment:\n" + csv.left(500).toStdString());
+        const QString summary = folder + QStringLiteral("/summary.pdf");
+        for (int time = 0; time < 2; ++time) { // the second replaces the first
+            static_cast<void>(exported(model, summary, QStringLiteral("summary"), QStringLiteral("all"), error, more));
+            require(error.isEmpty(), "A summary is written: " + error.toStdString());
+        }
+        if (QFile file{summary}; file.open(QIODevice::ReadOnly)) keepForLooking(QStringLiteral("summary.pdf"), file.readAll());
+        QPdfDocument made;
+        require(made.load(summary) == QPdfDocument::Error::None && made.pageCount() >= 1, "It is a PDF.");
+        const QString said = made.getAllText(0).text();
+        require(said.contains(QStringLiteral("Summary: My *book*")) && said.contains(QStringLiteral("Page 1")) && said.contains(QStringLiteral("first thought"))
+                    && said.contains(QStringLiteral("proof")), "With the page, the note and the colour's name:\n" + said.left(400).toStdString());
+        static_cast<void>(exported(model, pdf, QStringLiteral("summary"), QStringLiteral("all"), error));
+        require(error == QStringLiteral("isPdf"), "Never over the book.");
+        const QString other = folder + QStringLiteral("/other.pdf");
+        require(QFile::copy(QStringLiteral(ATLAS_FIXTURE_DIR "/A001_simple_text.pdf"), other), "Another PDF.");
+        static_cast<void>(exported(model, other, QStringLiteral("summary"), QStringLiteral("all"), error));
+        require(error == QStringLiteral("isPdf"), "Nor over any other PDF.");
         const QString text = QString::fromUtf8(exported(model, folder + QStringLiteral("/words.txt"), QStringLiteral("text"),
                                                         QStringLiteral("all"), error));
         require(text.contains(QStringLiteral("كِتَابٌ عظيم")) && !text.contains(QStringLiteral("first thought")), "Only the marked words.");
@@ -431,6 +522,8 @@ void check(const QString& folder) {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app{argc, argv};
+    for (const char* font : {"arial.ttf", "segoeui.ttf", "seguisb.ttf"}) // "offscreen" has none
+        QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/") + QString::fromLatin1(font));
     if (atlas::app::QpdfInspector::locate().isEmpty()) {
         std::cout << "qpdf not found; comments tests skipped.\n";
         return 0;
@@ -439,6 +532,7 @@ int main(int argc, char** argv) {
         QTemporaryDir folder;
         require(folder.isValid(), "A temporary folder is required.");
         check(folder.path());
+        checkLongSummary();
     } catch (const std::exception& error) {
         std::cerr << "Comments test failed: " << error.what() << '\n';
         return 1;

@@ -25,11 +25,6 @@ QJsonArray numbers(std::initializer_list<double> values) {
 }
 QJsonArray pointOf(const Point& p) { return numbers({p.x, p.y}); }
 
-QString pageName(std::uint32_t page, const QStringList& labels) {
-    const auto at = static_cast<qsizetype>(page);
-    return at < labels.size() ? labels.at(at) : QString::number(at + 1);
-}
-
 // Text the reader wrote stays text: Markdown's own signs are escaped.
 QString escaped(QString text) {
     static const QRegularExpression special{QStringLiteral("([\\\\`*_\\[\\]<>#|])")};
@@ -42,7 +37,43 @@ QString quoted(const QString& text, const QString& indent) {
     return out;
 }
 
+QString hexColor(const Annotation& a) { return QStringLiteral("#%1").arg(a.color >> 8, 6, 16, QLatin1Char('0')); }
+
+QString dateText(const Annotation& a) {
+    const QDateTime when = QDateTime::fromString(qs(a.modified.empty() ? a.created : a.modified), Qt::ISODate);
+    return when.isValid() ? when.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")) : QString{};
+}
+
+QString statusText(const Annotation& a, const CommentExportInfo& info) {
+    if (a.review.status.empty()) return {};
+    const QString status = info.names.value(QStringLiteral("status.") + qs(a.review.status), qs(a.review.status));
+    const QString by = qs(a.review.statusBy).simplified();
+    return by.isEmpty() ? status : QStringLiteral("%1 (%2)").arg(status, by);
+}
+
+QString kindText(const Annotation& a, const CommentExportInfo& info) {
+    const QString kind = QString::fromLatin1(shownKindName(a));
+    return a.replyTo.empty() ? info.names.value(kind, kind) : info.names.value(QStringLiteral("reply"), info.names.value(kind, kind));
+}
+
 } // namespace
+
+QString CommentExportInfo::pageName(std::uint32_t page) const {
+    const auto at = static_cast<qsizetype>(page);
+    return at < pageLabels.size() ? pageLabels.at(at) : QString::number(at + 1);
+}
+
+QString CommentExportInfo::chapterOf(std::uint32_t page) const {
+    const auto after = std::ranges::upper_bound(chapters, static_cast<int>(page), {}, &std::pair<int, QString>::first);
+    return after == chapters.begin() ? QString{} : std::prev(after)->second;
+}
+
+QStringList CommentExportInfo::about(const Annotation& comment) const {
+    QStringList out{kindText(comment, *this), names.value(QStringLiteral("named.") + hexColor(comment)), qs(comment.author).simplified(),
+                    dateText(comment), statusText(comment, *this), comment.review.checked ? word("checked") : QString{}};
+    out.removeAll(QString{});
+    return out;
+}
 
 QByteArray commentsToJson(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked,
                           const CommentExportInfo& info, const QString& appVersion, const QString& exportedUtc) {
@@ -159,23 +190,21 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
                               const CommentExportInfo& info) {
     QString out = QStringLiteral("# ") + escaped((info.title.isEmpty() ? info.fileName : info.title).simplified()) + u'\n';
     std::int64_t page = -1;
+    QString chapter;
     for (const Annotation& a : comments) {
+        if (const QString now = info.chapterOf(a.page); now != chapter) {
+            chapter = now;
+            if (!chapter.isEmpty()) out += QStringLiteral("\n## ") + escaped(chapter.simplified()) + u'\n';
+            page = -1;
+        }
         if (static_cast<std::int64_t>(a.page) != page) {
             page = a.page;
-            out += QStringLiteral("\n## ") + escaped(info.pageHeading.arg(pageName(a.page, info.pageLabels))) + QStringLiteral("\n\n");
+            out += QString::fromLatin1(chapter.isEmpty() ? "\n## " : "\n### ") + escaped(info.pageHeading.arg(info.pageName(a.page))) + QStringLiteral("\n\n");
         }
         const QString indent = a.replyTo.empty() ? QString{} : QStringLiteral("  ");
-        const QString kind = QString::fromLatin1(shownKindName(a));
-        QStringList head{QStringLiteral("**") + escaped(info.kindNames.value(kind, kind)) + QStringLiteral("**")};
-        if (!a.author.empty()) head << escaped(qs(a.author).simplified());
-        const QDateTime when = QDateTime::fromString(qs(a.modified.empty() ? a.created : a.modified), Qt::ISODate);
-        if (when.isValid()) head << when.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
-        if (!a.review.status.empty()) {
-            const QString status = QStringLiteral("status.") + qs(a.review.status);
-            const QString by = escaped(qs(a.review.statusBy).simplified());
-            head << escaped(info.kindNames.value(status, qs(a.review.status))) + (by.isEmpty() ? by : QStringLiteral(" (%1)").arg(by));
-        }
-        if (a.review.checked) head << escaped(info.kindNames.value(QStringLiteral("checked"), QStringLiteral("checked")));
+        QStringList head = info.about(a);
+        for (QString& part : head) part = escaped(part);
+        head.front() = QStringLiteral("**") + head.front() + QStringLiteral("**");
         out += indent + QStringLiteral("- ") + head.join(QStringLiteral(", ")) + u'\n';
         const QString words = marked.value(qs(a.id)).trimmed();
         if (!words.isEmpty()) out += u'\n' + quoted(words, indent + QStringLiteral("  ")) + u'\n';
@@ -191,6 +220,28 @@ QByteArray commentsToMarkdown(const std::vector<Annotation>& comments, const QHa
     return out.toUtf8();
 }
 
+QByteArray commentsToCsv(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked, const CommentExportInfo& info) {
+    const auto cell = [](QString text) {
+        // A comment from a stranger must not run as a formula.
+        if (!text.isEmpty() && QStringLiteral("=+-@\t").contains(text.front())) text.prepend(u'\'');
+        return u'"' + text.replace(u'"', QStringLiteral("\"\"")) + u'"';
+    };
+    QStringList head;
+    for (const char* key : {"csv.page", "csv.chapter", "csv.type", "csv.color", "csv.author", "csv.date", "csv.status", "csv.check", "csv.words", "csv.comment"})
+        head << cell(info.word(key));
+    QString out = head.join(u',') + QStringLiteral("\r\n");
+    for (const Annotation& a : comments) {
+        const QString color = hexColor(a);
+        const QStringList row{info.pageName(a.page), info.chapterOf(a.page), kindText(a, info), info.names.value(QStringLiteral("color.") + color, color),
+                              qs(a.author), dateText(a), statusText(a, info), a.review.checked ? info.word("checked") : QString{},
+                              marked.value(qs(a.id)).trimmed(), qs(a.contents).trimmed()};
+        QStringList cells;
+        for (const QString& text : row) cells << cell(text);
+        out += cells.join(u',') + QStringLiteral("\r\n");
+    }
+    return QByteArray{"\xEF\xBB\xBF"} + out.toUtf8();
+}
+
 QByteArray markedTextToText(const std::vector<Annotation>& comments, const QHash<QString, QString>& marked,
                             const CommentExportInfo& info) {
     QString out;
@@ -201,7 +252,7 @@ QByteArray markedTextToText(const std::vector<Annotation>& comments, const QHash
         if (words.isEmpty()) continue;
         if (static_cast<std::int64_t>(a.page) != page) {
             page = a.page;
-            out += (out.isEmpty() ? QString{} : QStringLiteral("\n")) + info.pageHeading.arg(pageName(a.page, info.pageLabels))
+            out += (out.isEmpty() ? QString{} : QStringLiteral("\n")) + info.pageHeading.arg(info.pageName(a.page))
                    + QStringLiteral("\n\n");
         }
         out += words + QStringLiteral("\n\n");

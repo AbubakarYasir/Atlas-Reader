@@ -11,6 +11,7 @@ Rectangle {
     required property var view          // ReaderViewport
     required property var annotations   // AnnotationDocument
     signal closeRequested()
+    signal savedStyleChosen(int index)
 
     readonly property var info: annotations.selectionInfo
     readonly property bool selected: info.count > 0
@@ -25,6 +26,7 @@ Rectangle {
     readonly property bool hasWidth: ["pencil", "marker"].indexOf(tool) >= 0 || (words ? framed : has("dash")) || selected && info.kind === ""
     readonly property bool closedEnds: [style ? style.fromEnd : "", style ? style.toEnd : ""].some(end => CommentTools.closedEnds.indexOf(end) >= 0)
     readonly property bool hasFill: has("fill") && (words || !has("toEnd") || closedEnds)
+    readonly property bool keeps: !eraser && tool.length > 0 && style !== null // looks can be saved
     readonly property bool hasOpacity: tool !== "note" && !words
     // While the slider moves, only the preview follows; the page changes once.
     property real previewOpacity: opacitySlider.pressed ? opacitySlider.value : (style ? style.opacity : 1)
@@ -143,6 +145,52 @@ Rectangle {
                         tool: panel.tool
                         look: panel.style ? Object.assign({}, panel.style, { opacity: panel.previewOpacity }) : ({})
                         words: I18n.t("comment.sample")
+                    }
+                }
+
+                Caption { visible: panel.keeps; text: I18n.t("comment.savedStyles") }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: panel.keeps
+                    spacing: 2
+                    Repeater {
+                        model: panel.keeps ? (preferences.savedStyles[panel.tool] || []) : []
+                        delegate: OptionButton {
+                            id: kept
+                            required property int index
+                            required property var modelData
+                            implicitWidth: Theme.touch ? 48 : 40
+                            text: I18n.t("comment.savedStyle", index + 1, I18n.ltr("Shift+" + (index + 1)))
+                            onClicked: panel.savedStyleChosen(index)
+                            Keys.onDeletePressed: preferences.removeSavedStyle(panel.tool, index)
+                            Keys.onPressed: (event) => { if (AppState.isMenuKey(event)) { event.accepted = true; styleMenu.show(kept, index, 0, height) } }
+                            Rectangle {   // on paper, as on the page
+                                anchors { fill: parent; margins: 3 }
+                                color: "#ffffff"
+                                border.width: 1
+                                border.color: Theme.controlBorder
+                                radius: Theme.radiusSmall
+                                AnnotationSample {
+                                    anchors { fill: parent; margins: 1 }
+                                    inset: 3
+                                    zoom: 0.6
+                                    tool: panel.tool
+                                    look: kept.modelData
+                                    words: "Aa"
+                                }
+                            }
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: (point) => styleMenu.show(kept, kept.index, point.position.x, point.position.y)
+                            }
+                        }
+                    }
+                    OptionButton {
+                        single: false
+                        enabled: (preferences.savedStyles[panel.tool] || []).length < 9
+                        iconName: "add"
+                        text: I18n.t("comment.saveStyle")
+                        onClicked: preferences.saveStyle(panel.tool, panel.style)
                     }
                 }
 
@@ -359,5 +407,12 @@ Rectangle {
             }
         }
         Item { Layout.fillHeight: true; visible: !panel.changeable }
+    }
+
+    AtlasMenu {
+        id: styleMenu
+        property int index: -1
+        function show(from, at, x, y) { index = at; popup(from, x, y) }
+        AtlasMenuItem { iconName: "delete"; text: I18n.t("comment.removeStyle") + "\tDel"; onTriggered: preferences.removeSavedStyle(panel.tool, styleMenu.index) }
     }
 }

@@ -723,6 +723,12 @@ Rectangle {
             onTriggered: ribbon.hub.importComments()
         }
         AtlasMenuItem {
+            iconName: "text_bullet_list"
+            text: I18n.t("comments.summarize")
+            enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0
+            onTriggered: ribbon.hub.summarize()
+        }
+        AtlasMenuItem {
             iconName: "document_copy"
             text: I18n.t("save.flat")
             enabled: ribbon.hub !== null && ribbon.hub.comments.total > 0

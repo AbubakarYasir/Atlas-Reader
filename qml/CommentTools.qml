@@ -95,8 +95,13 @@ QtObject {
         { value: "#0000ff", key: "comment.color.blue" }, { value: "#8a2be2", key: "comment.color.purple" },
         { value: "#ff4fb4", key: "comment.color.pink" }, { value: "#000000", key: "comment.color.black" }
     ]
-    // The name of a colour in the list, else its number.
+    // The reader's own name for a colour, else the usual one.
     function colorName(color) {
+        const own = preferences.colorNames[String(color).toLowerCase()]
+        return own ? I18n.content(own) : usualColorName(color)
+    }
+    // Its name in the list, else its number.
+    function usualColorName(color) {
         const found = colors.find(c => Qt.colorEqual(c.value, color))
         return found ? I18n.t(found.key) : I18n.ltr(String(color).toUpperCase())
     }

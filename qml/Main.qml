@@ -180,6 +180,7 @@ ApplicationWindow {
         case "formatPanel": preferences.rightPanel = "format"; break
         case "importComments": root.currentHub.importComments(); return
         case "exportComments": root.currentHub.exportComments("all", false); return
+        case "summarizeComments": root.currentHub.summarize(); return
         case "previousComment": root.currentHub.panel.step(-1); return
         case "nextComment": root.currentHub.panel.step(1); return
         case "exportHighlights": root.currentHub.exportComments("all", true); return
@@ -257,6 +258,15 @@ ApplicationWindow {
             sequence: modelData.keys
             enabled: root.currentHub !== null
             onActivated: root.currentHub.useTool(modelData.tool)
+        }
+    }
+    Instantiator {   // the looks kept in the Format panel
+        model: 9
+        delegate: Shortcut {
+            required property int index
+            sequence: "Shift+" + (index + 1)
+            enabled: root.currentHub !== null
+            onActivated: root.currentHub.useSavedStyle(index)
         }
     }
     // The letters of other PDF programs, for readers who turn them on. Typing keeps its letters.

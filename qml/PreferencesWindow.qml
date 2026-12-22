@@ -59,7 +59,7 @@ ApplicationWindow {
         { id: "search", key: "prefs.search.title", words: "search find case whole words arabic",
           settings: ["prefs.searchOptions", "find.wholeWords", "find.matchCase", "find.diacritics"] },
         { id: "commenting", key: "prefs.commenting", words: "comment annotation tool pencil eraser highlight join strokes pop-up note marked words",
-          settings: ["prefs.commenting.keepTool", "prefs.commenting.wordsInNote", "prefs.commenting.join", "prefs.commenting.eraser"] },
+          settings: ["prefs.commenting.keepTool", "prefs.commenting.wordsInNote", "prefs.commenting.colorNames", "prefs.commenting.join", "prefs.commenting.eraser"] },
         { id: "tablet", key: "prefs.tablet", words: "tablet pen stylus pressure steady shake wacom surface",
           settings: ["prefs.tablet.pressure", "prefs.tablet.response", "prefs.tablet.steady", "prefs.tablet.button"] },
         { id: "skins", key: "prefs.skins", words: "skin theme dark light colour color",
@@ -116,6 +116,7 @@ ApplicationWindow {
         property string identityEmail
         property bool keepTool
         property bool wordsInNote
+        property var colorNames: ({})
         property bool singleKeys
         property bool eraserPartial
         property int joinStrokesMs
@@ -151,6 +152,7 @@ ApplicationWindow {
         draft.identityEmail = preferences.identityEmail
         draft.keepTool = preferences.keepTool
         draft.wordsInNote = preferences.wordsInNote
+        draft.colorNames = Object.assign({}, preferences.colorNames)
         draft.singleKeys = preferences.singleKeys
         draft.eraserPartial = preferences.eraserPartial
         draft.joinStrokesMs = preferences.joinStrokesMs
@@ -160,6 +162,9 @@ ApplicationWindow {
         draft.penButton = preferences.penButton
         draft.historyCleared = false
         draft.hasHistory = preferences.hasHistory()
+    }
+    function namesDiffer(one, other) {
+        return Object.keys(Object.assign({}, one, other)).some(color => (one[color] || "").trim() !== (other[color] || ""))
     }
     readonly property bool dirty: draft.restoreSession !== readerController.restoreEnabled
         || draft.touchMode !== preferences.touchMode
@@ -185,6 +190,7 @@ ApplicationWindow {
         || draft.identityEmail !== preferences.identityEmail
         || draft.keepTool !== preferences.keepTool
         || draft.wordsInNote !== preferences.wordsInNote
+        || namesDiffer(draft.colorNames, preferences.colorNames)
         || draft.singleKeys !== preferences.singleKeys
         || draft.eraserPartial !== preferences.eraserPartial
         || draft.joinStrokesMs !== preferences.joinStrokesMs
@@ -216,6 +222,7 @@ ApplicationWindow {
         preferences.identityEmail = draft.identityEmail
         preferences.keepTool = draft.keepTool
         preferences.wordsInNote = draft.wordsInNote
+        preferences.colorNames = draft.colorNames
         preferences.singleKeys = draft.singleKeys
         preferences.eraserPartial = draft.eraserPartial
         preferences.joinStrokesMs = draft.joinStrokesMs
@@ -696,6 +703,44 @@ ApplicationWindow {
                                     checked: draft.wordsInNote
                                     onToggled: draft.wordsInNote = checked
                                 }
+                            }
+                            SettingsGroup {
+                                title: I18n.t("prefs.commenting.colorNames")
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: 480
+                                    columns: 2
+                                    columnSpacing: Theme.lg
+                                    rowSpacing: Theme.xs
+                                    Repeater {
+                                        // The ten of the tools, then others that were given a name in the Comments panel.
+                                        model: CommentTools.colors.map(c => c.value)
+                                               .concat(Object.keys(preferences.colorNames).filter(c => !CommentTools.colors.some(known => known.value === c)))
+                                        delegate: RowLayout {
+                                            id: colorRow
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1   // both columns alike
+                                            spacing: Theme.sm
+                                            Rectangle {
+                                                implicitWidth: 16; implicitHeight: 16; radius: Theme.radiusSmall
+                                                color: colorRow.modelData
+                                                border.width: 1
+                                                border.color: Theme.controlBorder
+                                            }
+                                            AtlasTextField {
+                                                Layout.fillWidth: true
+                                                maximumLength: 40
+                                                text: draft.colorNames[colorRow.modelData] || ""
+                                                onTextEdited: draft.colorNames = Object.assign({}, draft.colorNames, { [colorRow.modelData]: text })
+                                                placeholderText: CommentTools.usualColorName(colorRow.modelData)
+                                                Accessible.name: CommentTools.usualColorName(colorRow.modelData)
+                                                font.family: I18n.contentFamily(text) || I18n.uiFamily
+                                            }
+                                        }
+                                    }
+                                }
+                                SettingsHint { text: I18n.t("prefs.commenting.colorNamesHint") }
                             }
                             SettingsGroup {
                                 title: I18n.t("prefs.commenting.join")

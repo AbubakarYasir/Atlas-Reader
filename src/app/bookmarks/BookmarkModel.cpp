@@ -987,6 +987,23 @@ void BookmarkModel::setPosition(int page, qreal fy) {
     updateCurrent();
 }
 
+QVariantList BookmarkModel::chapters() const {
+    QVariantList result;
+    if (!editor_) return result;
+    const auto nodes = editor_->inOrder();
+    std::vector<const bookmarks::BookmarkNode*> tops;
+    for (const auto* node : nodes) {
+        if (!node->parentId && node->state != bookmarks::StorageState::locallyHidden) tops.push_back(node);
+    }
+    const std::optional<std::string> under = tops.size() == 1 ? std::optional{tops.front()->id} : std::nullopt;
+    for (const auto* node : nodes) {
+        const auto place = bookmarks::placeOf(node->location);
+        if (node->state == bookmarks::StorageState::locallyHidden || node->parentId != under || !place) continue;
+        result.append(QVariantMap{{QStringLiteral("page"), static_cast<int>(place->pageIndex)}, {QStringLiteral("title"), fromUtf8(node->title)}});
+    }
+    return result;
+}
+
 QVariantList BookmarkModel::searchBookmarks(const QString& text, int flags) const {
     QVariantList result;
     if (!editor_ || text.trimmed().isEmpty()) return result;

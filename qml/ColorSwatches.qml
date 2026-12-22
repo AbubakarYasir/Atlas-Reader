@@ -32,7 +32,7 @@ Row {
                 implicitHeight: swatches.side
                 hoverEnabled: true
                 focusPolicy: swatches.swatchFocus
-                text: I18n.t(modelData.key)
+                text: CommentTools.colorName(modelData.value)
                 readonly property bool on: !swatches.mixed && Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text

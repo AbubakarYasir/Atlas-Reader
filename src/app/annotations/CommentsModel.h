@@ -113,7 +113,7 @@ public:
     Q_INVOKABLE void addMarkedText(const QVariantMap& texts); // the answer to markedTextNeeded
     // Writes all comments ("all") or the selected ones with their replies ("selected") as
     // "json", "markdown" or "text" (highlighted words only), once every marked word is
-    // read. `info`: title, pageCount, pageLabels, kindNames, pageHeading, withText.
+    // read. `info`: title, pageCount, pageLabels, names, pageHeading, withText.
     // Comments and replies with `text` in what was written, down the book: for the Search panel's
     // list (findInText), with source "comment", its id, and the page of the comment.
     Q_INVOKABLE QVariantList searchComments(const QString& text, int flags) const;

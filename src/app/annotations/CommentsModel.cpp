@@ -3,6 +3,7 @@
 #include "app/annotations/AnnotationService.h"
 #include "app/annotations/CommentExport.h"
 #include "app/annotations/CommentInterchange.h"
+#include "app/annotations/CommentSummary.h"
 #include "app/document/QpdfAnnotationReader.h"
 #include "app/document/DocumentCapabilityCheck.h"
 #include "app/reader/SearchSnippet.h"
@@ -228,8 +229,13 @@ void CommentsModel::runExport() {
                            job.info.value(QStringLiteral("pageCount")).toInt(),
                            job.info.value(QStringLiteral("pageLabels")).toStringList(), {},
                            job.info.value(QStringLiteral("pageHeading")).toString()};
-    const QVariantMap names = job.info.value(QStringLiteral("kindNames")).toMap();
-    for (auto name = names.cbegin(); name != names.cend(); ++name) info.kindNames.insert(name.key(), name->toString());
+    const QVariantMap names = job.info.value(QStringLiteral("names")).toMap();
+    for (auto name = names.cbegin(); name != names.cend(); ++name) info.names.insert(name.key(), name->toString());
+    for (const auto& chapter : job.info.value(QStringLiteral("chapters")).toList()) {
+        const QVariantMap at = chapter.toMap();
+        info.chapters.emplace_back(at.value(QStringLiteral("page")).toInt(), at.value(QStringLiteral("title")).toString().simplified());
+    }
+    std::ranges::stable_sort(info.chapters, {}, &std::pair<int, QString>::first);
     const QString path = job.target.isLocalFile() ? job.target.toLocalFile() : job.target.toString();
     const QString source = document_->path();
     const QString password = standard && document_->service() ? document_->service()->passwordFor(source) : QString{};
@@ -240,7 +246,9 @@ void CommentsModel::runExport() {
             if (pdf.frames.size() != pdf.pageCount || pdf.frames.empty()) return std::pair{QStringLiteral("pdfUnread"), 0};
             bytes = format == QStringLiteral("fdf") ? commentsToFdf(ordered, pdf, info.fileName)
                                                     : commentsToXfdf(ordered, pdf, info.fileName);
-        } else if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
+        } else if (format == QStringLiteral("summary")) return std::pair{writeSummaryFile(path, source, commentsToSummary(ordered, words, info)), leftOut};
+        else if (format == QStringLiteral("csv")) bytes = commentsToCsv(ordered, words, info);
+        else if (format == QStringLiteral("markdown")) bytes = commentsToMarkdown(ordered, words, info);
         else if (format == QStringLiteral("text")) bytes = markedTextToText(ordered, words, info);
         else bytes = commentsToJson(ordered, words, info, QCoreApplication::applicationVersion(),
                                     QDateTime::currentDateTimeUtc().toString(Qt::ISODate));

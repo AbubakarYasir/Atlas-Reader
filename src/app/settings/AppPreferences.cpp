@@ -6,6 +6,9 @@
 #include <QScreen>
 #include <QColor>
 #include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStyleHints>
 
@@ -55,6 +58,29 @@ QVariantMap changedStyle(const QString& tool, const QVariantMap& style, const QV
     if (look->kind == annotations::Kind::freeText) number(QStringLiteral("fontSize"), 4.0, 144.0);
     return out;
 }
+
+// Colours are stored as "#rrggbb", and no colour as nothing. `style` tells which parts are colours.
+QVariantMap withColors(const QVariantMap& style, QVariantMap stored) {
+    for (auto part = stored.begin(); part != stored.end(); ++part) {
+        if (style.value(part.key()).typeId() != QMetaType::QColor) continue;
+        *part = part->toString().isEmpty() ? QColor{Qt::transparent} : QColor{part->toString()};
+    }
+    return stored;
+}
+QVariant storedPart(const QVariant& part) {
+    if (part.typeId() != QMetaType::QColor) return part;
+    return part.value<QColor>().alpha() > 0 ? part.value<QColor>().name() : QString{};
+}
+
+QVariantMap cleanColorNames(const QVariantMap& names) {
+    static const QRegularExpression color{QStringLiteral("^#[0-9a-f]{6}$")};
+    QVariantMap out;
+    for (auto name = names.cbegin(); name != names.cend(); ++name) {
+        const QString text = name->toString().simplified().left(40);
+        if (const QString key = name.key().toLower(); !text.isEmpty() && color.match(key).hasMatch()) out.insert(key, text);
+    }
+    return out;
+}
 } // namespace
 
 AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
@@ -88,14 +114,19 @@ AppPreferences::AppPreferences(QString settingsFile, QObject* parent)
         const QVariantMap start = styleOf(*firstLookOf(name));
         QVariantMap chosen;
         for (const auto& key : start.keys()) {
-            const QVariant value = settings.value(QStringLiteral("tools/%1/%2").arg(name, key));
-            if (!value.isValid()) continue;
-            const bool color = start.value(key).typeId() == QMetaType::QColor;
-            // No colour is stored as nothing.
-            chosen.insert(key, !color ? value : value.toString().isEmpty() ? QVariant{QColor{Qt::transparent}} : QVariant{QColor{value.toString()}});
+            if (const QVariant value = settings.value(QStringLiteral("tools/%1/%2").arg(name, key)); value.isValid()) chosen.insert(key, value);
         }
-        toolStyles_.insert(name, changedStyle(name, start, chosen));
+        toolStyles_.insert(name, changedStyle(name, start, withColors(start, chosen)));
+        QVariantList saved;
+        for (const QString& line : settings.value(QStringLiteral("savedStyles/") + name).toStringList()) {
+            const QVariantMap look = QJsonDocument::fromJson(line.toUtf8()).object().toVariantMap();
+            if (saved.size() < maxSavedStyles && !look.isEmpty()) saved.append(changedStyle(name, start, withColors(start, look)));
+        }
+        if (!saved.isEmpty()) savedStyles_.insert(name, saved);
     }
+    QVariantMap names;
+    for (const QString& entry : settings.value(QStringLiteral("colorNames")).toStringList()) names.insert(entry.left(7), entry.mid(8));
+    colorNames_ = cleanColorNames(names);
     keepTool_ = settings.value(QStringLiteral("keepTool"), true).toBool();
     wordsInNote_ = settings.value(QStringLiteral("wordsInNote"), false).toBool();
     singleKeys_ = settings.value(QStringLiteral("singleKeys"), false).toBool();
@@ -288,6 +319,30 @@ void AppPreferences::setToolStyle(const QString& tool, const QVariantMap& change
     toolStyles_.insert(tool, after);
     save();
     emit toolStylesChanged();
+}
+
+void AppPreferences::setColorNames(const QVariantMap& names) { setCommenting(colorNames_, cleanColorNames(names)); }
+
+void AppPreferences::saveStyle(const QString& tool, const QVariantMap& look) {
+    const auto start = toolStyles_.constFind(tool);
+    if (start == toolStyles_.cend()) return;
+    const QVariant kept = changedStyle(tool, start->toMap(), look);
+    QVariantList list = savedStyles_.value(tool).toList();
+    if (list.size() >= maxSavedStyles || list.contains(kept)) return;
+    list.append(kept);
+    savedStyles_.insert(tool, list);
+    save();
+    emit savedStylesChanged();
+}
+
+void AppPreferences::removeSavedStyle(const QString& tool, int index) {
+    QVariantList list = savedStyles_.value(tool).toList();
+    if (index < 0 || index >= list.size()) return;
+    list.removeAt(index);
+    if (list.isEmpty()) savedStyles_.remove(tool);
+    else savedStyles_.insert(tool, list);
+    save();
+    emit savedStylesChanged();
 }
 
 void AppPreferences::setEraserSize(qreal points) {
@@ -644,13 +699,25 @@ void AppPreferences::save() const {
     settings.setValue(QStringLiteral("rightPanelWidth"), rightPanelWidth_);
     for (auto tool = toolStyles_.cbegin(); tool != toolStyles_.cend(); ++tool) {
         const QVariantMap style = tool->toMap();
-        for (auto part = style.cbegin(); part != style.cend(); ++part) {
-            const bool color = part->typeId() == QMetaType::QColor && part->value<QColor>().alpha() > 0;
-            const bool none = part->typeId() == QMetaType::QColor && !color;
-            settings.setValue(QStringLiteral("tools/%1/%2").arg(tool.key(), part.key()),
-                              none ? QVariant{QString{}} : color ? QVariant{part->value<QColor>().name()} : *part);
-        }
+        for (auto part = style.cbegin(); part != style.cend(); ++part)
+            settings.setValue(QStringLiteral("tools/%1/%2").arg(tool.key(), part.key()), storedPart(*part));
     }
+    for (const char* tool : styledTools) {
+        const QString name = QString::fromLatin1(tool);
+        QStringList lines;
+        for (const auto& look : savedStyles_.value(name).toList()) {
+            QJsonObject line;
+            const QVariantMap parts = look.toMap();
+            for (auto part = parts.cbegin(); part != parts.cend(); ++part) line.insert(part.key(), QJsonValue::fromVariant(storedPart(*part)));
+            lines << QString::fromUtf8(QJsonDocument{line}.toJson(QJsonDocument::Compact));
+        }
+        const QString key = QStringLiteral("savedStyles/") + name;
+        if (lines.isEmpty()) settings.remove(key);
+        else settings.setValue(key, lines);
+    }
+    QStringList names;
+    for (auto name = colorNames_.cbegin(); name != colorNames_.cend(); ++name) names << name.key() + u' ' + name->toString();
+    settings.setValue(QStringLiteral("colorNames"), names);
     settings.setValue(QStringLiteral("keepTool"), keepTool_);
     settings.setValue(QStringLiteral("wordsInNote"), wordsInNote_);
     settings.setValue(QStringLiteral("singleKeys"), singleKeys_);

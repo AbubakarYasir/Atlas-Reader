@@ -208,7 +208,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
 | Symbols | Symbols, Numbers, Letters, TickMark (previous/next) | Track D |
-| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · Summarize Track D · FDF via e-mail Track I |
+| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown, CSV), Summarize Comments (one layout: chapter, page, marked words, note), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · other summary layouts Track D · FDF via e-mail Track I |
 | Selected words | A small bar beside them: copy, highlight, underline, strikeout, squiggly | Implemented (N6), with five highlight colours in one click and Highlight and Add Note |
 | Paste (Ctrl+V) | A copied comment | Implemented (N6): the newest of a copied comment and copied words; words become typewriter text |
 | Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties (author, subject, dates, locked; also for several), set as default, Set Status and Mark with Checkmark (several at once, saved as other programs read them) N6 · labels Track I |
@@ -236,7 +236,7 @@ document was first written from do not show any of this. "Atlas" says what N6 do
 | Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same. Ctrl+click and Shift+click choose several cards, on any pages. Comments on one line are listed the way the words of the page run |
 | Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Same |
 | Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Type, author, color, status and checkmark. A choice acts at once, and Escape closes it. |
-| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. Arrange is in the right-click menu |
+| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. My Styles keeps up to nine looks for each tool (Atlas only). Arrange is in the right-click menu |
 | Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same without Arc |
 | Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |
 

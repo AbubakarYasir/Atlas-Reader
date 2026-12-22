@@ -164,6 +164,22 @@ Item {
     }
 
     // ---- export (Ctrl+L, Ctrl+I)
+    function summarize() {
+        if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
+        const folder = sourcePath.replace(/[\\/][^\\/]*$/, "")
+        summaryFile.currentFolder = readerController.fileUrl(folder)
+        summaryFile.selectedFile = readerController.fileUrl(folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
+                                                            + " - " + I18n.t("comments.summaryName") + ".pdf")
+        summaryFile.open()
+    }
+    FileDialog {
+        id: summaryFile
+        title: I18n.t("comments.summarize").replace("…", "")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        defaultSuffix: "pdf"
+        onAccepted: hub.exportTo(selectedFile, "all")
+    }
     function exportComments(scope, highlightsOnly) {
         if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
         if (highlightsOnly && !copyAllowed) { warn(I18n.t("toast.copyNotAllowed")); return }
@@ -174,7 +190,7 @@ Item {
         exportFile.selectedNameFilter.index = type
         exportFile.currentFolder = readerController.fileUrl(folder)
         exportFile.selectedFile = readerController.fileUrl(folder + "/" + sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-                                  + (highlightsOnly ? [".txt", ".md"] : [".fdf", ".xfdf", ".atlas-comments.json", ".md"])[type])
+                                  + (highlightsOnly ? [".txt", ".md"] : [".fdf", ".xfdf", ".atlas-comments.json", ".md", ".csv"])[type])
         exportFile.open()
     }
     FileDialog {
@@ -187,7 +203,8 @@ Item {
         fileMode: FileDialog.SaveFile
         nameFilters: highlights ? [I18n.t("comments.filterText") + " (*.txt)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
                                 : [I18n.t("comments.filterFdf") + " (*.fdf)", I18n.t("comments.filterXfdf") + " (*.xfdf)",
-                                   I18n.t("comments.filterJson") + " (*.atlas-comments.json *.json)", I18n.t("exchange.filterMarkdown") + " (*.md)"]
+                                   I18n.t("comments.filterJson") + " (*.atlas-comments.json *.json)", I18n.t("exchange.filterMarkdown") + " (*.md)",
+                                   I18n.t("comments.filterCsv") + " (*.csv)"]
         defaultSuffix: highlights ? "txt" : "fdf" // Windows then changes it with the type chosen
         onAccepted: {
             if (highlights) textType = selectedNameFilter.index
@@ -209,9 +226,17 @@ Item {
         for (const kind in CommentTools.kinds) names[kind] = I18n.t(CommentTools.kinds[kind].key)
         for (const status of ["accepted", "rejected", "cancelled", "completed", "deferred", "future"]) names["status." + status] = I18n.t("comment.status." + status)
         names["checked"] = I18n.t("comments.checked.yes")
-        comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf" })[name.split(".").pop()] || "json", scope, {
-            title: documentTitle, pageCount: view.pageCount, pageLabels: pageLabels, kindNames: names,
-            pageHeading: I18n.t("comments.page", "%1"), withText: copyAllowed
+        names["reply"] = I18n.t("comments.reply")
+        names["summary"] = I18n.t("comments.summaryTitle", "%1")
+        names["count"] = I18n.t("comments.summaryCount", "%1")
+        for (const color of comments.allColors) names["color." + color] = CommentTools.colorName(color)
+        for (const color in preferences.colorNames) names["named." + color] = preferences.colorNames[color]
+        const headings = { page: "comment.page", chapter: "comments.chapter", type: "comments.byType", color: "comments.byColor", author: "comments.byAuthor",
+                           date: "comments.byDate", status: "comments.byStatus", check: "comments.byCheck", words: "comments.markedText", comment: "comments.text" }
+        for (const column in headings) names["csv." + column] = I18n.t(headings[column])
+        comments.exportTo(file, ({ md: "markdown", txt: "text", fdf: "fdf", xfdf: "xfdf", csv: "csv", pdf: "summary" })[name.split(".").pop()] || "json", scope, {
+            title: documentTitle, pageCount: view.pageCount, pageLabels: pageLabels, names: names,
+            pageHeading: I18n.t("comments.page", "%1"), chapters: bookmarks.chapters(), withText: copyAllowed
         })
     }
 
@@ -223,6 +248,17 @@ Item {
         if ((about.replyTo || "").length === 0 && annotations.selection.indexOf(id) < 0) view.selectAnnotation(id, false)
         menu.about = about
         menu.popup(from, x, y)
+    }
+    // The nth look kept for the tool in use, or for what is chosen.
+    function useSavedStyle(index) {
+        const info = annotations.selectionInfo
+        const chosen = info.count > 0
+        const tool = chosen ? CommentTools.kind(info.kind).style : CommentTools.styleOf(view.tool)
+        const look = (preferences.savedStyles[tool] || [])[index]
+        if (!look) return
+        if (!chosen) { preferences.setToolStyle(tool, look); return }
+        annotations.styleSelected(look)
+        if (CommentTools.isTyped(info.kind)) view.styleText(look)
     }
     function askProperties() { properties.ask() }
     function setAsDefault(about) {

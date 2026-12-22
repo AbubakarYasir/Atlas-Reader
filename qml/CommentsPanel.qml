@@ -49,6 +49,7 @@ Rectangle {
         list.positionViewAtIndex(row, ListView.Contain)
     }
     function openFilter() { filterPopup.open() }
+    function nameColor(color) { colorName.ask(color) }
     function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
     function clearFilters() { findField.text = ""; comments.query = ""; clearChoices() }
     function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = [] }
@@ -293,6 +294,7 @@ Rectangle {
                     if (card.collapsed === open) panel.comments.toggleGroup(currentIndex)
                 }
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
+                else if (card.isHeader && panel.comments.sortBy === CommentsModel.ByColor && (event.key === Qt.Key_F2 || AppState.isMenuKey(event))) colorName.ask(card.group)
                 else if (event.key === Qt.Key_F2 && card.rowType !== CommentsModel.HeaderRow) card.beginEdit()
                 else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) card.remove()
                 else if (AppState.isMenuKey(event) && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
@@ -383,8 +385,12 @@ Rectangle {
                 }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
-                    enabled: !card.isHeader
-                    onTapped: (point) => { list.currentIndex = card.index; panel.menuRequested(card.annotationId, card, point.position.x, point.position.y) }
+                    enabled: !card.isHeader || panel.comments.sortBy === CommentsModel.ByColor
+                    onTapped: (point) => {
+                        list.currentIndex = card.index
+                        if (card.isHeader) { colorMenu.color = card.group; colorMenu.popup(card, point.position.x, point.position.y) }
+                        else panel.menuRequested(card.annotationId, card, point.position.x, point.position.y)
+                    }
                 }
 
                 RowLayout {   // a group
@@ -590,6 +596,12 @@ Rectangle {
         }
     }
 
+    ColorNameDialog { id: colorName; transientParent: panel.Window.window }
+    AtlasMenu {
+        id: colorMenu
+        property string color: "#000000"
+        AtlasMenuItem { text: I18n.t("comment.nameColor") + "\tF2"; onTriggered: colorName.ask(colorMenu.color) }
+    }
     AtlasMenu {
         id: sortMenu
         Repeater {

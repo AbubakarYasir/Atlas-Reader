@@ -39,6 +39,23 @@ void writeLines(const QString& path) {
     painter.drawText(60, 100, QStringLiteral("Last page"));
 }
 
+// The second half of a line stands a little lower, so its text comes as a line of its own.
+void writeBrokenLine(const QString& path) {
+    QPdfWriter writer{path};
+    writer.setPageSize(QPageSize{QPageSize::A4});
+    writer.setPageMargins({});
+    writer.setResolution(72);
+    QPainter painter{&writer};
+    QFont font{QStringLiteral("Arial")};
+    font.setPixelSize(20);
+    painter.setFont(font);
+    painter.drawText(60, 100, QStringLiteral("Line above"));
+    painter.drawText(60, 140, QStringLiteral("First half"));
+    painter.drawText(152, 145, QStringLiteral("second half"));
+    painter.drawText(400, 180, QStringLiteral("Column"));
+    painter.drawText(60, 180, QStringLiteral("Line below"));
+}
+
 #ifdef NDEBUG
 constexpr int kAnswer = 120; // the worker has found the place under a click
 #else
@@ -46,7 +63,7 @@ constexpr int kAnswer = 600;
 #endif
 
 struct Text final : Reader {
-    Text() : Reader{writeLines} {
+    explicit Text(void (*write)(const QString&) = writeLines) : Reader{write} {
         waitFor([&] { return view->property("textReady").toBool(); }, "the text");
         view->setTool(View::SelectTool);
         view->forceActiveFocus();
@@ -454,13 +471,25 @@ void checkArabic() {
 
 } // namespace
 
+void checkBrokenLine() {
+    Text t{writeBrokenLine};
+    for (const double x : {80.0, 200.0}) {
+        t.clicks(t.pt(x, 137), 3);
+        t.expect("First half second half", "Three clicks take the line as it is seen, and no more.");
+        t.press(Qt::Key_Escape);
+    }
+    t.click(t.pt(61, 94));
+    t.press(Qt::Key_Down, Qt::ShiftModifier, 2);
+    t.expect("Line above First half second half", "Two lines down is past both halves.");
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app{argc, argv};
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     int failed = 0;
-    const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks},
+    const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks}, {"broken line", checkBrokenLine},
                                                          {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"marked hits", checkMarkedHits}, {"addresses", checkAddresses},   {"quick copy", checkQuickCopy}, {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};
     for (const auto& [name, check] : checks) {
         try {

@@ -109,6 +109,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Arabic lines keep the spaces between their words. In some books a whole line was copied, searched and named as one long word.
 - The box with the page number takes a click anywhere, and a marked line has no gaps between its words.
 - Preferences follows the Tab key to a setting further down, and screen readers say every row of the shortcut list.
+- Three clicks take the whole line as you see it, also in Arabic and Urdu books whose text is broken in the middle of a line. The Up and Down keys go by the same lines. Choosing a word answers about four times faster.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

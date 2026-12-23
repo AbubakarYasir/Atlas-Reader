@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <compare>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -137,10 +138,12 @@ private:
     [[nodiscard]] int letterAt(int page, QPointF at, bool nearest);
     [[nodiscard]] QVariantList addressRects(int page, const QUrl& url, const QRectF& start) const;
     [[nodiscard]] QRectF boxOf(int page, std::size_t start, std::size_t length) const;
+    [[nodiscard]] atlas::reader::TextMatch rowAt(int page, std::size_t letter);
     void readBox(int page, const QRectF& box, QStringList& lines, QVariantList& rects);
     [[nodiscard]] const std::u16string& textOf(int page); // the last page asked for is kept
     [[nodiscard]] const std::vector<QRectF>& linesOf(int page); // kept for a good many pages
     [[nodiscard]] QVariantList bandsOf(int page, const QPdfSelection& part);
+    [[nodiscard]] QVariantList bandsOf(int page, std::vector<QRectF> pieces);
     [[nodiscard]] atlas::reader::TextSpot spotAt(int page, QPointF at);
     [[nodiscard]] QRectF caretAt(atlas::reader::TextSpot spot);
     [[nodiscard]] atlas::reader::TextSpot movedCaret(atlas::reader::TextSpot from, atlas::reader::CaretMove move, double& goalX);
@@ -171,6 +174,9 @@ private:
     std::unique_ptr<LoadedPdf> source_;
     std::unique_ptr<PdfPlaces> places_;
     int textPage_{-1};
+    // Asking the engine for one place reads the whole page again, so the last answers are kept.
+    mutable std::map<std::pair<std::size_t, std::size_t>, QRectF> boxes_;
+    mutable int boxesPage_{-1};
     std::unordered_map<int, std::vector<QRectF>> pageLines_;
     quint64 placing_{}; // the newest round
     std::u16string pageText_;

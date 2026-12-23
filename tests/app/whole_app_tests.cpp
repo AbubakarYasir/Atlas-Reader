@@ -775,6 +775,22 @@ void words(AppDriver& app, const Desk&) {
     app.clickAt(app.main, app.at(0.8, 0.3));
     app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)});
     taken(QStringLiteral("Reading at the desk"), "a drag takes the line");
+    // Quick and slow hands: the bar over the word can be there before the third click.
+    for (const char* tool : {"Select Text", "Hand"}) {
+        app.click(QString::fromLatin1(tool));
+        for (const int pause : {0, 20, 60, 120, 250, 380}) {
+            app.key(Qt::Key_Escape);
+            AppDriver::wait(600);
+            QTest::mouseMove(app.main, app.at(0.16, 0.09));
+            AppDriver::wait(100);
+            QTest::mouseClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
+            QTest::mouseDClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
+            AppDriver::wait(pause);
+            QTest::mouseClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
+            taken(QStringLiteral("Reading at the desk"), std::string{"three clicks, "} + tool + ", " + std::to_string(pause) + " ms");
+        }
+    }
+    app.click(QStringLiteral("Select Text"));
     // Marked at once after the drag, before the words can have come.
     app.clickAt(app.main, app.at(0.8, 0.3));
     app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)}, {}, 0);
@@ -1177,6 +1193,31 @@ void oddBooks(AppDriver& app, const Desk& desk) {
     require(opened >= 8, "Most of them can be read, not only " + std::to_string(opened));
 }
 
+// The looks of the app: light, dark, and the four contrast themes of Windows.
+struct Look { const char* name; const char* window; const char* words; const char* mark; const char* onMark; const char* grey; };
+constexpr Look kLooks[]{{"light", nullptr, nullptr, nullptr, nullptr, nullptr}, {"dark", nullptr, nullptr, nullptr, nullptr, nullptr},
+    {"aquatic", "#202020", "#ffffff", "#8ee3f0", "#263b50", "#a6a6a6"}, {"desert", "#fffaef", "#3d3d3d", "#903909", "#fff5e3", "#676767"},
+    {"dusk", "#2d3236", "#ffffff", "#a1bfde", "#212d3b", "#a6a6a6"}, {"night-sky", "#000000", "#ffffff", "#d6b4fd", "#2b2b2b", "#a6a6a6"}};
+
+QObject* themeOf(AppDriver& app) {
+    auto* theme = qmlEngine(app.main)->singletonInstance<QObject*>("AtlasReader", "Theme");
+    require(theme != nullptr, "The theme.");
+    return theme;
+}
+
+void wear(AppDriver& app, const Look& one) {
+    app.runCommand(std::string_view{one.name} == "dark" ? QStringLiteral("mode:dark") : QStringLiteral("mode:light"));
+    if (!one.window) return;
+    QPalette colors;
+    for (const auto role : {QPalette::Window, QPalette::Base, QPalette::Button, QPalette::ToolTipBase}) colors.setColor(role, QColor{one.window});
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText}) colors.setColor(role, QColor{one.words});
+    colors.setColor(QPalette::Highlight, QColor{one.mark});
+    colors.setColor(QPalette::HighlightedText, QColor{one.onMark});
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) colors.setColor(QPalette::Disabled, role, QColor{one.grey});
+    QGuiApplication::setPalette(colors);
+    themeOf(app)->setProperty("qaHighContrast", true);
+}
+
 // Every menu the program holds, opened one after the other. With ATLAS_KEEP_PICTURES each is photographed.
 void collect(QObject* from, const char* type, QList<QObject*>& found) {
     if (!from || found.contains(from)) return;
@@ -1191,7 +1232,11 @@ void collect(QObject* from, const char* type, QList<QObject*>& found) {
 void allMenus(AppDriver& app, const Desk&) {
     app.bookIsOpen();
     const QString pictures = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+    const std::string wanted = qEnvironmentVariable("ATLAS_LOOK").toStdString(); // for the pictures
+    for (const Look& one : kLooks)
+        if (wanted == one.name) wear(app, one);
     int number = 0;
+    QSet<QObject*> opened;
     const auto open = [&](const char* tab) {
         app.click(app.word(tab), QAccessible::PageTab);
         AppDriver::wait(300);
@@ -1199,7 +1244,8 @@ void allMenus(AppDriver& app, const Desk&) {
         collect(app.main->contentItem(), "QQuickMenu", menus);
         collect(app.main, "QQuickMenu", menus);
         for (const QPointer<QObject> menu : menus) {
-            if (!menu || menu->property("count").toInt() == 0) continue;
+            if (!menu || menu->property("count").toInt() == 0 || opened.contains(menu)) continue;
+            opened.insert(menu);
             menu->setProperty("parent", QVariant::fromValue(app.main->contentItem())); // also of a panel that is shut
             menu->setProperty("x", 300);
             menu->setProperty("y", 180);
@@ -1215,7 +1261,7 @@ void allMenus(AppDriver& app, const Desk&) {
             AppDriver::wait(150);
         }
     };
-    open("ribbon.comment");
+    for (const char* tab : {"ribbon.home", "ribbon.edit", "ribbon.comment", "ribbon.view"}) open(tab);
     std::cout << "menus opened: " << number << std::endl;
     require(number >= 20, "The menus are found, not only " + std::to_string(number));
 }
@@ -1350,14 +1396,8 @@ void readWords(QQuickItem* item, const QImage& screen, const std::string& where,
 // The main screens in light, dark and the four contrast themes of Windows 11 (their own colours).
 void contrast(AppDriver& app, const Desk&) {
     app.bookIsOpen();
-    struct Look { const char* name; const char* window; const char* words; const char* mark; const char* onMark; const char* grey; };
-    const std::vector<Look> looks{{"light", nullptr, nullptr, nullptr, nullptr, nullptr}, {"dark", nullptr, nullptr, nullptr, nullptr, nullptr},
-        {"aquatic", "#202020", "#ffffff", "#8ee3f0", "#263b50", "#a6a6a6"}, {"desert", "#fffaef", "#3d3d3d", "#903909", "#fff5e3", "#676767"},
-        {"dusk", "#2d3236", "#ffffff", "#a1bfde", "#212d3b", "#a6a6a6"}, {"night-sky", "#000000", "#ffffff", "#d6b4fd", "#2b2b2b", "#a6a6a6"}};
-    QQmlEngine* engine = qmlEngine(app.main);
-    auto* theme = engine->singletonInstance<QObject*>("AtlasReader", "Theme");
-    require(theme != nullptr, "The theme.");
     const QString pictures = qEnvironmentVariable("ATLAS_KEEP_PICTURES");
+    QObject* theme = themeOf(app);
     QStringList weak;
     int seen = 0;
     const auto look = [&](const std::string& where) {
@@ -1367,19 +1407,9 @@ void contrast(AppDriver& app, const Desk&) {
         if (!pictures.isEmpty()) screen.save(pictures + QLatin1Char('/') + QString::fromStdString(where) + QStringLiteral(".png"));
         readWords(window->contentItem(), screen, where, weak, seen, theme->property("highContrast").toBool());
     };
-    for (const Look& one : looks) {
+    for (const Look& one : kLooks) {
         const std::string name = one.name;
-        app.runCommand(name == "dark" ? QStringLiteral("mode:dark") : QStringLiteral("mode:light"));
-        if (one.window) {
-            QPalette colors;
-            for (const auto role : {QPalette::Window, QPalette::Base, QPalette::Button, QPalette::ToolTipBase}) colors.setColor(role, QColor{one.window});
-            for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText}) colors.setColor(role, QColor{one.words});
-            colors.setColor(QPalette::Highlight, QColor{one.mark});
-            colors.setColor(QPalette::HighlightedText, QColor{one.onMark});
-            for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) colors.setColor(QPalette::Disabled, role, QColor{one.grey});
-            QGuiApplication::setPalette(colors);
-            theme->setProperty("qaHighContrast", true);
-        }
+        wear(app, one);
         for (const char* tab : {"ribbon.home", "ribbon.comment", "ribbon.view", "ribbon.accessibility"}) {
             app.click(app.word(tab), QAccessible::PageTab);
             look(name + "-" + tab);

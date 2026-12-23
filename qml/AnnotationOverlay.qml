@@ -525,7 +525,9 @@ Item {
         AtlasToolTip {
             // Under the comment for the keyboard: over it is its small bar.
             y: hover.byKey ? hover.height + Theme.sm : -implicitHeight - Theme.xs
-            visible: hover.id.length > 0 && hover.about.kind !== undefined && !overlay.view.drawing && (hover.byKey || !overlay.chosen) && !overlay.isNoteOpen(hover.id)
+            // Not under a pencil or eraser, where it would hide the page, as in Foxit.
+            readonly property bool looking: [ReaderViewport.HandTool, ReaderViewport.SelectTool, ReaderViewport.SelectAnnotationTool].includes(overlay.view.tool)
+            visible: hover.id.length > 0 && hover.about.kind !== undefined && (looking || hover.byKey) && !overlay.view.drawing && (hover.byKey || !overlay.chosen) && !overlay.isNoteOpen(hover.id)
             text: hover.about.kind !== undefined ? overlay.commentTip(hover.about) : ""
         }
     }

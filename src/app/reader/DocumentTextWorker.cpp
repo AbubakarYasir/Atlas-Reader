@@ -70,21 +70,16 @@ bool besideEachOther(const QRectF& one, const QRectF& other) {
     if (shared >= low / 2) return true;
     return low < 0.6 * high && shared > -high / 4 && gap > -high; // a comma or a quotation mark at the end of what is there
 }
-std::vector<QRectF> piecesOf(const QPdfSelection& selection) {
-    std::vector<QRectF> lines;
-    for (const QPolygonF& polygon : selection.bounds()) {
-        const QRectF box = polygon.boundingRect();
-        if (box.isEmpty()) continue;
-        if (!lines.empty() && besideEachOther(lines.back(), box)) lines.back() |= box;
-        else lines.push_back(box);
-    }
-    // A vowel sign can come after the next word. It belongs to the line it stands in.
+// A vowel sign can come after the next word. It belongs to the line it stands in, and so
+// does the word after it, which was compared with the sign only.
+void joinLines(std::vector<QRectF>& lines) {
     for (std::size_t i = 0; i < lines.size(); ++i) {
         for (std::size_t j = i + 1; j < lines.size();) {
-            const QRectF both = lines[i] & lines[j];
+            const qreal shared = std::min(lines[i].bottom(), lines[j].bottom()) - std::max(lines[i].top(), lines[j].top());
+            const qreal gap = std::max(lines[i].left(), lines[j].left()) - std::min(lines[i].right(), lines[j].right());
             const qreal low = std::min(lines[i].height(), lines[j].height());
             const qreal high = std::max(lines[i].height(), lines[j].height());
-            if (both.width() > 0 && both.height() >= 0.6 * low && (lines[i] | lines[j]).height() <= 1.2 * high) {
+            if (gap < high && shared >= 0.6 * low && (lines[i] | lines[j]).height() <= 1.2 * high) {
                 lines[i] |= lines[j];
                 lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(j));
                 j = i + 1;
@@ -93,6 +88,17 @@ std::vector<QRectF> piecesOf(const QPdfSelection& selection) {
             }
         }
     }
+}
+
+std::vector<QRectF> piecesOf(const QPdfSelection& selection) {
+    std::vector<QRectF> lines;
+    for (const QPolygonF& polygon : selection.bounds()) {
+        const QRectF box = polygon.boundingRect();
+        if (box.isEmpty()) continue;
+        if (!lines.empty() && besideEachOther(lines.back(), box)) lines.back() |= box;
+        else lines.push_back(box);
+    }
+    joinLines(lines);
     return lines;
 }
 
@@ -708,6 +714,7 @@ QVariantList DocumentTextWorker::bandsOf(int page, const QPdfSelection& part) {
         qreal most = piece.height() / 2;
         for (const QRectF& line : lines) {
             const qreal shared = std::min(line.bottom(), piece.bottom()) - std::max(line.top(), piece.top());
+    joinLines(lines);
             if (shared < most || line.right() <= piece.left() || line.left() >= piece.right()) continue;
             most = shared;
             around = &line;

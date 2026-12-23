@@ -947,7 +947,11 @@ bool ReaderViewport::annotationPress(QMouseEvent* event) {
         setGesture(tool == LassoTool ? Gesture::lasso : Gesture::frame);
         return true;
     }
-    if (!isPlaced(tool) || isTextMarkupTool(tool) || tool == InsertTextTool) return false; // text tools select text first
+    if (!isPlaced(tool) || isTextMarkupTool(tool) || tool == InsertTextTool) { // text tools select text first
+        const bool onIt = holdsWithTool() && ownKindAt(at) == clicked_;
+        if (!onIt && !annotations_->selected().empty()) annotations_->clearSelection();
+        return false;
+    }
     // A click beside a selection only lets go of it. A drag draws at once, or with
     // Keep Tool Selected every second shape would be lost.
     clickLetsGo_ = !annotations_->selected().empty() && !selectionFrame().contains(at);

@@ -313,6 +313,9 @@ void checkText() {
     r.key(Qt::Key_Escape);
     require(r.notes->selection().isEmpty(), "Esc lets go of it.");
     r.view->setTool(View::SelectTool);
+    r.notes->select({r.notes->editor().all().front()->id});
+    r.drag({r.at(0.5, 0.3)});
+    require(r.notes->selection().isEmpty(), "So does a click beside it while words are chosen.");
     for (const auto step : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) r.mouse(step, r.at(0.18, 0.095));
     waitFor([&] { return !r.view->selectedText().isEmpty(); }, "a word");
     require(r.view->selectedText() == QStringLiteral("Reading"), "A double click takes the word: " + r.view->selectedText().toStdString());

@@ -988,7 +988,10 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     dragged_ = false;
     byHand_ = false;
     dropsTaken_ = std::exchange(taken_, std::nullopt).has_value();
-    const bool again = lastClick_.isValid() && lastClick_.elapsed() < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
+    // By the time the hand clicked: a busy PC can bring a click long after it.
+    const bool stamped = event->timestamp() > 0 && lastClickStamp_ > 0;
+    const qint64 since = stamped ? static_cast<qint64>(event->timestamp() - lastClickStamp_) : lastClick_.elapsed();
+    const bool again = lastClick_.isValid() && since < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
                        (event->position() - pressPos_).manhattanLength() < 2 * kDragThreshold;
     clicks_ = clicks_ >= 2 && again ? clicks_ + 1 : 1;
     dragUnit_ = TextUnit::letter;
@@ -1016,6 +1019,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     if (selects && onWords && pressPage_ && clicks_ >= 3) { // three clicks a line, four the page
         lastClick_.restart();
         dragUnit_ = clicks_ == 3 ? TextUnit::line : TextUnit::page;
+        lastClickStamp_ = event->timestamp();
         selectUnit(*pressPage_, pressPoints_, dragUnit_);
     } else if (selects && pressPage_ && event->modifiers().testFlag(Qt::ShiftModifier) && caret_.anchor.valid()) {
         dragFromCaret_ = true;
@@ -1183,6 +1187,7 @@ void ReaderViewport::mouseDoubleClickEvent(QMouseEvent* event) {
             return;
         }
         clicks_ = 2;
+        lastClickStamp_ = event->timestamp();
         lastClick_.restart();
         if (const auto page = pageAtContent(toContent(event->position()))) {
             if (tool_ == SelectTool || byHand_) dragUnit_ = TextUnit::word;

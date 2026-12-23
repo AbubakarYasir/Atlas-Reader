@@ -788,6 +788,7 @@ private:
     bool boxSelecting_{};               // begun off the words, or with Alt
     int clicks_{};
     QElapsedTimer lastClick_;
+    quint64 lastClickStamp_{}; // when Windows says it was
     bool selectedAll_{};
     std::unordered_map<int, std::vector<QRectF>> textAreas_; // lines of the text on the pages seen, in page points
     std::unordered_set<int> linesAsked_;

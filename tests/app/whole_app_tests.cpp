@@ -779,16 +779,18 @@ void words(AppDriver& app, const Desk&) {
     app.clickAt(app.main, app.at(0.8, 0.3));
     app.drag({app.at(0.121, 0.09), app.at(0.9, 0.09)});
     taken(QStringLiteral("Reading at the desk"), "a drag takes the line");
-    // Quick and slow hands: the bar over the word can be there before the third click.
+    // Quick and slow hands: the bar over the word can be there before the third click. The last one is
+    // a quick hand on a busy PC, where the click comes long after it was made.
     for (const char* tool : {"Select Text", "Hand"}) {
         app.click(QString::fromLatin1(tool));
-        for (const int pause : {0, 20, 60, 120, 250, 380}) {
+        for (const auto& [hand, pause] : std::vector<std::pair<int, int>>{{0, 0}, {20, 20}, {60, 60}, {120, 120}, {250, 250}, {380, 380}, {120, 900}}) {
             app.key(Qt::Key_Escape);
             AppDriver::wait(600);
             QTest::mouseMove(app.main, app.at(0.16, 0.09));
             AppDriver::wait(100);
             QTest::mouseClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
             QTest::mouseDClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
+            QTest::lastMouseTimestamp += hand - QTest::mouseDoubleClickInterval; // which the library adds after a click
             AppDriver::wait(pause);
             QTest::mouseClick(app.main, Qt::LeftButton, {}, app.at(0.16, 0.09));
             taken(QStringLiteral("Reading at the desk"), std::string{"three clicks, "} + tool + ", " + std::to_string(pause) + " ms");

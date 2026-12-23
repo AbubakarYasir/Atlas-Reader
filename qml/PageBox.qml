@@ -16,6 +16,11 @@ Rectangle {
     border.width: field.activeFocus ? Theme.fieldFocusLine : 1
     border.color: field.activeFocus ? Theme.focusRing : Theme.controlBorder
     HoverHandler { id: hover }
+    MouseArea { // the number itself is narrow: a click beside it is meant for it too
+        anchors.fill: parent
+        cursorShape: Qt.IBeamCursor
+        onPressed: if (!field.activeFocus) box.edit()
+    }
     ToolTip.visible: hover.hovered && !field.activeFocus && box.view.pageCount > 0
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: {

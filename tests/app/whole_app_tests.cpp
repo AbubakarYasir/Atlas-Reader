@@ -178,6 +178,15 @@ void keys(AppDriver& app, const Desk&) {
     AppDriver::until([&] { return app.page()->currentPage() == 3; }, "the last page");
     app.key(Qt::Key_Home, Qt::ControlModifier);
     AppDriver::until([&] { return app.page()->currentPage() == 1; }, "the first page");
+    // The box is wider than its number: a click on "/ 3" is meant for it too.
+    const Found number = app.find(app.word("nav.goToPage"), QAccessible::EditableText);
+    require(static_cast<bool>(number), "The page box.");
+    app.clickAt(number.window, number.window->mapFromGlobal(number.place.center()) + QPoint{number.place.width() / 2 + 8, 0});
+    app.type(QStringLiteral("2"));
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.page()->currentPage() == 2; }, "the page typed after a click beside the number");
+    app.key(Qt::Key_Home, Qt::ControlModifier);
+    AppDriver::until([&] { return app.page()->currentPage() == 1; }, "the first page again");
     const double zoom = app.page()->zoom();
     app.key(Qt::Key_Plus, Qt::ControlModifier);
     require(app.page()->zoom() > zoom, "Ctrl and plus make the page larger.");
@@ -1216,15 +1225,6 @@ double brightness(const QColor& color) {
     return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF()) + 0.0722 * part(color.blueF());
 }
 
-// Every word on the screen against what is really behind it. Greyed words may be weaker,
-// but the contrast themes of Windows keep those readable too.
-void readWords(QQuickItem* item, const QImage& screen, const std::string& where, QStringList& weak, int& seen, bool greyed) {
-    if (!item->isVisible() || item->opacity() < 0.99) return;
-    if (item->inherits("QQuickText") && (item->isEnabled() || greyed) && !item->property("text").toString().trimmed().isEmpty()) {
-        const QRect place = item->mapRectToScene(item->boundingRect()).toAlignedRect().intersected(screen.rect());
-        QColor ink = item->property("color").value<QColor>();
-        if (place.width() > 4 && place.height() > 4 && ink.alphaF() > (item->isEnabled() ? 0.99 : 0.1)) {
-            QHash<QRgb, int> found;
 // The Tab key through every window and panel: it lands only on things that can be seen and have
 // a name, goes down the screen in the direction of the language, and comes back to its start.
 void tabbing(AppDriver& app, const Desk&) {
@@ -1286,6 +1286,15 @@ void tabbing(AppDriver& app, const Desk&) {
     require(wrong.isEmpty(), "Tab goes through every window.");
 }
 
+// Every word on the screen against what is really behind it. Greyed words may be weaker,
+// but the contrast themes of Windows keep those readable too.
+void readWords(QQuickItem* item, const QImage& screen, const std::string& where, QStringList& weak, int& seen, bool greyed) {
+    if (!item->isVisible() || item->opacity() < 0.99) return;
+    if (item->inherits("QQuickText") && (item->isEnabled() || greyed) && !item->property("text").toString().trimmed().isEmpty()) {
+        const QRect place = item->mapRectToScene(item->boundingRect()).toAlignedRect().intersected(screen.rect());
+        QColor ink = item->property("color").value<QColor>();
+        if (place.width() > 4 && place.height() > 4 && ink.alphaF() > (item->isEnabled() ? 0.99 : 0.1)) {
+            QHash<QRgb, int> found;
             for (int y = place.top(); y <= place.bottom(); ++y) for (int x = place.left(); x <= place.right(); ++x) ++found[screen.pixel(x, y)];
             const QRgb behind = std::max_element(found.begin(), found.end()).key();
             const double part = ink.alphaF();

@@ -118,7 +118,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Tab groups: New Horizontal/Vertical Tab Group, move tabs between groups | Right-click tab | Track A (C17 side-by-side) |
 | Start page with recent files and tool wizard | Start tab | Done as the Library tab; tool wizard Track H |
 | Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · small arrow on the edge Implemented (N6) · float/dock Track A |
-| Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · N6 (Format) |
+| Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · Format Implemented (N6) |
 | Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) · a zoom typed in the bar Implemented (N6) |
 | Mouse/Touch mode | QAT | Done (N4.3) |
 | Skins: Light / Dark / System; Colourful theme colour | File → Skins | Done (N4.3) |
@@ -164,7 +164,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · the Hand picks words after resting on them, Select Text is an arrow that turns into a text cursor only over words, as in Foxit (N6) · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste and Select Comments Implemented (N6) · Bookmark Done (N5.3) |
 | View | Zoom ▾ (in, out, marquee, loupe, magnifier, Zoom To Ctrl+M), Page Fit Option ▾ (Actual Size Ctrl+1, Fit Page Ctrl+0, Fit Width Ctrl+2, Fit Visible Ctrl+3), Reflow (Ctrl+4), Rotate View ▾ | Zoom, Page Fit, Rotate View Done · Fit Visible, Zoom To, marquee zoom, full zoom list Done (N4.4) · loupe, magnifier, Reflow Track A |
 | Edit | Edit Text, Edit Object ▾ | Track D |
-| Comment | Typewriter, Highlight | N6 |
+| Comment | Typewriter, Highlight | Implemented (N6) |
 | Pages | Rotate Pages ▾, Insert ▾ | Track C |
 | Scan | From Scanner ▾, Quick Recognition | Track G |
 | Sign | Fill & Sign | Track F |
@@ -201,10 +201,10 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | Group | Foxit commands | Atlas |
 |---|---|---|
 | Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Done (N6), all six |
-| Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
+| Pin | Note (Ctrl+Shift+N), File | Note Implemented (N6) · File Track D |
 | Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
 | Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |
-| Area | Area Highlight, Search & Highlight | Area highlight N6 · Search & Highlight N6 |
+| Area | Area Highlight, Search & Highlight | Area Highlight and Search & Highlight Implemented (N6) |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
 | Symbols | Symbols, Numbers, Letters, TickMark (previous/next) | Track D |
@@ -346,7 +346,7 @@ last one more than for most things. In Atlas that is planned as Track H, not in 
 | Pages (thumbnails, page operations menu) | Done (view, N4.4) · the box that shows and moves the part in view Implemented (N6) · Track C (operations) |
 | Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · export as the XML of Foxit Implemented (N6); reading it in Foxit itself not tried yet |
 | Outline / document bookmarks (read) | Done (N4.5) |
-| Comments | N6 |
+| Comments | Implemented (N6): sorted, filtered and searched, with answers, statuses and ticks |
 | Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5), include bookmarks and comments (N6.4; they come first in the list) · Implemented (N6): page text can be left out, bookmarks and comments of several books, sorting, ticking results and highlighting them, the names of files left out, copying a result, phrases that run over two pages, searching inside the books from the Library · save results Track H |
 | Attachments | Track D (read and save copy first) |
 | Layers (show/hide, list for all/visible pages, reset, print/export overrides, import, merge, flatten) | Track D (view first) |

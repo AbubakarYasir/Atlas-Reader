@@ -51,7 +51,7 @@ The full measured layout is in [FOXIT_PARITY.md §1](FOXIT_PARITY.md#1-window-an
 - **Ribbon:** *File* opens the File page (backstage). Task tabs follow Foxit's order and appear only with working commands: **Home · View · Accessibility · Help** in N4.3, **Comment** in N6, others after 2.0. Commands are grouped with 1 px separators; large buttons (24 px icon over a 12 px label, ▾ for menus) and small buttons (16 px icon, 2–3 per column). Ctrl+F11 or the ⌃ button collapses the ribbon to its tab row; clicking a tab then shows it as a temporary overlay.
 - **Document tabs:** the **Library** is the first, pinned tab (Foxit's *Start* tab). Book tabs are 124 px wide, up to 360 px while there is room for the name, filename-first with ellipsis, close ✕ on the active or hovered tab, Ctrl+Tab cycling, middle-click closes, overflow ▾ lists all tabs.
 - **Navigation rail:** 40 px, icon buttons for panels (Bookmarks = document outline and Pages, done in N4; editable Atlas bookmarks N5, Comments N6; Search opens on the right); a panel opens beside the rail, resizable (200–480 px), F4 toggles; icons appear only when their panel works.
-- **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, percentage menu and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
+- **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, a zoom box (a percentage can be typed, its arrow opens the list) and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
 - **File page:** left list (Open, Close, Close All, Skins, Preferences, About, Exit; Save/Print/Properties as their stages land); Open shows *Recent Documents* (from the Library's history) and *Computer* (file dialog).
 - **Preferences (Ctrl+K):** window with a search box over a category list (General, Languages, Skins, Page Display, Accessibility in N4.3; more per stage) and OK / Cancel.
 - **Read mode (Ctrl+H):** the title bar, the row of ribbon tabs and the document tabs stay, as in Foxit; the ribbon's commands, rail, panels and status bar go. A ribbon tab opens its commands over the page until one is used or the page is clicked. A floating mini bar appears on mouse movement or focus. **Full screen (F11):** the page fills the screen; Esc exits.
@@ -161,6 +161,8 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
 | Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
 | `AtlasScrollBar`, `AtlasScrollView` | Always seen when there is more to see: 5 px thumb, 8 px under the mouse, 16 px in touch mode, never shorter than 28 px. Thumb `controlBorder`, at least 3:1. |
+| `AtlasMenu` | Never taller than the window. When it has to scroll, the bar has its own place beside the shortcut keys. |
+| Anything that cannot be used now | Drawn at `Theme.greyed`: 38%, and 66% in the contrast themes, where it must still be readable. |
 | `TipSurface` | The paper of everything that floats. `edge` border and a shadow, so a dialog has an edge in the dark theme. |
 
 ### 5.1 Window types (owner directive, 2026-12-10)
@@ -209,7 +211,7 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Keyboard to the ribbon / to the page | `F10` / `F5` (in the Library `F5` scans the folders again) |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` in the order of last use, `Ctrl+Shift+Page Down` / `Page Up` in the order shown (the Library is one of them) |
 | Next / previous part of the window | `F6` / `Shift+F6`: title bar, ribbon, tabs, side panel, page |
-| Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it |
+| Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it. For `Tab` the tabs are one stop and the buttons another |
 | Side panel width | `←` / `→` on its edge |
 | Title-bar search / Command Center | `Alt+Q` (N5.3: ↑/↓ choose, Enter runs, Esc closes) |
 | Find in the Library | `Ctrl+F` |
@@ -305,6 +307,7 @@ Screenshots and answers go into the stage evidence ledger. Raw screenshots stay 
 - `qml/I18n.qml` (`pragma Singleton`) exposes `language`, `rtl`, `t(key, args…)` and font families per language; strings live in `qml/i18n/Strings.js` as one table per language. Bindings that call `I18n.t()` re-evaluate when the language changes, so switching is instant with no restart ([ADR-0006](decisions/ADR-0006-interface-languages.md)). `tools/i18n/check-strings.py` (CI) fails if any key is missing, empty or has mismatched `%1` placeholders in any language.
 - Fonts: Atlas Sans Arabic ships in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
 - Icons: one outline family (Fluent UI System Icons, MIT, pinned) in `assets/icons/`, tinted through the control's `icon.color`; directional icons mirror in RTL.
+- Windows, menus and side panels are made when they are first needed (`Later.qml`, `AtlasMenu.draw()`), so that starting does not wait for them.
 - Components and views live in `qml/`; `Main.qml` only composes views. No literal colours, sizes or strings in views.
 - Respect `Qt.styleHints` for reduced motion and Windows accessibility settings.
 

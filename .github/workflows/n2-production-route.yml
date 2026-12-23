@@ -160,6 +160,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A009 generation failed' }
           python tests/fixtures/pdf/source/generate_a010_certification_structure.py
           if ($LASTEXITCODE -ne 0) { throw 'A010 generation failed' }
+          python tests/fixtures/pdf/source/generate_a011_visual_geometry.py
+          if ($LASTEXITCODE -ne 0) { throw 'A011 generation failed' }
+          python tests/fixtures/pdf/source/generate_a013_image_only.py
+          if ($LASTEXITCODE -ne 0) { throw 'A013 generation failed' }
           python tests/fixtures/pdf/validate_n2_fixtures.py --output artifacts/n2-production-route/fixture-validation.json
           if ($LASTEXITCODE -ne 0) { throw 'Independent fixture validation failed' }
 

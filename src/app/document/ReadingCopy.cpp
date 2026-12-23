@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
 namespace atlas::app {
@@ -166,6 +167,15 @@ Sample sampleOf(QPdfDocument& document) {
     return sample;
 }
 
+// In some badly made books the lone spaces stand for signs, or letters get lost. A few
+// marks the engine had left out may come back. Both are sorted.
+bool keepsLetters(const QString& before, const QString& after) {
+    QString lost, found;
+    std::ranges::set_difference(before, after, std::back_inserter(lost));
+    std::ranges::set_difference(after, before, std::back_inserter(found));
+    return std::ranges::none_of(lost, [](QChar c) { return c.isLetter(); }) && found.size() * 200 <= before.size();
+}
+
 } // namespace
 
 QByteArray letterMapOn(QByteArrayView line) {
@@ -258,12 +268,11 @@ std::unique_ptr<LoadedPdf> readingCopy(QPdfDocument& book, const QString& path, 
         auto copy = loadPdf(updated(qpdf, path, password, update), password);
         return copy && copy->document.pageCount() == book.pageCount() ? std::move(copy) : nullptr;
     };
-    // In some badly made books the lone spaces stand for letters, or the lines change places.
-    // The maps change the order of the letters, not the letters.
+    // The maps change the order of the letters, not the letters, so the book itself can be compared.
     if (const Sample now = sampleOf(book); now.joined >= 2) {
         if (auto spaced = load(withLoneSpaces(qpdf, path, password, right))) {
             const Sample then = sampleOf(spaced->document);
-            if (then.letters == now.letters && then.joined * 2 <= now.joined) return spaced;
+            if (keepsLetters(now.letters, then.letters) && then.joined * 2 <= now.joined) return spaced;
         }
     }
     if (right.isEmpty()) return {};

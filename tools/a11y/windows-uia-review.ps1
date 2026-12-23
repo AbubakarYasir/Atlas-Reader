@@ -27,6 +27,10 @@ param(
     [string[]]$Languages = @('en', 'ar', 'ur')
 )
 $ErrorActionPreference = 'Stop'
+Add-Type -Namespace Atlas -Name Front -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+'@
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 $AE = [System.Windows.Automation.AutomationElement]
 $ECP = [System.Windows.Automation.ExpandCollapsePattern]
@@ -62,8 +66,35 @@ function Focused {
     [pscustomobject]@{ type = $type; name = [string]$c.Name; help = [string]$c.HelpText; state = $state; element = $el }
 }
 
-function Press([string]$keys) {
+# Keys go out only while Atlas is in front, so on a PC in use they never reach another program.
+function InFront([int]$seconds = 6) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do {
+        [uint32]$owner = 0
+        [void][Atlas.Front]::GetWindowThreadProcessId([Atlas.Front]::GetForegroundWindow(), [ref]$owner)
+        if ($owner -eq $script:proc.Id) { return $true }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $deadline)
+    $false
+}
+
+function Send([string]$keys) {
+    if (-not (InFront)) { throw "Atlas is not the window in front, so '$keys' was not sent." }
     [System.Windows.Forms.SendKeys]::SendWait($keys)
+}
+
+# The open windows of Atlas, a dialog's own among them.
+function Windows {
+    $mine = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:proc.Id)
+    $window = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+    @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine) | ForEach-Object {
+        $_.Current.Name
+        $_.FindAll([System.Windows.Automation.TreeScope]::Children, $window) | ForEach-Object { $_.Current.Name }
+    })
+}
+
+function Press([string]$keys) {
+    Send $keys
     Start-Sleep -Milliseconds 600
     Focused
 }
@@ -174,8 +205,8 @@ function Check-Editing([string]$lang) {
         $f = Press '^b'
         Record $lang 'edit' 'Ctrl+B' $f
         if ($f.type -ne 'Edit') { Fail $lang "Ctrl+B did not open the name field (focus $($f.type) '$($f.name)')" }
-        [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 300
-        [System.Windows.Forms.SendKeys]::SendWait('QA'); Start-Sleep -Milliseconds 400
+        Send '^a'; Start-Sleep -Milliseconds 300
+        Send 'QA'; Start-Sleep -Milliseconds 400
         $f = Press '{ENTER}'
         Record $lang 'edit' 'name + Enter' $f
         if ($f.type -ne 'TreeItem' -or $f.name -ne 'QA') { Fail $lang "after naming, focus is $($f.type) '$($f.name)', expected TreeItem 'QA'" }
@@ -211,7 +242,8 @@ function Check-TabOrder([string]$lang) {
     $moved = $false
     for ($i = 1; $i -le 60; $i++) {
         $f = Press '{TAB}'
-        $key = "$($f.type)|$($f.name)"
+        # Tab also goes through the links of a page: the page then says which one in its help text.
+        $key = if ($f.type -eq 'Document' -and $f.help.Length -lt 200) { "$($f.type)|$($f.name) $($f.help)" } else { "$($f.type)|$($f.name)" }
         $script:log.Add([pscustomobject]@{ lang = $lang; check = 'tab'; step = "Tab $i"; type = $f.type; name = $f.name; help = $f.help; state = $f.state })
         if ($key -ne $startKey) { $moved = $true }
         if ($f.type -in $NamedTypes -and -not $f.name.Trim()) { Fail $lang "Tab ${i}: unnamed $($f.type)" }
@@ -246,9 +278,15 @@ function Check-About([string]$lang) {
         $open = Focused
         Record $lang 'about' 'open' $open
         if (-not $open.name) { Fail $lang "About opens with focus on unnamed $($open.type)" }
+        Write-Host "  windows: $((Windows) -join ' | ')"
         $closed = Press '{ESC}'
+        $deadline = (Get-Date).AddSeconds(8)
+        while ((Get-Date) -lt $deadline -and $closed.name -eq $open.name) { Start-Sleep -Milliseconds 400; $closed = Focused }
         Record $lang 'about' 'Escape' $closed
-        if ($closed.name -eq $open.name -and $closed.type -eq $open.type) { Fail $lang 'Escape did not close About' }
+        $left = Windows
+        Write-Host "  windows: $($left -join ' | ')"
+        if ($left -contains $open.name) { Fail $lang 'Escape did not close About' }
+        elseif ($closed.name -eq $open.name) { Fail $lang 'About is closed, but screen readers are still told it has the focus' }
     } finally { Close-App }
 }
 

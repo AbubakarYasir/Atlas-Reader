@@ -186,6 +186,7 @@ DialogWindow {
                 AtlasTextField {
                     id: percent
                     visible: dialog.magnify === "percent"
+                    onVisibleChanged: if (!visible) focus = false
                     Layout.preferredWidth: 64
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                     horizontalAlignment: Text.AlignRight
@@ -198,6 +199,7 @@ DialogWindow {
             AtlasTextField {
                 id: address
                 visible: dialog.goes === "address"
+                onVisibleChanged: if (!visible) focus = false
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignLeft
                 LayoutMirroring.enabled: false   // addresses run from left to right in every language

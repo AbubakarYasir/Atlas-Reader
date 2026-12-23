@@ -2,10 +2,16 @@
 // cursor, words, lines, a box, the whole book, in English and in Arabic.
 
 #include "../annotations/ReaderWindow.h"
+#include "app/reader/DocumentTextWorker.h"
 
 #include <QDeadlineTimer>
 #include <QClipboard>
+#include <QFile>
+#include <QPdfDocument>
+#include <QPdfSelection>
 
+#include <algorithm>
+#include <atomic>
 #include <iostream>
 #include <utility>
 
@@ -53,6 +59,13 @@ void writeBrokenLine(const QString& path) {
     painter.drawText(60, 140, QStringLiteral("First half"));
     painter.drawText(152, 145, QStringLiteral("second half"));
     painter.drawText(400, 180, QStringLiteral("Column"));
+    painter.drawText(60, 260, QStringLiteral("Far apart"));
+    painter.drawText(290, 262, QStringLiteral("."));
+    painter.drawText(152, 265, QStringLiteral("yet one line of words"));
+    painter.drawText(60, 340, QStringLiteral("Grey pages, by day"));
+    painter.drawText(60, 358, QStringLiteral("*"));
+    painter.drawText(70, 353, QStringLiteral("Next to it, by night"));
+    for (int row = 0; row < 12; ++row) painter.drawText(60, 420 + 30 * row, QStringLiteral("One more line")); // a full page has its lines read at once
     painter.drawText(60, 180, QStringLiteral("Line below"));
 }
 
@@ -478,9 +491,102 @@ void checkBrokenLine() {
         t.expect("First half second half", "Three clicks take the line as it is seen, and no more.");
         t.press(Qt::Key_Escape);
     }
+    for (const double x : {80.0, 200.0}) {
+        t.clicks(t.pt(x, 257), 3);
+        t.expectStart("Far apart", "A sign that is a piece of its own does not end the line.");
+        require(t.words().ends_with("words"), "Up to its end: " + t.words());
+        t.press(Qt::Key_Escape);
+    }
+    t.clicks(t.pt(120, 334), 3);
+    t.expect("Grey pages, by day", "A star just under a line begins the next one.");
+    t.press(Qt::Key_Escape);
+    t.clicks(t.pt(120, 350), 3);
+    t.expectStart("*", "And belongs to it.");
+    require(t.words().ends_with("Next to it, by night"), "Up to its end: " + t.words());
+
+    QTemporaryDir folder;
+    const QString path = folder.filePath(QStringLiteral("lines.pdf"));
+    writeBrokenLine(path);
+    QFile file{path};
+    require(file.open(QIODevice::ReadOnly), "The page.");
+    atlas::app::DocumentTextWorker worker{std::make_shared<std::atomic<quint64>>(0)};
+    QObject::connect(&worker, &atlas::app::DocumentTextWorker::pageLinesReady, [](quint64, int, const QVariantList& lines) {
+        for (const QVariant& line : lines)
+            require(line.toRectF().height() < 26, "Marks are one line high, not " + std::to_string(line.toRectF().height()));
+    });
+    worker.open(file.readAll(), {}, 1, path);
+    worker.pageLines(1, 0);
+    t.press(Qt::Key_Escape);
     t.click(t.pt(61, 94));
     t.press(Qt::Key_Down, Qt::ShiftModifier, 2);
     t.expect("Line above First half second half", "Two lines down is past both halves.");
+}
+
+// Not a test: whether three clicks take whole lines in the books named in a file, one on each line.
+// What stands together at one height, by the places of the pieces alone, is the line it should be.
+void tellAboutLines(const QString& list) {
+    QFile names{list};
+    require(names.open(QIODevice::ReadOnly), "The list.");
+    for (const QByteArray& name : names.readAll().split('\n')) {
+        const QString path = QString::fromUtf8(name).trimmed();
+        QPdfDocument book;
+        QFile file{path};
+        if (path.isEmpty() || book.load(path) != QPdfDocument::Error::None || !file.open(QIODevice::ReadOnly)) continue;
+        auto search = std::make_shared<std::atomic<quint64>>(0);
+        atlas::app::DocumentTextWorker worker{search};
+        worker.open(file.readAll(), {}, 1, path);
+        QRectF taken;
+        QObject::connect(&worker, &atlas::app::DocumentTextWorker::selected, [&](quint64, const QString&, const QVariantList& pages, const atlas::app::TextCaret&) {
+            taken = {};
+            for (const QVariant& on : pages) for (const QVariant& rect : on.toMap().value(QStringLiteral("rects")).toList()) taken |= rect.toRectF();
+        });
+        int lines = 0;
+        int less = 0;
+        int more = 0;
+        QString where;
+        for (int step = 1; step <= 4; ++step) {
+            const int page = book.pageCount() * step / 5;
+            const QString text = book.getAllText(page).text();
+            std::vector<QRectF> pieces;
+            std::vector<qreal> heights;
+            for (qsizetype start = 0; start < text.size();) {
+                qsizetype stop = text.indexOf(u'\n', start);
+                if (stop < 0) stop = text.size();
+                if (const QRectF box = book.getSelectionAtIndex(page, int(start), int(stop - start)).boundingRectangle(); !box.isEmpty()) {
+                    pieces.push_back(box);
+                    heights.push_back(box.height());
+                }
+                start = stop + 1;
+            }
+            if (pieces.empty()) continue;
+            std::ranges::nth_element(heights, heights.begin() + heights.size() * 4 / 5); // many pieces can be mere signs
+            const qreal usual = heights[heights.size() * 4 / 5];
+            std::erase_if(pieces, [&](const QRectF& box) { return box.height() < usual * 0.6 || box.height() > usual * 1.6; });
+            for (std::size_t at = 0; at < pieces.size(); at += 1 + pieces.size() / 12) {
+                QRectF row = pieces[at];
+                for (bool grown = true; grown;) {
+                    grown = false;
+                    for (const QRectF& box : pieces) {
+                        if (std::min(box.bottom(), pieces[at].bottom()) - std::max(box.top(), pieces[at].top()) <= std::min(box.height(), pieces[at].height()) * 0.6) continue;
+                        if (std::max(box.left(), row.left()) - std::min(box.right(), row.right()) >= usual || row.contains(box)) continue;
+                        const QRectF wider = row | box;
+                        grown = grown || wider != row;
+                        row = wider;
+                    }
+                }
+                taken = {};
+                worker.select(1, page, pieces[at].center(), page, pieces[at].center(), atlas::reader::TextUnit::line);
+                if (taken.isEmpty()) continue;
+                ++lines;
+                const bool part = taken.left() > row.left() + usual || taken.right() < row.right() - usual;
+                const bool beyond = taken.left() < row.left() - usual || taken.right() > row.right() + usual || taken.height() > usual * 2.2;
+                less += part ? 1 : 0;
+                more += beyond ? 1 : 0;
+                if ((part || beyond) && where.size() < 400) where += QStringLiteral(" p%1:%2%3[%4 %5 %6 %7 of %8 %9]").arg(page + 1).arg(int(pieces[at].center().y())).arg(part ? u'-' : u'+').arg(int(taken.left())).arg(int(taken.right())).arg(int(taken.top())).arg(int(taken.bottom())).arg(int(row.left())).arg(int(row.right()));
+            }
+        }
+        std::cout << lines << '\t' << less << '\t' << more << '\t' << path.right(50).toStdString() << '\t' << where.toStdString() << std::endl;
+    }
 }
 
 int main(int argc, char** argv) {
@@ -488,6 +594,10 @@ int main(int argc, char** argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app{argc, argv};
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
+    if (argc > 2 && qstrcmp(argv[1], "--books") == 0) {
+        tellAboutLines(QString::fromLocal8Bit(argv[2]));
+        return 0;
+    }
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {{"keys", checkKeys}, {"text cursor", checkTextCursor}, {"clicks", checkClicks}, {"broken line", checkBrokenLine},
                                                          {"box", checkBox}, {"hand", checkHand}, {"select text", checkSelectText}, {"new words", checkNewWords}, {"marked hits", checkMarkedHits}, {"addresses", checkAddresses},   {"quick copy", checkQuickCopy}, {"whole book", checkWholeBook},   {"arabic", checkArabic}, {"snapshot", checkSnapshot}};

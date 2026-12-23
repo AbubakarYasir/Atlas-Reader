@@ -750,7 +750,7 @@ target_compile_definitions(atlas_annotation_tools_tests PRIVATE
 atlas_enable_warnings(atlas_annotation_tools_tests)
 add_test(NAME atlas_annotation_tools COMMAND atlas_annotation_tools_tests)
 add_executable(atlas_text_selection_tests tests/reader/text_selection_tests.cpp)
-target_link_libraries(atlas_text_selection_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
+target_link_libraries(atlas_text_selection_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Pdf Qt6::Quick)
 target_compile_definitions(atlas_text_selection_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_text_selection_tests)

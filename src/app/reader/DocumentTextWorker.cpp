@@ -61,14 +61,17 @@ std::u16string toU16(const QString& text) {
 
 // The engine gives a box for every letter or word. Those that stand beside each other make a line;
 // a gap much wider than the line is high divides two columns.
-bool besideEachOther(const QRectF& one, const QRectF& other) {
+// `last` is what came last into the line.
+bool goesOn(const QRectF& one, const QRectF& last, const QRectF& other) {
     const qreal low = std::min(one.height(), other.height());
     const qreal high = std::max(one.height(), other.height());
     const qreal shared = std::min(one.bottom(), other.bottom()) - std::max(one.top(), other.top());
     const qreal gap = std::max(one.left(), other.left()) - std::min(one.right(), other.right());
     if (gap >= 1.5 * high) return false;
     if (shared >= low / 2) return true;
-    return low < 0.6 * high && shared > -high / 4 && gap > -high; // a comma or a quotation mark at the end of what is there
+    // A comma or a quotation mark at the end of what is there, not the first letters of the next line.
+    const qreal step = std::max(last.left(), other.left()) - std::min(last.right(), other.right());
+    return low < 0.6 * high && shared > -high / 4 && step < high;
 }
 // A vowel sign can come after the next word. It belongs to the line it stands in, and so
 // does the word after it, which was compared with the sign only.
@@ -92,11 +95,19 @@ void joinLines(std::vector<QRectF>& lines) {
 
 std::vector<QRectF> piecesOf(const QPdfSelection& selection) {
     std::vector<QRectF> lines;
+    QRectF last;
+    qreal tallest = 0; // letter or word of the line; with signs above and below, the line is not much higher
     for (const QPolygonF& polygon : selection.bounds()) {
         const QRectF box = polygon.boundingRect();
         if (box.isEmpty()) continue;
-        if (!lines.empty() && besideEachOther(lines.back(), box)) lines.back() |= box;
-        else lines.push_back(box);
+        if (!lines.empty() && goesOn(lines.back(), last, box) && (lines.back() | box).height() <= 1.7 * std::max(tallest, box.height())) {
+            lines.back() |= box;
+            tallest = std::max(tallest, box.height());
+        } else {
+            lines.push_back(box);
+            tallest = box.height();
+        }
+        last = box;
     }
     joinLines(lines);
     return lines;
@@ -739,36 +750,69 @@ QRectF DocumentTextWorker::boxOf(int page, std::size_t start, std::size_t length
 // The line as the eye sees it: in some books the text breaks off in the middle of one.
 atlas::reader::TextMatch DocumentTextWorker::rowAt(int page, std::size_t letter) {
     const auto& text = textOf(page);
-    auto row = atlas::reader::lineAt(text, letter);
-    if (row.length == 0) return row;
-    const auto beside = [](const QRectF& one, const QRectF& two) {
+    const auto row = atlas::reader::lineAt(text, letter);
+    const QRectF own = boxOf(page, row.start, row.length);
+    if (own.isEmpty()) return row;
+    // The line on the page it is in. One with many vowel signs can be made of several.
+    const auto together = [](const QRectF& one, const QRectF& two) {
         const qreal shared = std::min(one.bottom(), two.bottom()) - std::max(one.top(), two.top());
         const qreal gap = std::max(one.left(), two.left()) - std::min(one.right(), two.right());
-        const qreal high = std::max(one.height(), two.height());
-        return shared > std::min(one.height(), two.height()) / 2 && std::abs(gap) < high; // wider is another column
+        return shared >= std::min(one.height(), two.height()) / 2 && gap < std::max(one.height(), two.height());
     };
+    std::vector<QRectF> lines = linesOf(page);
+    QRectF line = own;
+    qreal most = 0;
+    for (const QRectF& one : lines) {
+        const QRectF shared = one & own;
+        if (shared.width() * shared.height() <= most) continue;
+        most = shared.width() * shared.height();
+        line = one;
+    }
+    const QRectF first = line;
+    for (bool grown = true; grown;) {
+        const auto more = std::erase_if(lines, [&](const QRectF& one) {
+            if (!together(first, QRectF{line.left(), one.top(), line.width(), one.height()}) || !together(line, one)) return false;
+            line.setLeft(std::min(line.left(), one.left()));
+            line.setRight(std::max(line.right(), one.right()));
+            return true;
+        });
+        grown = more > 0;
+    }
+    // The pieces of text in it, on both sides. A sign of another line may stand between them.
+    const qreal reach = line.height() / 10;
+    const QRectF around = line.adjusted(-reach, -reach, reach, reach);
+    int passed = 0;
     const auto lineBreak = [&](std::size_t at) { return text[at] == u'\n' || text[at] == u'\r'; };
-    for (QRectF edge = boxOf(page, row.start, row.length);;) {
-        std::size_t before = row.start;
-        while (before > 0 && lineBreak(before - 1)) --before;
-        if (before == 0) break;
-        const auto next = atlas::reader::lineAt(text, before - 1);
-        const QRectF box = boxOf(page, next.start, next.length);
-        if (!beside(box, edge)) break;
-        row = {next.start, row.start + row.length - next.start};
-        edge = box;
+    const auto goesOn = [&](const atlas::reader::TextMatch& piece, bool& within) {
+        const QRectF box = boxOf(page, piece.start, piece.length);
+        // The letters of a scan can have boxes that reach into the next line.
+        const qreal shared = std::min(box.bottom(), line.bottom()) - std::max(box.top(), line.top());
+        const bool sign = box.height() < line.height() / 2;
+        within = !box.isEmpty() && around.contains(box.center()) && (sign || shared >= std::max(box.height(), line.height()) / 2);
+        passed = within ? 0 : passed + 1;
+        return within || (passed <= 2 && sign);
+    };
+    bool within = false;
+    std::size_t start = row.start;
+    for (std::size_t at = start; at > 0;) {
+        while (at > 0 && lineBreak(at - 1)) --at;
+        if (at == 0) break;
+        const auto next = atlas::reader::lineAt(text, at - 1);
+        if (!goesOn(next, within)) break;
+        at = next.start;
+        if (within) start = at;
     }
-    for (QRectF edge = boxOf(page, row.start, row.length);;) {
-        std::size_t after = row.start + row.length;
-        while (after < text.size() && lineBreak(after)) ++after;
-        if (after >= text.size()) break;
-        const auto next = atlas::reader::lineAt(text, after);
-        const QRectF box = boxOf(page, next.start, next.length);
-        if (!beside(edge, box)) break;
-        row.length = next.start + next.length - row.start;
-        edge = box;
+    passed = 0;
+    std::size_t stop = row.start + row.length;
+    for (std::size_t at = stop; at < text.size();) {
+        while (at < text.size() && lineBreak(at)) ++at;
+        if (at >= text.size()) break;
+        const auto next = atlas::reader::lineAt(text, at);
+        if (!goesOn(next, within)) break;
+        at = next.start + next.length;
+        if (within) stop = at;
     }
-    return row;
+    return {start, stop - start};
 }
 
 // The place between two letters nearest to a point. Not valid on a page without text.

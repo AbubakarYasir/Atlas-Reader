@@ -12,6 +12,9 @@
    the keys of a window to the windows opened over it: with About open, Ctrl+=
    zoomed the book behind and Esc closed nothing (N6).
 
+4. A Qt control that draws itself differently in Windows high contrast must have its own `background`.
+   Qt's scroll bar puts a track of the text colour behind the thumb there: a solid white bar (N6).
+
     python tools/qml/check-qml-rules.py
 """
 from __future__ import annotations
@@ -22,6 +25,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "qml"
 NON_ITEMS = {"Popup", "Dialog", "Menu", "ToolTip", "Timer", "Connections", "QtObject", "Shortcut"}
+CONTRAST = ("Button", "ComboBox", "Frame", "GroupBox", "ItemDelegate", "ScrollBar", "Slider", "SpinBox", "TextArea",
+            "TextField", "ToolButton")
 
 
 def type_of_id(text: str, ident: str) -> str | None:
@@ -79,6 +84,15 @@ def main() -> int:
             if "keyboardWindow" not in block_after(text, shortcut.end() - 1):
                 line = text.count("\n", 0, shortcut.start()) + 1
                 problems.append(f"{path.name}:{line}: the Shortcut also acts while another window is open over its own (enabled: atlasAccessibility.keyboardWindow === ...)")
+        for control in re.finditer(rf"\b({'|'.join(CONTRAST)})\s*\{{", text):
+            if re.search(rf"\bcomponent\s+{control.group(1)}\s*:", text):
+                continue  # the file's own part with that name
+            own = block_after(text, control.end() - 1)[1:-1]
+            while re.search(r"\{[^{}]*\}", own):
+                own = re.sub(r"\{[^{}]*\}", "", own)
+            if not re.search(r"^\s*background:", own, re.M):
+                line = text.count("\n", 0, control.start()) + 1
+                problems.append(f"{path.name}:{line}: {control.group(1)} keeps Qt's own background, which changes in Windows high contrast; set background")
     for problem in problems:
         print("PROBLEM " + problem)
     print(f"QML rules: {'FAIL' if problems else 'PASS'} ({len(list(ROOT.rglob('*.qml')))} files)")

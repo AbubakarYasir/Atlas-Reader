@@ -38,6 +38,7 @@ ScrollBar {
     }
     implicitWidth: orientation === Qt.Vertical ? Theme.scrollBar : 0
     implicitHeight: orientation === Qt.Vertical ? 0 : Theme.scrollBar
+    background: null // Qt's own is a solid bar in Windows high contrast
     contentItem: Item {
         implicitWidth: Theme.scrollBar - 4
         implicitHeight: Theme.scrollBar - 4

@@ -37,7 +37,8 @@ class PdfPlaces;
 // zoom and action (what following it does, see PdfPlaces::actionOf). Used on open
 // and by safe save to re-read a written file. `path` is where the bytes came from.
 [[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {},
-                                       std::unique_ptr<PdfPlaces>* places = nullptr, const QString& path = {});
+                                       std::unique_ptr<PdfPlaces>* places = nullptr, const QString& path = {},
+                                       QStringList* letterMaps = nullptr);
 
 // Letters of one page: a search result, or its part on that page.
 struct HitSpot final {
@@ -166,6 +167,8 @@ private:
     std::unique_ptr<HeadingScan> scan_;
     std::unique_ptr<HeadingScan> scanned_; // the last finished one
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
+    [[nodiscard]] bool load(const QByteArray& bytes, const QString& password); // places_ stays
+
     QByteArray bytes_;
     std::unique_ptr<PdfPlaces> places_;
     int textPage_{-1};

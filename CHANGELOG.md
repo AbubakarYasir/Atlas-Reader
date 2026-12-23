@@ -103,6 +103,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - In the contrast themes of Windows, controls that cannot be used now are a clear gray instead of almost invisible.
 - A comment deleted while one of its answers was being changed no longer causes an error.
 - Starting with a book is quick again. Windows, side panels and menus are made when they are first opened, and not all at the start.
+- Arabic and Urdu words with joined letters are found and copied as they stand on the page. In books made with Word, words with لا or لأ were not found, and the text of Urdu books in Nastaliq came out as nonsense.
+- The box with the page number takes a click anywhere, and a marked line has no gaps between its words.
+- Preferences follows the Tab key to a setting further down, and screen readers say every row of the shortcut list.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

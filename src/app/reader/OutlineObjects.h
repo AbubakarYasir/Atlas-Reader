@@ -8,6 +8,8 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QList>
+#include <QSet>
+#include <QStringList>
 
 #include <utility>
 
@@ -20,6 +22,8 @@ public:
     // The document without its objects, and the objects kept.
     [[nodiscard]] QJsonObject rest() const;
     [[nodiscard]] QJsonObject objects() const;
+    // The maps of the fonts, see ReadingCopy.h.
+    [[nodiscard]] QStringList letterMaps() const { return QStringList{maps_.begin(), maps_.end()}; }
 
 private:
     void line(QByteArrayView text);
@@ -29,6 +33,7 @@ private:
     // has one for every page that only its structure needs.
     QList<std::pair<QByteArray, QByteArray>> long_; // reference and object
     qsizetype longSize_{};
+    QSet<QString> maps_;
 };
 
 } // namespace atlas::app

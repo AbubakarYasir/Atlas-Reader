@@ -35,8 +35,8 @@ Statuses: every sub-stage is **Implemented**. Nothing here is Accepted; that nee
 
 **Tests**
 
-- 127 test programs and runs of the real app pass in Release, and the same in Debug. The real app is opened on 21 screens and any interface error fails the run.
-- The whole program is used as a person uses it (`atlas_whole_app_*`): 30 sittings that find things by the names a screen reader speaks, from marking and saving to closing in the middle of a note, odd file names, two books at once and 19 difficult PDFs. In the damaged, locked, restricted and signed ones not one byte changed. All sittings also ran at 150% and 200%.
+- 129 test programs and runs of the real app pass in Release, and the same in Debug. The real app is opened on 21 screens and any interface error fails the run.
+- The whole program is used as a person uses it (`atlas_whole_app_*`): 31 sittings that find things by the names a screen reader speaks, from marking and saving to closing in the middle of a note, odd file names, two books at once and 19 difficult PDFs. In the damaged, locked, restricted and signed ones not one byte changed. All sittings also ran at 150% and 200%.
 - A hurried user who clicks and types at random, in three languages, in light and dark, with touch and small windows. Each fault it found is fixed.
 - All 47 menus were opened and looked at in three languages.
 - The accessibility sweep reads 21 screens in English, Arabic and Urdu from the accessibility tree and passes. A wider sweep of 176 states in each language found one window without a name, now fixed.

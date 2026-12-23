@@ -1,6 +1,7 @@
 #include "app/reader/BooksSearch.h"
 
 #include "app/document/DocumentCapabilityCheck.h"
+#include "app/document/ReadingCopy.h"
 #include "app/index/NativeFileIdentityProvider.h"
 #include "app/reader/NoteSearch.h"
 #include "app/reader/ReaderController.h"
@@ -23,6 +24,13 @@
 #include <unordered_set>
 
 namespace atlas::app {
+namespace {
+
+bool hasRightToLeft(const QString& text) {
+    return std::ranges::any_of(text, [](QChar c) { return c.direction() == QChar::DirR || c.direction() == QChar::DirAL; });
+}
+
+} // namespace
 
 BooksSearchWorker::BooksSearchWorker(std::shared_ptr<std::atomic<quint64>> latest, const std::filesystem::path& profile)
     : latest_{std::move(latest)}, notes_{std::make_unique<StoredNotes>(profile)} {}
@@ -83,21 +91,39 @@ QString BooksSearchWorker::searchBook(quint64 id, const Book& book, const QStrin
         keep(hit, hit.value(QStringLiteral("page")).toInt());
     }
     if ((flags & reader::kSearchNoText) != 0) return {};
-    QString next = document.getAllText(0).text();
+    // Making the copy takes as long as reading many pages: only for Arabic or Urdu words, in a book that has such.
+    bool copied = !hasRightToLeft(query) || bytes.size() == 0;
+    QBuffer copyBytes;
+    QPdfDocument copy;
+    QPdfDocument* words = &document;
+    const auto textOf = [&](int page) {
+        const QString text = words->getAllText(page).text();
+        if (copied || !hasRightToLeft(text)) return text;
+        copied = true;
+        const QString qpdf = QpdfInspector::locate();
+        copyBytes.setData(readingCopy(qpdf, book.path, book.password, letterMaps(qpdf, book.path, book.password)));
+        if (copyBytes.size() == 0 || !copyBytes.open(QIODevice::ReadOnly)) return text;
+        if (!book.password.isEmpty()) copy.setPassword(book.password);
+        copy.load(&copyBytes);
+        if (copy.status() != QPdfDocument::Status::Ready || copy.pageCount() != document.pageCount()) return text;
+        words = &copy;
+        return copy.getAllText(page).text();
+    };
+    QString next = textOf(0);
     for (int page = 0; page < document.pageCount(); ++page) {
         if (superseded(id)) return {};
-        const QString text = std::exchange(next, page + 1 < document.pageCount() ? document.getAllText(page + 1).text() : QString{});
-        const std::u16string words = text.toStdU16String();
+        const QString text = std::exchange(next, page + 1 < document.pageCount() ? textOf(page + 1) : QString{});
+        const std::u16string letters = text.toStdU16String();
         int nth = 0;
         const auto found = [&](QVariantMap hit) {
             hit.insert(QStringLiteral("nth"), nth++);
             keep(std::move(hit), page);
         };
-        for (const auto& match : reader::findMatches(words, phrase, options)) {
+        for (const auto& match : reader::findMatches(letters, phrase, options)) {
             if (hits.size() >= most) return {};
             found(snippetMap(text, static_cast<qsizetype>(match.start), static_cast<qsizetype>(match.length)));
         }
-        for (const auto& over : reader::findOverPages(words, next.toStdU16String(), phrase, options)) {
+        for (const auto& over : reader::findOverPages(letters, next.toStdU16String(), phrase, options)) {
             if (hits.size() >= most) return {};
             found(snippetOver(text, over.onFirst, next, over.onNext));
         }

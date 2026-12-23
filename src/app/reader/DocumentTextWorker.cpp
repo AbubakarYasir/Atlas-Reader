@@ -13,6 +13,7 @@
 #include <QPdfBookmarkModel>
 #include "app/document/QpdfJson.h"
 #include "app/document/QpdfOutlineWriter.h"
+#include "app/document/ReadingCopy.h"
 
 #include <QHash>
 #include <QTemporaryDir>
@@ -121,7 +122,7 @@ QRectF withRoom(QRectF line, std::u16string_view text) {
 // damaged part than those looked at here, a circle too, so its bookmarks are read from this.
 bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
                           QHash<QString, bookmarks::TitleLook>& looks, QSet<QString>& unfolded,
-                          std::unique_ptr<PdfPlaces>& places, QByteArray& repaired) {
+                          std::unique_ptr<PdfPlaces>& places, QByteArray& repaired, QStringList* letterMaps) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
     std::optional<QTemporaryDir> directory;
@@ -153,6 +154,7 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const 
     if (process.exitStatus() != QProcess::NormalExit || (process.exitCode() != 0 && process.exitCode() != 3)) return false;
     const auto result = output.rest();
     const auto objects = output.objects();
+    if (letterMaps) *letterMaps = output.letterMaps();
     if (result.isEmpty() || objects.isEmpty()) return false;
     const auto resolve = [&objects](const QJsonValue& ref) {
         return ref.isObject() ? ref.toObject() : objects.value("obj:" + ref.toString()).toObject().value("value").toObject();
@@ -414,14 +416,14 @@ void DocumentTextWorker::scanSlice() {
 }
 
 QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password, std::unique_ptr<PdfPlaces>* placesOut,
-                         const QString& path) {
+                         const QString& path, QStringList* letterMaps) {
     QList<int> rotations;
     QHash<QString, QVariantMap> actions;
     QHash<QString, bookmarks::TitleLook> looks;
     QSet<QString> unfolded; // bookmarks the file shows with what is under them
     std::unique_ptr<PdfPlaces> places;
     QByteArray repaired;
-    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places, repaired);
+    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places, repaired, letterMaps);
     if (placesOut) *placesOut = std::move(places);
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
@@ -459,12 +461,12 @@ void DocumentTextWorker::close() {
     collected_.clear();
 }
 
-void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, quint64 revision, const QString& path) {
-    close();
-    revision_ = revision;
-    bytes_ = bytes; // shared with the renderer; read-only
+bool DocumentTextWorker::load(const QByteArray& bytes, const QString& password) {
+    delete document_;
+    buffer_.close();
+    bytes_ = bytes;
     buffer_.setData(bytes_);
-    if (!buffer_.open(QIODevice::ReadOnly)) return;
+    buffer_.open(QIODevice::ReadOnly);
     document_ = new QPdfDocument{this};
     if (!password.isEmpty()) document_->setPassword(password);
     document_->load(&buffer_);
@@ -475,14 +477,23 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
         });
         if (document_->status() == QPdfDocument::Status::Loading) loop.exec();
     }
-    if (document_->status() != QPdfDocument::Status::Ready) {
+    if (document_->status() == QPdfDocument::Status::Ready) return true;
+    delete std::exchange(document_, nullptr);
+    return false;
+}
+
+void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, quint64 revision, const QString& path) {
+    close();
+    revision_ = revision;
+    if (!load(bytes, password)) { // shared with the renderer; read-only
         close();
         // The pages may still be shown: whoever waits for the text and the bookmarks is told there are none.
         emit info(revision, {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}}, {}, false, {});
         return;
     }
 
-    const QVariantList outline = readOutline(*document_, bytes_, password, &places_, path);
+    QStringList maps;
+    const QVariantList outline = readOutline(*document_, bytes_, password, &places_, path, &maps);
     const int count = document_->pageCount();
     QStringList labels;
     labels.reserve(count);
@@ -498,6 +509,12 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     const int first = std::min(count, 12);
     for (int page = 0; page < first && !hasText; ++page) hasText = pageHasText(page);
     emit info(revision_, outline, labels, hasText, places_ ? places_->openingPlace() : QVariantMap{});
+    // The bookmarks did not have to wait for this; selecting and searching do.
+    constexpr qsizetype mostToCopy = 256 * 1024 * 1024;
+    if (!maps.isEmpty() && bytes_.size() <= mostToCopy && QFileInfo{path}.size() == bytes_.size()) {
+        const QByteArray copy = readingCopy(QpdfInspector::locate(), path, password, maps);
+        if (!copy.isEmpty() && (!load(copy, password) || document_->pageCount() != count) && !load(bytes, password)) return;
+    }
     if (!hasText && first < count) lookForText(revision_, first);
 }
 
@@ -697,6 +714,7 @@ const std::vector<QRectF>& DocumentTextWorker::linesOf(int page) {
     for (const auto& row : rows)
         for (const QRectF& piece : piecesOf(document_->getSelectionAtIndex(page, static_cast<int>(row.start), static_cast<int>(row.length))))
             lines.push_back(withRoom(piece, wordsOf(row)));
+    joinLines(lines);
     return lines;
 }
 
@@ -714,7 +732,6 @@ QVariantList DocumentTextWorker::bandsOf(int page, const QPdfSelection& part) {
         qreal most = piece.height() / 2;
         for (const QRectF& line : lines) {
             const qreal shared = std::min(line.bottom(), piece.bottom()) - std::max(line.top(), piece.top());
-    joinLines(lines);
             if (shared < most || line.right() <= piece.left() || line.left() >= piece.right()) continue;
             most = shared;
             around = &line;

@@ -10,6 +10,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 class QProcess;
 
 namespace atlas::app::qpdfjson {
@@ -35,7 +37,9 @@ struct Run final {
                              const QString& password);
 [[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
 // The same for a PDF on standard output: its bytes as they are.
-[[nodiscard]] Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
+// `take` gets them as they come, and nothing is kept.
+[[nodiscard]] Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password,
+                                  const std::function<void(const QByteArray&)>& take = {});
 
 // "12 0 R"
 [[nodiscard]] bool isRef(const QJsonValue& value);

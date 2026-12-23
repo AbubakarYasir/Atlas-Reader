@@ -54,7 +54,8 @@ Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files
     return result;
 }
 
-Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password) {
+Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password,
+                    const std::function<void(const QByteArray&)>& take) {
     Run result;
     QProcess process;
     if (!startQpdf(process, qpdf, std::move(arguments), files, password)) return result;
@@ -64,7 +65,8 @@ Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringLis
     bool running = true;
     while (running) {
         running = !process.waitForFinished(25) && process.state() != QProcess::NotRunning;
-        output += process.readAllStandardOutput();
+        if (const QByteArray piece = process.readAllStandardOutput(); take) take(piece);
+        else output += piece;
         if (running && (output.size() > kMostOutput || timer.elapsed() > kQpdfTimeoutMs || QThread::currentThread()->isInterruptionRequested())) {
             process.kill();
             process.waitForFinished(2000);

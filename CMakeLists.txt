@@ -308,8 +308,10 @@ add_library(atlas_reader_ui STATIC
     src/app/document/QpdfAnnotationWriter.cpp
     src/app/document/QpdfAnnotationWriter.h
     src/app/document/QpdfJson.cpp
+    src/app/document/ReadingCopy.cpp
     src/app/document/PdfFileId.cpp
     src/app/document/QpdfJson.h
+    src/app/document/ReadingCopy.h
     src/app/document/QpdfOutlineWriter.cpp
     src/app/document/DocumentCapabilityCheck.h
     src/app/reader/ReaderController.cpp
@@ -753,6 +755,10 @@ target_compile_definitions(atlas_text_selection_tests PRIVATE
     ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")
 atlas_enable_warnings(atlas_text_selection_tests)
 add_test(NAME atlas_text_selection COMMAND atlas_text_selection_tests)
+add_executable(atlas_joined_letters_tests tests/reader/joined_letters_tests.cpp)
+target_link_libraries(atlas_joined_letters_tests PRIVATE atlas_reader_ui Qt6::Gui)
+atlas_enable_warnings(atlas_joined_letters_tests)
+add_test(NAME atlas_joined_letters COMMAND atlas_joined_letters_tests)
 add_executable(atlas_page_moves_tests tests/reader/page_moves_tests.cpp)
 target_link_libraries(atlas_page_moves_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
 target_compile_definitions(atlas_page_moves_tests PRIVATE

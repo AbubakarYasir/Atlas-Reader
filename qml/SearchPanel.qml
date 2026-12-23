@@ -56,7 +56,9 @@ Rectangle {
         seenQuery = view.searchQuery
         results.gather()
     }
-    onVisibleChanged: {
+    onVisibleChanged: shown()
+    Component.onCompleted: shown()   // it is made when it is shown for the first time
+    function shown() {
         if (!visible) return
         if (view && view.searchQuery !== seenQuery) gather()
         if (several && field.text.length === 0) field.text = booksSearch.query
@@ -349,7 +351,7 @@ Rectangle {
             visible: panel.several && !booksSearch.running && booksSearch.skipped.length > 0
             iconName: "info"
             text: I18n.t("find.booksSkipped", booksSearch.skipped.length)
-            onClicked: skippedBooks.open()
+            onClicked: skippedBooksLater.get().open()
         }
         AtlasCheckBox {
             Layout.fillWidth: true
@@ -559,51 +561,54 @@ Rectangle {
         }
     }
 
-    MessageWindow {
-        id: skippedBooks
-        title: I18n.t("find.skippedTitle")
-        text: I18n.t("find.skippedText")
-        onOpened: closeSkipped.forceActiveFocus(Qt.TabFocusReason)
-        extra: [AtlasScrollView {
-            id: skippedScroll
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(skippedNames.implicitHeight, 240)
-            ColumnLayout {
-                id: skippedNames
-                width: skippedScroll.availableWidth
-                spacing: Theme.sm
-                Repeater {
-                    model: skippedBooks.visible ? booksSearch.skipped : []
-                    delegate: ColumnLayout {
-                        id: skippedBook
-                        required property var modelData
-                        spacing: 0
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignLeft
-                            elide: Text.ElideMiddle
-                            textFormat: Text.PlainText
-                            font.family: I18n.contentFamily(text)
-                            color: Theme.ink
-                            text: I18n.isolate(skippedBook.modelData.title)
-                            HoverHandler { id: overName }
-                            ToolTip.visible: overName.hovered
-                            ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: I18n.path(skippedBook.modelData.path)
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignLeft
-                            wrapMode: Text.WordWrap
-                            color: Theme.muted
-                            font.pixelSize: Theme.fontCaption
-                            text: I18n.t("find.skipped." + skippedBook.modelData.reason)
+    Later {
+        id: skippedBooksLater
+        MessageWindow {
+            id: skippedBooks
+            title: I18n.t("find.skippedTitle")
+            text: I18n.t("find.skippedText")
+            onOpened: closeSkipped.forceActiveFocus(Qt.TabFocusReason)
+            extra: [AtlasScrollView {
+                id: skippedScroll
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(skippedNames.implicitHeight, 240)
+                ColumnLayout {
+                    id: skippedNames
+                    width: skippedScroll.availableWidth
+                    spacing: Theme.sm
+                    Repeater {
+                        model: skippedBooks.visible ? booksSearch.skipped : []
+                        delegate: ColumnLayout {
+                            id: skippedBook
+                            required property var modelData
+                            spacing: 0
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                elide: Text.ElideMiddle
+                                textFormat: Text.PlainText
+                                font.family: I18n.contentFamily(text)
+                                color: Theme.ink
+                                text: I18n.isolate(skippedBook.modelData.title)
+                                HoverHandler { id: overName }
+                                ToolTip.visible: overName.hovered
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: I18n.path(skippedBook.modelData.path)
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                wrapMode: Text.WordWrap
+                                color: Theme.muted
+                                font.pixelSize: Theme.fontCaption
+                                text: I18n.t("find.skipped." + skippedBook.modelData.reason)
+                            }
                         }
                     }
                 }
-            }
-        }]
-        AtlasButton { id: closeSkipped; kind: "primary"; text: I18n.t("action.close"); onClicked: skippedBooks.close() }
+            }]
+            AtlasButton { id: closeSkipped; kind: "primary"; text: I18n.t("action.close"); onClicked: skippedBooks.close() }
+        }
     }
 
     AtlasMenu {

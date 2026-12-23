@@ -451,13 +451,14 @@ Rectangle {
             Item {
                 width: skinsPage.availableWidth
                 height: skinsPage.contentHeight
-                SkinsPanel {
+                Later {
                     id: skinsPanel
                     anchors.left: parent.left     // the right side in Arabic and Urdu
                     anchors.leftMargin: 28
                     y: 22
                     width: Math.min(560, parent.width - 56)
-                    showTitle: true
+                    wanted: skinsPage.visible
+                    SkinsPanel { showTitle: true }
                 }
             }
         }

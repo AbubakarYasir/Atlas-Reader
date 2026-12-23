@@ -218,7 +218,7 @@ Rectangle {
                             onClicked: panel.savedStyleChosen(index)
                             Keys.onDeletePressed: keptStyles.remove(index)
                             Keys.onPressed: (event) => {
-                                if (event.key === Qt.Key_F2) { event.accepted = true; styleName.ask(index); return }
+                                if (event.key === Qt.Key_F2) { event.accepted = true; styleNameLater.get().ask(index); return }
                                 if (AppState.isMenuKey(event)) { event.accepted = true; styleMenu.show(kept, index, 0, height) }
                                 else AppState.groupKey(kept, event, kept.mirrored)
                             }
@@ -599,28 +599,31 @@ Rectangle {
         Item { Layout.fillHeight: true; visible: !panel.changeable }
     }
 
-    NameDialog {
-        id: styleName
-        transientParent: panel.Window.window
-        title: I18n.t("comment.nameStyleTitle")
-        placeholder: I18n.t("comment.styleNumber", index + 1)
-        property int index: 0
-        readonly property var look: (preferences.savedStyles[panel.tool] || [])[index] || {}
-        function ask(at) { index = at; askName(look.name || "") }
-        onNamed: (name) => { preferences.nameSavedStyle(panel.tool, index, name); keptStyles.focusAt(index) }
-        Rectangle {
-            width: 40; height: 28; radius: Theme.radiusSmall
-            color: "#ffffff"
-            border.width: 1
-            border.color: Theme.controlBorder
-            AnnotationSample { anchors { fill: parent; margins: 1 } inset: 3; zoom: 0.6; tool: panel.tool; look: styleName.look; words: "Aa" }
+    Later {
+        id: styleNameLater
+        NameDialog {
+            id: styleName
+            transientParent: panel.Window.window
+            title: I18n.t("comment.nameStyleTitle")
+            placeholder: I18n.t("comment.styleNumber", index + 1)
+            property int index: 0
+            readonly property var look: (preferences.savedStyles[panel.tool] || [])[index] || {}
+            function ask(at) { index = at; askName(look.name || "") }
+            onNamed: (name) => { preferences.nameSavedStyle(panel.tool, index, name); keptStyles.focusAt(index) }
+            Rectangle {
+                width: 40; height: 28; radius: Theme.radiusSmall
+                color: "#ffffff"
+                border.width: 1
+                border.color: Theme.controlBorder
+                AnnotationSample { anchors { fill: parent; margins: 1 } inset: 3; zoom: 0.6; tool: panel.tool; look: styleName.look; words: "Aa" }
+            }
         }
     }
     AtlasMenu {
         id: styleMenu
         property int index: -1
         function show(from, at, x, y) { index = at; popup(from, x, y) }
-        AtlasMenuItem { iconName: "edit"; text: I18n.t("comment.nameStyle") + "\tF2"; onTriggered: styleName.ask(styleMenu.index) }
+        AtlasMenuItem { iconName: "edit"; text: I18n.t("comment.nameStyle") + "\tF2"; onTriggered: styleNameLater.get().ask(styleMenu.index) }
         AtlasMenuItem {
             enabled: styleMenu.index > 0
             text: I18n.t("comment.styleEarlier")

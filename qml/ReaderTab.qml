@@ -83,7 +83,7 @@ Rectangle {
         pageLabels: tab.hasLabels ? view.pageLabels : []
         copyAllowed: view.copyAllowed
         overlay: overlay
-        panel: commentsPanel
+        panel: commentsPanelLater.item
         onToastRequested: (text) => tab.toastRequested(text)
         onProblemReported: (text) => tab.problemReported(text)
         onPanelRequested: (name) => tab.openPanel(name)
@@ -102,7 +102,7 @@ Rectangle {
         interval: 15
         repeat: true
         property int width: 0
-        onTriggered: { commentsPanel.Layout.preferredWidth = width; width += 4; if (width > 440) stop() }
+        onTriggered: { commentsPanelLater.Layout.preferredWidth = width; width += 4; if (width > 440) stop() }
     }
     function commentsQa(action) {
         if (!hub.annotations.canEdit) { qaAction = action; return }
@@ -132,7 +132,7 @@ Rectangle {
             view.tool = ReaderViewport.RectangleTool
             for (const own of ["#7a3e00", "#005f73", "#9b2226"]) preferences.addOwnColor(own)
             preferences.rightPanel = "format"
-            formatPanel.pickFromPage()
+            formatPanelLater.get().pickFromPage()
         }
         else if (action === "follow") {
             view.selectAnnotation(first, true)
@@ -150,7 +150,7 @@ Rectangle {
             preferences.rightPanel = "format"
         }
         else if (action === "corners") { view.tool = ReaderViewport.PolygonTool; view.cornersMenuRequested(200, 160) }
-        else if (action === "filter") commentsPanel.openFilter()
+        else if (action === "filter") commentsPanelLater.get().openFilter()
         else if (action === "turned") {
             hub.addTyped("textbox", 0, Qt.rect(0.35, 0.3, 0.3, 0.05), Qt.point(0, 0), "گھمائے ہوئے الفاظ\nturned words", 14)
             view.turnSelection(-30)
@@ -163,18 +163,18 @@ Rectangle {
         }
         else if (action === "color-names" || action === "name-color") {
             preferences.colorNames = { "#ffcc00": "proof", "#ff0000": "دوبارہ دیکھیں" }
-            commentsPanel.sortBy(CommentsModel.ByColor)
-            if (action === "name-color") commentsPanel.nameColor("#0000ff")
+            commentsPanelLater.get().sortBy(CommentsModel.ByColor)
+            if (action === "name-color") commentsPanelLater.get().nameColor("#0000ff")
         }
         else if (action === "review" || action === "review-filter") {
             const all = hub.annotations.idsWithText()
             const set = (ids, status, ticked) => { hub.annotations.choose(ids); if (status) hub.annotations.setReviewStatus(status); if (ticked) hub.annotations.setCheckmark(true) }
             set(all.slice(2, 3), "rejected", false)
             set(all.slice(0, 2), "accepted", true)
-            commentsPanel.sortBy(CommentsModel.ByStatus)
-            if (action === "review-filter") commentsPanel.openFilter()
+            commentsPanelLater.get().sortBy(CommentsModel.ByStatus)
+            if (action === "review-filter") commentsPanelLater.get().openFilter()
         }
-        else if (action === "reply") commentsPanel.reply(first)
+        else if (action === "reply") commentsPanelLater.get().reply(first)
         else if (action === "summary") hub.summarize()
         else if (action === "widths") { commentsQa("talk"); widthsQa.start() }
         else if (action === "talk" || action === "history") {
@@ -196,21 +196,24 @@ Rectangle {
         else if (action === "callout") { view.tool = ReaderViewport.CalloutTool; overlay.typeNew("callout", 0, Qt.rect(0.5, 0.3, 0.3, 0.08), Qt.point(0.25, 0.42)) }
         else if (action.indexOf("tool:") === 0) { view.tool = parseInt(action.slice(5)); preferences.rightPanel = "format" }
     }
-    MessageWindow {
-        id: recoveryDialog
-        warning: true
-        title: I18n.t("recovery.title")
-        text: I18n.t("recovery.explain")
-        bodyWidth: 460
-        onOpened: recoveryCancel.forceActiveFocus(Qt.TabFocusReason)
-        extra: ColumnLayout {
-            Layout.topMargin: Theme.xs
-            spacing: Theme.sm
-            AtlasButton { text: I18n.t("recovery.keep"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("keep") } }
-            AtlasButton { text: I18n.t("recovery.restore"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("restore") } }
-            AtlasButton { text: I18n.t("recovery.show"); onClicked: { if (!bookmarkModel.showBackups()) tab.problemReported(I18n.t("recovery.noBackups")) } }
+    Later {
+        id: recoveryDialogLater
+        MessageWindow {
+            id: recoveryDialog
+            warning: true
+            title: I18n.t("recovery.title")
+            text: I18n.t("recovery.explain")
+            bodyWidth: 460
+            onOpened: recoveryCancel.forceActiveFocus(Qt.TabFocusReason)
+            extra: ColumnLayout {
+                Layout.topMargin: Theme.xs
+                spacing: Theme.sm
+                AtlasButton { text: I18n.t("recovery.keep"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("keep") } }
+                AtlasButton { text: I18n.t("recovery.restore"); onClicked: { recoveryDialog.close(); bookmarkModel.resolveRecovery("restore") } }
+                AtlasButton { text: I18n.t("recovery.show"); onClicked: { if (!bookmarkModel.showBackups()) tab.problemReported(I18n.t("recovery.noBackups")) } }
+            }
+            AtlasButton { id: recoveryCancel; text: I18n.t("prefs.cancel"); onClicked: recoveryDialog.close() }
         }
-        AtlasButton { id: recoveryCancel; text: I18n.t("prefs.cancel"); onClicked: recoveryDialog.close() }
     }
     Connections {
         target: bookmarkModel
@@ -218,15 +221,18 @@ Rectangle {
             tab.toastRequested(tab.recoveryMessage(result))
         }
     }
-    DifferentBookDialog {
-        id: differentBook
-        fileName: tab.sourcePath.split(/[\\/]/).pop()
-        onAnswered: (answer) => bookmarkModel.answerDifferentBook(answer)
+    Later {
+        id: differentBookLater
+        DifferentBookDialog {
+            id: differentBook
+            fileName: tab.sourcePath.split(/[\\/]/).pop()
+            onAnswered: (answer) => bookmarkModel.answerDifferentBook(answer)
+        }
     }
     Connections {
         target: bookmarkModel
         function onStatusChanged() {
-            if (bookmarkModel.statusReason === "differentBook" && tab.visible) differentBook.open()
+            if (bookmarkModel.statusReason === "differentBook" && tab.visible) differentBookLater.get().open()
         }
     }
     function recoveryMessage(result) {
@@ -326,21 +332,24 @@ Rectangle {
         function onStartPageAsked(id) { if (id === tab.sessionId && tab.restored) tab.goToStartPage() }
     }
     property string qaSave: ""              // visual QA: save after Auto Create ("ask" or "confirm")
-    SaveBookmarksDialog {
-        id: saveDialog
-        bookmarks: bookmarkModel
-        comments: hub.annotations
-        onAccepted: (removeHidden, mode) => {
-            if (mode !== "save") {
-                tab.copyRemovesHidden = removeHidden
-                tab.chooseCopy(mode === "flatten")
-                return
+    Later {
+        id: saveDialogLater
+        SaveBookmarksDialog {
+            id: saveDialog
+            bookmarks: bookmarkModel
+            comments: hub.annotations
+            onAccepted: (removeHidden, mode) => {
+                if (mode !== "save") {
+                    tab.copyRemovesHidden = removeHidden
+                    tab.chooseCopy(mode === "flatten")
+                    return
+                }
+                tab.saveRemovesHidden = removeHidden
+                tab.answeredHidden = bookmarkModel.hiddenKey
+                // Only deleted bookmarks were waiting, and they stay in the PDF.
+                if (saveDialog.nothingToWrite) tab.saveAsked = true
+                else tab.runSave(removeHidden)
             }
-            tab.saveRemovesHidden = removeHidden
-            tab.answeredHidden = bookmarkModel.hiddenKey
-            // Only deleted bookmarks were waiting, and they stay in the PDF.
-            if (saveDialog.nothingToWrite) tab.saveAsked = true
-            else tab.runSave(removeHidden)
         }
     }
     function saveMessage(reason) {
@@ -368,7 +377,7 @@ Rectangle {
     function save(closing) {
         if (!tab.ready || tab.saveRunning) return
         if (!bookmarkModel.editable) {
-            tab.problemReported(bookmarksPanel.readOnlyMessage())
+            tab.problemReported(bookmarksPanelLater.get().readOnlyMessage())
             return
         }
         hub.annotations.finishDrawing()
@@ -396,7 +405,7 @@ Rectangle {
             return
         }
         if (closing) tab.runSave(false)
-        else if ((!tab.saveAsked && preferences.askBeforeSave) || tab.hiddenToAnswer) saveDialog.ask("save")
+        else if ((!tab.saveAsked && preferences.askBeforeSave) || tab.hiddenToAnswer) saveDialogLater.get().ask("save")
         else tab.runSave(tab.saveRemovesHidden)
     }
     // Save a Copy (Ctrl+Shift+S): bookmarks and comments into a new PDF; works for
@@ -438,14 +447,14 @@ Rectangle {
         if (!tab.ready || tab.saveRunning) return
         tab.savingAs = asBook === true
         if (bookmarkModel.status !== "editable") {
-            tab.problemReported(bookmarksPanel.readOnlyMessage())
+            tab.problemReported(bookmarksPanelLater.get().readOnlyMessage())
             return
         }
         hub.annotations.finishDrawing()
         overlay.finishWriting()
         if (flatten && hub.annotations.count === 0) tab.problemReported(tab.saveMessage("nothingToFlatten"))
-        else if (flatten) saveDialog.ask("flatten")
-        else if (tab.hiddenToAnswer) saveDialog.ask(tab.savingAs ? "as" : "copy")
+        else if (flatten) saveDialogLater.get().ask("flatten")
+        else if (tab.hiddenToAnswer) saveDialogLater.get().ask(tab.savingAs ? "as" : "copy")
         else {
             tab.copyRemovesHidden = tab.saveRemovesHidden
             tab.chooseCopy(false)
@@ -497,23 +506,26 @@ Rectangle {
     // Read when a dialog opens: a binding on the row number alone kept the old
     // title after a rename ("Page 1" for a bookmark just named).
     function selectedBookmarkTitle() {
-        const row = bookmarksPanel.currentRow
+        const row = bookmarksPanelLater.get().currentRow
         const data = row >= 0 ? bookmarkModel.get(row) : null
         return data && data.title !== undefined ? data.title : ""
     }
     function bookmarkFolder() { return tab.sourcePath.replace(/[\\/][^\\/]*$/, "") }
-    ExportBookmarksDialog {
-        id: exportDialog
-        hasLocal: bookmarkModel.unsavedCount > 0
-        onAccepted: (format, scope) => {
-            exportFile.format = format
-            exportFile.scope = scope
-            exportFile.row = bookmarksPanel.currentRow
-            const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-            const suffix = format === "markdown" ? ".md" : format === "csv" ? ".csv" : format === "foxit" ? ".xml" : ".atlas-bookmarks.json"
-            exportFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
-            exportFile.selectedFile = readerController.fileUrl(tab.bookmarkFolder() + "/" + name + suffix)
-            exportFile.open()
+    Later {
+        id: exportDialogLater
+        ExportBookmarksDialog {
+            id: exportDialog
+            hasLocal: bookmarkModel.unsavedCount > 0
+            onAccepted: (format, scope) => {
+                exportFile.format = format
+                exportFile.scope = scope
+                exportFile.row = bookmarksPanelLater.get().currentRow
+                const name = tab.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
+                const suffix = format === "markdown" ? ".md" : format === "csv" ? ".csv" : format === "foxit" ? ".xml" : ".atlas-bookmarks.json"
+                exportFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
+                exportFile.selectedFile = readerController.fileUrl(tab.bookmarkFolder() + "/" + name + suffix)
+                exportFile.open()
+            }
         }
     }
     FileDialog {
@@ -541,9 +553,9 @@ Rectangle {
             tab.problemReported(I18n.t("exchange.error.nothing"))
             return
         }
-        exportDialog.selectedTitle = tab.selectedBookmarkTitle()
-        exportDialog.selectedCount = bookmarkModel.get(bookmarksPanel.currentRow).chosen ? bookmarkModel.chosenCount : 1
-        exportDialog.ask(chosen === true)
+        exportDialogLater.get().selectedTitle = tab.selectedBookmarkTitle()
+        exportDialogLater.get().selectedCount = bookmarkModel.get(bookmarksPanelLater.get().currentRow).chosen ? bookmarkModel.chosenCount : 1
+        exportDialogLater.get().ask(chosen === true)
     }
     FileDialog {
         id: importFile
@@ -558,7 +570,7 @@ Rectangle {
     Connections {
         target: bookmarkModel
         function onImportRead(info) {
-            if (info.ok) { importDialog.selectedTitle = tab.selectedBookmarkTitle(); importDialog.ask(info) }
+            if (info.ok) { importDialogLater.get().selectedTitle = tab.selectedBookmarkTitle(); importDialogLater.get().ask(info) }
             else tab.problemReported(I18n.t("exchange.error." + info.error))
         }
         function onExportFinished(error, target) {
@@ -568,7 +580,7 @@ Rectangle {
         }
         function onImportApplied(row) {
             if (row >= 0) {
-                bookmarksPanel.select(row)
+                bookmarksPanelLater.get().select(row)
                 tab.toastRequested(I18n.t("exchange.imported"))
             }
         }
@@ -607,18 +619,21 @@ Rectangle {
             }
         }
     }
-    ImportBookmarksDialog {
-        id: importDialog
-        hasBookmarks: bookmarkModel.totalCount > 0
-        onAccepted: (mode) => {
-            tab.openPanel("bookmarks")
-            bookmarkModel.applyImportAsync(mode, bookmarksPanel.currentRow)
+    Later {
+        id: importDialogLater
+        ImportBookmarksDialog {
+            id: importDialog
+            hasBookmarks: bookmarkModel.totalCount > 0
+            onAccepted: (mode) => {
+                tab.openPanel("bookmarks")
+                bookmarkModel.applyImportAsync(mode, bookmarksPanelLater.get().currentRow)
+            }
         }
     }
     function importBookmarks() {
         if (!tab.ready) return
         if (!bookmarkModel.editable) {
-            tab.problemReported(bookmarksPanel.readOnlyMessage())
+            tab.problemReported(bookmarksPanelLater.get().readOnlyMessage())
             return
         }
         importFile.currentFolder = readerController.fileUrl(tab.bookmarkFolder())
@@ -626,34 +641,37 @@ Rectangle {
     }
 
     // Auto Create Bookmarks (panel options, Command Center).
-    AutoBookmarksDialog {
-        id: autoBookmarks
-        view: view
-        bookmarks: bookmarkModel
-        pageLabel: (page) => tab.pageLabel(page)
-        onCreated: (count) => {
-            preferences.navPanel = "bookmarks"
-            tab.toastRequested(I18n.t("autoBookmarks.done", count))
-            if (tab.qaSave === "ask") Qt.callLater(tab.save)
-            else if (tab.qaSave === "confirm") Qt.callLater(() => tab.runSave(false))
-            tab.qaSave = ""
+    Later {
+        id: autoBookmarksLater
+        AutoBookmarksDialog {
+            id: autoBookmarks
+            view: tab.viewport
+            bookmarks: bookmarkModel
+            pageLabel: (page) => tab.pageLabel(page)
+            onCreated: (count) => {
+                preferences.navPanel = "bookmarks"
+                tab.toastRequested(I18n.t("autoBookmarks.done", count))
+                if (tab.qaSave === "ask") Qt.callLater(tab.save)
+                else if (tab.qaSave === "confirm") Qt.callLater(() => tab.runSave(false))
+                tab.qaSave = ""
+            }
         }
     }
     function openAutoBookmarks() {
         if (!tab.ready) return
         if (!bookmarkModel.editable) {
-            tab.problemReported(bookmarksPanel.readOnlyMessage())
+            tab.problemReported(bookmarksPanelLater.get().readOnlyMessage())
             return
         }
-        autoBookmarks.start()
+        autoBookmarksLater.get().start()
     }
     // Command Center → bookmark: go there and show it in the panel.
     function goToBookmark(found) {
         if (!tab.ready) return
         const row = bookmarkModel.reveal(found.nodeId)
         if (row < 0) return // deleted since it was found
-        if (preferences.navPanel === "bookmarks") bookmarksPanel.select(row)
-        bookmarksPanel.go(row) // a page, a web address, another book ...
+        if (preferences.navPanel === "bookmarks") bookmarksPanelLater.get().select(row)
+        bookmarksPanelLater.get().go(row) // a page, a web address, another book ...
         view.forceActiveFocus()
     }
     function attachBookmarks() {
@@ -666,11 +684,11 @@ Rectangle {
         function onTextInfoChanged() { tab.attachBookmarks() }
     }
     // Visual QA (--show different-book)
-    function differentBookQa() { differentBook.open() }
+    function differentBookQa() { differentBookLater.get().open() }
     // Visual QA (--show menu:page, menu:percent)
     function menuQa(name) {
-        if (name === "percent") percentMenu.popup(tab, tab.width - 260, 40)
-        else pageMenu.popup(tab, tab.width / 2, 20)
+        if (name === "percent") percentMenuLater.get().popup(tab, tab.width - 260, 40)
+        else pageMenuLater.get().popup(tab, tab.width / 2, 20)
     }
     // Visual QA (--show bookmarks-find:<text>, bookmarks-menu, bookmarks-options, bookmarks-add, bookmarks-expand)
     property string qaBookmarks: "" // asked for before the bookmarks were read
@@ -680,31 +698,31 @@ Rectangle {
         if (!["editable", "readOnly"].includes(bookmarkModel.status)) { qaBookmarks = action; return }
         if (action.indexOf("find:") === 0) bookmarkModel.filter = action.slice(5)
         else if (action === "expand") bookmarkModel.expandAll()
-        else if (action.indexOf("select:") === 0) { bookmarkModel.expandAll(); bookmarksPanel.select(parseInt(action.slice(7))); bookmarksPanel.focusTree() }
+        else if (action.indexOf("select:") === 0) { bookmarkModel.expandAll(); bookmarksPanelLater.get().select(parseInt(action.slice(7))); bookmarksPanelLater.get().focusTree() }
         else if (action === "perf" && !tab.qaPerfRunning) { tab.qaPerfRunning = true; tab.qaPanelPerf(0) }
-        else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanel.openMenu(1, 40, 60, null) }
-        else if (action === "options") bookmarksPanel.openMenu(-1, 40, 60, null)
-        else if (action === "add") bookmarksPanel.addHere(false)
-        else if (action === "properties") bookmarksPanel.askProperties(0)
+        else if (action === "menu") { bookmarkModel.expandAll(); bookmarksPanelLater.get().openMenu(1, 40, 60, null) }
+        else if (action === "options") bookmarksPanelLater.get().openMenu(-1, 40, 60, null)
+        else if (action === "add") bookmarksPanelLater.get().addHere(false)
+        else if (action === "properties") bookmarksPanelLater.get().askProperties(0)
         else if (action === "looks" || action === "several") {
             bookmarkModel.expandAll()
-            bookmarksPanel.focusTree()
+            bookmarksPanelLater.get().focusTree()
             bookmarkModel.choose(0, "only")
             bookmarkModel.setLook(0, { bold: true, color: "#c00000" })
             bookmarkModel.setLook(1, { italic: true, color: "#ffff00" })
             bookmarkModel.cut(2)
             bookmarkModel.choose(1, "range")
-            if (action === "several") bookmarksPanel.openMenu(1, 40, 60, null)
-        } else if (action === "several-properties") { bookmarksQa("looks"); bookmarksPanel.askProperties(0) }
-        else if (action === "look-properties") { bookmarksQa("looks"); bookmarkModel.choose(0, "only"); bookmarksPanel.askProperties(0) }
-        else if (action === "autocreate") { autoBookmarks.qaCreate = true; openAutoBookmarks() }
+            if (action === "several") bookmarksPanelLater.get().openMenu(1, 40, 60, null)
+        } else if (action === "several-properties") { bookmarksQa("looks"); bookmarksPanelLater.get().askProperties(0) }
+        else if (action === "look-properties") { bookmarksQa("looks"); bookmarkModel.choose(0, "only"); bookmarksPanelLater.get().askProperties(0) }
+        else if (action === "autocreate") { autoBookmarksLater.get().qaCreate = true; openAutoBookmarks() }
         else if (action === "save") save()
         else if (action === "export") exportBookmarks()
-        else if (action === "recovery" && bookmarkModel.statusReason === "recoveryRequired") recoveryDialog.open()
+        else if (action === "recovery" && bookmarkModel.statusReason === "recoveryRequired") recoveryDialogLater.get().open()
         else if (action.indexOf("import:") === 0) { preferences.navPanel = "bookmarks"; previewImport("file://" + action.slice(7)) }
         else if (action.indexOf("autocreate-save") === 0) {
             tab.qaSave = action === "autocreate-save-confirm" ? "confirm" : "ask"
-            autoBookmarks.qaCreate = true
+            autoBookmarksLater.get().qaCreate = true
             openAutoBookmarks()
         }
     }
@@ -734,21 +752,21 @@ Rectangle {
         }
         win.frameSwapped.connect(done)
         if (action === "expand") bookmarkModel.expandAll()
-        else if (action === "collapse") { bookmarkModel.collapseAll(); bookmarksPanel.select(0) }
-        else bookmarksPanel.select(bookmarkModel.reveal(bookmarkModel.lastNodeIdForQa()))
+        else if (action === "collapse") { bookmarkModel.collapseAll(); bookmarksPanelLater.get().select(0) }
+        else bookmarksPanelLater.get().select(bookmarkModel.reveal(bookmarkModel.lastNodeIdForQa()))
         win.requestUpdate()
     }
     // Ctrl+B / Bookmark buttons: open the panel and add a bookmark for this view.
     function addBookmarkHere() {
         if (!tab.ready) return
         openPanel("bookmarks")
-        bookmarksPanel.addHere(false)
+        bookmarksPanelLater.get().addHere(false)
     }
     function showCapability() { if (capabilityChip.visible) capabilityPopup.open() }
     // Coming back to a tab re-checks the file (it may have changed outside Atlas).
     onVisibleChanged: {
         lookAgain()
-        if (!visible) autoBookmarks.close() // it is about the book in view
+        if (!visible && autoBookmarksLater.item) autoBookmarksLater.item.close() // it is about the book in view
     }
     function lookAgain() { if (visible && ready && preferences.recheckOnReturn) readerController.lookAgain(index) }
     // Another program changed the file. Comments and bookmarks are kept by Atlas, so reading it again loses nothing.
@@ -841,12 +859,17 @@ Rectangle {
         }
     }
     function openFind() {
-        if (searchPanel.visible) { searchPanel.focusField(view.selectedText); return }
+        if (searchPanelLater.visible) { searchPanelLater.get().focusField(view.selectedText); return }
         findBar.open(view.selectedText.length < 80 ? view.selectedText : "")
     }
+    function stepComment(by) { commentsPanelLater.get().step(by) } // in the order of the panel, shown or not
     // The parts F6 goes through.
-    function parts() { return [rail, signaturesPanel, pagesPanel, bookmarksPanel, commentsPanel, view, findBar, searchPanel, formatPanel, statusArea] }
-    readonly property var openNavPanel: ({ signatures: signaturesPanel, pages: pagesPanel, bookmarks: bookmarksPanel, comments: commentsPanel })[navPanel] || rail
+    function parts() {
+        return [rail, signaturesPanelLater.item, pagesPanelLater.item, bookmarksPanelLater.item, commentsPanelLater.item, view, findBar,
+                searchPanelLater.item, formatPanelLater.item, statusArea].filter(part => part !== null)
+    }
+    readonly property var openNavPanel: ({ signatures: signaturesPanelLater.item, pages: pagesPanelLater.item,
+                                         bookmarks: bookmarksPanelLater.item, comments: commentsPanelLater.item })[navPanel] || rail
     function closeFind() {
         if (!findBar.visible) return false
         findBar.close()
@@ -877,11 +900,11 @@ Rectangle {
     function openSearch() {
         findBar.visible = false
         openRightPanel("search")
-        searchPanel.focusField(view.selectedText.length < 80 ? view.selectedText : (view.searchQuery || ""))
+        searchPanelLater.get().focusField(view.selectedText.length < 80 ? view.selectedText : (view.searchQuery || ""))
     }
     // Visual QA (--show find:/search:)
     function findBarRun(text) { findBar.open(text); findBar.run() }
-    function searchRun(text) { searchPanel.focusField(text); searchPanel.run() }
+    function searchRun(text) { searchPanelLater.get().focusField(text); searchPanelLater.get().run() }
     function closeSearch() { preferences.rightPanel = ""; view.forceActiveFocus() }
 
     // ---- per-book reading position (Preferences → Documents / History)
@@ -1020,9 +1043,9 @@ Rectangle {
         function onSnapshotFailed() { tab.toastRequested(I18n.t("toast.snapshotFailed")) }
         function onSnapshotCopied() { tab.toastRequested(I18n.t("toast.snapshotCopied")) }
         function onContextMenuRequested(x, y) {
-            pageMenu.link = view.hoveredLink
-            pageMenu.at = Qt.point(x, y)
-            pageMenu.popup(view, x, y)
+            pageMenuLater.get().link = view.hoveredLink
+            pageMenuLater.get().at = Qt.point(x, y)
+            pageMenuLater.get().popup(view, x, y)
         }
     }
     Component.onDestruction: savePosition()
@@ -1045,9 +1068,12 @@ Rectangle {
                 visible: !AppState.chromeHidden
                 color: Theme.rail
                 Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: railMenu.popup() }
-                HoldTap { onHeld: railMenu.popup() }
-                PanelsMenu { id: railMenu }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: railMenuLater.get().popup() }
+                HoldTap { onHeld: railMenuLater.get().popup() }
+                Later {
+                    id: railMenuLater
+                    PanelsMenu { id: railMenu }
+                }
                 Column {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 18
@@ -1092,54 +1118,66 @@ Rectangle {
                 }
             }
 
-            SignaturesPanel {
-                id: signaturesPanel
+            Later {
+                id: signaturesPanelLater
                 Layout.preferredWidth: preferences.navPanelWidth
                 Layout.fillHeight: true
                 visible: tab.navPanel === "signatures" && !AppState.chromeHidden
-                view: view
-                capability: tab.capability
+                wanted: visible
+                SignaturesPanel {
+                    view: tab.viewport
+                    capability: tab.capability
+                }
             }
-            PagesPanel {
-                id: pagesPanel
+            Later {
+                id: pagesPanelLater
                 Layout.preferredWidth: preferences.navPanelWidth
                 Layout.fillHeight: true
                 visible: tab.navPanel === "pages" && !AppState.chromeHidden
-                view: view
-                sessionId: tab.sessionId
-                bookmarks: bookmarkModel
+                wanted: visible
+                PagesPanel {
+                    view: tab.viewport
+                    sessionId: tab.sessionId
+                    bookmarks: bookmarkModel
+                }
             }
-            BookmarksPanel {
-                id: bookmarksPanel
+            Later {
+                id: bookmarksPanelLater
                 Layout.preferredWidth: preferences.navPanelWidth
                 Layout.fillHeight: true
                 visible: tab.navPanel === "bookmarks" && !AppState.chromeHidden
-                view: view
-                bookmarks: bookmarkModel
-                onToastRequested: (text) => tab.toastRequested(text)
-                onProblemReported: (text) => tab.problemReported(text)
-                onFollowRequested: (action) => tab.follow(action)
-                onAutoCreateRequested: tab.openAutoBookmarks()
-                onExportRequested: (chosen) => tab.exportBookmarks(chosen)
-                onImportRequested: tab.importBookmarks()
-                onRecoveryRequested: recoveryDialog.open()
-                onDifferentBookRequested: differentBook.open()
+                wanted: visible
+                BookmarksPanel {
+                    view: tab.viewport
+                    bookmarks: bookmarkModel
+                    onToastRequested: (text) => tab.toastRequested(text)
+                    onProblemReported: (text) => tab.problemReported(text)
+                    onFollowRequested: (action) => tab.follow(action)
+                    onAutoCreateRequested: tab.openAutoBookmarks()
+                    onExportRequested: (chosen) => tab.exportBookmarks(chosen)
+                    onImportRequested: tab.importBookmarks()
+                    onRecoveryRequested: recoveryDialogLater.get().open()
+                    onDifferentBookRequested: differentBookLater.get().open()
+                }
             }
-            CommentsPanel {
-                id: commentsPanel
+            Later {
+                id: commentsPanelLater
                 Layout.preferredWidth: preferences.navPanelWidth
                 Layout.fillHeight: true
                 visible: tab.navPanel === "comments" && !AppState.chromeHidden
-                view: view
-                annotations: hub.annotations
-                comments: hub.comments
-                pageLabel: (page) => tab.pageLabel(page)
-                onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
-                onExportRequested: (scope) => hub.exportComments(scope, false)
-                onImportRequested: hub.importComments()
-                held: hub.held
-                onDifferentBookRequested: differentBook.open()
-                onRecoveryRequested: recoveryDialog.open()
+                wanted: visible
+                CommentsPanel {
+                    view: tab.viewport
+                    annotations: hub.annotations
+                    comments: hub.comments
+                    pageLabel: (page) => tab.pageLabel(page)
+                    onMenuRequested: (id, from, x, y) => hub.openMenu(id, from, x, y)
+                    onExportRequested: (scope) => hub.exportComments(scope, false)
+                    onImportRequested: hub.importComments()
+                    held: hub.held
+                    onDifferentBookRequested: differentBookLater.get().open()
+                    onRecoveryRequested: recoveryDialogLater.get().open()
+                }
             }
             PanelSplitter {
                 visible: !AppState.chromeHidden
@@ -1231,7 +1269,7 @@ Rectangle {
                     readonly property rect place: { view.contentX; view.contentY; view.zoom; return byKey ? view.focusedLinkPlace : view.hoveredLinkPlace }
                     x: place.x; y: place.y; width: place.width; height: place.height
                     AtlasToolTip {
-                        visible: linkTip.link.rects !== undefined && !pageMenu.visible
+                        visible: linkTip.link.rects !== undefined && !(pageMenuLater.item && pageMenuLater.item.visible)
                         text: visible ? tab.linkName(linkTip.link) : ""
                         contentItem.LayoutMirroring.enabled: false
                     }
@@ -1453,29 +1491,35 @@ Rectangle {
                 onMoved: (width) => preferences.rightPanelWidth = width
                 onToggled: tab.toggleRightPanel()
             }
-            SearchPanel {
-                id: searchPanel
+            Later {
+                id: searchPanelLater
                 Layout.preferredWidth: preferences.rightPanelWidth
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "search" && !AppState.chromeHidden
-                results: bookSearch
-                canMark: hub.annotations.canEdit
-                documentTitle: tab.documentTitle
-                sourcePath: tab.sourcePath
-                onToastRequested: (text) => tab.toastRequested(text)
-                onProblemReported: (text) => tab.problemReported(text)
-                onMarkRequested: (leftOut) => hub.markHits(leftOut)
-                onCloseRequested: tab.closeSearch()
+                wanted: visible
+                SearchPanel {
+                    results: bookSearch
+                    canMark: hub.annotations.canEdit
+                    documentTitle: tab.documentTitle
+                    sourcePath: tab.sourcePath
+                    onToastRequested: (text) => tab.toastRequested(text)
+                    onProblemReported: (text) => tab.problemReported(text)
+                    onMarkRequested: (leftOut) => hub.markHits(leftOut)
+                    onCloseRequested: tab.closeSearch()
+                }
             }
-            FormatPanel {
-                id: formatPanel
+            Later {
+                id: formatPanelLater
                 Layout.preferredWidth: Math.max(preferences.rightPanelWidth, Theme.touch ? 312 : 260)
                 Layout.fillHeight: true
                 visible: preferences.rightPanel === "format" && !AppState.chromeHidden
-                view: view
-                annotations: hub.annotations
-                onCloseRequested: tab.closeSearch()
-                onSavedStyleChosen: (index) => hub.useSavedStyle(index)
+                wanted: visible
+                FormatPanel {
+                    view: tab.viewport
+                    annotations: hub.annotations
+                    onCloseRequested: tab.closeSearch()
+                    onSavedStyleChosen: (index) => hub.useSavedStyle(index)
+                }
             }
         }
 
@@ -1494,8 +1538,11 @@ Rectangle {
                 : autoHide ? (shown ? Theme.statusBarHeight : 6) : Theme.statusBarHeight
             visible: Layout.preferredHeight > 0
             HoverHandler { id: statusHover }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: statusMenu.popup() }
-            StatusBarMenu { id: statusMenu }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: statusMenuLater.get().popup() }
+            Later {
+                id: statusMenuLater
+                StatusBarMenu { id: statusMenu }
+            }
 
         Rectangle {
             anchors.fill: parent
@@ -1708,28 +1755,35 @@ Rectangle {
                     view: view
                     implicitHeight: Math.min(24 + Theme.scriptExtra, statusArea.height - 6)
                     Layout.leftMargin: 4
-                    listOpen: percentMenu.visible
-                    onListRequested: percentMenu.popup(percentBox, 0, -percentMenu.implicitHeight)
-                    AtlasMenu {
-                        id: percentMenu
-                        Repeater {
-                            model: AppState.zoomLevels
-                            delegate: AtlasMenuItem {
-                                required property var modelData
-                                text: I18n.isolate((Math.round(modelData * 10000) / 100) + "%")
-                                choice: true
-                                on: view.fitMode === ReaderViewport.None && Math.abs(view.zoom - modelData) < 0.0005
-                                onTriggered: view.zoom = modelData
+                    listOpen: percentMenuLater.item !== null && percentMenuLater.item.visible
+                    onListRequested: {
+                        const list = percentMenuLater.get()
+                        list.draw() // its height is needed before it opens
+                        list.popup(percentBox, 0, -list.implicitHeight)
+                    }
+                    Later {
+                        id: percentMenuLater
+                        AtlasMenu {
+                            id: percentMenu
+                            Repeater {
+                                model: AppState.zoomLevels
+                                delegate: AtlasMenuItem {
+                                    required property var modelData
+                                    text: I18n.isolate((Math.round(modelData * 10000) / 100) + "%")
+                                    choice: true
+                                    on: view.fitMode === ReaderViewport.None && Math.abs(view.zoom - modelData) < 0.0005
+                                    onTriggered: view.zoom = modelData
+                                }
                             }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
+                            AtlasMenuItem { text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
+                            AtlasMenuItem { text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
+                            AtlasMenuItem { text: I18n.t("zoom.fitHeight"); choice: true; on: view.fitMode === ReaderViewport.Height; onTriggered: view.fitMode = ReaderViewport.Height }
+                            AtlasMenuItem { text: I18n.t("zoom.fitVisible") + "\tCtrl+3"; onTriggered: view.fitVisible() }
+                            AtlasMenuSeparator {}
+                            AtlasMenuItem { text: I18n.t("zoom.zoomTo") + "\tCtrl+M"; onTriggered: tab.commandRequested("zoomTo") }
                         }
-                        AtlasMenuSeparator {}
-                        AtlasMenuItem { text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
-                        AtlasMenuItem { text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
-                        AtlasMenuItem { text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
-                        AtlasMenuItem { text: I18n.t("zoom.fitHeight"); choice: true; on: view.fitMode === ReaderViewport.Height; onTriggered: view.fitMode = ReaderViewport.Height }
-                        AtlasMenuItem { text: I18n.t("zoom.fitVisible") + "\tCtrl+3"; onTriggered: view.fitVisible() }
-                        AtlasMenuSeparator {}
-                        AtlasMenuItem { text: I18n.t("zoom.zoomTo") + "\tCtrl+M"; onTriggered: tab.commandRequested("zoomTo") }
                     }
                 }
                 Rectangle { width: 1; Layout.preferredHeight: 16; color: Theme.chromeLine; Layout.leftMargin: 4; Layout.rightMargin: 4 }
@@ -1891,83 +1945,86 @@ Rectangle {
     }
 
     // ---- page context menu (Foxit: right-click on the page)
-    AtlasMenu {
-        id: pageMenu
-        property var link: ({})
-        readonly property string address: link.kind === "uri" ? link.target : ""
-        property point at
-        property bool canPaste: false
-        property bool canPasteComment: false
-        onAboutToShow: { canPaste = hub.canPaste(); canPasteComment = hub.annotations.canPaste() }
-        readonly property bool marked: view.selectedText.length > 0
-        AtlasMenuItem {
-            applies: pageMenu.link.fx !== undefined || pageMenu.link.kind === "file" || pageMenu.link.kind === "named"
-            iconName: pageMenu.link.kind === "file" ? "open" : "document_one_page"
-            text: tab.linkName(pageMenu.link)
-            onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
-        }
-        AtlasMenuItem {
-            applies: pageMenu.address.length > 0
-            iconName: "open"
-            text: I18n.t(/^mailto:/i.test(pageMenu.address) ? "link.emailOpen" : "link.open")
-            onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
-        }
-        AtlasMenuItem {
-            applies: pageMenu.address.length > 0
-            text: I18n.t("link.copy")
-            onTriggered: readerController.copyText(pageMenu.address)
-        }
-        AtlasMenuSeparator {}
-        AtlasMenuItem { applies: view.hasSelection; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
-        AtlasMenuItem { applies: view.hasSelection; text: I18n.t("action.copyJoined"); onTriggered: view.copySelection(true) }
-        AtlasMenuItem {
-            applies: pageMenu.canPaste
-            iconName: "clipboard"
-            text: I18n.t("action.paste") + "\tCtrl+V"
-            onTriggered: hub.paste(pageMenu.at.x, pageMenu.at.y)
-        }
-        AtlasMenuItem {
-            applies: pageMenu.canPaste && pageMenu.canPasteComment
-            text: I18n.t("comment.pasteInPlace") + "\tCtrl+Shift+V"
-            onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
-        }
-        AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
-        AtlasMenuItem { applies: pageMenu.marked; iconName: "text_word_count"; text: I18n.t("wordCount.title"); onTriggered: tab.commandRequested("wordCount") }
-        AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAll() }
-        AtlasMenuItem { applies: view.hasText && !pageMenu.marked; text: I18n.t("action.selectAllPage"); onTriggered: view.selectAllOnPage() }
-        AtlasMenuItem {
-            applies: !pageMenu.marked && hub.comments.total > 0
-            text: I18n.t("comments.selectPage")
-            onTriggered: { hub.annotations.selectPage(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1); view.forceActiveFocus() }
-        }
-        AtlasMenuSeparator {}
-        Repeater {
-            model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
-            delegate: AtlasMenuItem {
-                required property var modelData
-                applies: pageMenu.marked && hub.annotations.canEdit
-                iconName: modelData.icon
-                text: I18n.t(modelData.key) + (modelData.keys.length > 0 ? "\t" + modelData.keys : "")
-                onTriggered: hub.mark(modelData.tool)
+    Later {
+        id: pageMenuLater
+        AtlasMenu {
+            id: pageMenu
+            property var link: ({})
+            readonly property string address: link.kind === "uri" ? link.target : ""
+            property point at
+            property bool canPaste: false
+            property bool canPasteComment: false
+            onAboutToShow: { canPaste = hub.canPaste(); canPasteComment = hub.annotations.canPaste() }
+            readonly property bool marked: view.selectedText.length > 0
+            AtlasMenuItem {
+                applies: pageMenu.link.fx !== undefined || pageMenu.link.kind === "file" || pageMenu.link.kind === "named"
+                iconName: pageMenu.link.kind === "file" ? "open" : "document_one_page"
+                text: tab.linkName(pageMenu.link)
+                onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
             }
+            AtlasMenuItem {
+                applies: pageMenu.address.length > 0
+                iconName: "open"
+                text: I18n.t(/^mailto:/i.test(pageMenu.address) ? "link.emailOpen" : "link.open")
+                onTriggered: view.followLinkAt(pageMenu.at.x, pageMenu.at.y)
+            }
+            AtlasMenuItem {
+                applies: pageMenu.address.length > 0
+                text: I18n.t("link.copy")
+                onTriggered: readerController.copyText(pageMenu.address)
+            }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { applies: view.hasSelection; iconName: "copy"; text: I18n.t("action.copy") + "\tCtrl+C"; onTriggered: view.copySelection() }
+            AtlasMenuItem { applies: view.hasSelection; text: I18n.t("action.copyJoined"); onTriggered: view.copySelection(true) }
+            AtlasMenuItem {
+                applies: pageMenu.canPaste
+                iconName: "clipboard"
+                text: I18n.t("action.paste") + "\tCtrl+V"
+                onTriggered: hub.paste(pageMenu.at.x, pageMenu.at.y)
+            }
+            AtlasMenuItem {
+                applies: pageMenu.canPaste && pageMenu.canPasteComment
+                text: I18n.t("comment.pasteInPlace") + "\tCtrl+Shift+V"
+                onTriggered: hub.annotations.pasteInPlace(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1)
+            }
+            AtlasMenuItem { applies: pageMenu.marked; iconName: "search"; text: I18n.t("find.title") + "\tCtrl+F"; onTriggered: tab.openFind() }
+            AtlasMenuItem { applies: pageMenu.marked; iconName: "text_word_count"; text: I18n.t("wordCount.title"); onTriggered: tab.commandRequested("wordCount") }
+            AtlasMenuItem { applies: view.hasText; text: I18n.t("action.selectAll") + "\tCtrl+A"; onTriggered: view.selectAll() }
+            AtlasMenuItem { applies: view.hasText && !pageMenu.marked; text: I18n.t("action.selectAllPage"); onTriggered: view.selectAllOnPage() }
+            AtlasMenuItem {
+                applies: !pageMenu.marked && hub.comments.total > 0
+                text: I18n.t("comments.selectPage")
+                onTriggered: { hub.annotations.selectPage(view.pageNumberAt(pageMenu.at.x, pageMenu.at.y) - 1); view.forceActiveFocus() }
+            }
+            AtlasMenuSeparator {}
+            Repeater {
+                model: CommentTools.all.filter(t => CommentTools.marksText(t.tool))
+                delegate: AtlasMenuItem {
+                    required property var modelData
+                    applies: pageMenu.marked && hub.annotations.canEdit
+                    iconName: modelData.icon
+                    text: I18n.t(modelData.key) + (modelData.keys.length > 0 ? "\t" + modelData.keys : "")
+                    onTriggered: hub.mark(modelData.tool)
+                }
+            }
+            AtlasMenuItem { applies: hub.annotations.canEdit && !pageMenu.marked; iconName: "note"; text: I18n.t("comment.addNoteHere"); onTriggered: hub.addNote(pageMenu.at.x, pageMenu.at.y) }
+            AtlasMenuItem { iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }
+            AtlasMenuItem { applies: !pageMenu.marked && view.canGoForward; iconName: "arrow_right"; text: I18n.t("nav.nextView") + "\tAlt+Right"; onTriggered: view.goForward() }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomStep(1) }
+            AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomStep(-1) }
+            AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
+            AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
+            AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { applies: !pageMenu.marked; iconName: "arrow_rotate_clockwise"; text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: view.rotateView(1) }
+            AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("cmd.reverseView"); choice: true; on: view.rightToLeft; onTriggered: view.rightToLeft = !view.rightToLeft }
+            AtlasMenuSeparator {}
+            AtlasMenuItem { applies: !pageMenu.marked; iconName: "book_open"; text: I18n.t("cmd.readMode") + "\tCtrl+H"; choice: true; on: AppState.readMode; onTriggered: AppState.readMode = !AppState.readMode }
+            AtlasMenuItem { applies: !pageMenu.marked; iconName: "full_screen_maximize"; text: I18n.t("cmd.fullScreen") + "\tF11"; choice: true; on: AppState.fullScreen; onTriggered: AppState.fullScreen = !AppState.fullScreen }
+            PanelsMenu { applies: !pageMenu.marked && !AppState.chromeHidden; iconName: "panel_left" }
         }
-        AtlasMenuItem { applies: hub.annotations.canEdit && !pageMenu.marked; iconName: "note"; text: I18n.t("comment.addNoteHere"); onTriggered: hub.addNote(pageMenu.at.x, pageMenu.at.y) }
-        AtlasMenuItem { iconName: "bookmark_add"; text: I18n.t("bookmarks.add") + "\tCtrl+B"; onTriggered: tab.addBookmarkHere() }
-        AtlasMenuSeparator {}
-        AtlasMenuItem { applies: !pageMenu.marked && view.canGoBack; iconName: "arrow_left"; text: I18n.t("nav.previousView") + "\tAlt+Left"; onTriggered: view.goBack() }
-        AtlasMenuItem { applies: !pageMenu.marked && view.canGoForward; iconName: "arrow_right"; text: I18n.t("nav.nextView") + "\tAlt+Right"; onTriggered: view.goForward() }
-        AtlasMenuSeparator {}
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_in"; text: I18n.t("zoom.in") + "\tCtrl++"; onTriggered: view.zoomStep(1) }
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "zoom_out"; text: I18n.t("zoom.out") + "\tCtrl+-"; onTriggered: view.zoomStep(-1) }
-        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.actualSize") + "\tCtrl+1"; onTriggered: view.actualSize() }
-        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitPage") + "\tCtrl+0"; choice: true; on: view.fitMode === ReaderViewport.Page; onTriggered: view.fitMode = ReaderViewport.Page }
-        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("zoom.fitWidth") + "\tCtrl+2"; choice: true; on: view.fitMode === ReaderViewport.Width; onTriggered: view.fitMode = ReaderViewport.Width }
-        AtlasMenuSeparator {}
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "arrow_rotate_clockwise"; text: I18n.t("cmd.rotateClockwise") + "\tCtrl+Shift++"; onTriggered: view.rotateView(1) }
-        AtlasMenuItem { applies: !pageMenu.marked; text: I18n.t("cmd.reverseView"); choice: true; on: view.rightToLeft; onTriggered: view.rightToLeft = !view.rightToLeft }
-        AtlasMenuSeparator {}
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "book_open"; text: I18n.t("cmd.readMode") + "\tCtrl+H"; choice: true; on: AppState.readMode; onTriggered: AppState.readMode = !AppState.readMode }
-        AtlasMenuItem { applies: !pageMenu.marked; iconName: "full_screen_maximize"; text: I18n.t("cmd.fullScreen") + "\tF11"; choice: true; on: AppState.fullScreen; onTriggered: AppState.fullScreen = !AppState.fullScreen }
-        PanelsMenu { applies: !pageMenu.marked && !AppState.chromeHidden; iconName: "panel_left" }
     }
 }

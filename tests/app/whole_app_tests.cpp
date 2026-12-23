@@ -1236,7 +1236,8 @@ void readWords(QQuickItem* item, const QImage& screen, const std::string& where,
             const double a = brightness(ink);
             const double b = brightness(QColor{behind});
             const double ratio = (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
-            const bool covered = !item->isEnabled() && ratio < 1.05; // by the File page
+            // By the File page, or by an open menu.
+            const bool covered = ratio < 1.05 && (!item->isEnabled() || where.ends_with("-menu"));
             if (drawn && !covered) ++seen;
             if (drawn && !covered && ratio < (item->isEnabled() ? 4.5 : 3.0)) {
                 const QString line = QStringLiteral("%1: \"%2\" %3 on %4 is %5").arg(QString::fromStdString(where), item->property("text").toString().left(30), ink.name(),

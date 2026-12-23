@@ -116,7 +116,7 @@ Item {
         function onNoteRequested(id, again) { if (again && hub.overlay.isNoteOpen(id)) hub.overlay.closeNote(id); else hub.overlay.openNote(id) }
         function onCommentMade(id) { if (preferences.openNewNotes && !CommentTools.isTyped(annotations.info(id).kind)) hub.overlay.openNote(id) }
         function onAnnotationMenuRequested(id, x, y) { hub.openMenu(id, hub.view, x, y) }
-        function onCornersMenuRequested(x, y) { cornersMenu.popup(hub.view, x, y) }
+        function onCornersMenuRequested(x, y) { cornersMenuLater.get().popup(hub.view, x, y) }
     }
 
     // Marks the selected text at once; without one, the tool is chosen. Right after a
@@ -199,24 +199,27 @@ Item {
     // ---- export (Ctrl+L, Ctrl+I)
     function summarize() {
         if (comments.total === 0) { warn(I18n.t("comments.exportError.nothing")); return }
-        summary.ask()
+        summaryLater.get().ask()
     }
     property bool opensAfter: false     // what is being written, once it is there
-    SummaryDialog {
-        id: summary
-        annotations: annotations
-        comments: comments
-        view: hub.view
-        transientParent: hub.Window.window
-        onAccepted: (type, scope, choices) => {
-            const folder = hub.sourcePath.replace(/[\\/][^\\/]*$/, "")
-            summaryFile.scope = scope
-            summaryFile.choices = choices
-            summaryFile.table = type === "csv"
-            summaryFile.currentFolder = readerController.fileUrl(folder)
-            summaryFile.selectedFile = readerController.fileUrl(folder + "/" + hub.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
-                                                                + " - " + I18n.t("comments.summaryName") + "." + type)
-            summaryFile.open()
+    Later {
+        id: summaryLater
+        SummaryDialog {
+            id: summary
+            annotations: hub.annotations
+            comments: hub.comments
+            view: hub.view
+            transientParent: hub.Window.window
+            onAccepted: (type, scope, choices) => {
+                const folder = hub.sourcePath.replace(/[\\/][^\\/]*$/, "")
+                summaryFile.scope = scope
+                summaryFile.choices = choices
+                summaryFile.table = type === "csv"
+                summaryFile.currentFolder = readerController.fileUrl(folder)
+                summaryFile.selectedFile = readerController.fileUrl(folder + "/" + hub.sourcePath.split(/[\\/]/).pop().replace(/\.pdf$/i, "")
+                                                                    + " - " + I18n.t("comments.summaryName") + "." + type)
+                summaryFile.open()
+            }
         }
     }
     FileDialog {
@@ -309,12 +312,13 @@ Item {
         if (about.id === undefined) return
         // On one of several chosen comments the menu is for all of them.
         if ((about.replyTo || "").length === 0 && annotations.selection.indexOf(id) < 0) view.selectAnnotation(id, false)
-        menu.about = about
-        menu.fromList = panel !== null && panel.listFocused
-        menu.at = Qt.point(x, y)
-        menu.canPaste = from === hub.view && canPaste()
-        menu.hasTalk = annotations.repliesTo(about.talk).length > 0
-        menu.popup(from, x, y)
+        const list = menuLater.get()
+        list.about = about
+        list.fromList = panel !== null && panel.listFocused
+        list.at = Qt.point(x, y)
+        list.canPaste = from === hub.view && canPaste()
+        list.hasTalk = annotations.repliesTo(about.talk).length > 0
+        list.popup(from, x, y)
     }
     // Who said what about a comment, each answer under what it answers.
     function talkText(id) {
@@ -337,7 +341,7 @@ Item {
         if (CommentTools.isTyped(info.kind)) view.styleText(look)
         annotations.joinSteps(mark)
     }
-    function askProperties() { properties.ask() }
+    function askProperties() { propertiesLater.get().ask() }
     function setAsDefault(about) {
         const style = CommentTools.kind(about.kind).style
         if (style.length === 0) return
@@ -345,239 +349,248 @@ Item {
         preferences.setToolStyle(style, info.count === 1 ? info : about)
         say(I18n.t("comment.defaultSet"))
     }
-    CommentPropertiesDialog { id: properties; annotations: annotations; view: hub.view; transientParent: hub.Window.window }
-    AtlasMenu { // a right click while a shape is clicked together, as in Foxit
-        id: cornersMenu
-        AtlasMenuItem { iconName: "checkmark"; text: I18n.t("comment.completeShape") + "\tEnter"; enabled: hub.view.drawing && hub.view.cornersMakeShape(); onTriggered: hub.view.endCorners(true) }
-        AtlasMenuItem { text: I18n.t("comment.removeCorner") + "\tBackspace"; onTriggered: hub.view.undoCorner() }
-        AtlasMenuItem { text: I18n.t("prefs.cancel") + "\tEsc"; onTriggered: hub.view.endCorners(false) }
+    Later {
+        id: propertiesLater
+        CommentPropertiesDialog { id: properties; annotations: hub.annotations; view: hub.view; transientParent: hub.Window.window }
     }
-    AtlasMenu {
-        id: menu
-        property var about: ({})
-        property bool fromList: false       // opened there with the menu key
-        property point at                   // of the page, where a paste goes
-        property bool canPaste: false
-        property bool hasTalk: false
-        function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
-        readonly property var info: annotations.selectionInfo
-        readonly property bool reply: (about.replyTo || "").length > 0
-        readonly property bool several: !reply && info.units > 1
-        readonly property var subject: reply ? about : info
-        readonly property bool changeable: reply ? about.editable === true : info.editable === true
-        readonly property bool arrangeable: !reply && changeable && info.movable > 0
-        readonly property bool isMark: !reply && info.markup === true
-        readonly property bool onWords: !reply && info.onWords === true
-        AtlasMenuItem {
-            applies: !menu.several && menu.changeable && (CommentTools.isTyped(menu.about.kind) || menu.reply)
-            iconName: "edit"
-            text: I18n.t("comment.editText")
-            onTriggered: {
-                if (!menu.reply) { hub.overlay.openNote(menu.about.id); return }
-                hub.panelRequested("comments")
-                hub.panel.edit(menu.about.id)
-            }
+    Later {
+        id: cornersMenuLater
+        AtlasMenu { // a right click while a shape is clicked together, as in Foxit
+            id: cornersMenu
+            AtlasMenuItem { iconName: "checkmark"; text: I18n.t("comment.completeShape") + "\tEnter"; enabled: hub.view.drawing && hub.view.cornersMakeShape(); onTriggered: hub.view.endCorners(true) }
+            AtlasMenuItem { text: I18n.t("comment.removeCorner") + "\tBackspace"; onTriggered: hub.view.undoCorner() }
+            AtlasMenuItem { text: I18n.t("prefs.cancel") + "\tEsc"; onTriggered: hub.view.endCorners(false) }
         }
-        AtlasMenuItem {
-            iconName: "comment"
-            text: I18n.t("comment.openNote")
-            applies: !menu.several && !menu.reply && !CommentTools.isTyped(menu.about.kind)
-            onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
-        }
-        AtlasMenuItem {
-            applies: !menu.several && annotations.canEdit
-            iconName: "arrow_reply"
-            text: I18n.t("comment.reply")
-            onTriggered: { hub.panelRequested("comments"); hub.panel.reply(menu.about.id) }
-        }
-        AtlasMenuSeparator {}
-        AtlasMenuItem {
-            applies: !menu.reply && menu.changeable
-            iconName: "cut"
-            text: I18n.t("action.cut") + "\tCtrl+X"
-            onTriggered: { annotations.cutSelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: !menu.reply
-            iconName: "copy"
-            text: I18n.t("action.copy") + "\tCtrl+C"
-            onTriggered: { annotations.copySelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: menu.canPaste
-            iconName: "clipboard"
-            text: I18n.t("action.paste") + "\tCtrl+V"
-            onTriggered: { hub.paste(menu.at.x, menu.at.y); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: !menu.several && menu.onWords
-            text: I18n.t("comment.copyText")
-            onTriggered: hub.copyMarkedText(menu.about.id)
-        }
-        AtlasMenuItem {
-            applies: !menu.several && !menu.onWords && (menu.about.contents || "").length > 0
-            text: I18n.t("comment.copyText")
-            onTriggered: { readerController.copyText(menu.about.contents); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: !menu.several && menu.hasTalk
-            text: I18n.t("comment.copyTalk")
-            onTriggered: { readerController.copyText(hub.talkText(menu.about.talk)); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: menu.changeable && !menu.isMark && !menu.reply
-            text: I18n.t("comment.duplicate")
-            onTriggered: { annotations.duplicateSelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: menu.reply ? menu.changeable : menu.info.removable === true
-            iconName: "delete"
-            text: I18n.t("action.delete") + "\tDel"
-            onTriggered: { if (menu.reply) annotations.remove(menu.about.id); else annotations.removeSelected(); menu.giveBack() }
-        }
-        AtlasMenuSeparator {}
+    }
+    Later {
+        id: menuLater
         AtlasMenu {
-            title: I18n.t("comment.changeTo")
-            applies: menu.isMark && menu.changeable
-            Repeater {
-                model: ["highlight", "underline", "strikeout", "squiggly"]
-                delegate: AtlasMenuItem {
-                    required property string modelData
-                    iconName: CommentTools.kinds[modelData].icon
-                    text: I18n.t(CommentTools.kinds[modelData].key)
-                    choice: true
-                    on: annotations.selectionInfo.kind === modelData
-                    onTriggered: annotations.markSelectedAs(modelData)
+            id: menu
+            property var about: ({})
+            property bool fromList: false       // opened there with the menu key
+            property point at                   // of the page, where a paste goes
+            property bool canPaste: false
+            property bool hasTalk: false
+            function giveBack() { if (fromList) hub.panel.focusList(); else hub.view.forceActiveFocus() }
+            readonly property var info: annotations.selectionInfo
+            readonly property bool reply: (about.replyTo || "").length > 0
+            readonly property bool several: !reply && info.units > 1
+            readonly property var subject: reply ? about : info
+            readonly property bool changeable: reply ? about.editable === true : info.editable === true
+            readonly property bool arrangeable: !reply && changeable && info.movable > 0
+            readonly property bool isMark: !reply && info.markup === true
+            readonly property bool onWords: !reply && info.onWords === true
+            AtlasMenuItem {
+                applies: !menu.several && menu.changeable && (CommentTools.isTyped(menu.about.kind) || menu.reply)
+                iconName: "edit"
+                text: I18n.t("comment.editText")
+                onTriggered: {
+                    if (!menu.reply) { hub.overlay.openNote(menu.about.id); return }
+                    hub.panelRequested("comments")
+                    hub.panel.edit(menu.about.id)
                 }
             }
-        }
-        AtlasMenu {
-            title: I18n.t("comment.align")
-            applies: menu.arrangeable
-            enabled: menu.info.movable > 1 && menu.info.page >= 0
-            Repeater {
-                model: CommentTools.aligns
-                delegate: AtlasMenuItem {
-                    required property var modelData
-                    iconName: modelData.icon
-                    text: I18n.t("comment.align." + modelData.how)
-                    onTriggered: annotations.alignSelected(modelData.how)
-                }
+            AtlasMenuItem {
+                iconName: "comment"
+                text: I18n.t("comment.openNote")
+                applies: !menu.several && !menu.reply && !CommentTools.isTyped(menu.about.kind)
+                onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
+            }
+            AtlasMenuItem {
+                applies: !menu.several && annotations.canEdit
+                iconName: "arrow_reply"
+                text: I18n.t("comment.reply")
+                onTriggered: { hub.panelRequested("comments"); hub.panel.reply(menu.about.id) }
             }
             AtlasMenuSeparator {}
-            AtlasMenuItem { text: I18n.t("comment.distributeAcross"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(false) }
-            AtlasMenuItem { text: I18n.t("comment.distributeDown"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(true) }
-        }
-        AtlasMenu {
-            title: I18n.t("comment.size")
-            applies: menu.arrangeable
-            enabled: menu.info.movable > 1
-            AtlasMenuItem { text: I18n.t("comment.sameWidth"); onTriggered: annotations.matchSelected("width") }
-            AtlasMenuItem { text: I18n.t("comment.sameHeight"); onTriggered: annotations.matchSelected("height") }
-            AtlasMenuItem { text: I18n.t("comment.sameSize"); onTriggered: annotations.matchSelected("both") }
-        }
-        AtlasMenu {
-            title: I18n.t("comment.rotate")
-            applies: hub.view.selectionTurnable && !menu.reply
-            AtlasMenuItem { iconName: "arrow_rotate_clockwise"; text: I18n.t("comment.rotateRight"); onTriggered: hub.view.turnSelection(90) }
-            AtlasMenuItem { iconName: "arrow_rotate_counterclockwise"; text: I18n.t("comment.rotateLeft"); onTriggered: hub.view.turnSelection(-90) }
-        }
-        AtlasMenu {
-            title: I18n.t("comment.centerOnPage")
-            applies: menu.arrangeable
-            Repeater {
-                model: CommentTools.pageCenters
-                delegate: AtlasMenuItem {
-                    required property var modelData
-                    iconName: modelData.icon
-                    text: I18n.t(modelData.key)
-                    onTriggered: annotations.alignSelected(modelData.how, true)
+            AtlasMenuItem {
+                applies: !menu.reply && menu.changeable
+                iconName: "cut"
+                text: I18n.t("action.cut") + "\tCtrl+X"
+                onTriggered: { annotations.cutSelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: !menu.reply
+                iconName: "copy"
+                text: I18n.t("action.copy") + "\tCtrl+C"
+                onTriggered: { annotations.copySelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: menu.canPaste
+                iconName: "clipboard"
+                text: I18n.t("action.paste") + "\tCtrl+V"
+                onTriggered: { hub.paste(menu.at.x, menu.at.y); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: !menu.several && menu.onWords
+                text: I18n.t("comment.copyText")
+                onTriggered: hub.copyMarkedText(menu.about.id)
+            }
+            AtlasMenuItem {
+                applies: !menu.several && !menu.onWords && (menu.about.contents || "").length > 0
+                text: I18n.t("comment.copyText")
+                onTriggered: { readerController.copyText(menu.about.contents); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: !menu.several && menu.hasTalk
+                text: I18n.t("comment.copyTalk")
+                onTriggered: { readerController.copyText(hub.talkText(menu.about.talk)); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: menu.changeable && !menu.isMark && !menu.reply
+                text: I18n.t("comment.duplicate")
+                onTriggered: { annotations.duplicateSelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: menu.reply ? menu.changeable : menu.info.removable === true
+                iconName: "delete"
+                text: I18n.t("action.delete") + "\tDel"
+                onTriggered: { if (menu.reply) annotations.remove(menu.about.id); else annotations.removeSelected(); menu.giveBack() }
+            }
+            AtlasMenuSeparator {}
+            AtlasMenu {
+                title: I18n.t("comment.changeTo")
+                applies: menu.isMark && menu.changeable
+                Repeater {
+                    model: ["highlight", "underline", "strikeout", "squiggly"]
+                    delegate: AtlasMenuItem {
+                        required property string modelData
+                        iconName: CommentTools.kinds[modelData].icon
+                        text: I18n.t(CommentTools.kinds[modelData].key)
+                        choice: true
+                        on: annotations.selectionInfo.kind === modelData
+                        onTriggered: annotations.markSelectedAs(modelData)
+                    }
                 }
             }
-        }
-        AtlasMenuItem {
-            applies: menu.arrangeable
-            enabled: menu.several && menu.info.page >= 0
-            iconName: "group"
-            text: I18n.t("comment.group")
-            onTriggered: { annotations.groupSelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: !menu.reply && menu.info.grouped === true && menu.info.removable === true
-            iconName: "group_dismiss"
-            text: I18n.t("comment.ungroup")
-            onTriggered: { annotations.ungroupSelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: menu.arrangeable && menu.info.kind === "ink"
-            enabled: menu.several && menu.info.page >= 0
-            iconName: "shape_union"
-            text: I18n.t("comment.combine")
-            onTriggered: { annotations.combineSelected(); menu.giveBack() }
-        }
-        AtlasMenuItem {
-            applies: !menu.reply && menu.info.lockable === true
-            iconName: "lock_closed"
-            text: I18n.t("comment.locked")
-            choice: true
-            on: menu.info.locked === true
-            onTriggered: annotations.lockSelected(!on)
-        }
-        AtlasMenuSeparator {}
-        AtlasMenu {
-            title: I18n.t("comment.setStatus")
-            applies: menu.subject.lockable === true
-            Repeater {
-                model: CommentTools.statuses
-                delegate: AtlasMenuItem {
-                    required property string modelData
-                    readonly property string status: modelData === "none" ? "" : modelData
-                    text: I18n.t("comment.status." + modelData)
-                    choice: true
-                    on: menu.subject?.status === status
-                    onTriggered: annotations.setReviewStatus(status, menu.reply ? menu.about.id : "")
+            AtlasMenu {
+                title: I18n.t("comment.align")
+                applies: menu.arrangeable
+                enabled: menu.info.movable > 1 && menu.info.page >= 0
+                Repeater {
+                    model: CommentTools.aligns
+                    delegate: AtlasMenuItem {
+                        required property var modelData
+                        iconName: modelData.icon
+                        text: I18n.t("comment.align." + modelData.how)
+                        onTriggered: annotations.alignSelected(modelData.how)
+                    }
+                }
+                AtlasMenuSeparator {}
+                AtlasMenuItem { text: I18n.t("comment.distributeAcross"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(false) }
+                AtlasMenuItem { text: I18n.t("comment.distributeDown"); enabled: menu.info.movable > 2; onTriggered: annotations.distributeSelected(true) }
+            }
+            AtlasMenu {
+                title: I18n.t("comment.size")
+                applies: menu.arrangeable
+                enabled: menu.info.movable > 1
+                AtlasMenuItem { text: I18n.t("comment.sameWidth"); onTriggered: annotations.matchSelected("width") }
+                AtlasMenuItem { text: I18n.t("comment.sameHeight"); onTriggered: annotations.matchSelected("height") }
+                AtlasMenuItem { text: I18n.t("comment.sameSize"); onTriggered: annotations.matchSelected("both") }
+            }
+            AtlasMenu {
+                title: I18n.t("comment.rotate")
+                applies: hub.view.selectionTurnable && !menu.reply
+                AtlasMenuItem { iconName: "arrow_rotate_clockwise"; text: I18n.t("comment.rotateRight"); onTriggered: hub.view.turnSelection(90) }
+                AtlasMenuItem { iconName: "arrow_rotate_counterclockwise"; text: I18n.t("comment.rotateLeft"); onTriggered: hub.view.turnSelection(-90) }
+            }
+            AtlasMenu {
+                title: I18n.t("comment.centerOnPage")
+                applies: menu.arrangeable
+                Repeater {
+                    model: CommentTools.pageCenters
+                    delegate: AtlasMenuItem {
+                        required property var modelData
+                        iconName: modelData.icon
+                        text: I18n.t(modelData.key)
+                        onTriggered: annotations.alignSelected(modelData.how, true)
+                    }
                 }
             }
-        }
-        AtlasMenuItem {
-            applies: menu.subject.lockable === true
-            text: I18n.t("comment.check")
-            choice: true
-            on: menu.subject.checked === true
-            onTriggered: annotations.setCheckmark(!on, menu.reply ? menu.about.id : "")
-        }
-        AtlasMenuSeparator {}
-        AtlasMenuItem {
-            text: I18n.t("comment.resetNote")
-            applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
-            onTriggered: hub.overlay.resetNote(menu.about.id)
-        }
-        AtlasMenuItem {
-            text: I18n.t("comment.closeNote")
-            applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
-            onTriggered: { hub.overlay.closeNote(menu.about.id); menu.giveBack() }
-        }
-        AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: hub.overlay.openAllNotes(annotations.idsWithText()) }
-        AtlasMenuItem {
-            text: I18n.t("comments.closeNotes")
-            applies: hub.overlay !== null && hub.overlay.openCount > 0
-            onTriggered: hub.overlay.closeAllNotes()
-        }
-        AtlasMenuSeparator {}
-        AtlasMenuItem {
-            text: I18n.t("comment.setDefault")
-            applies: !menu.reply && !menu.several && CommentTools.kind(menu.about.kind).style.length > 0
-            onTriggered: hub.setAsDefault(menu.about)
-        }
-        AtlasMenuItem {
-            iconName: "options"
-            text: I18n.t("comment.format")
-            applies: !menu.reply
-            onTriggered: hub.formatRequested()
-        }
-        AtlasMenuItem {
-            text: I18n.t("comment.properties")
-            onTriggered: properties.ask(menu.reply ? menu.about.id : "")
+            AtlasMenuItem {
+                applies: menu.arrangeable
+                enabled: menu.several && menu.info.page >= 0
+                iconName: "group"
+                text: I18n.t("comment.group")
+                onTriggered: { annotations.groupSelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: !menu.reply && menu.info.grouped === true && menu.info.removable === true
+                iconName: "group_dismiss"
+                text: I18n.t("comment.ungroup")
+                onTriggered: { annotations.ungroupSelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: menu.arrangeable && menu.info.kind === "ink"
+                enabled: menu.several && menu.info.page >= 0
+                iconName: "shape_union"
+                text: I18n.t("comment.combine")
+                onTriggered: { annotations.combineSelected(); menu.giveBack() }
+            }
+            AtlasMenuItem {
+                applies: !menu.reply && menu.info.lockable === true
+                iconName: "lock_closed"
+                text: I18n.t("comment.locked")
+                choice: true
+                on: menu.info.locked === true
+                onTriggered: annotations.lockSelected(!on)
+            }
+            AtlasMenuSeparator {}
+            AtlasMenu {
+                title: I18n.t("comment.setStatus")
+                applies: menu.subject.lockable === true
+                Repeater {
+                    model: CommentTools.statuses
+                    delegate: AtlasMenuItem {
+                        required property string modelData
+                        readonly property string status: modelData === "none" ? "" : modelData
+                        text: I18n.t("comment.status." + modelData)
+                        choice: true
+                        on: menu.subject?.status === status
+                        onTriggered: annotations.setReviewStatus(status, menu.reply ? menu.about.id : "")
+                    }
+                }
+            }
+            AtlasMenuItem {
+                applies: menu.subject.lockable === true
+                text: I18n.t("comment.check")
+                choice: true
+                on: menu.subject.checked === true
+                onTriggered: annotations.setCheckmark(!on, menu.reply ? menu.about.id : "")
+            }
+            AtlasMenuSeparator {}
+            AtlasMenuItem {
+                text: I18n.t("comment.resetNote")
+                applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
+                onTriggered: hub.overlay.resetNote(menu.about.id)
+            }
+            AtlasMenuItem {
+                text: I18n.t("comment.closeNote")
+                applies: hub.overlay !== null && hub.overlay.isNoteOpen(menu.about.id || "")
+                onTriggered: { hub.overlay.closeNote(menu.about.id); menu.giveBack() }
+            }
+            AtlasMenuItem { text: I18n.t("comments.openNotes"); onTriggered: hub.overlay.openAllNotes(annotations.idsWithText()) }
+            AtlasMenuItem {
+                text: I18n.t("comments.closeNotes")
+                applies: hub.overlay !== null && hub.overlay.openCount > 0
+                onTriggered: hub.overlay.closeAllNotes()
+            }
+            AtlasMenuSeparator {}
+            AtlasMenuItem {
+                text: I18n.t("comment.setDefault")
+                applies: !menu.reply && !menu.several && CommentTools.kind(menu.about.kind).style.length > 0
+                onTriggered: hub.setAsDefault(menu.about)
+            }
+            AtlasMenuItem {
+                iconName: "options"
+                text: I18n.t("comment.format")
+                applies: !menu.reply
+                onTriggered: hub.formatRequested()
+            }
+            AtlasMenuItem {
+                text: I18n.t("comment.properties")
+                onTriggered: propertiesLater.get().ask(menu.reply ? menu.about.id : "")
+            }
         }
     }
 }

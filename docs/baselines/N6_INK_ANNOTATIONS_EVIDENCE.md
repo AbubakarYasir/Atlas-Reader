@@ -73,6 +73,7 @@ Statuses: every sub-stage is **Implemented**. Nothing here is Accepted; that nee
 | What | Measured |
 |---|---|
 | Book of 5,000 pages with 10,000 comments and a drawing of 100,000 points | First page 2.3 s, one more line under 1 ms, stored in 1.9 s, saved to the PDF in 28 s while the window never waits longer than 26 ms, at most 863 MB |
+| Start, against 2.0.0-beta.3.1 on the same PC (Release, 1920 x 1080 at 144 Hz, Core i7-14650HX, 16 GB, own profile, medians of 6 warm starts) | First frame 540 ms with no book (beta 3.1: 562) and 754 ms with a 137-page book open (beta 3.1: 684). The target is under 800 ms |
 | A common word in that book | Found everywhere in 13.5 s |
 | A common word in a book of 457 pages | 1.1 s |
 | 1,000 books opened and closed in one run | Handles 265 to 267, threads 16 to 17, memory 17 to 54 MB |

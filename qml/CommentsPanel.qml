@@ -57,7 +57,7 @@ Rectangle {
     function focusList() { list.forceActiveFocus() }
     readonly property bool listFocused: list.activeFocus
     function openFilter() { filterPopup.open() }
-    function nameColor(color) { colorName.ask(color) }
+    function nameColor(color) { colorNameLater.get().ask(color) }
     function sortBy(order) { comments.sortBy = order; list.positionViewAtBeginning() }
     function clearFilters() { findField.text = ""; comments.query = ""; clearChoices() }
     function clearChoices() { comments.kinds = []; comments.authors = []; comments.colors = []; comments.statuses = []; comments.checks = []; comments.words = []; comments.days = 0; comments.firstAuthorOnly = false }
@@ -315,7 +315,7 @@ Rectangle {
                     if (card.collapsed === open) panel.comments.toggleGroup(currentIndex)
                 }
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) card.activate()
-                else if (card.isHeader && panel.comments.sortBy === CommentsModel.ByColor && (event.key === Qt.Key_F2 || AppState.isMenuKey(event))) colorName.ask(card.group)
+                else if (card.isHeader && panel.comments.sortBy === CommentsModel.ByColor && (event.key === Qt.Key_F2 || AppState.isMenuKey(event))) colorNameLater.get().ask(card.group)
                 else if (event.key === Qt.Key_F2 && card.rowType !== CommentsModel.HeaderRow) card.beginEdit()
                 else if (event.key === Qt.Key_Delete && card.rowType !== CommentsModel.HeaderRow) card.remove()
                 else if (AppState.isMenuKey(event) && card.rowType !== CommentsModel.HeaderRow) panel.menuRequested(card.annotationId, card, 24, 24)
@@ -632,26 +632,29 @@ Rectangle {
         }
     }
 
-    NameDialog {   // what one colour of comments means to the reader; empty: its usual name again
-        id: colorName
-        transientParent: panel.Window.window
-        title: I18n.t("comment.nameColorTitle")
-        placeholder: CommentTools.usualColorName(swatch)
-        property color swatch: "black"
-        readonly property string code: String(Qt.rgba(swatch.r, swatch.g, swatch.b, 1)).toLowerCase()
-        function ask(value) { swatch = value; askName(preferences.colorNames[code] || "") }
-        onNamed: (name) => preferences.colorNames = Object.assign({}, preferences.colorNames, { [code]: name })
-        Rectangle {
-            width: 20; height: 20; radius: Theme.radiusSmall
-            color: colorName.swatch
-            border.width: 1
-            border.color: Theme.controlBorder
+    Later {
+        id: colorNameLater
+        NameDialog {   // what one colour of comments means to the reader; empty: its usual name again
+            id: colorName
+            transientParent: panel.Window.window
+            title: I18n.t("comment.nameColorTitle")
+            placeholder: CommentTools.usualColorName(swatch)
+            property color swatch: "black"
+            readonly property string code: String(Qt.rgba(swatch.r, swatch.g, swatch.b, 1)).toLowerCase()
+            function ask(value) { swatch = value; askName(preferences.colorNames[code] || "") }
+            onNamed: (name) => preferences.colorNames = Object.assign({}, preferences.colorNames, { [code]: name })
+            Rectangle {
+                width: 20; height: 20; radius: Theme.radiusSmall
+                color: colorName.swatch
+                border.width: 1
+                border.color: Theme.controlBorder
+            }
         }
     }
     AtlasMenu {
         id: colorMenu
         property string color: "#000000"
-        AtlasMenuItem { text: I18n.t("comment.nameColor") + "\tF2"; onTriggered: colorName.ask(colorMenu.color) }
+        AtlasMenuItem { text: I18n.t("comment.nameColor") + "\tF2"; onTriggered: colorNameLater.get().ask(colorMenu.color) }
     }
     AtlasMenu {
         id: panelMenu

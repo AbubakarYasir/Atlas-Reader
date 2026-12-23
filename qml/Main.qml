@@ -58,21 +58,7 @@ ApplicationWindow {
     font.family: I18n.uiFamily
     font.pixelSize: Theme.fontBody
 
-    palette.window: Theme.canvas
-    palette.windowText: Theme.ink
-    palette.base: Theme.raised
-    palette.alternateBase: Theme.panel
-    palette.text: Theme.ink
-    palette.button: Theme.raised
-    palette.buttonText: Theme.ink
-    palette.highlight: Theme.accent
-    palette.highlightedText: Theme.accentText
-    palette.placeholderText: Theme.muted
-    palette.toolTipBase: Theme.raised
-    palette.toolTipText: Theme.ink
-    palette.mid: Theme.line
-    palette.dark: Theme.controlBorder
-    palette.light: Theme.panel
+    palette: Theme.whole(Theme.windowPalette)
 
     LayoutMirroring.enabled: I18n.rtl
     LayoutMirroring.childrenInherit: true
@@ -96,7 +82,7 @@ ApplicationWindow {
 
     // F6 goes from part to part of the window, as in Windows programs: ribbon, tabs, panel, page.
     function nextPart(step) {
-        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.parts().concat(libraryPanel.item ? [libraryPanel.item] : []), [readerDialogs.notices.actionButton, readerDialogs.notices.closeButton])
+        const parts = [titleBar, ribbon, documentTabs].concat(root.inReader && reader.currentTab ? reader.currentTab.parts() : libraryView.get().parts().concat(libraryPanel.item ? [libraryPanel.item] : []), [readerDialogs.notices.actionButton, readerDialogs.notices.closeButton])
             .filter(part => part.visible && part.enabled)
         const from = parts.findIndex(part => root.hasKeyboard(part))
         for (let i = 1; i <= parts.length; ++i) {
@@ -113,9 +99,13 @@ ApplicationWindow {
         first.forceActiveFocus(Qt.TabFocusReason)
         return true
     }
+    function openBackstage(page) {
+        backstage.get().page = page
+        backstage.visible = true
+    }
     function enterPage() {
         if (root.activeViewport) root.activeViewport.forceActiveFocus(Qt.TabFocusReason)
-        else libraryView.focusDefault()
+        else libraryView.get().focusDefault()
     }
     // F10 goes to the ribbon and back, as in Office and Foxit.
     Shortcut { sequence: "F10"; enabled: !(AppState.fullScreen && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
@@ -207,7 +197,7 @@ ApplicationWindow {
     }
     function closeLibrarySearch() {
         libraryPanel.active = false
-        libraryView.focusDefault()
+        libraryView.get().focusDefault()
     }
 
     // Command Center (Alt+Q) and anything else that runs a command by id.
@@ -219,16 +209,16 @@ ApplicationWindow {
         case "addFolder": folderDialog.open(); return
         case "library": readerController.showLibrary(); return
         case "preferences": preferencesDialog.openPage(""); return
-        case "skins": backstage.page = "skins"; backstage.visible = true; return
-        case "about": aboutDialog.open(); return
-        case "checkUpdates": updateDialog.checkNow(); return
+        case "skins": root.openBackstage("skins"); return
+        case "about": aboutDialogLater.get().open(); return
+        case "checkUpdates": updateDialogLater.get().checkNow(); return
         case "fullScreen": AppState.fullScreen = !AppState.fullScreen; return
         case "exit": root.close(); return
         case "closeAll": root.closeAllTabs(); return
         case "reopenTab": readerController.reopenClosed(); return
         case "pageGaps": preferences.pageGaps = !preferences.pageGaps; return
         case "rescan": readerController.showLibrary(); libraryController.rescan(); return
-        case "shortcuts": shortcutsDialog.open(); return
+        case "shortcuts": shortcutsDialogLater.get().open(); return
         case "setDefault": atlasSystem.openDefaultAppsSettings(); return
         case "touchMode": preferences.touchMode = !preferences.touchMode; return
         case "mode:light": case "mode:dark": case "mode:system": preferences.themeMode = command.slice(5); return
@@ -253,8 +243,8 @@ ApplicationWindow {
         case "importComments": root.currentHub.importComments(); return
         case "exportComments": root.currentHub.exportComments("all", false); return
         case "summarizeComments": root.currentHub.summarize(); return
-        case "previousComment": root.currentHub.panel.step(-1); return
-        case "nextComment": root.currentHub.panel.step(1); return
+        case "previousComment": reader.currentTab.stepComment(-1); return
+        case "nextComment": reader.currentTab.stepComment(1); return
         case "exportHighlights": root.currentHub.exportComments("all", true); return
         case "showComments": root.currentHub.annotations.showAll = true; break
         case "hideComments": root.currentHub.annotations.showAll = false; break
@@ -324,7 +314,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
     Shortcut { sequence: "Ctrl+Shift+O"; onActivated: folderDialog.open() }
     Shortcut { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("") }
-    Shortcut { sequence: "Ctrl+F"; enabled: !root.inReader; onActivated: libraryView.searchField.forceActiveFocus() }
+    Shortcut { sequence: "Ctrl+F"; enabled: !root.inReader; onActivated: libraryView.get().searchField.forceActiveFocus() }
     // Reader text (N4.5, FOXIT_PARITY §4)
     Shortcut { sequence: "Ctrl+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null || !root.inReader; onActivated: root.runCommand("search") }
@@ -365,8 +355,8 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
     Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
-    Shortcut { sequence: "F8"; enabled: root.currentHub !== null; onActivated: root.currentHub.panel.step(1) }
-    Shortcut { sequence: "Shift+F8"; enabled: root.currentHub !== null; onActivated: root.currentHub.panel.step(-1) }
+    Shortcut { sequence: "F8"; enabled: root.currentHub !== null; onActivated: reader.currentTab.stepComment(1) }
+    Shortcut { sequence: "Shift+F8"; enabled: root.currentHub !== null; onActivated: reader.currentTab.stepComment(-1) }
     Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
     Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
     Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
@@ -417,7 +407,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
     Shortcut { sequence: "Ctrl+F11"; onActivated: ribbon.togglePinned() }
     Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
-    Shortcut { sequence: "F1"; onActivated: shortcutsDialog.open() }
+    Shortcut { sequence: "F1"; onActivated: shortcutsDialogLater.get().open() }
     Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
     Shortcut { sequence: "Shift+F4"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.toggleRightPanel() }
     Shortcut {
@@ -478,7 +468,7 @@ ApplicationWindow {
         }
         function prepare() { active = true } // the title bar's search looks through its settings
         onLoaded: {
-            item.checkUpdatesRequested.connect(updateDialog.checkNow)
+            item.checkUpdatesRequested.connect(() => updateDialogLater.get().checkNow())
             if (wanted) item.openPage(requestedPage)
             else if (titleBar.commandCenter.active) Qt.callLater(titleBar.commandCenter.refresh)
         }
@@ -489,20 +479,20 @@ ApplicationWindow {
     // Visual QA (--show): opens one surface after startup.
     function showSurface(what) {
         if (what === "library") readerController.showLibrary()
-        else if (what.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.foldersQa(what === "library-folder-remove") }
-        else if (what.indexOf("library-book-") === 0) { readerController.showLibrary(); libraryView.booksQa(what === "library-book-remove") }
-        else if (what === "library-review") { readerController.showLibrary(); libraryView.reviewQa() }
+        else if (what.indexOf("library-folder-") === 0) { readerController.showLibrary(); libraryView.get().foldersQa(what === "library-folder-remove") }
+        else if (what.indexOf("library-book-") === 0) { readerController.showLibrary(); libraryView.get().booksQa(what === "library-book-remove") }
+        else if (what === "library-review") { readerController.showLibrary(); libraryView.get().reviewQa() }
         else if (what === "library-grid") { readerController.showLibrary(); preferences.libraryCards = true }
-        else if (what === "backstage") { backstage.page = "open"; backstage.visible = true }
-        else if (what === "skins") { backstage.page = "skins"; backstage.visible = true }
+        else if (what === "backstage") root.openBackstage("open")
+        else if (what === "skins") root.openBackstage("skins")
         else if (what.indexOf("preferences") === 0) {
             preferencesDialog.openPage(what.split(":")[1] || "general")
             if (what.split(":")[2]) preferencesDialog.item.setQuery(what.split(":")[2])
         }
-        else if (what === "about") aboutDialog.open()
-        else if (what === "shortcuts") shortcutsDialog.open()
+        else if (what === "about") aboutDialogLater.get().open()
+        else if (what === "shortcuts") shortcutsDialogLater.get().open()
         else if (what === "changed" && reader.currentTab) reader.currentTab.changedQa = true
-        else if (what === "welcome") welcomeDialog.open()
+        else if (what === "welcome") welcomeDialogLater.get().open()
         else if (what === "highcontrast") { Theme.qaHighContrast = true; preferences.navPanel = "bookmarks" }
         else if (what.indexOf("display:") === 0 && root.activeViewport) {
             const parts = what.split(":")
@@ -581,8 +571,14 @@ ApplicationWindow {
             Qt.exit(0)
         }
     }
-    AboutDialog { id: aboutDialog; onCheckUpdatesRequested: updateDialog.checkNow() }
-    ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }
+    Later {
+        id: aboutDialogLater
+        AboutDialog { id: aboutDialog; onCheckUpdatesRequested: updateDialogLater.get().checkNow() }
+    }
+    Later {
+        id: shortcutsDialogLater
+        ShortcutsDialog { id: shortcutsDialog; commands: titleBar.commandCenter.commands }
+    }
     Timer { // the drive may go, or another program may move the open file, while it is read
         interval: 5000
         repeat: true
@@ -595,10 +591,13 @@ ApplicationWindow {
     }
     // ADR-0011: first start, updates, and the default-reader state when the
     // user comes back from Windows Settings.
-    WelcomeDialog {
-        id: welcomeDialog
-        onAddFolderRequested: folderDialog.open()
-        onOpenRequested: pdfDialog.open()
+    Later {
+        id: welcomeDialogLater
+        WelcomeDialog {
+            id: welcomeDialog
+            onAddFolderRequested: folderDialog.open()
+            onOpenRequested: pdfDialog.open()
+        }
     }
     // How the last start ended: a book that ends Atlas is not opened again by itself.
     Component.onCompleted: {
@@ -606,17 +605,20 @@ ApplicationWindow {
         else if (readerController.lastEnd === "early") readerDialogs.showToast(I18n.t("start.endedEarly"))
         else if (updates.justUpdated) readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => updates.openWhatsNew())
     }
-    UpdateDialog { id: updateDialog }
+    Later {
+        id: updateDialogLater
+        UpdateDialog { id: updateDialog }
+    }
     Timer {
         interval: 700
         running: atlasShowWelcome
-        onTriggered: welcomeDialog.open()
+        onTriggered: welcomeDialogLater.get().open()
     }
     Connections {
         target: updates
         function onUpdateNoticed(version, ready) {
             readerDialogs.showToast(I18n.t(!ready ? "updates.foundNotice" : updates.installsOnClose ? "updates.readyOnClose" : "updates.ready", I18n.ltr(version)),
-                                    I18n.t(ready ? "updates.restart" : "updates.open"), () => updateDialog.openNow())
+                                    I18n.t(ready ? "updates.restart" : "updates.open"), () => updateDialogLater.get().openNow())
         }
     }
     Connections {
@@ -735,7 +737,7 @@ ApplicationWindow {
             whyNot: root.whyNot
             settingsFor: (words, most) => preferencesDialog.item ? preferencesDialog.item.settingsWith(words, most) : []
             bookmarks: root.currentBookmarks
-            onUpdateRequested: updateDialog.openNow()
+            onUpdateRequested: updateDialogLater.get().openNow()
             onCommandRequested: (command) => root.runCommand(command)
             onBookRequested: (documentId, path) => libraryController.openFoundBook(documentId, path)
             onBookmarkRequested: (found) => { if (reader.currentTab) reader.currentTab.goToBookmark(found) }
@@ -748,7 +750,7 @@ ApplicationWindow {
             function onSettingRequested(page, title) { preferencesDialog.openPage(page); preferencesDialog.item.setQuery(title) }
             function onFocusFallbackRequested() {
                 if (root.activeViewport) root.activeViewport.forceActiveFocus()
-                else libraryView.focusDefault()
+                else libraryView.get().focusDefault()
             }
         }
 
@@ -765,10 +767,14 @@ ApplicationWindow {
                 hub: root.currentHub
                 reading: AppState.readMode && root.inReader
                 backstageOpen: backstage.visible
-                onFileRequested: { backstage.page = "open"; backstage.visible = !backstage.visible; if (backstage.visible) backstage.forceActiveFocus() }
-                onAboutRequested: aboutDialog.open()
-                onShortcutsRequested: shortcutsDialog.open()
-                onCheckUpdatesRequested: updateDialog.checkNow()
+                onFileRequested: {
+                    if (backstage.visible) { backstage.visible = false; return }
+                    root.openBackstage("open")
+                    backstage.item.forceActiveFocus()
+                }
+                onAboutRequested: aboutDialogLater.get().open()
+                onShortcutsRequested: shortcutsDialogLater.get().open()
+                onCheckUpdatesRequested: updateDialogLater.get().checkNow()
                 onPreferencesRequested: (page) => preferencesDialog.openPage(page)
                 onFindRequested: if (reader.currentTab) reader.currentTab.openFind()
                 onBookmarkRequested: if (reader.currentTab) reader.currentTab.addBookmarkHere()
@@ -787,7 +793,7 @@ ApplicationWindow {
             Layout.fillHeight: true
 
             ColumnLayout {
-                enabled: !backstage.covering
+                enabled: !(backstage.item && backstage.item.covering)
                 anchors.fill: parent
                 spacing: 0
 
@@ -813,13 +819,16 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: !root.inReader
                         spacing: 0
-                        LibraryView {
+                        Later {
                             id: libraryView
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            onAddFolderRequested: folderDialog.open()
-                            onSearchBooksRequested: root.searchLibrary()
-                            onProblemReported: (text) => readerDialogs.showProblem(text)
+                            wanted: visible
+                            LibraryView {
+                                onAddFolderRequested: folderDialog.open()
+                                onSearchBooksRequested: root.searchLibrary()
+                                onProblemReported: (text) => readerDialogs.showProblem(text)
+                            }
                         }
                         PanelSplitter {
                             visible: libraryPanel.active
@@ -861,20 +870,22 @@ ApplicationWindow {
                 }
             }
 
-            Backstage {
+            Later {
                 id: backstage
                 anchors.fill: parent
                 visible: false
                 z: 10
-                onCloseRequested: visible = false
-                onPageRequested: root.enterPage()
-                onOpenFileRequested: { visible = false; pdfDialog.open() }
-                onOpenFolderRequested: (folder) => { visible = false; pdfDialog.currentFolder = readerController.fileUrl(folder); pdfDialog.open() }
-                onPreferencesRequested: { visible = false; preferencesDialog.openPage("") }
-                onCommandRequested: (command) => { visible = false; root.runCommand(command) }
-                onExitRequested: root.close()
-                onCloseAllRequested: root.closeAllTabs()
-                book: root.inReader ? reader.currentTab : null
+                Backstage {
+                    onCloseRequested: backstage.visible = false
+                    onPageRequested: root.enterPage()
+                    onOpenFileRequested: { backstage.visible = false; pdfDialog.open() }
+                    onOpenFolderRequested: (folder) => { backstage.visible = false; pdfDialog.currentFolder = readerController.fileUrl(folder); pdfDialog.open() }
+                    onPreferencesRequested: { backstage.visible = false; preferencesDialog.openPage("") }
+                    onCommandRequested: (command) => { backstage.visible = false; root.runCommand(command) }
+                    onExitRequested: root.close()
+                    onCloseAllRequested: root.closeAllTabs()
+                    book: root.inReader ? reader.currentTab : null
+                }
             }
 
             // Clicking outside a temporarily shown (collapsed) ribbon hides it.

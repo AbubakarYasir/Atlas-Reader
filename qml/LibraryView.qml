@@ -12,21 +12,24 @@ Item {
     signal searchBooksRequested() // in their text
     signal problemReported(string text)
     function askRemoveFolder(folder) {
-        removeDialog.book = null
-        removeDialog.folder = folder
-        removeDialog.open()
+        removeDialogLater.get().book = null
+        removeDialogLater.get().folder = folder
+        removeDialogLater.get().open()
     }
     function askRemoveBook(cell) {
-        removeDialog.book = { documentId: cell.documentId, name: cell.displayTitle }
-        removeDialog.open()
+        removeDialogLater.get().book = { documentId: cell.documentId, name: cell.displayTitle }
+        removeDialogLater.get().open()
     }
-    RemoveFromLibraryDialog { id: removeDialog }
+    Later {
+        id: removeDialogLater
+        RemoveFromLibraryDialog { id: removeDialog }
+    }
     // Visual QA (--show library-folder-menu, library-folder-remove, library-book-menu, library-book-remove)
     function booksQa(ask) {
         if (ask) askRemoveBook(bookView.itemAtIndex(0))
         else bookView.openMenu(bookView.itemAtIndex(0), bookView.itemAtIndex(0), 40, 40)
     }
-    function reviewQa() { reviewDialog.open() }
+    function reviewQa() { reviewDialogLater.get().open() }
     function foldersQa(ask) {
         if (ask) askRemoveFolder(libraryController.roots[0])
         else folderMenu.openFor(folderList.itemAtIndex(0))
@@ -256,7 +259,7 @@ Item {
                     visible: libraryController.pendingCount > 0
                     iconName: "warning"
                     text: I18n.t("library.reviewChanges", libraryController.pendingCount)
-                    onClicked: reviewDialog.open()
+                    onClicked: reviewDialogLater.get().open()
                 }
                 Label {
                     Layout.fillWidth: true
@@ -381,7 +384,7 @@ Item {
                         visible: libraryController.pendingCount > 0
                         kind: "quiet"
                         text: I18n.t("library.review")
-                        onClicked: reviewDialog.open()
+                        onClicked: reviewDialogLater.get().open()
                     }
                 }
             }
@@ -723,5 +726,8 @@ Item {
     }
 
     // ---- review of moves/replacements (N3 identity safety)
-    ReviewDialog { id: reviewDialog }
+    Later {
+        id: reviewDialogLater
+        ReviewDialog { id: reviewDialog }
+    }
 }

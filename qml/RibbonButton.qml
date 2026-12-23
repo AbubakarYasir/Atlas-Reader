@@ -58,6 +58,7 @@ AbstractButton {
         if (open) { menu.close(); return }
         // Pressing the button again must close the menu, not close it and open it anew.
         menu.closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        menu.draw()
         menu.popup(control, mirrored ? width - menu.width : 0, height)
     }
 

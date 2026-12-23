@@ -19,7 +19,7 @@ Row {
     readonly property var choices: CommentTools.colors.concat(preferences.ownColors.map(own => ({ value: own })))
     property int swatchFocus: Qt.StrongFocus
     signal picked(color value)
-    function takeFromPage() { pipette.start(Window.window) }
+    function takeFromPage() { pipetteLater.get().start(Window.window) }
     function pickOwn(value) {
         if (!CommentTools.colors.some(c => Qt.colorEqual(c.value, value))) preferences.addOwnColor(value)
         picked(value)
@@ -154,7 +154,10 @@ Row {
             onClicked: swatches.takeFromPage()
         }
     }
-    ColorPipette { id: pipette; onPicked: (value) => swatches.pickOwn(value) }
+    Later {
+        id: pipetteLater
+        ColorPipette { id: pipette; onPicked: (value) => swatches.pickOwn(value) }
+    }
     ColorDialog {
         id: dialog
         title: I18n.t("comment.moreColors")

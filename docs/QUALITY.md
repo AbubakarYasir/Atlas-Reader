@@ -62,7 +62,7 @@ Engineering targets for baseline hardware (named in the [N1 baseline](baselines/
 
 1. Reproduce in a **Release** build with a minimal scenario.
 2. Measure: QML Profiler (bindings, frames), Tracy (C++ zones, queues, locks), RenderDoc (GPU), WPR/WPA (startup, I/O, scheduling), Visual Studio profiler.
-3. Fix the actual cause. It is usually eager rendering, synchronous I/O, unbounded tasks, wrong caching or binding storms, not micro-optimizations.
+3. Fix the actual cause. It is usually eager rendering, synchronous I/O, unbounded tasks, wrong caching or binding storms, not micro-optimizations. Make windows, side panels and menus on first use (`Later.qml`); starting must not wait for them.
 4. Record before/after with hardware, build, fixture, warm/cold state, p50/p95/p99 and sample count.
 5. Add a regression threshold once the numbers are stable.
 

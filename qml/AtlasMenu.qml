@@ -9,8 +9,17 @@ Menu {
     property bool applies: true // false leaves the row of a submenu out
     property string iconName: ""
     signal ran() // one of its rows was chosen
+    // The rows are drawn when the menu opens for the first time (AtlasMenuItem). Whoever
+    // needs its size before that calls draw().
+    property bool drawn: false
+    property bool measured: false // every row is there: its size changes once, not row by row
+    function draw() {
+        if (drawn) return
+        drawn = true
+        measured = true
+    }
     // Room for icons and check marks, only when a row has one.
-    readonly property bool hasGutter: rows().some(row => row.choice === true || (row.iconName || "").length > 0)
+    readonly property bool hasGutter: drawn && rows().some(row => row.choice === true || (row.iconName || "").length > 0)
 
     function rows() {
         const found = []
@@ -22,6 +31,7 @@ Menu {
     }
     // A separator shows only between two groups that both have rows.
     function separates(line) {
+        if (!drawn) return false
         let before = false
         let reached = false
         for (let i = 0; i < count; ++i) {
@@ -64,7 +74,10 @@ Menu {
         return false
     }
 
-    onAboutToShow: list.ToolTip.toolTip.close() // it would lie over the rows
+    onAboutToShow: {
+        draw()
+        list.ToolTip.toolTip.close() // it would lie over the rows
+    }
     margins: Theme.sm
     padding: Theme.xs
     overlap: Theme.xs
@@ -72,20 +85,20 @@ Menu {
         (list.Window.window ? list.Window.window.height : implicitHeight) - 2 * margins))
     width: {
         let widest = 0
-        for (const row of rows()) widest = Math.max(widest, row.implicitWidth)
+        if (measured) for (const row of rows()) widest = Math.max(widest, row.implicitWidth)
         return Math.min(Math.max(Theme.menuMinimumWidth, widest + leftPadding + rightPadding), Theme.menuMaximumWidth)
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast; easing.type: Easing.OutCubic } }
     // No fade at the end: Qt gives the keyboard back when a menu is gone, and by then a note
     // or a name opened by the chosen row already has it.
     delegate: AtlasMenuItem {} // rows that open a submenu
-    background: TipSurface {}
+    background: Loader { active: menu.drawn; sourceComponent: TipSurface {} }
     contentItem: ListView {
         id: list
         // The rows themselves are added up: contentHeight is a guess that changes with the height.
         implicitHeight: {
             let sum = 0
-            for (let i = 0; i < menu.count; ++i) {
+            if (menu.measured) for (let i = 0; i < menu.count; ++i) {
                 const item = menu.itemAt(i)
                 if (item) sum += item.height
             }

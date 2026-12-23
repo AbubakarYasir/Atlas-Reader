@@ -34,17 +34,7 @@ ApplicationWindow {
 
     font.family: I18n.uiFamily
     font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
-    palette.window: Theme.raised
-    palette.windowText: Theme.ink
-    palette.base: Theme.raised
-    palette.text: Theme.ink
-    palette.button: Theme.raised
-    palette.buttonText: Theme.ink
-    palette.highlight: Theme.accent
-    palette.highlightedText: Theme.accentText
-    palette.placeholderText: Theme.muted
-    palette.toolTipBase: Theme.raised
-    palette.toolTipText: Theme.ink
+    palette: Theme.whole(Theme.dialogPalette)
     LayoutMirroring.enabled: I18n.rtl
     LayoutMirroring.childrenInherit: true
 

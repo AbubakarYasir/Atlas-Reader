@@ -102,6 +102,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Copy and Highlight pressed right after selecting wait for the words you chose, also on a slow computer. Before, they could take the words chosen earlier, or none.
 - In the contrast themes of Windows, controls that cannot be used now are a clear gray instead of almost invisible.
 - A comment deleted while one of its answers was being changed no longer causes an error.
+- Starting with a book is quick again. Windows, side panels and menus are made when they are first opened, and not all at the start.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

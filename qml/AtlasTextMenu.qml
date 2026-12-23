@@ -11,7 +11,7 @@ AtlasMenu {
     AtlasMenuSeparator {}
     AtlasMenuItem { text: I18n.t("action.cut") + "\tCtrl+X"; iconName: "cut"; applies: !menu.editor.readOnly; enabled: menu.marked; onTriggered: menu.editor.cut() }
     AtlasMenuItem { text: I18n.t("action.copy") + "\tCtrl+C"; iconName: "copy"; enabled: menu.marked; onTriggered: menu.editor.copy() }
-    AtlasMenuItem { text: I18n.t("action.paste") + "\tCtrl+V"; iconName: "clipboard"; applies: !menu.editor.readOnly; enabled: menu.editor.canPaste; onTriggered: menu.editor.paste() }
+    AtlasMenuItem { text: I18n.t("action.paste") + "\tCtrl+V"; iconName: "clipboard"; applies: !menu.editor.readOnly; enabled: menu.drawn && menu.editor.canPaste; onTriggered: menu.editor.paste() }
     AtlasMenuItem { text: I18n.t("action.delete") + "\tDel"; iconName: "delete"; applies: !menu.editor.readOnly; enabled: menu.marked; onTriggered: menu.editor.remove(menu.editor.selectionStart, menu.editor.selectionEnd) }
     AtlasMenuSeparator {}
     AtlasMenuItem { text: I18n.t("action.selectAll") + "\tCtrl+A"; enabled: menu.editor.length > 0; onTriggered: menu.editor.selectAll() }

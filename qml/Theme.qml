@@ -64,6 +64,24 @@ QtObject {
     readonly property color dangerBorder: highContrast ? contrastPalette.windowText : "#e34036"
     readonly property color warning: highContrast ? contrastPalette.windowText : dark ? "#efc27e" : "#87550b"
     readonly property color warningSoft: highContrast ? contrastPalette.window : dark ? "#3b3330" : "#f6ecdc"
+    // The colours Qt's own controls take. A window gets them all at once, through whole():
+    // set one by one, each colour went through every control and menu of the window, which
+    // was a fifth of the time Atlas took to start.
+    readonly property Palette windowPalette: Palette {
+        window: theme.canvas; windowText: theme.ink; base: theme.raised; alternateBase: theme.panel; text: theme.ink
+        button: theme.raised; buttonText: theme.ink; highlight: theme.accent; highlightedText: theme.accentText
+        placeholderText: theme.muted; toolTipBase: theme.raised; toolTipText: theme.ink
+        mid: theme.line; dark: theme.controlBorder; light: theme.panel
+    }
+    readonly property Palette dialogPalette: Palette {
+        window: theme.raised; windowText: theme.ink; base: theme.raised; text: theme.ink
+        button: theme.raised; buttonText: theme.ink; highlight: theme.accent; highlightedText: theme.accentText
+        placeholderText: theme.muted; toolTipBase: theme.raised; toolTipText: theme.ink
+    }
+    function whole(colors) {
+        void colors.window // read here, so that a new theme reaches the window
+        return colors
+    }
     // Workspace chrome (FOXIT_PARITY §1).
     readonly property color chrome: panel                               // title area, ribbon, status bar
     readonly property color rail: highContrast ? contrastPalette.window : dark ? (dereksol ? "#11181d" : "#424242") : "#f5f6fa"          // nav rail, File page list

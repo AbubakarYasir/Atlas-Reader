@@ -563,7 +563,8 @@ void joinReplaced(PdfAnnotations& out) {
         const auto caret = carets.find({a.page, a.group});
         if (caret == carets.end() || !caret->second->quads.empty() || caret->second->locked != a.locked || caret->second->hiddenInPdf != a.hiddenInPdf) continue;
         caret->second->quads = std::move(a.quads);
-        out.struck.emplace(std::pair{a.page, static_cast<std::uint32_t>(caret->second->order)}, static_cast<std::uint32_t>(a.order));
+        out.struck.emplace(std::pair{a.page, static_cast<std::uint32_t>(caret->second->order)},
+                           PdfAnnotations::Struck{static_cast<std::uint32_t>(a.order), a.color, a.opacity});
         joined.insert(&a);
     }
     if (joined.empty()) return;

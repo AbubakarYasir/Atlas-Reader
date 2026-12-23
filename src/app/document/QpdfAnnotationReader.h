@@ -49,8 +49,9 @@ struct PdfAnnotations final {
     // The PDF's own keys for a border, fill or callout Atlas does not draw, by pdfRef.
     std::unordered_map<std::string, QJsonObject> unknownLooks;
     // Words struck out to be replaced are one comment with the mark for the new ones, and not listed:
-    // page and place of the mark, and the place of the strikeout.
-    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> struck;
+    // page and place of the mark, and the strikeout.
+    struct Struck final { std::uint32_t place{}; std::uint32_t color{}; float opacity{1.0f}; };
+    std::map<std::pair<std::uint32_t, std::uint32_t>, Struck> struck;
     std::vector<PdfReviewMark> reviewMarks; // the later one counts; Annotation::review has the outcome
 };
 

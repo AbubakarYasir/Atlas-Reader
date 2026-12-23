@@ -501,12 +501,23 @@ QByteArray QpdfOutlineWriter::updateDocument(const PdfSourceOutline& source, con
         if (const auto home = source.packedIn.find(it.key()); home != source.packedIn.end()) touched.insert(home.value());
     }
     QJsonObject all = objects;
+    QJsonObject reads;
     for (auto it = source.packedIn.begin(); it != source.packedIn.end(); ++it) {
-        if (!touched.contains(it.value()) || all.contains(it.key())) continue;
+        if (!touched.contains(it.value())) continue;
+        reads.insert(QStringLiteral("/Pack%1").arg(it.value()), it.key().sliced(4));
+        if (all.contains(it.key())) continue;
         if (const auto unchanged = source.objects.map.find(it.key()); unchanged != source.objects.map.end())
             all.insert(it.key(), unchanged.value());
     }
-    return plainNumbers(QJsonDocument{QJsonObject{{QStringLiteral("qpdf"), QJsonArray{header, all}}}}.toJson(QJsonDocument::Compact));
+    QByteArray changes = QJsonDocument{all}.toJson(QJsonDocument::Compact);
+    if (!reads.isEmpty()) {
+        int free = source.maxObjectId;
+        for (const QString& key : all.keys()) free = std::max(free, key.sliced(4).section(u' ', 0, 0).toInt());
+        // QJsonObject sorts its keys, and this one must be the first.
+        changes.insert(1, "\"obj:" + QByteArray::number(free + 1) + " 0 R\":"
+                              + QJsonDocument{QJsonObject{{QStringLiteral("value"), reads}}}.toJson(QJsonDocument::Compact) + ',');
+    }
+    return plainNumbers("{\"qpdf\":[" + QJsonDocument{header}.toJson(QJsonDocument::Compact) + ',' + changes + "]}");
 }
 
 std::optional<QByteArray> QpdfOutlineWriter::buildUpdate(const PdfSourceOutline& source,

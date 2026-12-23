@@ -825,6 +825,75 @@ void checkReplaced() {
     require(objects("/Replace").empty() && objects("/StrikeOutTextEdit").empty() && objects("/Insert Text").size() == 1, "The strikeout goes with its mark.");
 }
 
+// qpdf forgets the start of the first change it makes in a pack of objects, unless it has read the pack before.
+void checkFirstInPack() {
+    QTemporaryDir dir;
+    const auto pack = [&dir](const QString& from, const char* name) {
+        const QString to = dir.filePath(QString::fromLatin1(name));
+        require(QProcess::execute(atlas::app::QpdfInspector::locate(), {QStringLiteral("--object-streams=generate"), from, to}) != 2, "packed");
+        return to;
+    };
+    // Foxit's way: the page stands by itself, and in the pack the strikeout comes before the mark it hangs on.
+    const QString raw = dir.filePath(QStringLiteral("raw.pdf"));
+    QFile file{raw};
+    QByteArray text = "%PDF-1.7\n";
+    QByteArray places(4, '\0'); // one row for each object: its kind, two bytes of where, and the place in a pack
+    const auto row = [&places](int kind, qsizetype where, int place) {
+        for (const auto value : {qsizetype{kind}, where / 256, where % 256, qsizetype{place}}) places += static_cast<char>(value);
+    };
+    const auto put = [&](const QByteArray& object) {
+        row(1, text.size(), 0);
+        text += object + "\nendobj\n";
+    };
+    put("1 0 obj<</Type/Catalog/Pages 2 0 R>>");
+    put("2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>");
+    put("3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Resources<<>>/Annots[4 0 R 5 0 R]>>");
+    row(2, 6, 0);
+    row(2, 6, 1);
+    const QByteArray strike = "<</Type/Annot/Subtype/StrikeOut/IT/StrikeOutTextEdit/IRT 5 0 R/RT/Group/F 4/C[1 0 0]/CA 1/Rect[50 300 90 312]"
+                              "/QuadPoints[50 312 90 312 50 300 90 300]/M(D:20260101000000Z)>> ";
+    const QByteArray mark = "<</Type/Annot/Subtype/Caret/IT/Replace/F 4/C[1 0 0]/CA 1/Rect[87 296 93 304]/RD[1 1 1 1]/M(D:20260101000000Z)>>";
+    const QByteArray heads = "4 0 5 " + QByteArray::number(strike.size()) + ' ';
+    const QByteArray packed = heads + strike + mark;
+    put("6 0 obj<</Type/ObjStm/N 2/First " + QByteArray::number(heads.size()) + "/Length " + QByteArray::number(packed.size()) + ">>stream\n" + packed + "\nendstream");
+    const qsizetype table = text.size();
+    row(1, table, 0);
+    text += "7 0 obj<</Type/XRef/Size 8/W[1 2 1]/Root 1 0 R/Length " + QByteArray::number(places.size()) + ">>stream\n" + places
+            + "\nendstream\nendobj\nstartxref\n" + QByteArray::number(table) + "\n%%EOF\n";
+    require(file.open(QIODevice::WriteOnly) && file.write(text) == text.size(), "written");
+    file.close();
+    require(QProcess::execute(atlas::app::QpdfInspector::locate(), {QStringLiteral("--check"), raw}) == 0, "A whole PDF.");
+    Book book{raw};
+    const auto all = book.editor.all(true);
+    require(all.size() == 1 && !all.front()->quads.empty(), "One comment.");
+    const std::string ids[] = {all.front()->id};
+    const auto struck = [&book] { return book.read(book.pdf).struck.begin()->second; };
+    for (const std::uint32_t color : {0x0000FFFFu, 0x00FF00FFu}) {
+        book.run(book.editor.setStyle(ids, {color, {}, {}}));
+        const auto saved = book.save();
+        require(saved.ok, "Recoloured: " + saved.reason.toStdString());
+        require(struck().color == color, "The words are struck in the new colour too.");
+        requireAllSaved(book, 1, "Recoloured");
+    }
+    // Only its note changes: a strikeout in a colour of its own keeps it.
+    book.run(book.editor.setContents(ids[0], "better"));
+    require(book.save().ok && struck().color == 0x00FF00FFu, "It stays as it is.");
+    // Each comment changed alone, so each is the first in its pack once.
+    const QString many = pack(fixture("A020_annotations.pdf"), "many.pdf");
+    const auto count = Book{many}.editor.all(true).size();
+    for (std::size_t i = 0; i < count; ++i) {
+        Book one{many};
+        one.unlockAll();
+        const Annotation a = *one.editor.all(true).at(i);
+        if (!a.editable) continue;
+        const std::string id[] = {a.id};
+        one.run(one.editor.setStyle(id, {0x123456FFu, {}, {}}));
+        const auto saved = one.save();
+        require(saved.ok, "Changed alone: " + std::to_string(i) + ' ' + saved.reason.toStdString());
+        requireAllSaved(one, count, "Changed alone");
+    }
+}
+
 void checkCopies() {
     Book book{fixture("A003_outlines_links.pdf")};
     for (auto& a : everyKind(0)) book.add(std::move(a));
@@ -1365,6 +1434,7 @@ int main(int argc, char** argv) {
         checkGroups();
         checkRandomSaves(1, 4);
         checkReplaced();
+        checkFirstInPack();
         checkFailures();
         checkSharedComment();
         checkOtherKind();

@@ -90,7 +90,8 @@ public:
     [[nodiscard]] static QJsonArray pageContents(const PdfSourceOutline& source, const QJsonObject& page);
     [[nodiscard]] static QString flattenedName();
     // Adds unchanged copies of the objects packed together with a changed one:
-    // qpdf before 12.4.3 loses a change when it reads that object stream later.
+    // qpdf before 12.4.3 loses a change when it reads that object stream later. An
+    // object nobody uses comes first, so that it reads each one before any change.
     [[nodiscard]] static QByteArray updateDocument(const PdfSourceOutline& source, const QJsonObject& objects);
     // What a save must leave alone, apart from what `mask` lets it change.
     [[nodiscard]] static QJsonObject preservationOf(const PdfSourceOutline& source, const AnnotsMask& mask = {});

@@ -445,8 +445,8 @@ AnnotationSavePlan QpdfAnnotationWriter::plan(const PdfSourceOutline& source, co
         QSet<int>& gone = removed[page];
         QHash<int, int> strikeOf; // by the place of the mark for the new words
         for (auto at = reading.struck.lower_bound({page, 0}); at != reading.struck.end() && at->first.first == page; ++at) {
-            strikeOf.insert(static_cast<int>(at->first.second), static_cast<int>(at->second));
-            if (gone.contains(static_cast<int>(at->first.second))) gone.insert(static_cast<int>(at->second));
+            strikeOf.insert(static_cast<int>(at->first.second), static_cast<int>(at->second.place));
+            if (gone.contains(static_cast<int>(at->first.second))) gone.insert(static_cast<int>(at->second.place));
         }
         // What hangs on a deleted one and Atlas does not list goes too: its pop-up
         // window and other programs' review marks on it.
@@ -766,6 +766,23 @@ QString QpdfAnnotationWriter::annotationsDiffer(const AnnotationSavePlan& plan, 
         for (std::uint32_t i = 0; i < entries.size(); ++i) {
             const Annotation* old = entries[i].before ? oldAt({page, *entries[i].before}) : nullptr;
             if (const QString wrong = check({page, i}, old, entries[i].atlas); !wrong.isEmpty()) return wrong;
+            if (entries[i].struck == nullptr) continue;
+            // The words that are replaced: in the mark's colour, or in their own when only its note changed.
+            const Annotation& mark = *entries[i].struck;
+            const auto now = after.struck.find({page, static_cast<std::uint32_t>(plan.places.at(mark.id).second)});
+            if (now == after.struck.end() || now->second.place != i) return QStringLiteral("struckWords");
+            Annotation words = struckWords(mark);
+            Annotation seen = words;
+            seen.color = now->second.color;
+            seen.opacity = now->second.opacity;
+            const auto place = entries[plan.places.at(mark.id).second].before;
+            if (const Annotation* known = place ? oldAt({page, *place}) : nullptr; known != nullptr && entries[i].before && sameDrawing(mark, *known)) {
+                const auto struckBefore = before.struck.find({page, *place});
+                if (struckBefore == before.struck.end()) return QStringLiteral("struckWords");
+                words.color = struckBefore->second.color;
+                words.opacity = struckBefore->second.opacity;
+            }
+            if (!sameLook(words, seen)) return QStringLiteral("struckWords");
         }
     }
     for (const auto& [place, a] : was) {
@@ -803,7 +820,7 @@ QpdfAnnotationWriter::Flattened QpdfAnnotationWriter::flatten(const PdfSourceOut
         QSet<int> out;
         QHash<int, std::uint32_t> caretOf; // by the place of the strikeout that belongs to it
         for (auto at = reading.struck.lower_bound({page, 0}); at != reading.struck.end() && at->first.first == page; ++at)
-            caretOf.insert(static_cast<int>(at->second), at->first.second);
+            caretOf.insert(static_cast<int>(at->second.place), at->first.second);
         for (int i = 0; i < annots.size(); ++i) {
             const QJsonObject annot = objects.resolve(annots.at(i)).toObject();
             if (!comments.contains(annot.value(QStringLiteral("/Subtype")).toString())) continue;

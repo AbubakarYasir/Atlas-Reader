@@ -56,7 +56,7 @@ Rectangle {
         statusArea.asked = true
         pageBox.edit()
     }
-    function noSuchPage(typed) { problemReported(I18n.t("nav.noSuchPage", I18n.isolate(typed))) }
+    function noSuchPage(typed) { toastRequested(I18n.t("nav.noSuchPage", I18n.isolate(typed))) }
 
     // ---- N5.3 bookmarks: this book's overlay, attached once the outline is read
     BookmarkModel {
@@ -459,7 +459,7 @@ Rectangle {
         }
         hub.annotations.finishDrawing()
         overlay.finishWriting()
-        if (flatten && hub.annotations.count === 0) tab.problemReported(tab.saveMessage("nothingToFlatten"))
+        if (flatten && hub.annotations.count === 0) tab.toastRequested(tab.saveMessage("nothingToFlatten"))
         else if (flatten) saveDialogLater.get().ask("flatten")
         else if (tab.hiddenToAnswer) saveDialogLater.get().ask(tab.savingAs ? "as" : "copy")
         else {
@@ -560,7 +560,7 @@ Rectangle {
     function exportBookmarks(chosen) {
         if (!tab.ready) return
         if (bookmarkModel.totalCount === 0) {
-            tab.problemReported(I18n.t("exchange.error.nothing"))
+            tab.toastRequested(I18n.t("exchange.error.nothing"))
             return
         }
         exportDialogLater.get().selectedTitle = tab.selectedBookmarkTitle()
@@ -1042,7 +1042,10 @@ Rectangle {
         function onPageDisplayChanged() { if (tab.restored) saveTimer.restart() }
         function onLinkRequested(action) { tab.follow(readerController.checkedLink(action, tab.sourcePath)) }
         function onSearchWrapped(toStart) { tab.toastRequested(I18n.t(toStart ? "find.wrappedToStart" : "find.wrappedToEnd")) }
-        function onCopyRefused() { tab.problemReported(I18n.t(tab.capability && tab.capability.checked ? "toast.copyNotAllowed" : "toast.copyChecking")) }
+        function onCopyRefused() {
+            if (tab.capability && tab.capability.checked) tab.problemReported(I18n.t("toast.copyNotAllowed"))
+            else tab.toastRequested(I18n.t("toast.copyChecking"))
+        }
         function onCaretModeChanged() {
             if (!tab.visible) return
             tab.toastRequested(I18n.t(view.caretMode ? "toast.textCursorOn" : "toast.textCursorOff"))

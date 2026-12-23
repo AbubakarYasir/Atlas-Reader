@@ -159,7 +159,7 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 | `FieldGroup` | Settings that belong together: a thin frame with its name in the line. |
 | `Badge` in `LibraryView` | Why a book cannot be opened: icon + text. |
 | `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
-| Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). |
+| Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). A command that had nothing to do ("Already at the top.") is not a problem: it goes by itself. |
 | `AtlasScrollBar`, `AtlasScrollView` | Always seen when there is more to see: 5 px thumb, 8 px under the mouse, 16 px in touch mode, never shorter than 28 px. Thumb `controlBorder`, at least 3:1. |
 | `AtlasMenu` | Never taller than the window. When it has to scroll, the bar has its own place beside the shortcut keys. |
 | Anything that cannot be used now | Drawn at `Theme.greyed`: 38%, and 66% in the contrast themes, where it must still be readable. |
@@ -185,7 +185,7 @@ While such a window is open, the shortcuts of the main window rest: every `Short
 
 Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings that belong together stand in a thin frame with its name in the line ([`FieldGroup`](../qml/FieldGroup.qml)), as in Foxit. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
 
-**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, a title sits at the edge its own script starts from: Arabic and Urdu titles on the right, English on the left, in every interface language. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); every row has the same height whatever its script (26 px at the default 14 px text). The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, every title starts beside its own icon whatever its script. The chosen bookmark keeps its fill while the page is read; the place of the reader is a strip at the edge and an icon in the accent colour. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); every row has the same height whatever its script (26 px at the default 14 px text). The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 
 ## 6. Words and states
 

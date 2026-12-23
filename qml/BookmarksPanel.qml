@@ -100,7 +100,7 @@ Rectangle {
         const data = rowData(row)
         if (data.nodeId === undefined) return // the list was read again
         if (data.storage === "locally_hidden" || data.storage === "conflict") {
-            problemReported(I18n.t(data.storage === "conflict" ? "bookmarks.refused.resolveFirst" : "bookmarks.refused.unhideFirst"))
+            toastRequested(I18n.t(data.storage === "conflict" ? "bookmarks.refused.resolveFirst" : "bookmarks.refused.unhideFirst"))
             return
         }
         list.currentIndex = row
@@ -194,7 +194,11 @@ Rectangle {
             const known = ["readOnly", "atTop", "atBottom", "atTopLevel", "nothingToIndentInto", "unhideFirst",
                            "resolveFirst", "containsSourceNodes", "cycle", "tooDeep", "tooManyNodes", "badTitle",
                            "historyStale", "nothingNew", "findActive", "badTarget"]
-            panel.problemReported(I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other")))
+            const words = I18n.t("bookmarks.refused." + (known.indexOf(reason) >= 0 ? reason : "other"))
+            // Nothing went wrong and nothing was lost: these go by themselves.
+            const passing = ["atTop", "atBottom", "atTopLevel", "nothingToIndentInto", "unhideFirst", "resolveFirst",
+                             "nothingNew", "findActive"]
+            if (passing.indexOf(reason) >= 0) panel.toastRequested(words); else panel.problemReported(words)
         }
         function onDataChanged() { Qt.callLater(panel.readMoves) }
         function onReloaded() { panel.toastRequested(I18n.t("bookmarks.reloaded")) }
@@ -540,12 +544,12 @@ Rectangle {
 
                 background: Rectangle {
                     readonly property bool focused: list.activeFocus && row.ListView.isCurrentItem
-                    readonly property bool marked: row.chosen && (list.activeFocus || panel.bookmarks.chosenCount > 1)
-                    color: marked || row.current ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
+                    // The chosen one stays marked while the page is read, as in Foxit: the commands above act on it.
+                    color: row.chosen ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
                     // The ring shows where the keyboard is, never after a click.
-                    border.width: focused && (atlasAccessibility.keyboardInUse || Theme.highContrast) ? 1 : 0
-                    border.color: Theme.focusRing
-                    Rectangle {   // current-page marker: shape, not colour alone
+                    border.width: focused && atlasAccessibility.keyboardInUse || Theme.highContrast && row.chosen ? 1 : 0
+                    border.color: focused ? Theme.focusRing : Theme.ink
+                    Rectangle {   // where the reader is in the book: shape, not colour alone
                         visible: row.current
                         width: 3
                         height: parent.height
@@ -584,7 +588,7 @@ Rectangle {
                                          : row.storage === "pending_embed" ? "arrow_sync"
                                          : row.storage === "local_override" ? "edit"
                                          : row.storage === "locally_hidden" ? "eye_off" : "warning")
-                        color: row.storage === "conflict" ? Theme.warning : Theme.muted
+                        color: row.storage === "conflict" ? Theme.warning : row.current ? Theme.accent : Theme.muted
                         HoverHandler { id: stateHover }
                         ToolTip.visible: stateHover.hovered
                         ToolTip.delay: Theme.tipDelay
@@ -618,12 +622,9 @@ Rectangle {
                             wrapMode: preferences.wrapBookmarks ? Text.Wrap : Text.NoWrap
                             maximumLineCount: preferences.wrapBookmarks ? 1000 : 1
                             elide: preferences.wrapBookmarks ? Text.ElideNone : Text.ElideRight
-                            // As in Foxit, a title sits at the edge its own script starts
-                            // from: Urdu and Arabic titles on the right, English on the left,
-                            // in every interface language.
+                            // As in Foxit, every title starts beside its own icon, whatever its script.
                             LayoutMirroring.enabled: false
-                            horizontalAlignment: /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(row.title)
-                                                 ? Text.AlignRight : Text.AlignLeft
+                            horizontalAlignment: panel.mirrored ? Text.AlignRight : Text.AlignLeft
                             HoverHandler { id: titleHover; enabled: titleText.truncated }
                             ToolTip.visible: titleHover.hovered && titleText.truncated
                             ToolTip.delay: Theme.tipDelay
@@ -660,6 +661,8 @@ Rectangle {
                             selectedTextColor: Theme.accentText
                             font.family: I18n.listFamily(text)
                             font.pixelSize: panel.titleSize(text)
+                            LayoutMirroring.enabled: false
+                            horizontalAlignment: panel.mirrored ? TextInput.AlignRight : TextInput.AlignLeft
                             Accessible.name: I18n.t("bookmarks.renameField")
                             background: Rectangle { color: Theme.raised; border.width: Theme.fieldFocusLine; border.color: Theme.focusRing; radius: Theme.radiusSmall }
                             // When it closes it must give focus up: it stayed the list's

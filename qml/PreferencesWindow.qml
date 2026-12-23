@@ -78,13 +78,6 @@ ApplicationWindow {
         look(pages.itemAt(pageIds.indexOf(id)))
         return hits
     }
-    function showSetting(item) {
-        if (!item) return
-        const view = pageScroll.contentItem
-        const top = item.mapToItem(view.contentItem, 0, 0).y
-        if (top < view.contentY || top + item.height > view.contentY + view.height)
-            view.contentY = Math.max(0, Math.min(top - Theme.xl, view.contentHeight - view.height))
-    }
     // For the search in the title bar: the settings that hold these words, with their page.
     function setQuery(text) { searchField.text = text } // visual QA (--show preferences::<text>)
     function settingsWith(words, most) {
@@ -381,7 +374,7 @@ ApplicationWindow {
                             Repeater {
                                 parent: pageScroll
                                 model: searchField.text.trim().length > 1 ? win.found(win.page, I18n.fold(searchField.text.trim())) : []
-                                onItemAdded: (index, mark) => { if (index === 0) Qt.callLater(win.showSetting, mark) }
+                                onItemAdded: (index, mark) => { if (index === 0) Qt.callLater(() => { if (mark) pageScroll.reveal(mark) }) }
                                 delegate: Rectangle {
                                     required property Item modelData
                                     parent: modelData

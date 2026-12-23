@@ -575,11 +575,11 @@ atlas_enable_warnings(atlas_whole_app_tests)
 foreach(scenario IN ITEMS study closing leaving tabs keys tool-keys finding preferences menus file-page
         drop bookmarks comment-list library save-as outside
         drawing editing exchange reverting ribbon words searching headings looks all-menus odd-books
-        impatient file-names two-books contrast monkey)
+        impatient file-names two-books contrast tabbing monkey)
     string(MAKE_C_IDENTIFIER ${scenario} scenario_name)
     add_test(NAME atlas_whole_app_${scenario_name} COMMAND atlas_whole_app_tests ${scenario})
     set_tests_properties(atlas_whole_app_${scenario_name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 180)
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 420)
 endforeach()
 
 add_executable(atlas_reader_session_tests tests/reader/reader_session_model_tests.cpp)

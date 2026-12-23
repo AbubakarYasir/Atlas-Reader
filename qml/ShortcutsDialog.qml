@@ -106,6 +106,8 @@ DialogWindow {
                 required property var modelData
                 readonly property string spoken: modelData.name + ", " + modelData.keys
                 width: ListView.view.width
+                Accessible.role: Accessible.ListItem
+                Accessible.name: spoken
                 Label {
                     visible: row.modelData.heading.length > 0
                     width: parent.width
@@ -122,8 +124,6 @@ DialogWindow {
                     color: "transparent"
                     border.width: list.activeFocus && row.ListView.isCurrentItem ? 1 : 0
                     border.color: Theme.focusRing
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: row.spoken
                     RowLayout {
                         id: line
                         anchors.fill: parent

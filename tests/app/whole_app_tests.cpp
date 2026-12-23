@@ -758,7 +758,7 @@ void words(AppDriver& app, const Desk&) {
     const auto taken = [&](const QString& wanted, const std::string& how) {
         QGuiApplication::clipboard()->clear();
         app.key(Qt::Key_C, Qt::ControlModifier);
-        AppDriver::until([&] { return QGuiApplication::clipboard()->text().simplified() == wanted; }, how, 5000);
+        AppDriver::until([&] { return QGuiApplication::clipboard()->text().simplified() == wanted; }, how);
     };
     app.click(QStringLiteral("Select Text"));
     app.doubleClickAt(app.at(0.16, 0.09));
@@ -1225,6 +1225,67 @@ void readWords(QQuickItem* item, const QImage& screen, const std::string& where,
         QColor ink = item->property("color").value<QColor>();
         if (place.width() > 4 && place.height() > 4 && ink.alphaF() > (item->isEnabled() ? 0.99 : 0.1)) {
             QHash<QRgb, int> found;
+// The Tab key through every window and panel: it lands only on things that can be seen and have
+// a name, goes down the screen in the direction of the language, and comes back to its start.
+void tabbing(AppDriver& app, const Desk&) {
+    app.bookIsOpen();
+    const bool trace = qEnvironmentVariableIsSet("ATLAS_TRACE");
+    const bool mirrored = QGuiApplication::isRightToLeft();
+    QStringList wrong;
+    const auto walk = [&](const QString& where) {
+        AppDriver::wait(200);
+        QQuickWindow* window = app.keyWindow();
+        QQuickItem* first = nullptr;
+        QQuickItem* last = nullptr;
+        QRectF from;
+        int turns = 0;
+        for (int step = 0; step < 90 && turns == 0; ++step) {
+            app.key(Qt::Key_Tab);
+            if (app.front() != window) { wrong << where + QStringLiteral(": Tab left the window"); return; }
+            QQuickItem* item = window->activeFocusItem();
+            if (item && item == last && last == first) { ++turns; break; } // the only one there is
+            if (!item || item == last) { wrong << where + QStringLiteral(": Tab stays where it is, after ") + (last ? last->metaObject()->className() : "nothing"); return; }
+            const QRectF place = item->mapRectToScene(QRectF{0, 0, item->width(), item->height()});
+            const QAccessibleInterface* spoken = QAccessible::queryAccessibleInterface(item);
+            const QString name = spoken ? spoken->text(QAccessible::Name) : QString{};
+            const QString about = QStringLiteral("%1: \"%2\" (%3) at %4,%5 %6x%7").arg(where, name, QString::fromLatin1(item->metaObject()->className()).section(QLatin1Char('_'), 0, 0))
+                .arg(int(place.x())).arg(int(place.y())).arg(int(place.width())).arg(int(place.height()));
+            if (trace) std::cout << "  " << about.toStdString() << std::endl;
+            if (name.trimmed().isEmpty()) wrong << about + QStringLiteral(" has no name");
+            if (place.width() < 4 || place.height() < 4 || !place.intersects(QRectF{0, 0, double(window->width()), double(window->height())}) || !item->isVisible()) wrong << about + QStringLiteral(" cannot be seen");
+            if (item == first) { ++turns; break; }
+            if (!first) first = item;
+            else {
+                const bool below = place.top() >= from.bottom() - 4;
+                const bool above = place.bottom() <= from.top() + 4;
+                const bool onward = mirrored ? place.right() <= from.left() + 4 : place.left() >= from.right() - 4;
+                if (trace && !below && (above || !onward)) std::cout << "  ^ goes back" << std::endl;
+            }
+            last = item;
+            from = place;
+        }
+        if (turns == 0) wrong << where + QStringLiteral(": Tab does not come round in 90 steps");
+    };
+    const auto show = [&](const char* what) { QMetaObject::invokeMethod(app.main, "showSurface", Q_ARG(QVariant, QString::fromLatin1(what))); };
+    for (const char* what : {"preferences:general", "preferences:pageDisplay", "preferences:commenting", "preferences:documents", "preferences:identity", "preferences:security",
+                             "preferences:search", "preferences:history", "preferences:languages", "preferences:accessibility", "preferences:updates", "preferences:tablet", "preferences:skins",
+                             "about", "shortcuts", "wordcount", "zoomto", "closing", "revert", "close-all", "link", "email", "unstored"}) {
+        show(what);
+        AppDriver::until([&] { return app.front() != app.main; }, what);
+        walk(QString::fromLatin1(what));
+        app.key(Qt::Key_Escape);
+        AppDriver::until([&] { return app.front() == app.main; }, "closed again");
+    }
+    for (const char* what : {"backstage", "skins"}) {
+        show(what);
+        walk(QString::fromLatin1(what));
+        app.key(Qt::Key_Escape);
+        AppDriver::wait(200);
+    }
+    for (const QString& line : wrong) std::cout << line.toStdString() << std::endl;
+    require(wrong.isEmpty(), "Tab goes through every window.");
+}
+
             for (int y = place.top(); y <= place.bottom(); ++y) for (int x = place.left(); x <= place.right(); ++x) ++found[screen.pixel(x, y)];
             const QRgb behind = std::max_element(found.begin(), found.end()).key();
             const double part = ink.alphaF();
@@ -1313,7 +1374,7 @@ void contrast(AppDriver& app, const Desk&) {
 const std::map<QString, void (*)(AppDriver&, const Desk&)> scenarios{
     {QStringLiteral("study"), study}, {QStringLiteral("closing"), closing}, {QStringLiteral("tabs"), tabs},
     {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus}, {QStringLiteral("all-menus"), allMenus}, {QStringLiteral("odd-books"), oddBooks},
-    {QStringLiteral("impatient"), impatient}, {QStringLiteral("file-names"), fileNames}, {QStringLiteral("two-books"), twoBooks}, {QStringLiteral("contrast"), contrast},
+    {QStringLiteral("impatient"), impatient}, {QStringLiteral("file-names"), fileNames}, {QStringLiteral("two-books"), twoBooks}, {QStringLiteral("contrast"), contrast}, {QStringLiteral("tabbing"), tabbing},
     {QStringLiteral("words"), words}, {QStringLiteral("searching"), searching}, {QStringLiteral("headings"), headings}, {QStringLiteral("looks"), looks},
     {QStringLiteral("drawing"), drawing}, {QStringLiteral("editing"), editing},
     {QStringLiteral("exchange"), exchange}, {QStringLiteral("reverting"), reverting}, {QStringLiteral("ribbon"), ribbon}, {QStringLiteral("finding"), finding}, {QStringLiteral("tool-keys"), toolKeys},

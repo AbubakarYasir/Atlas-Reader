@@ -5,12 +5,14 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QFile>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
+#include <QThread>
 
 #include <algorithm>
 #include <cmath>
@@ -629,8 +631,10 @@ std::optional<QJsonObject> QpdfOutlineWriter::buildObjects(const PdfSourceOutlin
     return objects;
 }
 
-QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, const QString& password,
-                                 const QByteArray& update, const QString& output, QString* detail) {
+namespace {
+
+QString writeOnce(const QString& qpdf, const QString& source, const QString& password, const QByteArray& update,
+                  const QString& output, QString* detail) {
     // The update document sits beside the output (same folder, plain file)
     // and is removed afterwards.
     const QString jsonPath = output + QStringLiteral(".update.json");
@@ -658,6 +662,23 @@ QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, con
         if (sourceCheck.exitCode == 3) return {};
     }
     return QStringLiteral("validation");
+}
+
+} // namespace
+
+QString QpdfOutlineWriter::write(const QString& qpdf, const QString& source, const QString& password,
+                                 const QByteArray& update, const QString& output, QString* detail) {
+    // A virus scanner may hold a new file for a moment, and a busy PC may start qpdf late.
+    // The output is a file of our own, so a second try is safe.
+    QElapsedTimer timer;
+    timer.start();
+    for (int attempt = 1;; ++attempt) {
+        const QString reason = writeOnce(qpdf, source, password, update, output, detail);
+        if (reason.isEmpty()) return {};
+        qWarning("Atlas: writing the new PDF failed (%s), try %d", qPrintable(reason), attempt);
+        if (attempt == 3 || timer.elapsed() > 10000 || QThread::currentThread()->isInterruptionRequested()) return reason;
+        QThread::msleep(300 * attempt);
+    }
 }
 
 QString QpdfOutlineWriter::verify(const PdfSourceOutline& before, const PdfSourceOutline& after,

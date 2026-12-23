@@ -17,12 +17,18 @@
 #include <QPdfDocument>
 #include <QTemporaryDir>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <unordered_map>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -263,6 +269,33 @@ void checkLocalFiles(const QString& qpdf, const QTemporaryDir& dir) {
     require(refused == 0, "A valid local PDF was refused.");
 }
 
+#ifdef Q_OS_WIN
+// Another program holds the file beside the new PDF for a moment, as a virus scanner may.
+void checkHeldForAMoment(const QString& qpdf, const QTemporaryDir& dir) {
+    const QString output = dir.filePath(QStringLiteral("held.pdf"));
+    const QString held = output + QStringLiteral(".update.json");
+    const auto hold = [&] {
+        const HANDLE file = CreateFileW(QDir::toNativeSeparators(held).toStdWString().c_str(), GENERIC_WRITE, 0, nullptr,
+                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        require(file != INVALID_HANDLE_VALUE, "The file is held.");
+        return file;
+    };
+    const PdfSourceOutline source = QpdfOutlineWriter::read(qpdf, fixture("A001_simple_text.pdf"), {});
+    const QByteArray update = QpdfOutlineWriter::updateDocument(source, {});
+    std::thread other{[file = hold()] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{150});
+        CloseHandle(file);
+    }};
+    const QString moment = QpdfOutlineWriter::write(qpdf, fixture("A001_simple_text.pdf"), {}, update, output);
+    other.join();
+    require(moment.isEmpty(), "A file held for a moment does not stop the save: " + moment.toStdString());
+    const HANDLE file = hold();
+    const QString always = QpdfOutlineWriter::write(qpdf, fixture("A001_simple_text.pdf"), {}, update, output);
+    CloseHandle(file);
+    require(!always.isEmpty(), "A file held all the time does.");
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -286,6 +319,9 @@ int main(int argc, char** argv) {
         checkGeometry(qpdf, dir);
         checkEncrypted(qpdf, dir);
         checkRefusals(qpdf, dir);
+#ifdef Q_OS_WIN
+        checkHeldForAMoment(qpdf, dir);
+#endif
         if (qEnvironmentVariableIsSet("ATLAS_LOCAL_PDFS")) checkLocalFiles(qpdf, dir);
     } catch (const std::exception& error) {
         std::cerr << "Outline writer test failed: " << error.what() << '\n';

@@ -104,6 +104,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A comment deleted while one of its answers was being changed no longer causes an error.
 - Starting with a book is quick again. Windows, side panels and menus are made when they are first opened, and not all at the start.
 - Arabic and Urdu words with joined letters are found and copied as they stand on the page. In books made with Word, words with لا or لأ were not found, and the text of Urdu books in Nastaliq came out as nonsense.
+- In a menu longer than the window, the scroll bar has its own place and no longer covers the shortcut keys.
 - With Select Text, a click beside a chosen comment lets go of it, so its bar does not stay open next to the one for the words.
 - Arabic lines keep the spaces between their words. In some books a whole line was copied, searched and named as one long word.
 - The box with the page number takes a click anywhere, and a marked line has no gaps between its words.

@@ -22,6 +22,8 @@ T.MenuItem {
     readonly property int checkColumn: menu && menu.hasGutter === true ? Theme.menuGutter : 0
     readonly property int arrowColumn: subMenu ? 12 + Theme.sm : 0
 
+    readonly property int barRoom: menu && menu.barRoom ? menu.barRoom : 0
+
     onTriggered: if (!subMenu && menu && menu.ran) menu.ran()
 
     font.pixelSize: Theme.fontMenu + (I18n.rtl ? 1 : 0)
@@ -30,8 +32,8 @@ T.MenuItem {
     activeFocusOnTab: applies // the arrow keys pass over a row that is left out
     topPadding: Theme.xs
     bottomPadding: Theme.xs
-    leftPadding: Theme.sm
-    rightPadding: Theme.sm
+    leftPadding: Theme.sm + (mirrored ? barRoom : 0)
+    rightPadding: Theme.sm + (mirrored ? 0 : barRoom)
     implicitHeight: Math.max(Theme.menuRowMinimum, implicitContentHeight + topPadding + bottomPadding)
     implicitWidth: Math.max(Theme.menuMinimumWidth, implicitContentWidth + leftPadding + rightPadding)
 

@@ -55,6 +55,7 @@ ApplicationWindow {
     property alias menu: menu
     property var lines: [first, second, third]
     property alias rename: rename
+    readonly property var first: menu.itemAt(2)
     AtlasMenu {
         id: menu
         AtlasMenuItem { applies: root.marked; text: "Copy\tCtrl+C"; onTriggered: root.ran = "copy" }
@@ -200,6 +201,14 @@ int main(int argc, char** argv) {
         open(true);
         require(shown(0) && shown(1) && shown(2), "Every group has rows now.");
         require(menu->property("height").toDouble() > narrow + 60, "The menu grows with its rows.");
+        const auto room = [&] { return object->property("first").value<QObject*>()->property("rightPadding").toInt(); };
+        const int usual = room();
+        const double wide = menu->property("width").toDouble();
+        close();
+        window->setHeight(110);
+        open(true);
+        require(QTest::qWaitFor([&] { return room() >= usual + 12; }), "The scroll bar of a long menu does not lie over the keys: " + std::to_string(room()));
+        require(menu->property("width").toDouble() >= wide, "The keys keep their place.");
         close();
         checkNotices(engine, QUrl::fromLocalFile(dir.filePath(QStringLiteral("Notice.qml"))));
     } catch (const std::exception& error) {

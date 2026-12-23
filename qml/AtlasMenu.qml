@@ -21,6 +21,9 @@ Menu {
     // Room for icons and check marks, only when a row has one.
     readonly property bool hasGutter: drawn && rows().some(row => row.choice === true || (row.iconName || "").length > 0)
 
+    // In a menu that scrolls, the bar has a place of its own beside the keys.
+    readonly property int barRoom: measured && list.implicitHeight > list.height + 1 ? Theme.scrollBar : 0
+
     function rows() {
         const found = []
         for (let i = 0; i < count; ++i) {

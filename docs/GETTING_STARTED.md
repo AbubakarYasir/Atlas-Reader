@@ -16,7 +16,7 @@ A newer setup goes over the old one. Your books, bookmarks and settings stay.
 
 ## 2. Choose your language
 
-Press **Ctrl+K** for Preferences, then **Languages**. English, العربية and اردو are there, and the whole app changes with your choice.
+Press **Ctrl+K** for Preferences, then **Languages**. Choose English, Arabic (العربية) or Urdu (اردو), and the whole app changes.
 
 ## 3. Add your books
 

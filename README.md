@@ -5,7 +5,7 @@
 
 ### Less searching. More understanding.
 
-Atlas Reader is a PDF reader and book library for Windows. It is made for people who read many long books, and it speaks English, العربية and اردو.
+Atlas Reader is a PDF reader and book library for Windows. It is made for people who read many long books. The whole app is in English, Arabic (العربية) and Urdu (اردو).
 
 <!-- atlas-status: N6|in-progress -->
 

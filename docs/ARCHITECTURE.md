@@ -88,7 +88,7 @@ ReaderViewport
 | Work | Atlas class | Engine |
 |---|---|---|
 | Open, page sizes, page pictures | `PdfRenderWorker`, `PageThumbnailProvider` | Qt PDF |
-| Text, search, selection, links, headings, outline | `DocumentTextWorker`, `PdfPlaces` | Qt PDF, with qpdf for the outline's objects; Arabic and Urdu signs that stand for several letters are read from a copy in memory with corrected letter maps (`ReadingCopy`) |
+| Text, search, selection, links, headings, outline | `DocumentTextWorker`, `PdfPlaces` | Qt PDF, with qpdf for the outline's objects; Arabic and Urdu signs that stand for several letters are read from a copy in memory with corrected letter maps, and so are lines whose spaces the engine passes over (`ReadingCopy`) |
 | Title, author and state for the library | `QtPdfDocumentInspector` | Qt PDF |
 | Permissions, signatures, encryption | `DocumentCapabilityCheck` | qpdf |
 | Comments | `QpdfAnnotationReader`, `QpdfAnnotationWriter` | qpdf |

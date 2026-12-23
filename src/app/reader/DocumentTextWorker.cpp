@@ -7,7 +7,6 @@
 #include "core/bookmarks/HeadingDetector.h"
 #include "core/reader/TextSearch.h"
 
-#include <QEventLoop>
 #include <QImage>
 #include "app/document/DocumentCapabilityCheck.h"
 #include <QPdfBookmarkModel>
@@ -449,10 +448,8 @@ DocumentTextWorker::~DocumentTextWorker() { close(); }
 
 void DocumentTextWorker::close() {
     cancelScan();
-    delete document_;
     document_ = nullptr;
-    buffer_.close();
-    bytes_.clear();
+    source_.reset();
     places_.reset();
     textPage_ = -1;
     pageLines_.clear();
@@ -461,39 +458,19 @@ void DocumentTextWorker::close() {
     collected_.clear();
 }
 
-bool DocumentTextWorker::load(const QByteArray& bytes, const QString& password) {
-    delete document_;
-    buffer_.close();
-    bytes_ = bytes;
-    buffer_.setData(bytes_);
-    buffer_.open(QIODevice::ReadOnly);
-    document_ = new QPdfDocument{this};
-    if (!password.isEmpty()) document_->setPassword(password);
-    document_->load(&buffer_);
-    if (document_->status() == QPdfDocument::Status::Loading) {
-        QEventLoop loop;
-        connect(document_, &QPdfDocument::statusChanged, &loop, [&loop](QPdfDocument::Status status) {
-            if (status != QPdfDocument::Status::Loading) loop.quit();
-        });
-        if (document_->status() == QPdfDocument::Status::Loading) loop.exec();
-    }
-    if (document_->status() == QPdfDocument::Status::Ready) return true;
-    delete std::exchange(document_, nullptr);
-    return false;
-}
-
 void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, quint64 revision, const QString& path) {
     close();
     revision_ = revision;
-    if (!load(bytes, password)) { // shared with the renderer; read-only
-        close();
+    source_ = loadPdf(bytes, password); // shared with the renderer; read-only
+    if (!source_) {
         // The pages may still be shown: whoever waits for the text and the bookmarks is told there are none.
         emit info(revision, {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}}, {}, false, {});
         return;
     }
 
+    document_ = &source_->document;
     QStringList maps;
-    const QVariantList outline = readOutline(*document_, bytes_, password, &places_, path, &maps);
+    const QVariantList outline = readOutline(*document_, bytes, password, &places_, path, &maps);
     const int count = document_->pageCount();
     QStringList labels;
     labels.reserve(count);
@@ -511,9 +488,11 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     emit info(revision_, outline, labels, hasText, places_ ? places_->openingPlace() : QVariantMap{});
     // The bookmarks did not have to wait for this; selecting and searching do.
     constexpr qsizetype mostToCopy = 256 * 1024 * 1024;
-    if (!maps.isEmpty() && bytes_.size() <= mostToCopy && QFileInfo{path}.size() == bytes_.size()) {
-        const QByteArray copy = readingCopy(QpdfInspector::locate(), path, password, maps);
-        if (!copy.isEmpty() && (!load(copy, password) || document_->pageCount() != count) && !load(bytes, password)) return;
+    if (bytes.size() <= mostToCopy && QFileInfo{path}.size() == bytes.size()) {
+        if (auto copy = readingCopy(*document_, path, password, maps)) {
+            document_ = &copy->document;
+            source_ = std::move(copy);
+        }
     }
     if (!hasText && first < count) lookForText(revision_, first);
 }

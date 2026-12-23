@@ -31,6 +31,7 @@ class QPdfSelection;
 namespace atlas::app {
 
 class PdfPlaces;
+struct LoadedPdf;
 
 // The outline as the reader and the bookmark overlay see it: one entry per
 // item, depth first, with key, parentKey, position, title, page, fx/fy/hasPoint,
@@ -167,9 +168,7 @@ private:
     std::unique_ptr<HeadingScan> scan_;
     std::unique_ptr<HeadingScan> scanned_; // the last finished one
     std::shared_ptr<std::atomic<quint64>> latestSearch_;
-    [[nodiscard]] bool load(const QByteArray& bytes, const QString& password); // places_ stays
-
-    QByteArray bytes_;
+    std::unique_ptr<LoadedPdf> source_;
     std::unique_ptr<PdfPlaces> places_;
     int textPage_{-1};
     std::unordered_map<int, std::vector<QRectF>> pageLines_;
@@ -177,8 +176,7 @@ private:
     std::u16string pageText_;
     quint64 collectId_{};
     QStringList collected_;
-    QBuffer buffer_;
-    QPdfDocument* document_{};
+    QPdfDocument* document_{}; // the one in source_
     quint64 revision_{};
 };
 

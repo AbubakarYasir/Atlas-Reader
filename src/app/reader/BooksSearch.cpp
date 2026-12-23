@@ -93,21 +93,16 @@ QString BooksSearchWorker::searchBook(quint64 id, const Book& book, const QStrin
     if ((flags & reader::kSearchNoText) != 0) return {};
     // Making the copy takes as long as reading many pages: only for Arabic or Urdu words, in a book that has such.
     bool copied = !hasRightToLeft(query) || bytes.size() == 0;
-    QBuffer copyBytes;
-    QPdfDocument copy;
+    std::unique_ptr<LoadedPdf> copy;
     QPdfDocument* words = &document;
     const auto textOf = [&](int page) {
         const QString text = words->getAllText(page).text();
         if (copied || !hasRightToLeft(text)) return text;
         copied = true;
-        const QString qpdf = QpdfInspector::locate();
-        copyBytes.setData(readingCopy(qpdf, book.path, book.password, letterMaps(qpdf, book.path, book.password)));
-        if (copyBytes.size() == 0 || !copyBytes.open(QIODevice::ReadOnly)) return text;
-        if (!book.password.isEmpty()) copy.setPassword(book.password);
-        copy.load(&copyBytes);
-        if (copy.status() != QPdfDocument::Status::Ready || copy.pageCount() != document.pageCount()) return text;
-        words = &copy;
-        return copy.getAllText(page).text();
+        copy = readingCopy(document, book.path, book.password, letterMaps(QpdfInspector::locate(), book.path, book.password));
+        if (!copy) return text;
+        words = &copy->document;
+        return words->getAllText(page).text();
     };
     QString next = textOf(0);
     for (int page = 0; page < document.pageCount(); ++page) {

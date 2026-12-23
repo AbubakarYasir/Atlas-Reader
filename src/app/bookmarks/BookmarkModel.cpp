@@ -174,13 +174,14 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
     if (mode == QStringLiteral("merge")) {
         // Skip bookmarks already here (same titles along the path and the same
         // destination); new ones under an existing bookmark go under it.
-        std::unordered_map<std::string, std::string> existing; // path key → node id
+        std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> existing; // titles along the path → places and ids
         const auto exact = exactPlaces(editor, outline); // a file may tell either
         for (const auto* node : editor.inOrder()) {
             std::string key;
             for (const auto& title : editor.breadcrumb(node->id)) key += title + '\x1f';
-            existing.emplace(key + '\x1e' + node->location, node->id);
-            if (const auto found = exact.find(node->id); found != exact.end()) existing.emplace(key + '\x1e' + found->second, node->id);
+            auto& here = existing[key];
+            here.emplace_back(node->location, node->id);
+            if (const auto found = exact.find(node->id); found != exact.end()) here.emplace_back(found->second, node->id);
         }
         std::vector<std::string> pathTitles;
         std::vector<std::optional<std::string>> matchedAt; // per level: existing id when duplicate
@@ -192,9 +193,10 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
             std::string key;
             for (const auto& title : pathTitles) key += title + '\x1f';
             key += item.title + '\x1f';
-            const auto found = existing.find(key + '\x1e' + item.location);
+            const auto& here = existing[key];
+            const auto found = std::find_if(here.begin(), here.end(), [&](const auto& one) { return bookmarks::samePlace(one.first, item.location); });
             pathTitles.push_back(item.title);
-            if (found != existing.end()) {
+            if (found != here.end()) {
                 matchedAt.emplace_back(found->second);
                 keptLevel.push_back(-1);
                 continue;

@@ -699,6 +699,20 @@ void checkOwnViews() {
     static_cast<void>(model.readImport(QUrl::fromLocalFile(file)));
     Refusals refusals{model};
     require(model.applyImport(QStringLiteral("merge"), -1) == -1 && refusals.reasons.contains(QStringLiteral("nothingNew")), "They are here already.");
+
+    // Another program rounds the place.
+    QByteArray rounded = bytes;
+    rounded.replace("top=0.75", "top=0.7500004");
+    require(rounded != bytes && written.open(QIODevice::WriteOnly | QIODevice::Truncate) && written.write(rounded) == rounded.size(), "write");
+    written.close();
+    static_cast<void>(model.readImport(QUrl::fromLocalFile(file)));
+    refusals.reasons.clear();
+    require(model.applyImport(QStringLiteral("merge"), -1) == -1 && refusals.reasons.contains(QStringLiteral("nothingNew")), "A rounded place is the same one.");
+    rounded.replace("top=0.7500004", "top=0.76");
+    require(written.open(QIODevice::WriteOnly | QIODevice::Truncate) && written.write(rounded) == rounded.size(), "write");
+    written.close();
+    static_cast<void>(model.readImport(QUrl::fromLocalFile(file)));
+    require(model.applyImport(QStringLiteral("merge"), -1) >= 0, "Another line of the page is another place.");
 }
 
 void checkOutlineConversion() {

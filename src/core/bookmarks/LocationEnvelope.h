@@ -89,6 +89,8 @@ struct LocationDecodeResult final {
 // The place in the book the text stands for; none for an address or a text this build cannot read.
 [[nodiscard]] std::optional<PdfDestination> placeOf(std::string_view text);
 [[nodiscard]] std::optional<std::string> uriOf(std::string_view text);
+// The same place, but for the rounding of another program: Foxit writes six decimals of a point.
+[[nodiscard]] bool samePlace(std::string_view one, std::string_view other);
 // Empty when the address is too long to keep.
 [[nodiscard]] std::string encodeUri(std::string uri);
 

@@ -107,18 +107,24 @@ ApplicationWindow {
         if (root.activeViewport) root.activeViewport.forceActiveFocus(Qt.TabFocusReason)
         else libraryView.get().focusDefault()
     }
+    // Qt gives the keys of this window also to the windows opened over it. There they would work
+    // on the book behind, or stand in the way of the same key: Esc then closed nothing.
+    component WindowKey: Shortcut {
+        property bool when: true
+        enabled: when && atlasAccessibility.keyboardWindow === root
+    }
     // F10 goes to the ribbon and back, as in Office and Foxit.
-    Shortcut { sequence: "F10"; enabled: !(AppState.fullScreen && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
-    Shortcut {
+    WindowKey { sequence: "F10"; when: !(AppState.fullScreen && root.inReader) && !backstage.visible; onActivated: if (root.hasKeyboard(ribbon) || !root.enterPart(ribbon)) root.enterPage() }
+    WindowKey {
         sequence: "Ctrl+Shift+F5"
-        enabled: root.activeViewport !== null
+        when: root.activeViewport !== null
         onActivated: {
             reader.currentTab.openPanel(preferences.navPanel || AppState.lastPanel)
             Qt.callLater(() => root.enterPart(reader.currentTab.openNavPanel))
         }
     }
-    Shortcut { sequence: "F6"; onActivated: root.nextPart(1) }
-    Shortcut { sequence: "Shift+F6"; onActivated: root.nextPart(-1) }
+    WindowKey { sequence: "F6"; onActivated: root.nextPart(1) }
+    WindowKey { sequence: "Shift+F6"; onActivated: root.nextPart(-1) }
 
     // Atlas closes once a running save is done; a failed save keeps it open to say why.
     property bool closeAfterSave: false
@@ -311,33 +317,33 @@ ApplicationWindow {
     // ---- shortcuts (Foxit defaults, FOXIT_PARITY §4)
     // On an Arabic or Urdu keyboard the same keys type other signs; they work there too.
     function keys(sequence) { atlasSystem.keyboard; return atlasSystem.keys(sequence) }
-    Shortcut { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
-    Shortcut { sequence: "Ctrl+Shift+O"; onActivated: folderDialog.open() }
-    Shortcut { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("") }
-    Shortcut { sequence: "Ctrl+F"; enabled: !root.inReader; onActivated: libraryView.get().searchField.forceActiveFocus() }
+    WindowKey { sequence: "Ctrl+O"; onActivated: pdfDialog.open() }
+    WindowKey { sequence: "Ctrl+Shift+O"; onActivated: folderDialog.open() }
+    WindowKey { sequence: "Ctrl+K"; onActivated: preferencesDialog.openPage("") }
+    WindowKey { sequence: "Ctrl+F"; when: !root.inReader; onActivated: libraryView.get().searchField.forceActiveFocus() }
     // Reader text (N4.5, FOXIT_PARITY §4)
-    Shortcut { sequence: "Ctrl+F"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
-    Shortcut { sequence: "Ctrl+Shift+F"; enabled: root.activeViewport !== null || !root.inReader; onActivated: root.runCommand("search") }
-    Shortcut { sequence: "Ctrl+B"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.addBookmarkHere() }
+    WindowKey { sequence: "Ctrl+F"; when: root.activeViewport !== null; onActivated: reader.currentTab.openFind() }
+    WindowKey { sequence: "Ctrl+Shift+F"; when: root.activeViewport !== null || !root.inReader; onActivated: root.runCommand("search") }
+    WindowKey { sequence: "Ctrl+B"; when: root.activeViewport !== null; onActivated: reader.currentTab.addBookmarkHere() }
     // Undo/Redo: the open book's bookmark and comment edits (text fields keep their own).
-    Shortcut { sequence: "Ctrl+Z"; enabled: root.currentHub !== null && root.currentHub.canUndo; onActivated: root.currentHub.undo() }
-    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.currentHistory !== null && root.currentHistory.canRedo; onActivated: root.currentHistory.redo() }
+    WindowKey { sequence: "Ctrl+Z"; when: root.currentHub !== null && root.currentHub.canUndo; onActivated: root.currentHub.undo() }
+    WindowKey { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; when: root.currentHistory !== null && root.currentHistory.canRedo; onActivated: root.currentHistory.redo() }
     // Comments. A text field takes the plain letters first, so typing never picks a tool.
     Instantiator {
         model: CommentTools.all.filter(t => t.keys.length > 0)
-        delegate: Shortcut {
+        delegate: WindowKey {
             required property var modelData
             sequences: root.keys(modelData.keys)
-            enabled: root.currentHub !== null
+            when: root.currentHub !== null
             onActivated: root.currentHub.useTool(modelData.tool)
         }
     }
     Instantiator {   // the looks kept in the Format panel
         model: 9
-        delegate: Shortcut {
+        delegate: WindowKey {
             required property int index
             sequence: "Shift+" + (index + 1)
-            enabled: root.currentHub !== null
+            when: root.currentHub !== null
             onActivated: root.currentHub.useSavedStyle(index)
         }
     }
@@ -346,73 +352,73 @@ ApplicationWindow {
         model: CommentTools.all.filter(t => t.letter !== undefined)
                .concat([{ tool: ReaderViewport.HandTool, letter: "H" }, { tool: ReaderViewport.SelectTool, letter: "V" },
                        { tool: ReaderViewport.MarqueeTool, letter: "Z" }])
-        delegate: Shortcut {
+        delegate: WindowKey {
             required property var modelData
             sequences: root.keys(modelData.letter)
-            enabled: root.currentHub !== null && preferences.singleKeys
+            when: root.currentHub !== null && preferences.singleKeys
             onActivated: root.currentHub.useTool(modelData.tool)
         }
     }
-    Shortcut { sequence: "Ctrl+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
-    Shortcut { sequence: "Ctrl+Shift+8"; enabled: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
-    Shortcut { sequence: "F8"; enabled: root.currentHub !== null; onActivated: reader.currentTab.stepComment(1) }
-    Shortcut { sequence: "Shift+F8"; enabled: root.currentHub !== null; onActivated: reader.currentTab.stepComment(-1) }
-    Shortcut { sequence: "Ctrl+L"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
-    Shortcut { sequence: "Ctrl+I"; enabled: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
-    Shortcut { sequence: "Ctrl+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.save() }
-    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.saveAs() }
-    Shortcut { sequences: root.keys("Alt+Q"); onActivated: { AppState.fullScreen = false; titleBar.openSearch() } }
-    Shortcut { sequence: "F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
-    Shortcut { sequence: "Shift+F3"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
-    Shortcut { sequence: "Alt+3"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
-    Shortcut { sequence: "Alt+5"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.MarqueeTool }
-    Shortcut { sequence: "Alt+6"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
-    Shortcut { sequence: "Alt+7"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
-    Shortcut { sequence: "F7"; enabled: root.activeViewport !== null; onActivated: preferences.textCursor = !preferences.textCursor }
-    Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
+    WindowKey { sequence: "Ctrl+8"; when: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
+    WindowKey { sequence: "Ctrl+Shift+8"; when: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
+    WindowKey { sequence: "F8"; when: root.currentHub !== null; onActivated: reader.currentTab.stepComment(1) }
+    WindowKey { sequence: "Shift+F8"; when: root.currentHub !== null; onActivated: reader.currentTab.stepComment(-1) }
+    WindowKey { sequence: "Ctrl+L"; when: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", false) }
+    WindowKey { sequence: "Ctrl+I"; when: root.currentHub !== null; onActivated: root.currentHub.exportComments("all", true) }
+    WindowKey { sequence: "Ctrl+S"; when: root.activeViewport !== null; onActivated: reader.currentTab.save() }
+    WindowKey { sequence: "Ctrl+Shift+S"; when: root.activeViewport !== null; onActivated: reader.currentTab.saveAs() }
+    WindowKey { sequences: root.keys("Alt+Q"); onActivated: { AppState.fullScreen = false; titleBar.openSearch() } }
+    WindowKey { sequence: "F3"; when: root.activeViewport !== null; onActivated: reader.currentTab.findStep(true) }
+    WindowKey { sequence: "Shift+F3"; when: root.activeViewport !== null; onActivated: reader.currentTab.findStep(false) }
+    WindowKey { sequence: "Alt+3"; when: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.HandTool }
+    WindowKey { sequence: "Alt+5"; when: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.MarqueeTool }
+    WindowKey { sequence: "Alt+6"; when: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SelectTool }
+    WindowKey { sequence: "Alt+7"; when: root.activeViewport !== null; onActivated: root.activeViewport.tool = ReaderViewport.SnapshotTool }
+    WindowKey { sequence: "F7"; when: root.activeViewport !== null; onActivated: preferences.textCursor = !preferences.textCursor }
+    WindowKey { sequence: "Ctrl+Shift+A"; when: root.activeViewport !== null; onActivated: root.activeViewport.clearSelection() }
     // Zoom works wherever the focus is (a panel, the ribbon), not only on the page.
     // Ctrl+Shift+Plus / Minus stay "rotate", as on the page itself.
-    Shortcut { sequences: root.keys("Ctrl+=").concat("Ctrl+Num++"); enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(1) }
-    Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; enabled: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(-1) }
+    WindowKey { sequences: root.keys("Ctrl+=").concat("Ctrl+Num++"); when: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(1) }
+    WindowKey { sequences: ["Ctrl+-", "Ctrl+Num+-"]; when: root.activeViewport !== null; onActivated: root.activeViewport.zoomStep(-1) }
     // The page's own keys, for when a panel or a button has the keyboard.
     readonly property bool besidePage: activeViewport !== null && !activeViewport.activeFocus
-    Shortcut { sequences: root.keys("Ctrl+Shift+=").concat("Ctrl+Shift++"); enabled: root.activeViewport !== null; onActivated: root.activeViewport.rotateView(1) }
-    Shortcut { sequences: ["Ctrl+Shift+-", "Ctrl+Shift+_"]; enabled: root.besidePage; onActivated: root.activeViewport.rotateView(-1) }
-    Shortcut { sequence: "Ctrl+0"; enabled: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Page }
-    Shortcut { sequence: "Ctrl+1"; enabled: root.besidePage; onActivated: root.activeViewport.actualSize() }
-    Shortcut { sequence: "Ctrl+2"; enabled: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Width }
-    Shortcut { sequence: "Ctrl+3"; enabled: root.besidePage; onActivated: root.activeViewport.fitVisible() }
-    Shortcut { sequence: "Alt+Left"; enabled: root.besidePage; onActivated: root.activeViewport.goBack() }
-    Shortcut { sequence: "Alt+Right"; enabled: root.besidePage; onActivated: root.activeViewport.goForward() }
-    Shortcut { sequence: "Ctrl+A"; enabled: root.besidePage; onActivated: root.activeViewport.selectAll() }
-    Shortcut { sequence: "Ctrl+C"; enabled: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
-    Shortcut { sequence: "Ctrl+X"; enabled: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
-    Shortcut { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }
-    Shortcut { sequence: "Ctrl+V"; enabled: root.besidePage; onActivated: root.currentHub.paste() }
-    Shortcut { sequence: "Ctrl+Ins"; enabled: root.activeViewport !== null; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
-    Shortcut { sequence: "Shift+Del"; enabled: root.activeViewport !== null; onActivated: root.currentHub.annotations.cutSelected() }
-    Shortcut { sequence: "Shift+Ins"; enabled: root.activeViewport !== null; onActivated: root.currentHub.paste() }
-    Shortcut { sequence: "Ctrl+M"; enabled: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
-    Shortcut { sequence: "Ctrl+Shift+H"; enabled: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
-    Shortcut { sequences: ["Ctrl+W", "Ctrl+F4"]; enabled: root.inReader; onActivated: readerController.closeActive() }
-    Shortcut { sequence: "Ctrl+Shift+W"; enabled: readerController.hasSessions; onActivated: root.closeAllTabs() }
-    Shortcut { sequence: "Ctrl+Shift+T"; enabled: readerController.canReopen; onActivated: readerController.reopenClosed() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: root.close() }
+    WindowKey { sequences: root.keys("Ctrl+Shift+=").concat("Ctrl+Shift++"); when: root.activeViewport !== null; onActivated: root.activeViewport.rotateView(1) }
+    WindowKey { sequences: ["Ctrl+Shift+-", "Ctrl+Shift+_"]; when: root.besidePage; onActivated: root.activeViewport.rotateView(-1) }
+    WindowKey { sequence: "Ctrl+0"; when: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Page }
+    WindowKey { sequence: "Ctrl+1"; when: root.besidePage; onActivated: root.activeViewport.actualSize() }
+    WindowKey { sequence: "Ctrl+2"; when: root.besidePage; onActivated: root.activeViewport.fitMode = ReaderViewport.Width }
+    WindowKey { sequence: "Ctrl+3"; when: root.besidePage; onActivated: root.activeViewport.fitVisible() }
+    WindowKey { sequence: "Alt+Left"; when: root.besidePage; onActivated: root.activeViewport.goBack() }
+    WindowKey { sequence: "Alt+Right"; when: root.besidePage; onActivated: root.activeViewport.goForward() }
+    WindowKey { sequence: "Ctrl+A"; when: root.besidePage; onActivated: root.activeViewport.selectAll() }
+    WindowKey { sequence: "Ctrl+C"; when: root.besidePage; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
+    WindowKey { sequence: "Ctrl+X"; when: root.besidePage; onActivated: root.currentHub.annotations.cutSelected() }
+    WindowKey { sequences: ["Ctrl+Shift+V", "Ctrl+Alt+V"]; when: root.activeViewport !== null; onActivated: root.currentHub.annotations.pasteInPlace(root.activeViewport.currentPage - 1) }
+    WindowKey { sequence: "Ctrl+V"; when: root.besidePage; onActivated: root.currentHub.paste() }
+    WindowKey { sequence: "Ctrl+Ins"; when: root.activeViewport !== null; onActivated: if (!root.currentHub.annotations.copySelected()) root.activeViewport.copySelection() }
+    WindowKey { sequence: "Shift+Del"; when: root.activeViewport !== null; onActivated: root.currentHub.annotations.cutSelected() }
+    WindowKey { sequence: "Shift+Ins"; when: root.activeViewport !== null; onActivated: root.currentHub.paste() }
+    WindowKey { sequence: "Ctrl+M"; when: root.activeViewport !== null; onActivated: readerDialogs.openZoomTo(root.activeViewport) }
+    WindowKey { sequence: "Ctrl+Shift+H"; when: root.activeViewport !== null; onActivated: root.activeViewport.toggleAutoScroll() }
+    WindowKey { sequences: ["Ctrl+W", "Ctrl+F4"]; when: root.inReader; onActivated: readerController.closeActive() }
+    WindowKey { sequence: "Ctrl+Shift+W"; when: readerController.hasSessions; onActivated: root.closeAllTabs() }
+    WindowKey { sequence: "Ctrl+Shift+T"; when: readerController.canReopen; onActivated: readerController.reopenClosed() }
+    WindowKey { sequence: "Ctrl+Q"; onActivated: root.close() }
     function nextTab(step) { if (preferences.recentTabOrder) readerController.recentTab(step); else reader.cycleTab(step) }
-    Shortcut { sequence: "Ctrl+Tab"; enabled: readerController.hasSessions; onActivated: root.nextTab(1) }
-    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: readerController.hasSessions; onActivated: root.nextTab(-1) }
-    Shortcut { sequence: "Ctrl+Shift+Page Down"; enabled: readerController.hasSessions; onActivated: reader.cycleTab(1) }
-    Shortcut { sequence: "Ctrl+Shift+Page Up"; enabled: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
-    Shortcut { sequence: "Ctrl+G"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
-    Shortcut { sequence: "Ctrl+H"; enabled: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
-    Shortcut { sequence: "Ctrl+F11"; onActivated: ribbon.togglePinned() }
-    Shortcut { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
-    Shortcut { sequence: "F1"; onActivated: shortcutsDialogLater.get().open() }
-    Shortcut { sequence: "F4"; enabled: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
-    Shortcut { sequence: "Shift+F4"; enabled: root.activeViewport !== null; onActivated: reader.currentTab.toggleRightPanel() }
-    Shortcut {
+    WindowKey { sequence: "Ctrl+Tab"; when: readerController.hasSessions; onActivated: root.nextTab(1) }
+    WindowKey { sequence: "Ctrl+Shift+Tab"; when: readerController.hasSessions; onActivated: root.nextTab(-1) }
+    WindowKey { sequence: "Ctrl+Shift+Page Down"; when: readerController.hasSessions; onActivated: reader.cycleTab(1) }
+    WindowKey { sequence: "Ctrl+Shift+Page Up"; when: readerController.hasSessions; onActivated: reader.cycleTab(-1) }
+    WindowKey { sequence: "Ctrl+G"; when: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.focusPageBox() }
+    WindowKey { sequence: "Ctrl+H"; when: root.inReader; onActivated: AppState.readMode = !AppState.readMode }
+    WindowKey { sequence: "Ctrl+F11"; onActivated: ribbon.togglePinned() }
+    WindowKey { sequence: "F11"; onActivated: AppState.fullScreen = !AppState.fullScreen }
+    WindowKey { sequence: "F1"; onActivated: shortcutsDialogLater.get().open() }
+    WindowKey { sequence: "F4"; when: root.inReader; onActivated: if (reader.currentTab) reader.currentTab.togglePanels() }
+    WindowKey { sequence: "Shift+F4"; when: root.activeViewport !== null; onActivated: reader.currentTab.toggleRightPanel() }
+    WindowKey {
         sequence: "Esc"
-        enabled: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.notices.problemShown || ribbon.card.shown || titleBar.card.shown
+        when: AppState.chromeHidden || backstage.visible || ribbon.peek || readerDialogs.notices.problemShown || ribbon.card.shown || titleBar.card.shown
             || root.activeViewport !== null && root.activeViewport.autoScrolling
         onActivated: {
             if (ribbon.card.shown || titleBar.card.shown) { ribbon.card.dismiss(); titleBar.card.dismiss(); return }
@@ -424,10 +430,10 @@ ApplicationWindow {
             AppState.readMode = false; AppState.fullScreen = false
         }
     }
-    Shortcut { sequence: "F5"; onActivated: { if (root.inReader) root.enterPage(); else libraryController.rescan() } }
+    WindowKey { sequence: "F5"; onActivated: { if (root.inReader) root.enterPage(); else libraryController.rescan() } }
     // Known from every PDF program; saying so is better than a key that does nothing.
-    Shortcut { sequence: "Ctrl+P"; enabled: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.print")) }
-    Shortcut { sequence: "Ctrl+D"; enabled: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.properties")) }
+    WindowKey { sequence: "Ctrl+P"; when: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.print")) }
+    WindowKey { sequence: "Ctrl+D"; when: root.inReader; onActivated: readerDialogs.showToast(I18n.t("later.properties")) }
 
     FolderDialog {
         id: folderDialog
@@ -514,6 +520,7 @@ ApplicationWindow {
         else if (what.indexOf("bookmarks-") === 0 && reader.currentTab) reader.currentTab.bookmarksQa(what.slice(10))
         else if (what.indexOf("comments-") === 0 && reader.currentTab) { ribbon.currentTab = 3; reader.currentTab.commentsQa(what.slice(9)) }
         else if (what === "toast-button") readerDialogs.showToast(I18n.t("updates.updated", I18n.ltr(updates.currentVersion)), I18n.t("updates.whatsNew"), () => {})
+        else if (what.indexOf("problem:") === 0) readerDialogs.showProblem(what.slice(8))
         else if (what.indexOf("command:") === 0) { titleBar.openSearch(); titleBar.commandCenter.setQuery(what.slice(8)) }
         else if (what === "different-book" && reader.currentTab) reader.currentTab.differentBookQa()
         else if (what === "signatures" || what === "pages") preferences.navPanel = what

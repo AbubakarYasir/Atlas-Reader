@@ -96,7 +96,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Esc"
-        enabled: win.visible && (win.closePolicy & Popup.CloseOnEscape)
+        enabled: atlasAccessibility.keyboardWindow === win && (win.closePolicy & Popup.CloseOnEscape)
         onActivated: win.close()
     }
     // The title bar's close button follows the same rule as Esc.

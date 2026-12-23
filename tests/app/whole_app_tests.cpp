@@ -1286,6 +1286,34 @@ void tabbing(AppDriver& app, const Desk&) {
     require(wrong.isEmpty(), "Tab goes through every window.");
 }
 
+// The keys of the main window do nothing while another window is open over it, nor do they stand in its way.
+void keysUnderWindow(AppDriver& app, const Desk&) {
+    const QString words = QStringLiteral("Something could not be done.");
+    for (const char* what : {"about", "shortcuts", "wordcount", "zoomto", "closing", "revert", "close-all", "link", "email", "unstored", "preferences:general"}) {
+        QMetaObject::invokeMethod(app.main, "showSurface", Q_ARG(QVariant, QStringLiteral("problem:") + words));
+        AppDriver::until([&] { return app.says(words); }, "the message");
+        QMetaObject::invokeMethod(app.main, "showSurface", Q_ARG(QVariant, QString::fromLatin1(what)));
+        AppDriver::until([&] { return app.front() != app.main; }, what);
+        const auto now = [&] {
+            return QStringLiteral("page %1, tool %2, zoom %3, window %4").arg(app.page()->currentPage()).arg(app.page()->property("tool").toInt())
+                .arg(app.page()->property("zoom").toDouble()).arg(int(app.main->visibility()));
+        };
+        const QString before = now();
+        app.key(Qt::Key_6, Qt::AltModifier);
+        app.key(Qt::Key_Equal, Qt::ControlModifier);
+        app.key(Qt::Key_F11);
+        require(now() == before, std::string{"Under "} + what + " it was " + before.toStdString() + " and is " + now().toStdString());
+        app.key(Qt::Key_Escape);
+        AppDriver::until([&] { return app.front() == app.main; }, (std::string{"Esc to close "} + what).c_str());
+        require(app.says(words), std::string{"The message is still there after "} + what + ".");
+        app.key(Qt::Key_Escape);
+        AppDriver::until([&] { return !app.says(words); }, "Esc to close the message");
+        app.key(Qt::Key_6, Qt::AltModifier);
+        require(app.page()->property("tool").toInt() == int(View::SelectTool), "The keys work again.");
+        app.key(Qt::Key_3, Qt::AltModifier);
+    }
+}
+
 // Every word on the screen against what is really behind it. Greyed words may be weaker,
 // but the contrast themes of Windows keep those readable too.
 void readWords(QQuickItem* item, const QImage& screen, const std::string& where, QStringList& weak, int& seen, bool greyed) {
@@ -1383,7 +1411,7 @@ void contrast(AppDriver& app, const Desk&) {
 const std::map<QString, void (*)(AppDriver&, const Desk&)> scenarios{
     {QStringLiteral("study"), study}, {QStringLiteral("closing"), closing}, {QStringLiteral("tabs"), tabs},
     {QStringLiteral("keys"), keys}, {QStringLiteral("preferences"), preferences}, {QStringLiteral("drop"), drop}, {QStringLiteral("menus"), menus}, {QStringLiteral("all-menus"), allMenus}, {QStringLiteral("odd-books"), oddBooks},
-    {QStringLiteral("impatient"), impatient}, {QStringLiteral("file-names"), fileNames}, {QStringLiteral("two-books"), twoBooks}, {QStringLiteral("contrast"), contrast}, {QStringLiteral("tabbing"), tabbing},
+    {QStringLiteral("impatient"), impatient}, {QStringLiteral("file-names"), fileNames}, {QStringLiteral("two-books"), twoBooks}, {QStringLiteral("contrast"), contrast}, {QStringLiteral("tabbing"), tabbing}, {QStringLiteral("keys-under-window"), keysUnderWindow},
     {QStringLiteral("words"), words}, {QStringLiteral("searching"), searching}, {QStringLiteral("headings"), headings}, {QStringLiteral("looks"), looks},
     {QStringLiteral("drawing"), drawing}, {QStringLiteral("editing"), editing},
     {QStringLiteral("exchange"), exchange}, {QStringLiteral("reverting"), reverting}, {QStringLiteral("ribbon"), ribbon}, {QStringLiteral("finding"), finding}, {QStringLiteral("tool-keys"), toolKeys},

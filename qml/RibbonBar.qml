@@ -75,8 +75,8 @@ Rectangle {
         if (next) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
     }
     function firstStop() { return tabButtons.itemAt(backstageOpen ? 0 : currentTab) }
-    Shortcut { sequence: "Tab"; enabled: ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt); onActivated: ribbon.leaveRow(true) }
-    Shortcut { sequence: "Shift+Tab"; enabled: ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt); onActivated: ribbon.leaveRow(false) }
+    Shortcut { sequence: "Tab"; enabled: atlasAccessibility.keyboardWindow === ribbon.Window.window && (ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt)); onActivated: ribbon.leaveRow(true) }
+    Shortcut { sequence: "Shift+Tab"; enabled: atlasAccessibility.keyboardWindow === ribbon.Window.window && (ribbon.isIn(tabRow, ribbon.keyboardAt) || ribbon.isIn(commands, ribbon.keyboardAt)); onActivated: ribbon.leaveRow(false) }
 
     // A collapsed ribbon that was opened for one command closes when it has run (Office).
     signal pageRequested()

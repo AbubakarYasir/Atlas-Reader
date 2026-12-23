@@ -161,6 +161,28 @@ void checkPopupName(QQmlEngine& engine) {
 
 // The ring round a row follows the keyboard. Deleting a clicked comment with the
 // Delete key once drew it round the next comment.
+void checkHelpText(QQmlEngine& engine) {
+    QQuickWindow* window = load(engine, R"(
+import QtQuick
+Window {
+    width: 100; height: 100
+    property alias page: page
+    Item {
+        id: page
+        property string a11yHelp: "Go to page 3"
+        Accessible.role: Accessible.Document
+        Accessible.name: "Page 1 of 3"
+    }
+}
+)");
+    auto* page = window->property("page").value<QQuickItem*>();
+    const QAccessibleInterface* spoken = QAccessible::queryAccessibleInterface(page);
+    require(spoken && spoken->text(QAccessible::Name) == QStringLiteral("Page 1 of 3") && spoken->text(QAccessible::Help) == QStringLiteral("Go to page 3"), "a page says where Tab is");
+    page->setProperty("a11yHelp", QString{});
+    require(spoken->text(QAccessible::Help).isEmpty(), "and nothing when Tab is at no link");
+    delete window;
+}
+
 void checkKeyboardUse() {
     atlas::accessibility::AccessibilityNotifier notifier;
     QObject target;
@@ -186,6 +208,7 @@ int main(int argc, char** argv) {
         QQmlEngine engine;
         checkTreeRow(engine);
         checkPopupName(engine);
+        checkHelpText(engine);
         checkKeyboardUse();
     } catch (const std::exception& error) {
         std::cerr << "Accessibility test failed: " << error.what() << '\n';

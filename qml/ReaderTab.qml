@@ -1239,7 +1239,10 @@ Rectangle {
                     // Screen readers hear the page position, then the page's text (C04).
                     Accessible.role: Accessible.Document
                     Accessible.name: I18n.t("reader.pagesA11y", view.currentPage, view.pageCount)
-                    Accessible.description: view.textReady && !view.hasText ? I18n.t("find.noText") : view.pageText
+                    // Tab goes through the links and comments of a page; the one it is at comes first.
+                    readonly property string a11yHelp: focusedLink.rects !== undefined ? tab.linkName(focusedLink)
+                                                      : focusedAnnotation.length > 0 ? overlay.commentTip(hub.annotations.info(focusedAnnotation)) : ""
+                    Accessible.description: a11yHelp.length > 0 ? a11yHelp : view.textReady && !view.hasText ? I18n.t("find.noText") : view.pageText
                 }
 
                 AnnotationOverlay {

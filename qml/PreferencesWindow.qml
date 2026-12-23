@@ -244,9 +244,10 @@ ApplicationWindow {
     // Escape first empties the search field, then closes, as in Windows Settings.
     Shortcut {
         sequence: "Esc"
+        enabled: atlasAccessibility.keyboardWindow === win
         onActivated: if (searchField.activeFocus && searchField.text.length > 0) searchField.clear(); else win.cancel()
     }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
+    Shortcut { sequences: [StandardKey.Find]; enabled: atlasAccessibility.keyboardWindow === win; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
 
     // ---------------------------------------------------------------- layout
     ColumnLayout {

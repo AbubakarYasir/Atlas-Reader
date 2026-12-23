@@ -8,6 +8,9 @@
    focus up when it hides (`focus = false`); a hidden field that keeps focus
    swallows Delete, Ctrl+Z and the arrow keys (N5: bookmark rename field,
    title-bar search).
+3. A Shortcut must say that its own window is in front (`atlasAccessibility.keyboardWindow`). Qt also gives
+   the keys of a window to the windows opened over it: with About open, Ctrl+=
+   zoomed the book behind and Esc closed nothing (N6).
 
     python tools/qml/check-qml-rules.py
 """
@@ -72,6 +75,10 @@ def main() -> int:
                 continue
             line = text.count("\n", 0, field.start()) + 1
             problems.append(f"{path.name}:{line}: text field '{name}' hides with visible: but never gives focus up (focus = false)")
+        for shortcut in re.finditer(r"\bShortcut\s*\{", text):
+            if "keyboardWindow" not in block_after(text, shortcut.end() - 1):
+                line = text.count("\n", 0, shortcut.start()) + 1
+                problems.append(f"{path.name}:{line}: the Shortcut also acts while another window is open over its own (enabled: atlasAccessibility.keyboardWindow === ...)")
     for problem in problems:
         print("PROBLEM " + problem)
     print(f"QML rules: {'FAIL' if problems else 'PASS'} ({len(list(ROOT.rglob('*.qml')))} files)")

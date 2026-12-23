@@ -112,6 +112,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Three clicks take the whole line as you see it, also in Arabic and Urdu books whose text is broken in the middle of a line. The Up and Down keys go by the same lines. Choosing a word answers about four times faster.
 - Two pages side by side that are wider than the window show the page you asked for.
 - The words of a comment no longer pop up over the page while you draw or erase.
+- While a window such as About or Preferences is open, the keys of the main window rest. Before, they worked on the book behind it, and with a message at the bottom of the window Esc closed nothing.
+- Screen readers can ask which link or comment Tab has reached on a page.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

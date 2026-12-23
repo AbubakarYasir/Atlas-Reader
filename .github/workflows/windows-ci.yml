@@ -222,6 +222,16 @@ jobs:
             throw "A010 deterministic fixture generation failed with exit code $LASTEXITCODE"
           }
 
+          python tests/fixtures/pdf/source/generate_a011_visual_geometry.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "A011 deterministic fixture generation failed with exit code $LASTEXITCODE"
+          }
+
+          python tests/fixtures/pdf/source/generate_a013_image_only.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "A013 deterministic fixture generation failed with exit code $LASTEXITCODE"
+          }
+
           $securityFixtures = @(
             @{
               Id = 'A007'
@@ -242,6 +252,16 @@ jobs:
               Id = 'A010'
               Path = 'tests/fixtures/pdf/generated/A010_certification_structure.pdf'
               Expected = '95bc8daabea7d46bb70432bb65fc2fd8af3ad6e590f0fbf539e443930ce8f668'
+            },
+            @{
+              Id = 'A011'
+              Path = 'tests/fixtures/pdf/generated/A011_visual_geometry.pdf'
+              Expected = 'b25d6b6716fbbcf095cbd68bcf57913d4e14bca3e64be19f513c35fd3ddadd29'
+            },
+            @{
+              Id = 'A013'
+              Path = 'tests/fixtures/pdf/generated/A013_image_only.pdf'
+              Expected = 'f6b1173e34bbd7dab6ad5d91c3000190e1de9f6c156536f06d7f48812bd40021'
             }
           )
           foreach ($fixture in $securityFixtures) {

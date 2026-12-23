@@ -47,8 +47,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the declared vcpkg baseline.' }
           git -C $vcpkgRoot checkout --detach 9e2895bf6afb246396d85232ba70fcfa1fa67ba1
           if ($LASTEXITCODE -ne 0) { throw 'The vcpkg checkout does not match its declared baseline.' }
-          & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
-          if ($LASTEXITCODE -ne 0) { throw 'Could not bootstrap the pinned vcpkg executable.' }
+          foreach ($try in 1..3) { # it downloads one file, and a dropped connection is not our fault
+            & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($try -eq 3) { throw 'Could not bootstrap the pinned vcpkg executable.' }
+            Start-Sleep -Seconds (15 * $try)
+          }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "VCPKG_ROOT=$vcpkgRoot"
 
       - name: Validate Markdown governance

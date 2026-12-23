@@ -587,6 +587,10 @@ void outside(AppDriver& app, const Desk& desk) {
 // Every tool of the Comment tab makes its own comment, and all of them are in the saved file.
 void drawing(AppDriver& app, const Desk& desk) {
     app.bookIsOpen();
+    // Nothing to save is news, no problem: it goes by itself.
+    app.key(Qt::Key_S, Qt::ControlModifier);
+    AppDriver::until([&] { return app.says(app.word("save.nothing")); }, "nothing to save");
+    AppDriver::until([&] { return !app.says(app.word("save.nothing")); }, "the message goes");
     app.click(QStringLiteral("Comment"), QAccessible::PageTab);
     int made = 0;
     const auto one = [&](const QString& what, const std::function<void()>& hand) {

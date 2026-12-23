@@ -374,10 +374,16 @@ Rectangle {
         }
         return messages[reason] || I18n.t("save.reason.unsafe")
     }
+    // Why there is no save now. It goes when a save works.
+    function saveRefused(text) {
+        if (saveProblem.length > 0) problemSolved(saveProblem)
+        saveProblem = text
+        problemReported(text)
+    }
     function save(closing) {
         if (!tab.ready || tab.saveRunning) return
         if (!bookmarkModel.editable) {
-            tab.problemReported(bookmarksPanelLater.get().readOnlyMessage())
+            tab.saveRefused(bookmarksPanelLater.get().readOnlyMessage())
             return
         }
         hub.annotations.finishDrawing()
@@ -387,11 +393,12 @@ Rectangle {
         const commentWork = counts.added + counts.changed + counts.removed > 0
         const bookmarkWork = !preview.refusal || tab.hiddenToAnswer
         if (preview.refusal && (preview.refusal !== "nothingToSave" || !(commentWork || bookmarkWork))) {
-            tab.problemReported(tab.saveMessage(preview.refusal))
+            if (preview.refusal === "nothingToSave") tab.toastRequested(tab.saveMessage(preview.refusal))
+            else tab.saveRefused(tab.saveMessage(preview.refusal))
             return
         }
         if (hub.annotations.conflictCount > 0) {
-            tab.problemReported(tab.saveMessage("resolveFirst"))
+            tab.saveRefused(tab.saveMessage("resolveFirst"))
             return
         }
         const can = tab.capability
@@ -400,8 +407,8 @@ Rectangle {
             // read-only or in use" would be untrue for it.
             const reasons = can.reasons || []
             const own = ["malformed", "unreadable", "notInspected"].find(r => reasons.indexOf(r) >= 0)
-            tab.problemReported(own ? I18n.t("capability.reason." + own) + " " + I18n.t("capability.local")
-                                   : I18n.t("save.reason.notPermitted"))
+            tab.saveRefused(own ? I18n.t("capability.reason." + own) + " " + I18n.t("capability.local")
+                                : I18n.t("save.reason.notPermitted"))
             return
         }
         if (closing) tab.runSave(false)
@@ -483,11 +490,14 @@ Rectangle {
     property string saveProblem: ""
     function savedAs(ok, reason, done) {
         saveOk = ok
-        if (saveProblem.length > 0) problemSolved(saveProblem)
         if (!ok && closeAsked) readerController.cancelClose() // it stays, to say why
-        saveProblem = ok ? "" : saveMessage(reason)
-        if (ok) toastRequested(done)
-        else problemReported(saveProblem)
+        if (!ok) {
+            saveRefused(saveMessage(reason))
+            return
+        }
+        if (saveProblem.length > 0) problemSolved(saveProblem)
+        saveProblem = ""
+        toastRequested(done)
     }
     function runSave(removeHidden) {
         tab.saveAsked = true

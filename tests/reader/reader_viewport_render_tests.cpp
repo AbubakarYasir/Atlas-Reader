@@ -198,6 +198,23 @@ int main(int argc, char** argv) {
         viewport->goToPage(1);
         viewport->nextPage();
         require(viewport->currentPage() == 3, "Facing mode must turn a whole spread.");
+        // Two pages too wide for the view: the page asked for is the one that is seen.
+        const double fitted = viewport->zoom();
+        for (const bool rightToLeft : {false, true}) {
+            viewport->setRightToLeft(rightToLeft);
+            viewport->setZoom(fitted * 1.9);
+            for (const int page : {5, 6, 9}) {
+                viewport->goToPage(page);
+                const QRectF seen = viewport->partInView(page);
+                require(seen.width() > 0.9, "Page " + std::to_string(page) + " of a wide spread must come into view, seen: " + std::to_string(seen.width()));
+            }
+            viewport->setPageDisplay(1);
+            viewport->goToPage(6);
+            viewport->setPageDisplay(2);
+            require(viewport->partInView(viewport->currentPage()).width() > 0.9, "Changing to two pages keeps the page that was read in view.");
+        }
+        viewport->setRightToLeft(false);
+        viewport->setZoom(fitted);
         viewport->setCoverPage(true);
         viewport->goToPage(1);
         viewport->nextPage();

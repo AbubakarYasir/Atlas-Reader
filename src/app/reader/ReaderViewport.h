@@ -652,6 +652,7 @@ private:
     void clampScroll();
     void updateCurrentPage();
     void jumpToIndex(std::size_t index);
+    void showAcross(std::size_t index);
     [[nodiscard]] atlas::reader::ViewPosition currentPosition() const;
     void showPosition(const atlas::reader::ViewPosition& position);
     void recordJump();

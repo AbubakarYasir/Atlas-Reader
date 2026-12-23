@@ -331,6 +331,18 @@ void ReaderViewport::jumpToIndex(std::size_t index) {
     askedPage_ = index;
     fitPageFor(index);
     scrollToPage(index, layout_.scrollOffsetForPage(index));
+    if (!lockSideways_) showAcross(index);
+}
+
+// Beside another page and too wide for the view together: the page that was asked for is shown.
+void ReaderViewport::showAcross(std::size_t index) {
+    const auto rect = layout_.pageRect(index);
+    const qreal edge = layout_.settings().margin + 1.0;
+    const qreal left = rect.x - contentX_;
+    const qreal right = left + rect.width - width();
+    if (contentWidth() <= width() || (left >= -edge && right <= edge) || (left <= edge && right >= -edge)) return;
+    const bool toLeft = rect.width <= width() ? left < 0.0 : !rightToLeft();
+    setContentX(toLeft ? rect.x - layout_.settings().margin : rect.x + rect.width + layout_.settings().margin - width());
 }
 
 void ReaderViewport::fitPageFor(std::size_t page) {
@@ -465,6 +477,7 @@ void ReaderViewport::changeLayout(const std::function<void(atlas::reader::Layout
         jumpToIndex(index);
         const auto rect = layout_.pageRect(index);
         if (fraction > 0.0) scrollToPage(index, rect.y + fraction * rect.height);
+        showAcross(index);
     }
     update();
 }

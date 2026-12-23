@@ -4,7 +4,22 @@
 
 All notable changes to Atlas Reader Native are documented here.
 
-## Repairs and new icon (unreleased) (2026-12-22)
+**Which one do I have?** Help, About Atlas Reader shows the version. The current download is [`2.0.0-beta.3.1`](#200-beta31-update-to-beta-3-2026-12-06).
+
+## Next beta, `2.0.0-beta.4`: in short
+
+Not released yet. The three sections after this one give the details.
+
+- **Comments and a pen:** highlight, underline, notes, typed text, shapes and drawing, saved into the PDF so that Foxit and other readers show them.
+- **A Comments panel** to sort, filter, search and answer them, and to export them or make a summary.
+- **Bookmarks** can have colours, notes, tags, and links to web pages and other PDFs.
+- **Search** also looks in bookmarks, comments and other books of the Library.
+- **Safer saving:** the whole file is compared before the new one takes its place.
+- **Your books open where you stopped.**
+- **Updates install in the background,** and messages have "Don't show this again".
+- **A new icon.**
+
+## Comments, repairs and new icon (unreleased) (2026-12-22)
 
 Earlier work was checked again, against the code and against Foxit in use. These faults were found and repaired.
 
@@ -365,7 +380,7 @@ Repairs found by the owner in the installed beta 3. Installed copies are offered
 - Added to the plan before 2.0 (N7): crop blank margins, split two-page scans, a page offset for scans without printed page numbers, a readability filter for faded scans, reading direction remembered per book. N10: a local compatibility check of your own library.
 - Added after 2.0: better read aloud for Arabic and Urdu, a bookmarks ribbon, offline dictionary lookup, EPUB location fallback, DjVu feasibility, a folder of images as a book, sync through a synced folder, OPDS catalogues.
 
-## N1–N5 repair pass (2026-11-04, in progress)
+## N1–N5 repair pass (2026-11-04, for 2.0.0-beta.3)
 
 - 2026-12-05: Startup with the owner's real library on his PC (2,661 font files), review build 3: first frame 523–615 ms in English, Arabic and Urdu; target 800 ms, about 2 s before.
 - 2026-12-05: Startup, last causes: a book's name was still drawn unheld in the recent-files list, the "all tabs" menu and the loading page, and the title bar laid a new title out once in the previous title's font. User content is now held against every interface font until the idle font read is done. The review package finds the Visual C++ runtime again, and the installer no longer creates empty `samples` and `docs` folders.
@@ -612,7 +627,7 @@ Repairs found by the owner in the installed beta 3. Installed copies are offered
 - Added stage-owned competitive workflow requirements and tests for focused reading/history, document accessibility, active-content containment, durable ebook locations, pen controls, annotation lists, sorting/filtering, safe rename, offline read-aloud and mixed-format recovery.
 - Synchronized release strategy, scope, documentation index and public roadmap. Added explicit open-source dependency obligations. N3 remains PDF-only and awaits owner acceptance.
 
-## [Unreleased]
+## N1 to N3: engineering log (September 2026)
 
 ### N3 start (2026-09-27)
 
@@ -802,7 +817,7 @@ The native successor belongs to the `2.0.0` release line.
 - `2.0.0-rc.N`: release qualification
 - `2.0.0`: accepted stable Windows release
 
-See `docs/RELEASE_STRATEGY.md` for the binding rules.
+The rules are in [WORKFLOW.md](docs/WORKFLOW.md#5-versions-and-releases).
 
 A failed operating-system replacement is now hash-checked before clearing its
 journal: if the destination differs from the original, the result is recovery

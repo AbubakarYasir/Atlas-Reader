@@ -6,7 +6,7 @@ Read this before changing anything. AI-written code gets no lower bar than human
 
 ## 1. Start every session
 
-1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active sub-stage (currently **N6.R Product design correction**, owner directive 2026-12-10; then N6.2–N6.5 in order), in order.
+1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active stage (now **N6**: its parts are built, and N1 to N6 are being checked in full).
 2. Read the stage section, the [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md), and only the docs relevant to your change:
    - UI → [DESIGN.md](docs/DESIGN.md) and [FOXIT_PARITY.md](docs/FOXIT_PARITY.md) (layout, sizes, shortcuts; never Foxit's files or icons) · threads/engines/layers → [ARCHITECTURE.md](docs/ARCHITECTURE.md)
    - identity, bookmarks, saving, import/export, passwords → [DATA_AND_SAFETY.md](docs/DATA_AND_SAFETY.md)
@@ -29,7 +29,7 @@ Read this before changing anything. AI-written code gets no lower bar than human
 - Never silently modify a signed or certified original. Never overwrite a file that changed outside Atlas.
 - Never report local work as "Embedded" before a validated write and reopen.
 - An unavailable folder is not proof that its books were deleted. Ambiguous identity never moves research to another copy.
-- Until N5.4's safe save lands, nothing writes a PDF: source PDF hashes must not change.
+- Only the safe save writes a PDF. Everything else leaves the file as it is, byte for byte.
 - Mutation tests use copied fixtures only. Private PDFs, titles, paths and text never enter Git or CI logs.
 
 ## 4. Design and accessibility (every UI change)

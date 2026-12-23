@@ -2,7 +2,9 @@
 
 <!-- atlas-status: N6|in-progress -->
 
-This file owns **order and status**. Direction and scope are in [PLAN.md](PLAN.md); test methods and speed budgets are in [docs/QUALITY.md](docs/QUALITY.md).
+This page says what is done, what is being built and what comes next. [PLAN.md](PLAN.md) says why.
+
+Atlas is built in twelve stages, N0 to N11. Each stage ends with a version you can install, tested by machine and then by the owner. "Accepted" means the owner has tried it and approved it.
 
 ## Status now
 

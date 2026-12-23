@@ -429,3 +429,57 @@ test, keyboard review, rendered Windows review, high contrast.
 | Update check (manual; daily only when turned on) and SHA-256-verified install | Implemented; `atlas_update_feed` tests the offer and checksum rules. Owner check: from beta.3 to the next release |
 | One window per profile | Implemented; `atlas_single_instance` |
 | Startup font check with a book open | Closed 2026-12-05. The trace named the title bar: its text had changed to the book's name while the label was still in the previous text's font family, so isolate marks were laid out once in Segoe UI, which lacks them. Until the idle read is done a character is now kept only when every interface family has it. CI: library, book open and library-with-recent-book each read 3 families in EN/AR/UR |
+
+## Notes moved here from the plan and the workflow page
+
+Moved on 2026-12-23, unchanged, because N5 is closed.
+
+### N1–N5 repair implementation, 2026-11-04
+
+Explicit recovery can retain the current PDF after preserving both versions; independent
+signed-fixture verification and a real Windows navigation memory series qualify that
+repair without adding a signing feature or changing engines.
+Recovery uses a versioned journal beside profile backups, not a destructive database
+migration. Bookmark exchange uses the existing worker and an isolated editor snapshot;
+the published exchange format stays 1.0.0. Ambiguous external matches are held without
+guessing. The owner requested a runnable inspection build while engineering closure
+continues. Its version is `2.0.0-beta.2-n5-review.3`; this does not accept N5, authorize
+N6, or authorize merging PR #8. See the [closure ledger](N1_N5_CLOSURE.md).
+
+The integrated audit also repairs cyclic outline loading and rotated destinations.
+The owner requested local verification after GitHub refused to start Actions for
+account billing reasons. Local evidence does not turn unavailable cloud checks or
+unverified Narrator, real display settings and physical media faults into passes.
+
+Owner clarification 2026-11-04: Arabic/Urdu readability, common software wording, and measured Foxit context-menu/dialog/control sizing are mandatory repairs of existing N1–N5 UI before N5 completion. See DESIGN.md and closure items UI-LANG-01/UI-SIZE-01; no later-stage features are authorized.
+
+2026-11-04 owner clarification: library name display must be selectable, defaulting to the internal book title rather than forcing filenames. N7 owns the preference and details/rename actions alongside library covers. N3 acceptance explicitly deferred covers; N4 page thumbnails are separate. Current N5 behavior remains filename-first until that planned implementation.
+
+### N5 repair workflow (2026-11-04, closed 2026-12-05)
+
+N5 was accepted and released as `2.0.0-beta.3` on 2026-12-05; PR #8 is merged and the stage branch deleted. The rules below applied to that branch and stay as the record. The owner's explicit
+repair authorization permits correcting the affected N5 history using an exact-head
+force-with-lease after a verified backup. Main and release tags are preserved.
+Use repository-local owner identity and SSH signing with the registered public key;
+configure `core.hooksPath=.githooks` to enforce identity and signature checks before
+push. GitHub verification must also be checked after push (a local signature alone
+does not prove GitHub recognizes the key).
+
+Owner review packages are on request only, not on every stage push. The repair
+delivery includes one inspection package on request; it must explicitly list open gates. See the
+[closure ledger](N1_N5_CLOSURE.md) for open work; earlier readiness claims
+do not override it.
+
+The owner requested local Windows verification while Actions is blocked by account
+billing. Record cloud checks as unavailable; do not substitute an older green run.
+Source pushes do not authorize uploading a review package or merging.
+
+### N5 repair delivery
+
+The N5 repair candidates identified themselves as `2.0.0-beta.2-n5-review.N`; the release is `2.0.0-beta.3`. Package metadata
+must equal the executable's ProductVersion. N5 packaging requires qpdf plus its
+pinned notices, selects N5 instructions, includes outline/security fixtures and
+records the executable hash and source commit. Clean-PATH smoke clears development
+Qt and qpdf overrides and explicitly captures Qt warnings on stderr. Upload a final
+review package only on request, never on every intermediate push. Acceptance and a
+release are owner decisions (N5: accepted 2026-12-05).

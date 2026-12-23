@@ -1,25 +1,8 @@
 # Atlas Reader: Development, Git and Release Workflow
 
-The goal is fast progress without losing discipline. Atlas is built stage by stage ([CHECKPOINTS.md](../CHECKPOINTS.md)), never on one long branch that becomes impossible to review.
+How a change gets from an idea into a release. Atlas is built stage by stage ([CHECKPOINTS.md](../CHECKPOINTS.md)).
 
-## N5 repair workflow (2026-11-04, closed 2026-12-05)
-
-N5 was accepted and released as `2.0.0-beta.3` on 2026-12-05; PR #8 is merged and the stage branch deleted. The rules below applied to that branch and stay as the record. The owner's explicit
-repair authorization permits correcting the affected N5 history using an exact-head
-force-with-lease after a verified backup. Main and release tags are preserved.
-Use repository-local owner identity and SSH signing with the registered public key;
-configure `core.hooksPath=.githooks` to enforce identity and signature checks before
-push. GitHub verification must also be checked after push (a local signature alone
-does not prove GitHub recognizes the key).
-
-Owner review packages are on request only, not on every stage push. The repair
-delivery includes one inspection package on request; it must explicitly list open gates. See the
-[closure ledger](baselines/N1_N5_CLOSURE.md) for open work; earlier readiness claims
-do not override it.
-
-The owner requested local Windows verification while Actions is blocked by account
-billing. Record cloud checks as unavailable; do not substitute an older green run.
-Source pushes do not authorize uploading a review package or merging.
+**In short:** work on the stage branch, one purpose per commit, signed commits, tests and pages updated together, push, check GitHub. `main` changes only after the owner writes `N# PASS`.
 
 ## 1. Branches
 
@@ -27,7 +10,7 @@ Source pushes do not authorize uploading a review package or merging.
 |---|---|
 | `main` | Default branch. Accepted stage state only. Permanent name. |
 | `legacy/flutter` | Stopped Flutter app, kept as a reference. Permanent name. Never revived. |
-| `native-v2-n<#>-<name>` | The **one** active stage branch, created from the exact accepted `main` commit. Today: `native-v2-n5-bookmarks-safety`. |
+| `native-v2-n<#>-<name>` | The **one** active stage branch, created from the exact accepted `main` commit. Today: `native-v2-n6-ink-annotations`. |
 | `<area>/<short-name>` | Short-lived task branch from the stage branch, merged back into it (for example `docs/focused-2-0-plan`, `reader/viewport-cache`). |
 | `spike/<name>` | Experiments, never merged silently into production architecture. |
 
@@ -48,7 +31,7 @@ Never reset, clean, overwrite or force-push other work to make the tree look tid
 
 Commits are authored by the owner and **signed** (SSH signing key registered on the owner's GitHub account), so every commit shows **Verified**. Commits carry no AI co-author or session lines, whoever drafted them.
 
-Messages are plain and human (AGENTS.md section 8). Install the hook once with `git config core.hooksPath tools/git-hooks`; it runs `tools/docs/check-human-writing.py` on each message, and CI checks every message in a push.
+Messages are plain and human (AGENTS.md section 8). CI runs `tools/docs/check-human-writing.py` on every message in a push. The hook in `.githooks` checks author and signature before a push: turn it on once with `git config core.hooksPath .githooks`. After every push, check on GitHub that each commit shows **Verified**; a signature that is right on this computer does not prove it.
 
 One reviewable intent per commit, with a prefix: `build:` `core:` `pdf:` `index:` `reader:` `bookmarks:` `ink:` `a11y:` `i18n:` `design:` `platform:` `test:` `docs:` `fix:`. Don't mix dependency upgrades, rewrites, redesigns and features in one commit.
 
@@ -64,7 +47,7 @@ Documentation-only changes don't bump the product version, but they still need t
 ## 4. Push, pull requests and merge
 
 1. Push the branch. It is not "on GitHub" until `git rev-parse HEAD` equals `git rev-parse origin/<branch>`.
-2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6 and N5 was PR #8 (both merged); N6 gets its own PR.
+2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6 and N5 was PR #8, both merged. N6 is PR #10.
 3. CI must pass on the **exact** head; an older green run doesn't count.
 4. After **`N# PASS`**: update the ADR and status files, merge stage → `main`, verify ancestry, tag the release, delete the stage branch, then open the next stage branch from the merge commit. The owner may direct an earlier merge when a stage's build is complete (N4, 2026-11-02); the review then runs on `main`, and the release tag still waits for `N# PASS`.
 5. Never force-push a published branch without explicit owner permission; prefer corrective commits.
@@ -113,16 +96,8 @@ Every idea goes into exactly one bucket: active stage · next stage · Windows 2
 
 Every pushed handoff states: branch and PR · local and remote SHA (equal) · worktree state · what changed · tests and CI on that SHA · artifact and checksum if any · limitations with owners · whether owner PASS, merge or tag are still pending.
 
-## N5 repair delivery
+## 11. Review builds
 
-The N5 repair candidates identified themselves as `2.0.0-beta.2-n5-review.N`; the release is `2.0.0-beta.3`. Package metadata
-must equal the executable's ProductVersion. N5 packaging requires qpdf plus its
-pinned notices, selects N5 instructions, includes outline/security fixtures and
-records the executable hash and source commit. Clean-PATH smoke clears development
-Qt and qpdf overrides and explicitly captures Qt warnings on stderr. Upload a final
-review package only on request, never on every intermediate push. Acceptance and a
-release are owner decisions (N5: accepted 2026-12-05).
-
-N6 review builds follow the same rules and call themselves `2.0.0-beta.3.1-n6-review.N`. They
+Review builds are made only on request. The package version must equal the ProductVersion of the program, and the package lists its source commit, checksums and open points. N6 review builds call themselves `2.0.0-beta.3.1-n6-review.N`. They
 count as newer than `beta.3.1` and older than `beta.4`, so an installed review build is offered
 the release.

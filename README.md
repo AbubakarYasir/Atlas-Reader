@@ -1,56 +1,96 @@
-# Atlas Reader
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/atlas-reader-name-dark.svg">
+  <img src="assets/branding/atlas-reader-name-light.svg" alt="Atlas Reader" width="380">
+</picture>
 
 ### Less searching. More understanding.
 
-**A fast, local-first PDF reader and research library for people who study deeply. Its interface speaks English, Arabic and Urdu, and everything you write in it can be in any language.**
+Atlas Reader is a PDF reader and book library for Windows. It is made for people who read many long books, and it speaks English, العربية and اردو.
 
 <!-- atlas-status: N6|in-progress -->
 
-Your next idea might be buried in a thousand-page book or scattered across a hundred PDFs. Atlas brings your books together, gives you a calm place to read, and helps you build a lasting path back to what matters.
+**[Download the current beta](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1)** · [Getting started](docs/GETTING_STARTED.md) · [What's new](CHANGELOG.md) · [What comes next](#where-it-stands)
 
-Atlas Reader is built and published by **[DerekSol](https://dereksol.com)**. Need custom software, a website or branding? Contact DerekSol at [dereksol.com](https://dereksol.com) or info@dereksol.com.
+![A book open in Atlas Reader, with its bookmarks beside the page](docs/images/bookmarks.png)
 
-[The plan](PLAN.md) · [Progress](CHECKPOINTS.md) · [Design](docs/DESIGN.md) · [For developers](docs/README.md)
+## What you can do with it
 
-The current release is [`2.0.0-beta.3.1`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) (beta 3 with its first update): the library, the reader and bookmark editing with safe saving, with a Windows installer. Windows shows "Unknown publisher" until the installer is signed.
-
-## What Atlas 2.0 will be
-
-| | |
+| | In the beta now |
 |---|---|
-| **Your books, together** | One searchable library across all your folders and drives. It doesn't lose track of books when you move them or unplug a drive. |
-| **Reading with room to think** | A quiet, fast reading workspace with tabs, search, outline and thumbnails. Long books stay smooth. |
-| **Bookmarks with depth** | Organize a book into nested research paths, find any bookmark across your whole library, and keep them even when the PDF itself can't be changed. |
-| **Your marks on the page** | Pen, highlighter, notes and comments that open in other PDF readers too. |
-| **English, Arabic and Urdu interface** | Switch the whole app between English (default), العربية and اردو at any time, with proper right-to-left layouts and one clear Arabic-script font for both. |
-| **Any language in your notes** | Bookmarks, notes, tags and search accept every script and keep it exactly as you typed it, including mixed Arabic and English. |
-| **Yours, offline** | No account, no cloud, no tracking. Your research stays on your computer and can be backed up. |
+| **Keep your books together** | Add your folders and find any book by title, author or file name. Books you move, or keep on a drive that is not plugged in, are not forgotten. |
+| **Read** | Tabs, page thumbnails, zoom, reading colours, and search that understands Arabic and Urdu spelling. |
+| **Build bookmarks** | Nest them as deep as you like, find them again, and save them into the PDF. If a PDF can't be changed, Atlas keeps your bookmarks beside it. |
+| **Use your own language** | The whole app in English, Arabic or Urdu, laid out from the right where it should be. Your notes can be in any language. |
+| **Keep it private** | No account and no tracking. Your books and notes stay on your computer. |
 
-> Portable when possible. Local when necessary. Never lost silently.
+### Coming in the next beta
 
-## Where it stands today
+Highlights, notes, shapes, typed text and a pen. They are saved as normal PDF comments, so other PDF readers show them too.
 
-| Stage | What it delivers | Status |
+![Highlights and notes on a page, listed in the Comments panel](docs/images/comments.png)
+
+<details>
+<summary>More pictures: Library, Search, Urdu, Arabic and dark mode</summary>
+
+**Library**
+
+![The Library with a list of books](docs/images/library.png)
+
+**Search**
+
+![Search results beside the page](docs/images/search.png)
+
+**Urdu**
+
+![Atlas Reader in Urdu with an Urdu book](docs/images/urdu.png)
+
+**Arabic**
+
+![Atlas Reader in Arabic with an Arabic book](docs/images/arabic.png)
+
+**Dark mode**
+
+![Atlas Reader in dark mode](docs/images/comments-dark.png)
+
+</details>
+
+The pictures show the version being built now, with sample books made for them.
+
+## Install
+
+1. Open the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) and get the file that ends in `setup-x64.exe`.
+2. Run it. Windows may say "Windows protected your PC", because the setup is not signed yet. Choose **More info**, then **Run anyway**.
+3. Press **Add Folder** and choose the folder where your books are.
+
+It is a beta, so keep a copy of PDFs that matter to you. The [getting started guide](docs/GETTING_STARTED.md) goes on from here.
+
+## Where it stands
+
+| Step | What it brings | Status |
 |---|---|---|
-| Foundation (N0–N2) | Windows app shell, toolchain, PDF engine choice | ✅ Done |
-| Library (N3) | Folders, background indexing, search, Favorites, Recents | ✅ Released as [`2.0.0-beta.1`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.1) |
-| Reader (N4) | Reading PDFs inside Atlas: Foxit-style workspace, find and search (Arabic/Urdu aware), bookmarks and pages panels, links | ✅ Released as [`2.0.0-beta.2`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.2) |
-| Bookmarks (N5) | Full bookmark editor, local fallback, safe saving into PDFs, import/export; Windows installer | ✅ Released as [`2.0.0-beta.3`](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3) |
-| Pen and notes (N6) | Ink, highlights, comments | In progress |
-| Everyday tools (N7) | Printing, covers, sorting, collections | Planned |
-| Backup (N8) | Backup, restore and moving over from the old app | Planned |
-| Polish and release (N9–N11) | Language and accessibility qualification, speed, installer, stable **2.0** | Planned |
+| Foundation (N0 to N2) | The Windows app and its PDF engine | Done |
+| Library (N3) | Folders, search, Favorites, recent books | Released in [beta 1](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.1) |
+| Reader (N4) | Reading, find and search, page thumbnails, links | Released in [beta 2](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.2) |
+| Bookmarks (N5) | Editing bookmarks, safe saving, the installer | Released in [beta 3](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3) and [3.1](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) |
+| **Pen and comments (N6)** | Highlights, notes, shapes, pen | **Being tested now** |
+| Everyday tools (N7) | Printing, covers, sorting, collections, tags | Planned |
+| Backup (N8) | Back up, restore, move from the old app | Planned |
+| Finish (N9 to N11) | Language, accessibility and speed checks, then 2.0 | Planned |
 
-The current beta is for early evaluation: it has the library, the reader and bookmark editing with saving, but no notes, highlights or ink yet. No release date has been announced.
+There is no release date yet. After 2.0 come e-books, comics, PDF editing and other systems than Windows: see [after 2.0](docs/AFTER_2_0.md).
 
-**After 2.0:** EPUB, comics (CBZ/CBR), DRM-free Kindle files, PDF editing tools, and later Android, Linux, macOS and iOS. See [what comes after 2.0](docs/AFTER_2_0.md).
+## Questions and problems
 
-## Follow along
+[Open an issue](https://github.com/AbubakarYasir/Atlas-Reader/issues). Please don't attach private books. For a security problem, read [SECURITY.md](SECURITY.md) first.
 
-Star or watch this repository to follow progress, and see the [change history](CHANGELOG.md) for what's new. Developers can start with the [documentation index](docs/README.md).
+## For developers
+
+Atlas is written in C++23 with Qt. Start with the [documentation index](docs/README.md): it leads to the [plan](PLAN.md), the [progress page](CHECKPOINTS.md), [building](docs/BUILDING.md) and [contributing](CONTRIBUTING.md).
+
+The earlier Flutter app is no longer developed. It is kept on the [`legacy/flutter`](https://github.com/AbubakarYasir/Atlas-Reader/tree/legacy/flutter) branch.
 
 ---
 
-The earlier Flutter app is no longer developed. It is kept only as a reference on the [`legacy/flutter`](https://github.com/AbubakarYasir/Atlas-Reader/tree/legacy/flutter) branch. The native C++/Qt app lives on `main`.
+Atlas Reader is made by [DerekSol](https://dereksol.com). Write to info@dereksol.com for software, websites and branding.
 
-Atlas Reader's own code is [MIT licensed](LICENSE). Third-party components keep their own licenses; see [dependencies and licensing](docs/DEPENDENCIES.md).
+Its own code is under the [MIT license](LICENSE). Other parts keep their own licenses: see [what Atlas is built with](docs/DEPENDENCIES.md).

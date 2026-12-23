@@ -1,49 +1,52 @@
-# Atlas Reader: Documentation
+# Atlas Reader documentation
 
 <!-- atlas-status: N6|in-progress -->
 
-Each topic has exactly one home. If two documents seem to disagree, fix the wrong one; don't follow it.
+## I want to…
 
-## Start here
-
-| If you want to… | Read |
+| | Read |
 |---|---|
-| Understand the product and 2.0 scope | [PLAN.md](../PLAN.md) |
-| See status and what's next | [CHECKPOINTS.md](../CHECKPOINTS.md) |
-| Contribute code (people or agents) | [AGENTS.md](../AGENTS.md) → [WORKFLOW.md](WORKFLOW.md) → [BUILDING.md](BUILDING.md) |
-| Review the last accepted stage | [N5_REVIEW.md](N5_REVIEW.md); the guide for N6 is [N6_REVIEW.md](N6_REVIEW.md) |
+| **Use Atlas** | [Getting started](GETTING_STARTED.md) |
+| See what is new | [Change history](../CHANGELOG.md) |
+| See what is done and what comes next | [Progress](../CHECKPOINTS.md) |
+| Know what Atlas wants to be | [Plan to 2.0](../PLAN.md), then [after 2.0](AFTER_2_0.md) |
+| Report a problem or help | [Contributing](../CONTRIBUTING.md) |
+| Report a security problem | [Security](../SECURITY.md) |
+| Build Atlas from source | [Building](BUILDING.md) |
+| Try the next version before release (owner) | [N6 review guide](N6_REVIEW.md) |
 
-## Reference
+The pages below are for people who work on Atlas.
 
-| Document | Owns |
+## How Atlas is made
+
+Each subject has one page. If two pages disagree, correct the wrong one.
+
+| Page | About |
 |---|---|
-| [DESIGN.md](DESIGN.md) | Design system, tokens, components, keyboard, accessibility, Arabic/RTL, design review |
-| [TERMINOLOGY.md](TERMINOLOGY.md) | Approved English, Arabic and Urdu terms for every recurring concept, and the wording rules |
-| [FOXIT_PARITY.md](FOXIT_PARITY.md) | Measured Foxit workspace layout, skins, shortcuts, and every Foxit command mapped to an Atlas stage |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Technology choices, layers, threads, reader viewport, PDF facade, platform ports |
-| [DATA_AND_SAFETY.md](DATA_AND_SAFETY.md) | Identity, bookmark states, safe save, import/export, backup/migration, security model |
-| [QUALITY.md](QUALITY.md) | Test layers, fixtures, preservation, failure injection, speed budgets, evidence record |
-| [WORKFLOW.md](WORKFLOW.md) | Branches, commits, PRs, CI, versions, releases, ADRs |
-| [BUILDING.md](BUILDING.md) | Toolchain, environment, build, test, review package |
-| [DEPENDENCIES.md](DEPENDENCIES.md) | What ships, admission rule, candidates, licensing, dev tools |
-| [AFTER_2_0.md](AFTER_2_0.md) | Formats, editing tools, extras and platforms after 2.0 |
+| [AGENTS.md](../AGENTS.md) | The rules for every change, for people and coding tools |
+| [DESIGN.md](DESIGN.md) | Colours, sizes, controls, keyboard, screen readers, right-to-left screens |
+| [TERMINOLOGY.md](TERMINOLOGY.md) | The English, Arabic and Urdu words Atlas uses |
+| [FOXIT_PARITY.md](FOXIT_PARITY.md) | Foxit's layout and shortcuts, and when each Foxit command comes to Atlas |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The parts of the program and how they work together |
+| [DATA_AND_SAFETY.md](DATA_AND_SAFETY.md) | How books, bookmarks and comments are kept, saved, moved and protected |
+| [QUALITY.md](QUALITY.md) | Tests, test files and speed limits |
+| [WORKFLOW.md](WORKFLOW.md) | Branches, commits, pull requests, versions and releases |
+| [DEPENDENCIES.md](DEPENDENCIES.md) | What Atlas is built with, and the licenses |
 
 ## Records
 
-- [decisions/](decisions/README.md): architecture decision records (ADR-0001 to ADR-0010).
-- [research/](research/LIBRERA_READER_STUDY.md): studies of other products and what Atlas adopted from them (Librera Reader, 2026-11-30).
-- [formats/](formats/atlas-bookmarks.md): Atlas-owned file formats: the bookmarks file and the [comments file](formats/atlas-comments.md), each with its JSON Schema. The [comment types](formats/annotation-types.md) Atlas can make, change and show.
-- [baselines/](baselines/): measured evidence per stage. The active ledger is [N6_INK_ANNOTATIONS_EVIDENCE.md](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md); N5 is closed ([acceptance](baselines/N5_ACCEPTANCE.md)), as is N4 ([acceptance](baselines/N4_ACCEPTANCE.md)).
-- [tests/fixtures/pdf](../tests/fixtures/pdf/README.md): PDF fixture provenance, privacy and checksum contract.
-- [history/](history/README.md): frozen earlier plans, unchanged and not maintained.
-- [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [CONTRIBUTING.md](../CONTRIBUTING.md).
+- [Decisions](decisions/README.md): the thirteen choices that shape the program, with their reasons.
+- [File formats](formats/atlas-bookmarks.md): the bookmarks file, the [comments file](formats/atlas-comments.md) and the [comment types](formats/annotation-types.md).
+- [Test evidence](baselines/): what was measured in each stage. The open one is [N6](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md). [N5](baselines/N5_ACCEPTANCE.md) and [N4](baselines/N4_ACCEPTANCE.md) are closed. The [N5 review guide](N5_REVIEW.md) is kept with them.
+- [Test PDFs](../tests/fixtures/pdf/README.md): where they come from.
+- [Research](research/LIBRERA_READER_STUDY.md): studies of other readers.
+- [History](history/README.md): earlier plans, kept unchanged.
 
-## Authority when in doubt
+## Which page is right
 
-1. Running code and tests decide what is actually Implemented.
-2. [CHECKPOINTS.md](../CHECKPOINTS.md) decides order and status.
-3. [PLAN.md](../PLAN.md) decides scope, priorities and principles.
-4. Reference docs decide their own domain; ADRs record binding decisions.
-5. `history/` is context only and never overrides anything.
+1. The running program and its tests say what works.
+2. [CHECKPOINTS.md](../CHECKPOINTS.md) says the order and the status.
+3. [PLAN.md](../PLAN.md) says what belongs in Atlas.
+4. Each page above decides its own subject, and a decision record binds until another replaces it.
 
-Scope, release gates, durable formats, toolchain and dependency strategy never change silently: update the owning doc, add a row to the [decision log](../PLAN.md#9-decision-log) or an ADR, and add a [CHANGELOG](../CHANGELOG.md) entry.
+A change to the plan, the release rules, a file format or a main tool goes into its page, the [decision log](../PLAN.md#9-decision-log) or a decision record, and the [change history](../CHANGELOG.md), all in the same commit.

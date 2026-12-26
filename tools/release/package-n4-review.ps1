@@ -130,27 +130,29 @@ $licenseSources = @(
     @{ Module = 'qtsvg'; Commit = '77765f981c067cec8f250e13688e5be75ee94a1b' },
     @{ Module = 'qtwebengine'; Commit = '9d3164c951523dfe151cc3799b6a8945de666171' }
 )
+# The servers of these files are sometimes too busy; one refusal must not stop a build of an hour.
+$retry = @{ MaximumRetryCount = 8; RetryIntervalSec = 20 }
 $licenseManifest = @()
 foreach ($source in $licenseSources) {
     $destination = Join-Path $notices $source.Module
     New-Item -ItemType Directory -Path $destination | Out-Null
     $url = "https://api.github.com/repos/qt/$($source.Module)/contents/LICENSES?ref=$($source.Commit)"
-    $files = Invoke-RestMethod -Uri $url
+    $files = Invoke-RestMethod @retry -Uri $url
     foreach ($file in $files) {
         if ($file.type -ne 'file') { continue }
         $target = Join-Path $destination $file.name
         $downloadUrl = "https://raw.githubusercontent.com/qt/$($source.Module)/$($source.Commit)/LICENSES/$($file.name)"
-        Invoke-WebRequest -Uri $downloadUrl -OutFile $target
+        Invoke-WebRequest @retry -Uri $downloadUrl -OutFile $target
         $licenseManifest += [ordered]@{ file = "$($source.Module)/$($file.name)"; source = $downloadUrl; sha256 = (Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant() }
     }
 }
 $pdfNotices = Join-Path $notices 'qtpdf-attributions'
 New-Item -ItemType Directory -Path $pdfNotices | Out-Null
 $index = Join-Path $pdfNotices 'qtpdf-licensing.html'
-Invoke-WebRequest -Uri 'https://doc.qt.io/qt-6.10/qtpdf-licensing.html' -OutFile $index
+Invoke-WebRequest @retry -Uri 'https://doc.qt.io/qt-6.10/qtpdf-licensing.html' -OutFile $index
 $pages = @([regex]::Matches((Get-Content -LiteralPath $index -Raw), 'href="([^"]*qtpdf-3rdparty-[^"]+\.html)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 if ($pages.Count -ne 10) { throw 'Qt PDF attribution list changed; review before packaging.' }
-foreach ($page in $pages) { Invoke-WebRequest -Uri "https://doc.qt.io/qt-6.10/$page" -OutFile (Join-Path $pdfNotices $page) }
+foreach ($page in $pages) { Invoke-WebRequest @retry -Uri "https://doc.qt.io/qt-6.10/$page" -OutFile (Join-Path $pdfNotices $page) }
 $licenseManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $notices 'source-manifest.json') -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $qtPath 'sbom') -Destination (Join-Path $notices 'qt-sbom') -Recurse
 

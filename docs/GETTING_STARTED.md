@@ -16,7 +16,7 @@ A newer setup goes over the old one. Your books, bookmarks and settings stay.
 
 ## 2. Choose your language
 
-Press **Ctrl+K** for Preferences, then **Languages**. Choose English, Arabic (العربية) or Urdu (اردو), and the whole app changes.
+Press the button with two letters beside the search, at the top right. Choose English, Arabic (العربية) or Urdu (اردو), and the whole app changes. In beta 3.1, which has no such button, press **Ctrl+K** and go to **Languages**.
 
 ## 3. Add your books
 

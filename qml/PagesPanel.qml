@@ -60,6 +60,14 @@ Rectangle {
                 readonly property bool current: panel.view && panel.view.currentPage === index + 1
                 readonly property int turn: panel.view ? panel.view.rotation : 0   // the pictures turn with the pages
                 readonly property size points: turn >= 0 && panel.view ? panel.view.pageSizePoints(index + 1) : Qt.size(612, 792)
+                // In whole pixels of the screen, so that the picture is not stretched.
+                readonly property size shown: {
+                    const dpr = Screen.devicePixelRatio
+                    const tall = points.height / Math.max(1, points.width)
+                    const most = grid.thumbWidth * 1.42 - 2
+                    const wide = Math.min(grid.thumbWidth - 2, most / tall)
+                    return Qt.size(Math.round(wide * dpr) / dpr, Math.round(wide * tall * dpr) / dpr)
+                }
                 // The comments on the page, drawn again a moment after the last change.
                 property int changes: 0
                 readonly property var picture: panel.view && panel.revision >= 0 && changes >= 0 ? panel.view.pagePicture(index) : 0
@@ -91,7 +99,7 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 8
                     width: grid.thumbWidth + 6
-                    height: Math.min(grid.thumbWidth * 1.42, grid.thumbWidth * (cell.points.height / Math.max(1, cell.points.width))) + 6
+                    height: cell.shown.height + 8
                     color: "transparent"
                     border.width: cell.current ? 2 : (hover.hovered ? 1 : 0)
                     border.color: cell.current ? Theme.accent : Theme.buttonBorder
@@ -103,14 +111,14 @@ Rectangle {
                         Image {
                             readonly property bool sideways: cell.turn % 180 !== 0
                             anchors.centerIn: parent
-                            width: (sideways ? parent.height : parent.width) - 2
-                            height: (sideways ? parent.width : parent.height) - 2
+                            width: sideways ? cell.shown.height : cell.shown.width
+                            height: sideways ? cell.shown.width : cell.shown.height
                             rotation: cell.turn
                             asynchronous: true
                             cache: true
                             retainWhileLoading: true   // the old picture stays while a saved file is read
                             fillMode: Image.PreserveAspectFit
-                            sourceSize.width: grid.thumbWidth * 2
+                            sourceSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
                             source: panel.sessionId > 0 && cell.GridView.isCurrentItem !== undefined
                                 ? "image://atlasthumb/" + panel.sessionId + "/" + panel.revision + "/" + (cell.index + 1) + "/" + Theme.pageColors + "/" + cell.picture
                                   + (Theme.pageColors === 5 ? "/" + ("" + Theme.pagePaper + Theme.pageInk).replace(/#/g, "") : "") // drawn anew for other colours

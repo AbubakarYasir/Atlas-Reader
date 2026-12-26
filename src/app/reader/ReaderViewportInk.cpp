@@ -274,6 +274,7 @@ void ReaderViewport::onAnnotationPages(const QSet<int>& pages) {
         const auto before = std::exchange(known->second, nullptr);
         const auto after = paintFor(page);
         emit pagePictureChanged(page);
+        renderAgain = renderAgain || parts_.contains(page) || partsAsked_.contains(page);
         for (auto& [key, raster] : rasters_) {
             if (key.page != static_cast<std::uint32_t>(page) || key.documentRevision != documentRevision_) continue;
             if (!before->samePage(*after) || raster.base.isNull()) {

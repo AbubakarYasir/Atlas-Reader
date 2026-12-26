@@ -76,6 +76,7 @@ Statuses: every sub-stage is **Implemented**. Nothing here is Accepted; that nee
 | Start, against 2.0.0-beta.3.1 on the same PC (Release, 1920 x 1080 at 144 Hz, Core i7-14650HX, 16 GB, own profile, medians of 6 warm starts) | First frame 540 ms with no book (beta 3.1: 562) and 754 ms with a 137-page book open (beta 3.1: 684). The target is under 800 ms |
 | A common word in that book | Found everywhere in 13.5 s |
 | A common word in a book of 457 pages | 1.1 s |
+| Sharpness of a page: the same words at the same size (page 1,820 pixels wide), strength of the edges | Foxit 77.2, Atlas before 66.6, Atlas now 77.7. A test compares the page on the screen with the engine's own drawing, pixel by pixel, at five zooms and at 125% Windows scaling |
 | 1,000 books opened and closed in one run | Handles 265 to 267, threads 16 to 17, memory 17 to 54 MB |
 
 **Faults these checks found, now fixed and tested**

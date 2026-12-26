@@ -3,10 +3,12 @@
 // needs no fixture files. Verifies that pages actually appear, navigation and
 // zoom work, the source file is never locked and its bytes never change.
 
+#include "app/platform/FreeMemory.h"
 #include "app/reader/PdfRenderWorker.h"
 #include "app/reader/ReaderController.h"
 #include "app/reader/ReaderViewport.h"
 
+#include <QBuffer>
 #include <QColor>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
@@ -16,6 +18,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPageSize>
+#include <QPdfDocument>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QQuickItem>
@@ -24,6 +27,7 @@
 #include <QUrl>
 
 #include <cmath>
+#include <cstdlib>
 #include <algorithm>
 #include <functional>
 #include <iostream>
@@ -91,6 +95,70 @@ void writeBook(const QString& path) {
     }
 }
 
+// A page of a size that is not whole, as Word makes them, with marks of ink and two yellow notes of the PDF.
+QByteArray oddPage(int turn) {
+    QByteArray ink;
+    for (int y = 20; y < 830; y += 45) for (int x = 15; x < 580; x += 40) ink += QByteArray::number(x + y % 7) + ' ' + QByteArray::number(y) + " 11 13 re f\n";
+    const auto note = [](int y) {
+        const QByteArray low = QByteArray::number(y), high = QByteArray::number(y + 30);
+        return "<</Type/Annot/Subtype/Square/F 4/Rect[100 " + low + " 300 " + high + "]/AP<</N 6 0 R>>>>";
+    };
+    QByteArray pdf{"%PDF-1.7\n"};
+    QByteArrayList objects{"<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                           "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.32 841.92]/Rotate " + QByteArray::number(turn) + "/Contents 5 0 R/Annots[" + note(60) + note(760) + "]>>", "null",
+                           "<</Length " + QByteArray::number(ink.size()) + ">>stream\n" + ink + "endstream",
+                           "<</Type/XObject/Subtype/Form/BBox[0 0 200 30]/Length 25>>stream\n1 1 0 rg 0 0 200 30 re f \nendstream"};
+    QByteArray table{"xref\n0 7\n0000000000 65535 f \n"};
+    for (int i = 0; i < objects.size(); ++i) {
+        table += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
+        pdf += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+    }
+    const auto at = QByteArray::number(pdf.size());
+    return pdf + table + "trailer<</Size 7/Root 1 0 R>>\nstartxref\n" + at + "\n%%EOF\n";
+}
+
+// A part of a page drawn by itself lies where it is in the whole page, with the same notes.
+void checkParts() {
+    for (const int turn : {0, 90}) {
+        QByteArray bytes = oddPage(turn);
+        QBuffer buffer{&bytes};
+        require(buffer.open(QIODevice::ReadOnly), "The page.");
+        QPdfDocument book;
+        book.load(&buffer);
+        require(book.status() == QPdfDocument::Status::Ready, "The page must open.");
+        const QSizeF points = book.pagePointSize(0);
+        const QSize whole{qRound(points.width() * 6), qRound(points.height() * 6)};
+        const atlas::annotations::Rect top{0, 0, 1, 0.13}, bottom{0, 0.87, 1, 1}, left{0, 0, 0.13, 1}, right{0.87, 0, 1, 1}, off{2, 2, 3, 3};
+        std::vector<atlas::annotations::PagePaint> paints(6);
+        paints[1].mask = {top};
+        paints[2].mask = {bottom, off};
+        paints[3].mask = {left};
+        paints[4].mask = {top, bottom, left, right};
+        paints[4].keep = {bottom, right};
+        paints[5].mask = {right};
+        for (std::size_t i = 0; i < paints.size(); ++i) {
+            const QImage page = atlas::app::renderPage(book, 0, whole, 0, &paints[i]).convertToFormat(QImage::Format_RGB32);
+            for (const QPointF at : {QPointF{0.02, 0.02}, QPointF{0.65, 0.02}, QPointF{0.02, 0.75}, QPointF{0.7, 0.75}, QPointF{0.4, 0.4}}) {
+                const QRect part{qRound(whole.width() * at.x()), qRound(whole.height() * at.y()), 900, 850};
+                const QImage own = atlas::app::renderPage(book, 0, whole, 0, &paints[i], {}, part).convertToFormat(QImage::Format_RGB32);
+                require(own.size() == part.size(), "The part's size.");
+                int wrong = 0;
+                for (int y = 1; y + 1 < part.height(); ++y) {
+                    for (int x = 1; x + 1 < part.width(); ++x) {
+                        const auto alike = [&](int dx, int dy) { // half a pixel is allowed: an edge may lie one beside
+                            const QRgb a = own.pixel(x, y), b = page.pixel(part.x() + x + dx, part.y() + y + dy);
+                            return std::abs(qRed(a) - qRed(b)) < 130 && std::abs(qBlue(a) - qBlue(b)) < 130;
+                        };
+                        wrong += !alike(0, 0) && !alike(1, 0) && !alike(-1, 0) && !alike(0, 1) && !alike(0, -1);
+                    }
+                }
+                require(wrong == 0, "A part of a page must be the same as in the whole page: turned " + std::to_string(turn) + ", paint " + std::to_string(i) + ", at " +
+                                        std::to_string(at.x()) + " " + std::to_string(at.y()) + ", wrong " + std::to_string(wrong));
+            }
+        }
+    }
+}
+
 int countRed(const QImage& image) {
     int red = 0;
     for (int y = 0; y < image.height(); y += 2) {
@@ -110,6 +178,7 @@ int main(int argc, char** argv) {
     QGuiApplication app{argc, argv};
 
     try {
+        checkParts();
         QTemporaryDir dir;
         require(dir.isValid(), "A temporary directory is required.");
         const QString source = dir.filePath(QStringLiteral("long book.pdf"));
@@ -160,6 +229,100 @@ int main(int argc, char** argv) {
         require(redFirst > 500, "The first page must be rendered inside the viewport.");
         require(countRed(frame.copy(0, 0, 800, 120)) == 0,
                 "Rendering must stay clipped to the viewport (nothing drawn over the header).");
+
+        // At any zoom the page on the screen is the page as it is drawn at that size, pixel
+        // for pixel. Drawn larger and pressed together, every letter is soft.
+        {
+            QPdfDocument book;
+            require(book.load(source) == QPdfDocument::Error::None, "The book must open for the comparison.");
+            const auto asDrawn = [&](double zoom, int aside) {
+                const QImage seen = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+                const double scale = zoom * 96.0 / 72.0 * window.effectiveDevicePixelRatio();
+                const QSizeF points = book.pagePointSize(0);
+                const QSize whole{qRound(points.width() * scale), qRound(points.height() * scale)};
+                // Its place on the screen: the only one where all of it agrees.
+                const QRect part{whole.width() / 2 - 100 + aside, qRound(330 * scale), 200, std::min(qRound(40 * scale), 300)}; // the words
+                QImage wanted{part.size(), QImage::Format_RGB32};
+                wanted.fill(Qt::white);
+                QPainter{&wanted}.drawImage(QPoint{0, 0}, book.render(0, whole), part);
+                int inked = 0; // the row with the most ink, to see at once that a place is wrong
+                for (int row = 0, most = 0; row < part.height(); ++row) {
+                    int ink = 0;
+                    for (int x = 0; x < part.width(); ++x) ink += qGray(wanted.pixel(x, row)) < 128;
+                    if (ink > most) most = ink, inked = row;
+                }
+                const auto at = [&](int x, int y) {
+                    for (int i = 0; i < part.height(); ++i) {
+                        const int row = (inked + i) % part.height();
+                        const auto* one = seen.constScanLine(y + row) + x * 4;
+                        const auto* other = wanted.constScanLine(row);
+                        for (int b = 0; b < part.width() * 4; ++b)
+                            if (b % 4 != 3 && std::abs(one[b] - other[b]) > 3) return false; // the engine rounds a part of a page a little differently
+                    }
+                    return true;
+                };
+                bool found = false;
+                for (int y = 0; y + part.height() <= seen.height() && !found; ++y)
+                    for (int x = 0; x + part.width() <= seen.width() && !found; ++x)
+                        found = at(x, y);
+                if (!found && qEnvironmentVariableIsSet("ATLAS_KEEP_PICTURES")) {
+                    seen.save(qEnvironmentVariable("ATLAS_KEEP_PICTURES") + QStringLiteral("/seen.png"));
+                    wanted.save(qEnvironmentVariable("ATLAS_KEEP_PICTURES") + QStringLiteral("/wanted.png"));
+                }
+                return wanted.pixel(0, 0) == 0xffffffff && wanted != wanted.flipped() && found;
+            };
+            viewport->setY(121); // between two pixels when Windows enlarges
+            for (const double zoom : {1.0, 1.23, 0.77, 1.61, 11.0 / window.effectiveDevicePixelRatio()}) { // at the last one a page is too large for one picture
+                viewport->setZoom(zoom);
+                if (zoom < 3) viewport->showPage(1, 0.3);
+                else viewport->centreOn(1, 0.5, 340.0 / 842);
+                settle(800);
+                require(asDrawn(zoom, 0), "A page must be shown just as it is drawn, at zoom " + std::to_string(zoom));
+            }
+            // There, the part in view is sharp by itself. It must follow the view sideways,
+            // take new colours, and never show another place when it cannot be made.
+            const double large = 11.0 / window.effectiveDevicePixelRatio();
+            const double aside = 900 / window.effectiveDevicePixelRatio(); // out of the part, still in the words
+            viewport->setContentX(viewport->contentX() + aside);
+            settle(800);
+            require(asDrawn(large, 900), "Moved sideways, the page must be sharp again.");
+            viewport->centreOn(1, 0.5, 0.8); // where the page is empty
+            const auto paper = [&] {
+                const QImage seen = window.grabWindow();
+                return seen.pixelColor(seen.width() / 2, seen.height() - 20);
+            };
+            viewport->setOwnColors({QColor{255, 240, 200}, QColor{20, 20, 20}});
+            viewport->setReadingColors(5);
+            settle(800);
+            const QColor first = paper();
+            viewport->setOwnColors({QColor{180, 220, 180}, QColor{20, 20, 20}});
+            const auto isPaper = [&](const QColor& color) { return waitFor([&] { return paper() == color; }); };
+            require(first.red() > 240 && isPaper({180, 220, 180}), "The part in view takes the new colours of the paper.");
+            // Changed again at any moment while the page is drawn, as when a colour is being chosen.
+            viewport->setZoom(5.5 / window.effectiveDevicePixelRatio()); // one picture for the page
+            viewport->centreOn(1, 0.5, 0.8);
+            settle(1500);
+            for (int moment = 40; moment <= 440; moment += 40) {
+                const QColor early{200, 200, 100 + moment / 10}, late{100 + moment / 10, 200, 200};
+                viewport->setOwnColors({early, QColor{20, 20, 20}});
+                settle(moment);
+                viewport->setOwnColors({late, QColor{20, 20, 20}});
+                require(isPaper(late), "Colours changed after " + std::to_string(moment) + " ms.");
+            }
+            viewport->setZoom(large);
+            viewport->centreOn(1, 0.5, 0.8);
+            viewport->setReadingColors(0);
+            settle(800);
+            atlas::app::setFreeMemoryForTesting(0);
+            viewport->centreOn(1, 120.0 / 595, 120.0 / 842); // inside the red block
+            settle(800);
+            const QImage red = window.grabWindow();
+            atlas::app::setFreeMemoryForTesting({});
+            require(countRed(red) > (red.width() / 2) * (red.height() / 2) * 6 / 10, "Without memory for the sharp part, the right place is shown, only softer.");
+            viewport->setFitMode(atlas::app::ReaderViewport::FitMode::Width);
+            viewport->setY(120);
+            settle(400);
+        }
 
         viewport->goToPage(45);
         require(viewport->currentPage() == 45, "Jumping must land on the requested page.");

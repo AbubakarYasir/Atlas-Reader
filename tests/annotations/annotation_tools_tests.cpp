@@ -692,6 +692,38 @@ void checkOtherWords() {
     require(r.notes->undo() && std::abs(bounds(*r.notes->editor().find(id)).left - left) < 0.001, "One step each.");
 }
 
+// Where the page is too large for one picture, a new comment is as sharp as one that was there.
+void checkVeryLarge() {
+    Reader r{writeBook};
+    Annotation line;
+    line.kind = Kind::ellipse;
+    line.color = 0xC80000FF;
+    line.rect = {0.1, 0.1, 0.2, 0.2};
+    r.notes->add(line);
+    r.view->setZoom(12);
+    r.view->centreOn(1, 0.5, 0.5);
+    settle(1200);
+    line.rect = {0.48, 0.48, 0.52, 0.52};
+    r.notes->add(line);
+    r.notes->clearSelection();
+    settle(900);
+    const QImage first = r.window.grabWindow();
+    r.view->setZoom(3);
+    settle(400);
+    r.view->setZoom(12);
+    r.view->centreOn(1, 0.5, 0.5);
+    settle(900);
+    const QImage again = r.window.grabWindow();
+    qsizetype red = 0, other = 0;
+    for (int y = 40; y < first.height(); ++y) {
+        for (int x = 0; x < first.width(); ++x) {
+            red += first.pixelColor(x, y).green() < 100;
+            other += !near(first.pixelColor(x, y), again.pixelColor(x, y));
+        }
+    }
+    require(red > 200 && other == 0, "A new comment must be drawn as sharply as a kept one, pixels that differ: " + std::to_string(other) + " of " + std::to_string(red));
+}
+
 void checkTurnedAndZoomed() {
     Reader r{writeBook};
     r.view->rotateView(1);
@@ -881,7 +913,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     const std::pair<const char*, void (*)()> checks[] = {
         {"pen", checkPen},   {"marker", checkMarkerAndColors}, {"selecting", checkSelecting}, {"turning", checkTurning}, {"tidying", checkTidying},
-        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"clicks", checkClickWithTool}, {"staying", checkStayingTool}, {"space", checkSpace}, {"pages", checkOverTwoPages}, {"tab", checkTabThroughComments}, {"signs", checkNoteSigns}, {"finger", checkFingerReach}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"pdf", checkPdfAnnotations},
+        {"text", checkText}, {"corners", checkCorners}, {"grips", checkGrips}, {"clicks", checkClickWithTool}, {"staying", checkStayingTool}, {"space", checkSpace}, {"pages", checkOverTwoPages}, {"tab", checkTabThroughComments}, {"signs", checkNoteSigns}, {"finger", checkFingerReach}, {"words", checkOtherWords}, {"across", checkAcrossPages}, {"links", checkLinksAndPinch}, {"pictures", checkPagePictures}, {"turned", checkTurnedAndZoomed}, {"large", checkVeryLarge}, {"pdf", checkPdfAnnotations},
         {"stylus", checkStylus}, {"writing", checkLongWriting}};
     for (const auto& [name, check] : checks) {
         try {

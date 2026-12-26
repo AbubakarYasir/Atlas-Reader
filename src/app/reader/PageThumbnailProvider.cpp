@@ -106,7 +106,8 @@ private:
         const QSizeF points = doc.pdf->pagePointSize(page_);
         if (points.isEmpty()) return {};
         const int width = std::clamp(size_.width() > 0 ? size_.width() : 160, 16, 1024);
-        const int height = std::max(1, static_cast<int>(width * points.height() / points.width()));
+        // As it is asked for: the panel knows how many pixels the page takes on the screen.
+        const int height = size_.height() > 0 ? std::min(size_.height(), 2048) : std::max(1, qRound(width * points.height() / points.width()));
         QImage image = renderPage(*doc.pdf, page_, {width, height}, 0, paint_.get());
         if (image.isNull()) return {};
         if (paint_) paintAnnotations(image, {}, paint_->draw, rasterOf(*doc.pdf, page_, {width, height}, 0));

@@ -71,7 +71,7 @@ Atlas owns the viewport; it is not a monolithic PDF widget.
 ```text
 ReaderViewport
  ├─ virtual page layout model   (sizes, rotation, boxes, spreads, direction)
- ├─ render scheduler + texture cache (scale buckets, priorities, budgets)
+ ├─ render scheduler + texture cache (exact sizes, priorities, budgets)
  ├─ text / search / link overlay
  ├─ annotation overlay          (N6)
  ├─ live ink overlay            (N6)
@@ -79,7 +79,9 @@ ReaderViewport
 ```
 
 - A 2,000-page book never allocates 2,000 full-resolution images. Only visible and near pages get sharp textures; distant pages keep dimensions and optional thumbnails.
-- Cache keys include document revision, page, scale bucket, rotation/crop and theme inputs. Don't keep duplicate full-resolution CPU and GPU copies without a measured reason.
+- Cache keys include document revision, page, exact scale, rotation/crop and theme inputs. Don't keep duplicate full-resolution CPU and GPU copies without a measured reason.
+- Pages, text and search are worked on beside the window at normal priority. At low priority Windows hardly let them run while other programs kept every core busy (`atlas_busy_computer`).
+- A page is drawn at the very size it is shown, in pixels of the screen, and stands on whole pixels. Nothing stretches it. A page of more than 8,192 pixels a side also gets a second picture of the part in view, drawn at the right size.
 - Zoom gestures reuse existing textures and sharpen asynchronously. Fast scrolling may briefly show a placeholder instead of blocking input.
 - **Live ink:** pointer samples go into a stroke buffer, and the processor paints the new part of the stroke over the page tiles it touches, on the window's thread. They never touch PDF serialization, SQLite or the PDF engine. An ordinary stroke costs well under a millisecond for each sample; the measurements are in the N6 evidence. Saving happens after the stroke through the safe-save pipeline.
 

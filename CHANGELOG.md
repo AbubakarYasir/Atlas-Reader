@@ -134,6 +134,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - A save tries again when another program, such as a virus scanner, holds the new file for a moment.
 - "There are no changes to save" goes by itself, and a reason why a save was refused goes once a save works.
 - Scroll bars in Windows contrast themes show their thumb; the whole bar was solid white.
+- Pages are as sharp as the screen allows, at every zoom. Until now Atlas drew them a little too large and pressed them together, which made the letters soft.
+- Your own page colors, changed while a page is still being drawn, are on that page too. It could keep the old ones.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.

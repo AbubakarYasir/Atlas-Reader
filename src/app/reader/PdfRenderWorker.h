@@ -66,7 +66,7 @@ void setOwnReadingColors(QRgb paper, QRgb ink);
 // The page on white paper, without the PDF's version of what `paint` changes. Null when
 // it cannot be drawn, or when `stop` says so.
 [[nodiscard]] QImage renderPage(QPdfDocument& document, int page, QSize pixels, int quarterTurns, const annotations::PagePaint* paint,
-                                const std::function<bool()>& stop = {});
+                                const std::function<bool()>& stop = {}, QRect part = {}); // `part` of it, only without quarter turns
 [[nodiscard]] PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int quarterTurns);
 
 // A part of a page in a picture made to be copied.
@@ -101,6 +101,9 @@ public slots:
     void render(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize,
                 int rotationQuarterTurns, int readingColors,
                 const std::shared_ptr<const atlas::annotations::PagePaint>& paint = {});
+    // Only `area` of a page that is too large for one picture. `pixelSize` is that of the whole page.
+    void renderPart(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize, QRect area, int readingColors,
+                    const std::shared_ptr<const atlas::annotations::PagePaint>& paint);
     // A picture of parts of the pages on white, in the book's own colours.
     void makePicture(quint64 id, quint64 documentRevision, QSize size, int dpi, int rotationQuarterTurns, const std::vector<atlas::app::PicturePart>& parts);
     void close();
@@ -115,6 +118,7 @@ signals:
     // repaint parts of it while drawing. It shares `image` when they are the same.
     void rendered(quint64 ticket, quint64 documentRevision, int page, const QImage& image, const QImage& base);
     void renderFailed(quint64 ticket, quint64 documentRevision, int page);
+    void partRendered(quint64 ticket, int page, const QImage& image); // null when it cannot be made
 
 private:
     std::shared_ptr<RenderCancellation> cancellation_;

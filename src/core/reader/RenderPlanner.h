@@ -18,30 +18,31 @@
 
 namespace atlas::reader {
 
-// ---------------------------------------------------------------- scale buckets
+// ----------------------------------------------------------------------- scale
 
-// Renders are quantised to quarter-octave steps (~19%) so small zoom changes
-// reuse textures and the cache does not fill with near-duplicates.
-inline constexpr int kBucketStepsPerOctave = 4;
+// A page is rendered at the very size it has on the screen. A picture that is
+// stretched to fit, however little, makes every letter soft.
+inline constexpr int kScaleUnit = 1 << 20; // scale 1: one pixel for a point
 inline constexpr int kDefaultMaxTextureSide = 8192;
 
-// Smallest bucket whose scale is >= pixelsPerPoint (never blurrier than asked).
-[[nodiscard]] int scaleBucketFor(double pixelsPerPoint) noexcept;
-[[nodiscard]] double bucketScale(int bucket) noexcept; // pixels per point
+[[nodiscard]] int renderScale(double pixelsPerPoint) noexcept;
 
-// Pixel size of a page rendered at a bucket (rotation applied).
-[[nodiscard]] SizeF renderedPixelSize(const PageGeometry& rotatedPage, int bucket) noexcept;
+// Pixel size of a page rendered at a scale (rotation applied).
+[[nodiscard]] SizeF renderedPixelSize(const PageGeometry& rotatedPage, int scale) noexcept;
 
-// Largest bucket <= wanted whose render fits within maxSide on both axes.
-// Pages beyond that are rendered at the capped bucket; tiling is a later step.
-[[nodiscard]] int cappedBucket(const PageGeometry& rotatedPage, int wanted, int maxSide) noexcept;
+// The pixels a page takes on the screen. Its picture and its place both come from here,
+// or one of them could be a pixel wider than the other.
+[[nodiscard]] SizeF pixelsOnScreen(const RectF& page, double devicePixelRatio) noexcept;
+
+// The wanted scale, or less for a page that would be longer than maxSide.
+[[nodiscard]] int cappedScale(const PageGeometry& rotatedPage, int wanted, int maxSide) noexcept;
 
 // --------------------------------------------------------------------- keys
 
 struct TextureKey final {
     std::uint64_t documentRevision{};
     std::uint32_t page{};
-    std::int16_t bucket{};
+    std::int32_t scale{};
     PageRotation rotation{PageRotation::r0};
     std::uint8_t theme{}; // render-affecting appearance (for example inverted page colours)
 
@@ -73,6 +74,7 @@ struct ViewportState final {
     std::uint64_t documentRevision{};
     std::uint8_t theme{};
     int maxTextureSide{kDefaultMaxTextureSide};
+    std::size_t textureBudget{}; // nothing is rendered ahead that would not fit beside the visible pages; 0: no limit
 };
 
 struct RenderPlan final {
@@ -151,12 +153,11 @@ public:
     [[nodiscard]] std::vector<TextureKey> retainOnlyRevision(std::uint64_t documentRevision);
     [[nodiscard]] std::vector<TextureKey> clear();
 
-    // Best existing texture for a page while a sharper one renders: the largest
-    // bucket <= wanted, otherwise the smallest larger bucket.
+    // Best existing texture for a page while the right one renders: the nearest in size.
     [[nodiscard]] std::optional<TextureKey> bestAvailable(std::uint64_t documentRevision,
                                                           std::uint32_t page,
                                                           PageRotation rotation, std::uint8_t theme,
-                                                          int wantedBucket) const;
+                                                          int wantedScale) const;
 
     [[nodiscard]] std::size_t bytesUsed() const noexcept { return bytes_; }
     [[nodiscard]] std::size_t byteBudget() const noexcept { return budget_; }

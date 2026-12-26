@@ -635,6 +635,7 @@ private:
     void dispatch(const atlas::reader::SchedulerActions& actions);
     void scheduleRender();
     void runSchedule();
+    void sharpen(const atlas::reader::RenderPlan& plan);
     void applyFit();
     void fitPageFor(std::size_t page);               // Fit Page follows the page it shows
     void applyContentY(qreal value);
@@ -697,6 +698,7 @@ private:
     void glide();
     [[nodiscard]] std::pair<qreal, qreal> rowScrollRange(std::size_t row) const;
     void dropAllTextures();
+    void dropParts();
     void queueTextureRelease(const std::vector<atlas::reader::TextureKey>& keys);
     [[nodiscard]] double devicePixelRatio() const;
     [[nodiscard]] double horizontalInset() const;
@@ -854,6 +856,23 @@ private:
     bool awaitComments_{false};  // and its comments
     bool documentReady_{};
     bool scheduleQueued_{};
+    QElapsedTimer lastZoom_;
+    // What is seen of a page that is too large for one picture.
+    struct PagePart final {
+        quint64 ticket{};
+        quint64 revision{};
+        QSize whole; // the page, in pixels of the screen
+        QRect area;  // of it
+        int colors{};
+        std::shared_ptr<const atlas::annotations::PagePaint> paint;
+        QImage image; // until it is on the graphics card
+        bool failed{}; // noted, or it would be asked for without end
+    };
+    std::unordered_map<int, PagePart> parts_;
+    std::unordered_map<int, PagePart> partsAsked_;
+    std::unordered_map<int, QSGTexture*> partTextures_; // like textures_
+    quint64 partTicket_{1ULL << 63}; // apart from the tickets of whole pages
+    QTimer zoomPause_;
 
     atlas::reader::RenderScheduler scheduler_{2};
     atlas::reader::PageTextureCache cache_;

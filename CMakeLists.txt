@@ -603,6 +603,8 @@ add_executable(atlas_heading_scan_tests tests/reader/heading_scan_tests.cpp)
 target_link_libraries(atlas_heading_scan_tests PRIVATE atlas_reader_ui Qt6::Gui)
 atlas_enable_warnings(atlas_heading_scan_tests)
 add_test(NAME atlas_heading_scan COMMAND atlas_heading_scan_tests)
+add_test(NAME atlas_reader_viewport_render_125 COMMAND atlas_reader_viewport_render_tests)
+set_tests_properties(atlas_reader_viewport_render_125 PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=1.25")
 
 add_executable(atlas_library_controller_tests tests/index/library_controller_tests.cpp)
 target_link_libraries(atlas_library_controller_tests PRIVATE atlas_library_ui)

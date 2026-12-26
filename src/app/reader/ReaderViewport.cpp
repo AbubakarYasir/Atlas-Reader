@@ -66,6 +66,8 @@ ReaderViewport::ReaderViewport(QQuickItem* parent)
         update();
     });
     setClip(true);
+    zoomPause_.setSingleShot(true);
+    connect(&zoomPause_, &QTimer::timeout, this, &ReaderViewport::scheduleRender);
     glideTimer_.setInterval(16);
     connect(&glideTimer_, &QTimer::timeout, this, &ReaderViewport::glide);
     edgeTimer_.setInterval(16);
@@ -106,8 +108,10 @@ std::vector<QSGTexture*> ReaderViewport::takeTextures() {
     for (auto& [key, tiles] : tileTextures_) {
         for (auto& [tile, texture] : tiles) taken.push_back(texture);
     }
+    for (auto& [page, texture] : partTextures_) taken.push_back(texture);
     textures_.clear();
     tileTextures_.clear();
+    partTextures_.clear();
     return taken;
 }
 
@@ -178,6 +182,7 @@ void ReaderViewport::setContentX(qreal value) {
     if (qFuzzyCompare(1.0 + contentX_, 1.0 + value)) return;
     contentX_ = value;
     emit scrollChanged();
+    scheduleRender(); // of a very large page only a part is sharp
     update();
 }
 
@@ -248,6 +253,11 @@ void ReaderViewport::zoomAround(double zoom, QPointF anchor) {
     }
     const double widthBefore = std::max<qreal>(1.0, contentWidth());
     const double xFraction = (contentX_ + anchor.x() - horizontalInset()) / widthBefore;
+
+    constexpr int pause = 80; // ms
+    const bool goesOn = lastZoom_.isValid() && lastZoom_.elapsed() < 2 * pause;
+    lastZoom_.start();
+    if (goesOn && !zoomPause_.isActive()) zoomPause_.start(pause);
 
     settings.zoom = clamped;
     layout_.setSettings(settings);
@@ -552,9 +562,8 @@ void ReaderViewport::setOwnColors(const QVariantList& colors) {
     setOwnReadingColors(colors[0].value<QColor>().rgb(), colors[1].value<QColor>().rgb());
     emit ownColorsChanged();
     if (readingColors_ != kOwnColors) return;
-    queueTextureRelease(cache_.clear());
+    dropAllTextures(); // and what is being drawn with the old ones
     scheduleRender();
-    update();
 }
 
 void ReaderViewport::setReadingColors(int colors) {
@@ -584,6 +593,17 @@ void ReaderViewport::ensureWorker() {
     connect(worker_, &PdfRenderWorker::opened, this, &ReaderViewport::onOpened);
     connect(worker_, &PdfRenderWorker::rendered, this, &ReaderViewport::onRendered);
     connect(worker_, &PdfRenderWorker::renderFailed, this, &ReaderViewport::onRenderFailed);
+    connect(worker_, &PdfRenderWorker::partRendered, this, [this](quint64 ticket, int page, const QImage& image) {
+        const auto asked = partsAsked_.find(page);
+        if (asked == partsAsked_.end() || asked->second.ticket != ticket) return;
+        PagePart part = std::move(asked->second);
+        partsAsked_.erase(asked);
+        part.image = image;
+        part.failed = image.isNull();
+        parts_[page] = std::move(part);
+        scheduleRender(); // the view can have moved on
+        update();
+    });
     connect(worker_, &PdfRenderWorker::pictureReady, this, [this](quint64 id, const QImage& picture) {
         if (id != pictureRequest_) return;
         if (picture.isNull()) {
@@ -682,6 +702,7 @@ void ReaderViewport::openDocument() {
     loading_ = true;
     errorKey_.clear();
     emit loadingChanged();
+    dropParts();
     cancellation_->clear();
     ticketKeys_.clear();
     scheduler_.reset();
@@ -780,6 +801,10 @@ void ReaderViewport::onRendered(quint64 ticket, quint64 revision, int page, cons
     if (failedPages_.erase(page) > 0) emit currentPageFailedChanged();
     const auto bytes = static_cast<std::size_t>(image.sizeInBytes());
     queueTextureRelease(cache_.insert(key, bytes));
+    if (!cache_.contains(key)) { // no room for it beside what is seen
+        dispatch(scheduler_.finished(ticket));
+        return;
+    }
     uploads_[key] = image;
     // This image has everything Atlas drew when it was asked for. What changed
     // since then is painted over it.
@@ -810,6 +835,8 @@ void ReaderViewport::onRenderFailed(quint64 ticket, quint64 revision, int page) 
 // ------------------------------------------------------------------ scheduling
 
 void ReaderViewport::scheduleRender() {
+    // Each step of a zoom would be a new picture. While they follow one another, one now and then is enough.
+    if (zoomPause_.isActive()) return;
     if (scheduleQueued_) return;
     scheduleQueued_ = true;
     QTimer::singleShot(0, this, [this] {
@@ -828,6 +855,7 @@ void ReaderViewport::runSchedule() {
     state.prefetchScreens = 1.0;
     state.documentRevision = documentRevision_;
     state.theme = static_cast<std::uint8_t>(readingColors_);
+    state.textureBudget = cache_.byteBudget();
     const atlas::reader::RenderPlan plan = atlas::reader::planRenders(layout_, state);
 
     std::vector<TextureKey> visible;
@@ -848,8 +876,61 @@ void ReaderViewport::runSchedule() {
     const auto isCached = [this](const TextureKey& key) {
         return (cache_.contains(key) || uploads_.contains(key)) && !needsRender(key);
     };
+    // The sharp part of what is seen comes before the pages next to it, but after a first view of the page.
+    const bool shown = std::all_of(visible.begin(), visible.end(), isCached);
+    if (shown) sharpen(plan);
     dispatch(scheduler_.update(plan, isCached));
+    if (!shown) sharpen(plan);
     update();
+}
+
+static QSize onScreen(const atlas::reader::RectF& page, double dpr) {
+    const auto pixels = atlas::reader::pixelsOnScreen(page, dpr);
+    return {static_cast<int>(pixels.width), static_cast<int>(pixels.height)};
+}
+
+// A page can be too large for one picture, from about 730% on. What is seen of it, and
+// some more on every side, then gets a picture of its own, drawn at the right size.
+void ReaderViewport::sharpen(const atlas::reader::RenderPlan& plan) {
+    const double dpr = devicePixelRatio();
+    const int wanted = atlas::reader::renderScale(layout_.settings().zoom * atlas::reader::kPointsToLogicalPixels * dpr);
+    std::unordered_set<int> needed;
+    for (const auto& request : plan.requests) {
+        if (request.priority != RenderPriority::visible || request.key.scale >= wanted) continue;
+        if (layout_.settings().viewRotation != atlas::reader::PageRotation::r0) continue; // Qt draws parts only upright
+        const int page = static_cast<int>(request.key.page);
+        const auto r = layout_.pageRect(request.key.page);
+        const QSize whole = onScreen(r, dpr);
+        const QRectF view{(contentX_ - horizontalInset() - r.x) * dpr, (contentY_ - r.y) * dpr, width() * dpr, height() * dpr};
+        const QRect seen = view.toAlignedRect().intersected(QRect{{0, 0}, whole});
+        if (seen.isEmpty()) continue;
+        needed.insert(page);
+        PagePart part;
+        part.whole = whole;
+        part.revision = documentRevision_;
+        part.colors = static_cast<int>(readingColors_);
+        part.paint = paintFor(page);
+        const auto serves = [&](const PagePart& other) {
+            return other.whole == part.whole && other.revision == part.revision && other.colors == part.colors && other.paint == part.paint && other.area.contains(seen);
+        };
+        if (const auto have = parts_.find(page); have != parts_.end() && serves(have->second)) continue;
+        if (const auto asked = partsAsked_.find(page); asked != partsAsked_.end()) {
+            if (serves(asked->second)) continue;
+            cancellation_->cancel(asked->second.ticket);
+        }
+        part.area = seen.adjusted(-seen.width() / 3, -seen.height() / 3, seen.width() / 3, seen.height() / 3).intersected(QRect{{0, 0}, whole});
+        part.ticket = ++partTicket_;
+        QMetaObject::invokeMethod(worker_, [worker = worker_, page, part] {
+            worker->renderPart(part.ticket, part.revision, page, part.whole, part.area, part.colors, part.paint);
+        }, Qt::QueuedConnection);
+        partsAsked_[page] = std::move(part);
+    }
+    std::erase_if(parts_, [&](const auto& entry) { return !needed.contains(entry.first); });
+    std::erase_if(partsAsked_, [&](const auto& entry) {
+        if (needed.contains(entry.first)) return false;
+        cancellation_->cancel(entry.second.ticket);
+        return true;
+    });
 }
 
 void ReaderViewport::dispatch(const atlas::reader::SchedulerActions& actions) {
@@ -1291,6 +1372,7 @@ void ReaderViewport::dropAllTextures() {
     if (cancellation_) {
         for (const auto& entry : ticketKeys_) cancellation_->cancel(entry.first);
     }
+    dropParts();
     ticketKeys_.clear();
     ticketPaints_.clear();
     scheduler_.reset();
@@ -1304,12 +1386,19 @@ void ReaderViewport::dropAllTextures() {
     update();
 }
 
+void ReaderViewport::dropParts() {
+    if (cancellation_) for (const auto& entry : partsAsked_) cancellation_->cancel(entry.second.ticket);
+    partsAsked_.clear();
+    parts_.clear(); // and their textures when the page is next drawn
+}
+
 void ReaderViewport::releaseResources() {
     std::vector<QSGTexture*> textures = takeTextures();
     if (QQuickWindow* w = window(); w && !textures.empty()) {
         w->scheduleRenderJob(new TextureCleanupJob(std::move(textures)),
                              QQuickWindow::BeforeSynchronizingStage);
     }
+    parts_.clear();
     (void)cache_.clear();
     uploads_.clear();
     releases_.clear();
@@ -1320,6 +1409,10 @@ void ReaderViewport::releaseResources() {
 
 void ReaderViewport::itemChange(ItemChange change, const ItemChangeData& value) {
     QQuickItem::itemChange(change, value);
+    if (change == ItemDevicePixelRatioHasChanged) { // on another screen the pages have another size in pixels
+        scheduleRender();
+        update();
+    }
     if (change == ItemSceneChange) {
         disconnect(invalidatedConnection_);
         if (filtered_) filtered_->removeEventFilter(this);
@@ -1335,6 +1428,7 @@ void ReaderViewport::itemChange(ItemChange change, const ItemChangeData& value) 
                         this,
                         [this] {
                             (void)cache_.clear();
+                            parts_.clear();
                             uploads_.clear();
                             releases_.clear();
                             rasters_.clear();
@@ -1416,20 +1510,37 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         tileUploads_.clear();
     }
 
+    for (auto it = partTextures_.begin(); it != partTextures_.end();) {
+        const auto part = parts_.find(it->first);
+        if (part != parts_.end() && part->second.image.isNull() && !part->second.failed) {
+            ++it;
+            continue;
+        }
+        delete it->second;
+        it = partTextures_.erase(it);
+    }
+    for (auto& [page, part] : parts_) {
+        if (part.image.isNull() || !w) continue;
+        if (QSGTexture* texture = w->createTextureFromImage(part.image)) partTextures_[page] = texture;
+        part.image = {};
+    }
+
     if (!documentReady_ || !active_ || layout_.pageCount() == 0) return root;
     const auto band = pagesShown();
     if (!band) return root;
 
     const double dpr = devicePixelRatio();
-    const int wanted = atlas::reader::scaleBucketFor(layout_.settings().zoom *
-                                                     atlas::reader::kPointsToLogicalPixels * dpr);
+    const int wanted = atlas::reader::renderScale(layout_.settings().zoom * atlas::reader::kPointsToLogicalPixels * dpr);
+    // Pages lie on whole pixels of the screen, also where Windows enlarges by 125% or 150%.
+    const QPointF origin = mapToScene({0.0, 0.0});
+    const auto onPixel = [dpr](qreal at, qreal from) { return std::round((from + at) * dpr) / dpr - from; };
     const qreal dx = horizontalInset() - contentX_;
     const qreal dy = -contentY_;
 
     for (std::size_t i = band->first; i <= band->last; ++i) {
         const auto r = layout_.pageRect(i);
-        const QRectF rect{std::round(r.x + dx), std::round(r.y + dy), std::round(r.width),
-                          std::round(r.height)};
+        const QSize whole = onScreen(r, dpr);
+        const QRectF rect{onPixel(r.x + dx, origin.x()), onPixel(r.y + dy, origin.y()), whole.width() / dpr, whole.height() / dpr};
 
         appendPageShadow(root, rect, pageShadowColor_);
         auto* paper = new QSGSimpleRectNode(rect, pageColor_);
@@ -1452,6 +1563,23 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         node->setRect(rect);
         root->appendChildNode(node);
 
+        const auto part = parts_.find(static_cast<int>(i));
+        const auto partTexture = partTextures_.find(static_cast<int>(i));
+        if (part != parts_.end() && partTexture != partTextures_.end() && part->second.whole == whole &&
+            part->second.colors == static_cast<int>(readingColors_) &&
+            (part->second.revision == documentRevision_ || part->second.revision == previousRevision_)) {
+            const QRect area = part->second.area;
+            auto* sharp = new QSGSimpleTextureNode;
+            sharp->setOwnsTexture(false);
+            sharp->setTexture(partTexture->second);
+            sharp->setFiltering(QSGTexture::Linear);
+            sharp->setRect(QRectF{rect.x() + area.x() / dpr, rect.y() + area.y() / dpr, area.width() / dpr, area.height() / dpr});
+            root->appendChildNode(sharp);
+            const auto known = paints_.find(static_cast<int>(i));
+            const bool changed = known == paints_.end() || known->second != part->second.paint || (live_ && gesturePage_ == i);
+            if (!changed) continue;
+        }
+
         // The parts painted since, over it.
         const auto tiles = tileTextures_.find(*best);
         const auto raster = rasters_.find(*best);
@@ -1460,12 +1588,12 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         const qreal sx = rect.width() / pixels.width();
         const qreal sy = rect.height() / pixels.height();
         for (const auto& [tile, tileTexture] : tiles->second) {
-            const QRect part = inkTileRect(tile, pixels);
+            const QRect square = inkTileRect(tile, pixels);
             auto* over = new QSGSimpleTextureNode;
             over->setOwnsTexture(false);
             over->setTexture(tileTexture);
             over->setFiltering(QSGTexture::Linear);
-            over->setRect(QRectF{rect.x() + part.x() * sx, rect.y() + part.y() * sy, part.width() * sx, part.height() * sy});
+            over->setRect(QRectF{rect.x() + square.x() * sx, rect.y() + square.y() * sy, square.width() * sx, square.height() * sy});
             root->appendChildNode(over);
         }
     }

@@ -131,33 +131,47 @@ PageRaster rasterOf(const QPdfDocument& document, int page, QSize pixels, int qu
 }
 
 QImage renderPage(QPdfDocument& document, int page, QSize pixels, int quarterTurns, const annotations::PagePaint* paint,
-                  const std::function<bool()>& stop) {
+                  const std::function<bool()>& stop, QRect part) {
+    const QSize size = part.isEmpty() ? pixels : part.size();
     // The picture itself, a second one to paint on, and what the engine unpacks for it.
-    if (!memoryFor(4LL * 3 * pixels.width() * pixels.height())) return {};
+    if (!memoryFor(4LL * 3 * size.width() * size.height())) return {};
     QPdfDocumentRenderOptions options;
     options.setRotation(toQtRotation(quarterTurns));
+    if (!part.isEmpty()) {
+        // For a part, the PDFium of Qt 6.10 (Chromium 134) takes the page for as large as its whole points and
+        // draws it too small by the fraction. Later versions do not: this goes when Qt has one.
+        const QSizeF points = document.pagePointSize(page);
+        const auto made = [](int side, qreal length) { return length < 1 ? side : qRound(side * length / std::floor(length)); };
+        options.setScaledSize({made(pixels.width(), points.width()), made(pixels.height(), points.height())});
+        // Qt measures the area from its first to its last pixel, one less than it is wide.
+        options.setScaledClipRect(part.adjusted(0, 0, 1, 1));
+    }
     options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
-    QImage image = document.render(page, pixels, options);
+    QImage image = document.render(page, size, options);
     if (image.isNull() || (stop && stop())) return {};
     image = onWhite(image);
     if (paint == nullptr || paint->mask.empty()) return image;
     // Under a changed annotation the page is shown without the PDF's version.
-    QPdfDocumentRenderOptions plain;
-    plain.setRotation(toQtRotation(quarterTurns));
-    const QImage bare = onWhite(document.render(page, pixels, plain));
+    QPdfDocumentRenderOptions plain = options;
+    plain.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::None);
+    const QImage bare = onWhite(document.render(page, size, plain));
     if (stop && stop()) return {};
     if (bare.size() != image.size()) return image;
     const QImage full = paint->keep.empty() ? QImage{} : image.copy();
     const PageRaster raster = rasterOf(document, page, pixels, quarterTurns);
     QPainter painter{&image};
     painter.setCompositionMode(QPainter::CompositionMode_Source);
-    for (const auto& area : paint->mask) {
+    const auto inPicture = [&](const annotations::Rect& area) {
         const QRect r = raster.toPixels(area);
-        painter.drawImage(r.topLeft(), bare, r);
+        return part.isEmpty() ? r : r.intersected(part).translated(-part.topLeft());
+    };
+    for (const auto& area : paint->mask) {
+        const QRect r = inPicture(area);
+        if (!r.isEmpty()) painter.drawImage(r.topLeft(), bare, r); // an empty one would mean all of it
     }
     for (const auto& area : paint->keep) {
-        const QRect r = raster.toPixels(area);
-        painter.drawImage(r.topLeft(), full, r);
+        const QRect r = inPicture(area);
+        if (!r.isEmpty()) painter.drawImage(r.topLeft(), full, r);
     }
     return image;
 }
@@ -305,6 +319,20 @@ void PdfRenderWorker::render(quint64 ticket, quint64 documentRevision, int page,
     if (paint) paintAnnotations(image, {}, paint->draw, rasterOf(*document_, page, pixelSize, rotationQuarterTurns));
     applyReadingColors(image, readingColors);
     emit rendered(ticket, documentRevision, page, image, base);
+}
+
+void PdfRenderWorker::renderPart(quint64 ticket, quint64 documentRevision, int page, QSize pixelSize, QRect area, int readingColors,
+                                 const std::shared_ptr<const annotations::PagePaint>& paint) {
+    bool cancelled = cancellation_->take(ticket);
+    if (cancelled || !document_ || documentRevision != revision_ || page < 0 || page >= document_->pageCount() || area.isEmpty()) return;
+    const auto stop = [&] { return cancelled = cancelled || cancellation_->take(ticket); };
+    QImage image = renderPage(*document_, page, pixelSize, 0, paint.get(), stop, area);
+    if (cancelled) return;
+    if (!image.isNull()) {
+        if (paint) paintAnnotations(image, area.topLeft(), paint->draw, rasterOf(*document_, page, pixelSize, 0));
+        applyReadingColors(image, readingColors);
+    }
+    emit partRendered(ticket, page, image);
 }
 
 } // namespace atlas::app

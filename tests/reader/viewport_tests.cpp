@@ -115,23 +115,55 @@ void testFitZoom() {
             "Fit with no viewport must keep the current zoom.");
 }
 
-void testScaleBuckets() {
-    require(scaleBucketFor(1.0) == 0 && approx(bucketScale(0), 1.0), "Scale 1 is bucket 0.");
-    for (double ppp : {0.3, 0.77, 1.0, 1.33, 2.0, 2.66, 5.1, 40.0}) {
-        const int bucket = scaleBucketFor(ppp);
-        require(bucketScale(bucket) >= ppp - 1e-9,
-                "A bucket must never render blurrier than requested.");
-        require(bucketScale(bucket) < ppp * std::exp2(1.0 / kBucketStepsPerOctave) + 1e-9,
-                "A bucket must be within one quarter-octave of the request.");
+bool sameSize(SizeF a, SizeF b) { return a.width == b.width && a.height == b.height; }
+
+void testScale() {
+    require(renderScale(1.0) == kScaleUnit && renderScale(0.0) == kScaleUnit, "One pixel for a point.");
+    // The picture of a page has the pixels that the page has on the screen: at 123%
+    // it was once drawn 2.5% too large and pressed together, and every letter was soft.
+    for (const double zoom : {0.1, 0.33, 0.77, 1.0, 1.23, 1.5, 2.66, 7.0}) {
+        for (const double dpr : {1.0, 1.25, 1.5, 2.0}) {
+            const ViewportLayout layout(uniform(1), LayoutSettings{zoom, 12.0, 24.0, PageRotation::r0});
+            const auto shown = layout.pageRect(0);
+            const SizeF drawn = renderedPixelSize(layout.page(0), renderScale(zoom * kPointsToLogicalPixels * dpr));
+            require(drawn.width == std::round(shown.width * dpr) && drawn.height == std::round(shown.height * dpr),
+                    "A page must be rendered at the very size it is shown.");
+        }
     }
-    require(scaleBucketFor(1.33) == scaleBucketFor(1.38),
-            "Small zoom changes must reuse the same bucket.");
+
+    // Fitted to the width, the sides of a page often end in half a pixel. The picture and its place must round alike.
+    for (const double dpr : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        for (int width = 600; width < 2600; ++width) {
+            ViewportLayout layout(std::vector<PageGeometry>{{595.32, 841.92, PageRotation::r0}}, LayoutSettings{1.0, 12.0, 24.0, PageRotation::r0});
+            layout.setSettings(LayoutSettings{layout.fitWidthZoom(width), 12.0, 24.0, PageRotation::r0});
+            ViewportState state;
+            state.viewportHeight = 900;
+            state.devicePixelRatio = dpr;
+            const auto plan = planRenders(layout, state);
+            require(plan.requests.size() == 1 && sameSize(plan.requests[0].pixelSize, pixelsOnScreen(layout.pageRect(0), dpr)), "A page fitted to a width of " + std::to_string(width));
+        }
+    }
 
     const PageGeometry poster{14400.0, 14400.0, PageRotation::r0}; // 200 inch square
-    const int capped = cappedBucket(poster, scaleBucketFor(4.0), kDefaultMaxTextureSide);
-    const SizeF size = renderedPixelSize(poster, capped);
-    require(size.width <= kDefaultMaxTextureSide && size.height <= kDefaultMaxTextureSide,
+    const SizeF size = renderedPixelSize(poster, cappedScale(poster, renderScale(4.0), kDefaultMaxTextureSide));
+    require(size.width <= kDefaultMaxTextureSide && size.height > kDefaultMaxTextureSide - 2,
             "Huge pages must be capped to the maximum texture side.");
+}
+
+void testPrefetchBudget() {
+    const ViewportLayout layout(uniform(20), LayoutSettings{8.0, 12.0, 24.0, PageRotation::r0});
+    ViewportState state;
+    state.viewportHeight = 900;
+    state.scrollTop = layout.pageRect(3).bottom() - 1000;
+    const auto all = planRenders(layout, state);
+    const std::size_t one = textureBytes(all.requests.front().pixelSize);
+    require(all.requests.size() == 2 && all.requests[1].priority == RenderPriority::prefetch, "The next page is rendered ahead.");
+    state.textureBudget = one * 3 / 2;
+    require(planRenders(layout, state).requests.size() == 1, "Not when there is no room for it beside the page in view.");
+    state.textureBudget = one / 2;
+    require(planRenders(layout, state).requests.size() == 1, "A page in view is always rendered.");
+    state.textureBudget = one * 2;
+    require(planRenders(layout, state).requests.size() == 2, "Both when they fit.");
 }
 
 ViewportState stateAt(const ViewportLayout& layout, std::size_t page, double height = 900.0) {
@@ -172,9 +204,9 @@ void testPlanning() {
     }
     require(plan.requests.size() == plan.nearby->count(),
             "Exactly one request per nearby page must be planned.");
-    const int expected = scaleBucketFor(1.0 * kPointsToLogicalPixels * 1.5);
-    require(plan.requests.front().key.bucket == expected,
-            "Requests must target the bucket for zoom x device pixel ratio.");
+    const int expected = renderScale(1.0 * kPointsToLogicalPixels * 1.5);
+    require(plan.requests.front().key.scale == expected,
+            "Requests must have the scale of zoom x device pixel ratio.");
 
     ViewportState empty = stateAt(layout, 0);
     empty.viewportHeight = 0.0;
@@ -238,8 +270,8 @@ void testSchedulerSupersedesStaleWork() {
             "Fully cached views must not render anything.");
 }
 
-TextureKey key(std::uint32_t page, std::int16_t bucket = 0, std::uint64_t revision = 1) {
-    return TextureKey{revision, page, bucket, PageRotation::r0, 0};
+TextureKey key(std::uint32_t page, std::int32_t scale = 1000, std::uint64_t revision = 1) {
+    return TextureKey{revision, page, scale, PageRotation::r0, 0};
 }
 
 void testCacheBudget() {
@@ -258,16 +290,16 @@ void testCacheBudget() {
     require(pinnedInsert.size() == 1 && pinnedInsert.front() == key(4),
             "Pinned (visible) textures must never be evicted, even for newer ones.");
 
-    (void)cache.insert(key(5, 2), 100);
-    (void)cache.insert(key(5, -2), 50);
-    const auto best = cache.bestAvailable(1, 5, PageRotation::r0, 0, 1);
-    require(best && best->bucket == -2, "Prefer the sharpest texture not above the wanted bucket.");
-    const auto above = cache.bestAvailable(1, 5, PageRotation::r0, 0, -4);
-    require(above && above->bucket == -2,
+    (void)cache.insert(key(5, 2000), 100);
+    (void)cache.insert(key(5, 500), 50);
+    const auto best = cache.bestAvailable(1, 5, PageRotation::r0, 0, 900);
+    require(best && best->scale == 500, "Take the texture that is nearest in size.");
+    const auto above = cache.bestAvailable(1, 5, PageRotation::r0, 0, 100);
+    require(above && above->scale == 500,
             "Fall back to the smallest larger texture when nothing smaller exists.");
-    const auto sharp = cache.bestAvailable(1, 5, PageRotation::r0, 0, 3);
-    require(sharp && sharp->bucket == 2, "With a sharper request, reuse the sharpest smaller texture.");
-    require(!cache.bestAvailable(2, 5, PageRotation::r0, 0, 0),
+    const auto sharp = cache.bestAvailable(1, 5, PageRotation::r0, 0, 1900);
+    require(sharp && sharp->scale == 2000, "A little too large is better than four times too small.");
+    require(!cache.bestAvailable(2, 5, PageRotation::r0, 0, 1000),
             "Textures from another document revision must never be reused.");
 
     const auto dropped = cache.retainOnlyRevision(2);
@@ -316,7 +348,7 @@ void testTwoThousandPageMemorySeries() {
     require(rendered > 280, "The series must actually render pages across the whole book.");
     require(peak <= budget, "Texture memory must stay within the cache budget.");
     const std::size_t oneDocumentAtThisZoom =
-        2000 * textureBytes(renderedPixelSize(kLetter, scaleBucketFor(1.5 * kPointsToLogicalPixels * 2.0)));
+        2000 * textureBytes(renderedPixelSize(kLetter, renderScale(1.5 * kPointsToLogicalPixels * 2.0)));
     require(peak * 20 < oneDocumentAtThisZoom,
             "Memory must be bounded by the budget, not proportional to 2,000 pages.");
     std::cout << "2000-page series: rendered " << rendered << " textures, peak "
@@ -531,7 +563,8 @@ int main() {
         testContinuousLayout();
         testBandQueries();
         testFitZoom();
-        testScaleBuckets();
+        testScale();
+        testPrefetchBudget();
         testPlanning();
         testSchedulerSupersedesStaleWork();
         testCacheBudget();

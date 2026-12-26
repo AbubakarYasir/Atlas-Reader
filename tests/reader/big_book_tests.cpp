@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <numbers>
 #include <thread>
@@ -176,6 +177,16 @@ void check(int pages, int comments, int points, qint64 slack) {
 
 // Other programs keep every core busy: pages and search must still get their turn.
 void checkBusy() {
+    // Windows Server gives every program long turns and none more to the window in front, so times say nothing there.
+    if (QSysInfo::prettyProductName().contains(QStringLiteral("Server"))) {
+        std::cout << "Not measured on Windows Server.\n";
+        return;
+    }
+    unsigned busy = std::max(2U, std::thread::hardware_concurrency());
+#ifdef Q_OS_WIN
+    DWORD_PTR ours = 0, all = 0; // the cores this program may use
+    if (GetProcessAffinityMask(GetCurrentProcess(), &ours, &all)) busy = static_cast<unsigned>(std::max(2, std::popcount(static_cast<quint64>(ours))));
+#endif
     std::atomic<bool> enough{false};
     std::vector<std::thread> others;
     const struct Rest final {
@@ -186,7 +197,7 @@ void checkBusy() {
             for (std::thread& one : others) one.join();
         }
     } rest{enough, others};
-    for (unsigned i = 0; i < std::max(2U, std::thread::hardware_concurrency()); ++i)
+    for (unsigned i = 0; i < busy; ++i)
         others.emplace_back([&enough] { while (!enough) {} });
     Clock clock;
     Reader r{[&](const QString& path) {

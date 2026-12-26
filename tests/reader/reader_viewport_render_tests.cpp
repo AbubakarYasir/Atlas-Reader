@@ -293,11 +293,10 @@ int main(int argc, char** argv) {
             };
             viewport->setOwnColors({QColor{255, 240, 200}, QColor{20, 20, 20}});
             viewport->setReadingColors(5);
-            settle(800);
-            const QColor first = paper();
+            const auto isPaper = [&](const QColor& color) { return waitFor([&] { return paper() == color; }, 30000); };
+            require(isPaper({255, 240, 200}), "The part in view takes the colours of the paper.");
             viewport->setOwnColors({QColor{180, 220, 180}, QColor{20, 20, 20}});
-            const auto isPaper = [&](const QColor& color) { return waitFor([&] { return paper() == color; }); };
-            require(first.red() > 240 && isPaper({180, 220, 180}), "The part in view takes the new colours of the paper.");
+            require(isPaper({180, 220, 180}), "And new ones.");
             // Changed again at any moment while the page is drawn, as when a colour is being chosen.
             viewport->setZoom(5.5 / window.effectiveDevicePixelRatio()); // one picture for the page
             viewport->centreOn(1, 0.5, 0.8);

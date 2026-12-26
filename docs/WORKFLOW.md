@@ -1,6 +1,6 @@
 # Atlas Reader: Development, Git and Release Workflow
 
-How a change gets from an idea into a release. Atlas is built stage by stage ([CHECKPOINTS.md](../CHECKPOINTS.md)).
+How a change gets from an idea into a release. Atlas is built stage by stage ([ROADMAP.md](ROADMAP.md)).
 
 **In short:** work on the stage branch, one purpose per commit, signed commits, tests and pages updated together, push, check GitHub. `main` changes only after the owner writes `N# PASS`.
 
@@ -9,10 +9,11 @@ How a change gets from an idea into a release. Atlas is built stage by stage ([C
 | Branch | Purpose |
 |---|---|
 | `main` | Default branch. Accepted stage state only. Permanent name. |
-| `legacy/flutter` | Stopped Flutter app, kept as a reference. Permanent name. Never revived. |
 | `native-v2-n<#>-<name>` | The **one** active stage branch, created from the exact accepted `main` commit. None at the moment: N6 is merged and N7 has not started. |
 | `<area>/<short-name>` | Short-lived task branch from the stage branch, merged back into it (for example `docs/focused-2-0-plan`, `reader/viewport-cache`). |
 | `spike/<name>` | Experiments, never merged silently into production architecture. |
+
+Old work that was never merged is kept as a tag, not as a branch: `archive/flutter-app` is the first Atlas, made with Flutter.
 
 No detached HEAD and no hidden clones or worktrees. `git status` must explain the full state. Stage branches are deleted after their accepted merge, once ancestry is verified. `archive/*` tags may preserve unmerged history before deleting an obsolete branch; they are never releases.
 
@@ -54,7 +55,7 @@ Documentation-only changes don't bump the product version, but they still need t
 
 **PR description:** stage and requirement · what changed · boundaries touched · dependencies · tests run (with run IDs) · performance evidence for hot paths · schema/format changes · accessibility/RTL impact and screenshots · known limitations with their owning stage.
 
-**CI:** Windows CI (Debug + Release, docs governance, script syntax, owner review package only when run by hand with *Build and upload the owner review package*; the accepted beta package on `main`) runs on every push. The inherited N2 PDF regression workflows run on `main` and PRs; they upload their evidence only when they fail or are run by hand, to stay within the account's artifact storage. N4 will path-filter them and add a nightly schedule ([CHECKPOINTS.md](../CHECKPOINTS.md#engineering-speed-tasks-in-n4)).
+**CI:** Windows CI builds Debug and Release, runs every test and the page checks, opens every main screen in three languages, and tries the package. It runs on each pull request and on `main`. On `main` it also makes the setup and the ZIP. A review package is made only by hand (*Build and upload the owner review package*).
 
 ## 5. Versions and releases
 

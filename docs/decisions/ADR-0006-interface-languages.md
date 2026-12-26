@@ -35,4 +35,4 @@ More than three interface languages, community translators, or a need for plural
 
 ## Related
 
-`docs/DESIGN.md` §4.2, §9, §11 · `PLAN.md` §4.7 and decision log · `CHECKPOINTS.md` N4.3, N9 · `assets/fonts/README.md`
+`docs/DESIGN.md` §4.2, §9, §11 · `PLAN.md` §4.7 and decision log · `ROADMAP.md` N4.3, N9 · `assets/fonts/README.md`

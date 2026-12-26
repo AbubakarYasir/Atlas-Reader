@@ -91,13 +91,13 @@ After a successful Release build and test:
 
 The script has kept its first name; it makes the package of the present stage.
 
-The script refuses to overwrite an existing output. It deploys the Qt runtime, restores the accepted `qt.conf`, adds public samples with their provenance, a `START-HERE.md`, the [review guide](N6_REVIEW.md), Atlas/Qt/SQLite notices and the Qt SBOM, records build identity, runs an isolated-profile startup check, and writes file and ZIP SHA-256 checksums. It needs Internet only to gather notices; the app itself runs offline. It rejects a standalone `pdfium.dll`. CI builds the same package **only on request** (owner, 2026-11-03): GitHub → Actions → Windows CI → *Run workflow* on the stage branch, with "Build and upload the owner review package" ticked; it is kept for 30 days.
+The script refuses to overwrite an existing output. It deploys the Qt runtime, restores the accepted `qt.conf`, adds public samples with their provenance, a `START-HERE.md`, the [review guide](N6_REVIEW.md), Atlas/Qt/SQLite notices and the Qt SBOM, records build identity, runs an isolated-profile startup check, and writes file and ZIP SHA-256 checksums. It needs Internet only to gather notices; the app itself runs offline. CI builds the same package **only on request** (owner, 2026-11-03): GitHub → Actions → Windows CI → *Run workflow* on the stage branch, with "Build and upload the owner review package" ticked; it is kept for 30 days.
 
 ## 7. CI
 
-`.github/workflows/windows-ci.yml` runs on every push with a Debug + Release matrix: pinned Qt 6.10.3 and vcpkg → configure (strict warnings) → build → CTest. Release also runs: the Markdown governance check (`tools/docs/check-markdown.ps1`), PowerShell syntax validation, N1 shell regression checks, the `qt.conf` check and review-package staging. The seven `n2-*.yml` workflows replay the PDF qualification suites (fidelity, coordinates, stress, content, production route, qpdf). Hosted CI proves correctness and reproducibility; physical performance claims must name the real machine.
+`.github/workflows/windows-ci.yml` runs on every pull request and on `main`, with a Debug + Release matrix: pinned Qt 6.10.3 and vcpkg → configure (strict warnings) → build → CTest. Release also runs: the Markdown governance check (`tools/docs/check-markdown.ps1`), PowerShell syntax validation, the `qt.conf` check, the accessibility sweep and the package. Hosted CI proves correctness and reproducibility; physical performance claims must name the real machine.
 
-Historical N2 probe build instructions (Qt PDF, PDFium, qpdf probes) are in [history](history/plan-v1/docs/BUILDING.md).
+The programs that compared the PDF engines in 2026 are no longer in the tree; the [records](RECORDS.md) lead to them.
 
 ## 8. Formatting and static checks
 

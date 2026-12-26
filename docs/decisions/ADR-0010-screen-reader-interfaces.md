@@ -74,5 +74,5 @@ rule for which items are accessible is unchanged.
 ## Related
 
 [DESIGN.md](../DESIGN.md) accessibility rules · [QUALITY.md](../QUALITY.md) ·
-[closure ledger](../baselines/N1_N5_CLOSURE.md) N4-04 ·
+[closure ledger](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_N5_CLOSURE.md) N4-04 ·
 [ADR-0003](ADR-0003-n1-qt-toolchain-pin.md)

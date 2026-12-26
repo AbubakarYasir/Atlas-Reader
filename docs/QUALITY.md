@@ -1,6 +1,6 @@
 # Atlas Reader: Quality, Testing and Speed
 
-Correctness here means more than "doesn't crash". A fast build is still unacceptable if it corrupts a PDF, attaches research to the wrong copy, breaks Arabic, blocks a screen-reader user, or silently drops local work. Stage-by-stage obligations are in [CHECKPOINTS.md](../CHECKPOINTS.md); this file defines **how** we prove them.
+Correctness here means more than "doesn't crash". A fast build is still unacceptable if it corrupts a PDF, attaches research to the wrong copy, breaks Arabic, blocks a screen-reader user, or silently drops local work. Stage-by-stage obligations are in [ROADMAP.md](ROADMAP.md); this file defines **how** we prove them.
 
 ## 1. Test layers
 
@@ -34,7 +34,7 @@ Fuzz Atlas-owned parsers as they land (bookmark JSON in N5, backup manifest and 
 
 ## 5. Speed budgets
 
-Engineering targets for baseline hardware (named in the [N1 baseline](baselines/N1_WINDOWS_BASELINE.md)). Missing one triggers investigation; final gates are frozen in N10 with real fixtures. They are not advertised until Verified.
+Engineering targets for baseline hardware (named in the [N1 baseline](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_WINDOWS_BASELINE.md)). Missing one triggers investigation; final gates are frozen in N10 with real fixtures. They are not advertised until Verified.
 
 | Scenario | Target |
 |---|---|

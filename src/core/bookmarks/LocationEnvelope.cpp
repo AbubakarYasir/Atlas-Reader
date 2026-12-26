@@ -150,35 +150,39 @@ std::string validate(const PdfDestination& d) {
 }
 
 std::string encodeLocation(const LocationEnvelope& envelope) {
-    if (envelope.scheme != LocationScheme::pdf) throw std::invalid_argument("Unknown location scheme.");
-    const auto& d = envelope.pdf;
-    if (const auto problem = validate(d); !problem.empty()) {
-        throw std::invalid_argument("Invalid bookmark destination: " + problem);
-    }
     if (envelope.extensions.size() > maxExtensions) throw std::invalid_argument("Too many location extensions.");
-
     std::string out{envelopeName};
     out += std::to_string(locationEnvelopeVersion);
-    out += ";scheme=pdf;page=";
-    out += std::to_string(d.pageIndex);
-    if (d.pageLabel) {
-        out += ";label=";
-        out += percentEncode(*d.pageLabel);
+    if (envelope.scheme == LocationScheme::uri) {
+        if (envelope.uri.empty() || !isValidUtf8(envelope.uri)) throw std::invalid_argument("Invalid bookmark address.");
+        out += ";scheme=uri;uri=";
+        out += percentEncode(envelope.uri);
+    } else {
+        const auto& d = envelope.pdf;
+        if (const auto problem = validate(d); !problem.empty()) {
+            throw std::invalid_argument("Invalid bookmark destination: " + problem);
+        }
+        out += ";scheme=pdf;page=";
+        out += std::to_string(d.pageIndex);
+        if (d.pageLabel) {
+            out += ";label=";
+            out += percentEncode(*d.pageLabel);
+        }
+        out += ";kind=";
+        out += infoFor(d.kind).name;
+        const auto number = [&out](std::string_view key, const std::optional<double>& value) {
+            if (!value) return;
+            out += ';';
+            out += key;
+            out += '=';
+            out += formatNumber(*value);
+        };
+        number("left", d.left);
+        number("top", d.top);
+        number("right", d.right);
+        number("bottom", d.bottom);
+        number("zoom", d.zoom);
     }
-    out += ";kind=";
-    out += infoFor(d.kind).name;
-    const auto number = [&out](std::string_view key, const std::optional<double>& value) {
-        if (!value) return;
-        out += ';';
-        out += key;
-        out += '=';
-        out += formatNumber(*value);
-    };
-    number("left", d.left);
-    number("top", d.top);
-    number("right", d.right);
-    number("bottom", d.bottom);
-    number("zoom", d.zoom);
     for (const auto& [key, value] : envelope.extensions) {
         if (!isValidKey(key) || !isValidUtf8(value)) throw std::invalid_argument("Invalid location extension.");
         out += ';';
@@ -235,11 +239,16 @@ LocationDecodeResult decodeLocation(std::string_view text) {
         seen.push_back(key);
 
         if (key == "scheme") {
-            if (raw != "pdf") {
+            if (raw == "uri") envelope.scheme = LocationScheme::uri;
+            else if (raw != "pdf") {
                 result.status = LocationDecodeStatus::unsupportedScheme;
                 return result;
             }
             sawScheme = true;
+        } else if (key == "uri") {
+            auto uri = percentDecode(raw);
+            if (!uri || uri->empty()) return result;
+            envelope.uri = std::move(*uri);
         } else if (key == "page") {
             std::uint32_t page{};
             const auto [end, error] = std::from_chars(raw.data(), raw.data() + raw.size(), page);
@@ -269,11 +278,42 @@ LocationDecodeResult decodeLocation(std::string_view text) {
             envelope.extensions.emplace_back(std::string{key}, std::move(*value));
         }
     }
-    if (!sawScheme || !sawPage || !sawKind || !validate(envelope.pdf).empty()) return result;
+    const bool address = envelope.scheme == LocationScheme::uri;
+    if (!sawScheme || address != !envelope.uri.empty() || sawPage == address || sawKind == address || !validate(envelope.pdf).empty()) return result;
 
     result.status = LocationDecodeStatus::ok;
     result.envelope = std::move(envelope);
     return result;
+}
+
+std::optional<PdfDestination> placeOf(std::string_view text) {
+    const auto decoded = decodeLocation(text);
+    if (decoded.status != LocationDecodeStatus::ok || decoded.envelope->scheme != LocationScheme::pdf) return std::nullopt;
+    return decoded.envelope->pdf;
+}
+
+std::optional<std::string> uriOf(std::string_view text) {
+    const auto decoded = decodeLocation(text);
+    if (decoded.status != LocationDecodeStatus::ok || decoded.envelope->scheme != LocationScheme::uri) return std::nullopt;
+    return decoded.envelope->uri;
+}
+
+bool samePlace(const PdfDestination& a, const PdfDestination& b) {
+    if (a.pageIndex != b.pageIndex || a.kind != b.kind) return false;
+    const auto near = [](const std::optional<double>& x, const std::optional<double>& y, double apart) {
+        return x.has_value() == y.has_value() && (!x || std::abs(*x - *y) <= apart);
+    };
+    constexpr double kHair = 0.001; // of the page: less than a point
+    return near(a.left, b.left, kHair) && near(a.top, b.top, kHair) && near(a.right, b.right, kHair)
+           && near(a.bottom, b.bottom, kHair) && near(a.zoom, b.zoom, 0.005);
+}
+
+std::string encodeUri(std::string uri) {
+    if (uri.empty() || percentEncode(uri).size() > maxEnvelopeBytes - 64 || !isValidUtf8(uri)) return {};
+    LocationEnvelope envelope;
+    envelope.scheme = LocationScheme::uri;
+    envelope.uri = std::move(uri);
+    return encodeLocation(envelope);
 }
 
 } // namespace atlas::bookmarks

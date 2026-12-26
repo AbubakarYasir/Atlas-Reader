@@ -5,25 +5,29 @@ import QtQuick.Controls.Basic
 TextField {
     id: control
 
-    implicitHeight: Theme.controlHeight
-    leftPadding: Theme.md
-    rightPadding: Theme.md
+    property bool wrong: false // what was typed is refused: the edge says so, the text beside it says why
+
+    ContextMenu.menu: AtlasTextMenu { editor: control }
+    readonly property bool compact: Window.window?.compact === true // in a window of its own
+    implicitHeight: compact ? Theme.dialogControlHeight : Theme.controlHeight
+    leftPadding: compact ? Theme.sm : Theme.md
+    rightPadding: leftPadding
     topPadding: 0
     bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
     hoverEnabled: true
-    color: Theme.ink
+    color: enabled ? Theme.ink : Theme.muted
     placeholderTextColor: Theme.muted
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
     font.family: I18n.uiFamily
-    font.pixelSize: Math.round(14 * I18n.sizeScale)
+    font.pixelSize: compact ? Window.window.font.pixelSize : Theme.fontBody
 
     background: Rectangle {
-        radius: Theme.radiusControl
-        color: Theme.raised
-        border.width: control.activeFocus ? 2 : 1
-        border.color: control.activeFocus ? Theme.focusRing
+        radius: Theme.radiusSmall
+        color: control.enabled ? Theme.raised : Theme.panel
+        border.width: control.wrong ? 2 : control.activeFocus ? Theme.fieldFocusLine : 1
+        border.color: control.wrong ? Theme.danger : !control.enabled ? Theme.line : control.activeFocus ? Theme.focusRing
             : control.hovered ? Theme.ink : Theme.controlBorder
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -15,6 +16,11 @@ enum class FileIdentityState {
 struct FileIdentityResult final {
     FileIdentityState state{FileIdentityState::unsupported};
     std::string identity;
+    // What tells a later scan that the file was changed; -1 when not known.
+    std::int64_t sizeBytes{-1};
+    std::int64_t modifiedUtcMs{-1};
+    // Its content is only in the cloud: reading it would download it.
+    bool cloudOnly{false};
 };
 
 class IFileIdentityProvider {

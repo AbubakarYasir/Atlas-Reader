@@ -1,8 +1,8 @@
-# N1 Final Qualification — Windows Native Empty Shell
+# N1 Final Qualification: Windows Native Empty Shell
 
-**Checkpoint:** N1 — Windows toolchain + empty-shell baseline  
+**Checkpoint:** N1: Windows toolchain + empty-shell baseline\
 **Release:** `2.0.0-alpha.1`  
-**Status:** **Accepted — owner PASS recorded 2026-09-22**
+**Status:** **Accepted: owner PASS recorded 2026-09-22**
 
 This file is the final qualification and acceptance record for N1. Earlier attempts and diagnostic history remain in `N1_WINDOWS_BASELINE.md`, `N1_STARTUP_DIAGNOSTICS.md`, and `N1_WINDOWS_FONT_BACKEND_DECISION.md`.
 
@@ -35,7 +35,7 @@ N1 deliberately contains no PDF engine, qpdf, SQLite/FTS5, scanner, production L
 
 ## Final measured startup evidence
 
-### Arabic / dark — normal six-run qualification
+### Arabic / dark: normal six-run qualification
 
 - cold candidate first frame: `734.472 ms`;
 - warm average: `568.395 ms`;
@@ -48,7 +48,7 @@ N1 deliberately contains no PDF engine, qpdf, SQLite/FTS5, scanner, production L
 
 Arabic meets the provisional `<800 ms` warm-first-frame p95 target.
 
-### English / system — normal six-run qualification
+### English / system: normal six-run qualification
 
 - cold candidate first frame: `929.900 ms`;
 - warm average: `891.928 ms`;
@@ -58,7 +58,7 @@ Arabic meets the provisional `<800 ms` warm-first-frame p95 target.
 
 Because five warm samples were too small to distinguish a one-off spike from repeatable variance, the exact same measured runtime candidate received a 22-run confirmation.
 
-### English / system — 22-run confirmation
+### English / system: 22-run confirmation
 
 - total runs: 22;
 - warm runs: 21;
@@ -77,7 +77,7 @@ The confirmation is bimodal: 14/21 warm launches are approximately 312–394 ms,
 
 The strict provisional `<800 ms` English p95 target is not met in this uncontrolled Balanced-power run. The owner explicitly accepted the measured tradeoff on 2026-09-22: median approximately 366 ms, p95 approximately 1.015 s, worst observed warm approximately 1.185 s in the confirmation run.
 
-## Manual qualification — PASS
+## Manual qualification: PASS
 
 The owner confirmed all final manual N1 checks pass:
 
@@ -108,11 +108,11 @@ On 2026-09-22 the owner explicitly recorded:
 
 Therefore every N1 acceptance condition is satisfied:
 
-1. strict Debug + Release CI on the post-fix exact head — **PASS**;
-2. post-fix portable artifact produced successfully — **PASS**;
-3. focused Enter/Return activation retest — **PASS**;
-4. measured English startup tradeoff explicitly accepted — **PASS**;
-5. explicit `N1 PASS` — **PASS**.
+1. strict Debug + Release CI on the post-fix exact head, **PASS**;
+2. post-fix portable artifact produced successfully: **PASS**;
+3. focused Enter/Return activation retest: **PASS**;
+4. measured English startup tradeoff explicitly accepted, **PASS**;
+5. explicit `N1 PASS`: **PASS**.
 
 ## Acceptance-record CI
 

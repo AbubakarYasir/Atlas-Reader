@@ -1,22 +1,38 @@
-# Contributing
+# Contributing to Atlas Reader
 
-Atlas is built stage by stage. Before contributing, read [AGENTS.md](AGENTS.md), the **Status now** section of [CHECKPOINTS.md](CHECKPOINTS.md), and [docs/WORKFLOW.md](docs/WORKFLOW.md).
+Thank you for looking. You can help without writing code, too.
 
-## Principles
+## Report a problem
 
-- Stay within the active sub-stage and respect its exclusions.
-- Prefer small, testable domain changes over UI-first patches; add tests with every behavior change.
-- Measure performance-sensitive changes in Release builds.
-- Every UI change follows [docs/DESIGN.md](docs/DESIGN.md): tokens, translations, keyboard, Narrator, 200%, Arabic/RTL, rendered review.
-- Keep platform code behind ports and PDF engines behind Atlas facades.
-- Update documentation in the same change when behavior or contracts change.
+[Open an issue](https://github.com/AbubakarYasir/Atlas-Reader/issues) with:
 
-## Code style
+- what you did, what happened, and what you expected;
+- your Atlas version (Help, About Atlas Reader) and Windows version;
+- a picture, if it is about how something looks.
 
-C++23 · `clang-format` with the repository `.clang-format` · RAII and value semantics · `std::unique_ptr` for ownership, `std::span`/views where they fit · shared ownership only when the domain needs it · no exceptions crossing subsystem boundaries without an explicit error contract · core APIs use standard types, not GUI objects.
+Please don't attach private books. For a security problem, follow [SECURITY.md](SECURITY.md).
 
-## Pull requests
+A wrong or unnatural word in the Arabic or Urdu screens is worth an issue as well. [TERMINOLOGY.md](docs/TERMINOLOGY.md) lists the words in use.
 
-State the stage and requirement, the tests run (with CI run IDs), performance impact, platform, PDF/data-safety and accessibility/i18n implications, and the docs changed. Before pushing, run `tools/docs/check-markdown.ps1` and the relevant build and tests, read the full diff, and confirm the pushed head equals your local head. Owner PASS, merge and release are separate steps.
+## Change the code
 
-Security issues: please follow [SECURITY.md](SECURITY.md), not public issues.
+1. Open an issue first, so that nobody works on something another stage already covers. The stage being built now is on the [progress page](CHECKPOINTS.md).
+2. Read [AGENTS.md](AGENTS.md). Its rules are for people as well as for coding tools.
+3. [Build Atlas](docs/BUILDING.md) and run the tests.
+4. Make a small change with a test that proves it, and update the pages it affects.
+5. Before you push, run the checks in [AGENTS.md, section 7](AGENTS.md#7-before-you-push).
+
+### What a change needs
+
+- **Screens** follow [DESIGN.md](docs/DESIGN.md): three languages, keyboard, screen reader, 200% size. Look at the result in all of them.
+- **Speed** is measured in a Release build.
+- **PDF files** are never changed outside the safe save, and tests use copies.
+- **Windows code** stays out of the core, and PDF libraries stay behind Atlas's own interfaces.
+
+### Code style
+
+C++23, formatted with the `.clang-format` in the repository. `std::unique_ptr` for ownership, `std::span` and views where they fit, standard types in the core. Exceptions don't cross from one part of the program to another.
+
+### Pull requests
+
+Say which stage it belongs to, what changed, which tests ran, and what it means for speed, safety of PDFs, accessibility and the three languages. Approval by the owner, merging and releasing are separate steps ([WORKFLOW.md](docs/WORKFLOW.md)).

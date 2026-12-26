@@ -11,6 +11,7 @@
 #include "app/document/QpdfOutlineWriter.h"
 #include "app/index/SqliteLibraryIndex.h"
 #include "app/reader/DocumentTextWorker.h"
+#include "app/storage/ReplaceFile.h"
 #include "core/bookmarks/BookmarkEditor.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
@@ -35,6 +36,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -188,6 +191,195 @@ void checkSave() {
     require(book.save().reason == QStringLiteral("nothingToSave"), "A second save has nothing to do.");
 }
 
+// What an ended save left beside the book goes with the next one; nothing else does.
+void checkLeftovers() {
+    Book book{"A003_outlines_links.pdf"};
+    editA003(book);
+    const auto put = [&](const QString& name, int hours) {
+        QFile file{QDir{book.folder}.filePath(name)};
+        require(file.open(QIODevice::WriteOnly) && file.write("%PDF") == 4, "A file.");
+        file.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * hours - 60), QFileDevice::FileModificationTime);
+    };
+    put(QStringLiteral(".كتاب البحث.atlas-save-0badf00d.pdf"), 2);
+    put(QStringLiteral(".كتاب البحث.atlas-copy-0badf00d.tmp"), 2);
+    put(QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp"), 0); // perhaps another Atlas at work
+    put(QStringLiteral(".كتاب البحث.atlas-save-notes.pdf"), 2);
+    put(QStringLiteral(".another.atlas-save-0badf00d.pdf"), 2);
+    require(book.save().ok, "Save succeeds.");
+    QStringList left = folderFiles(book.folder);
+    left.sort();
+    QStringList expected{QStringLiteral(".another.atlas-save-0badf00d.pdf"), QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp"),
+                         QStringLiteral(".كتاب البحث.atlas-save-notes.pdf"), QStringLiteral("كتاب البحث.pdf")};
+    expected.sort();
+    require(left == expected, "Left: " + left.join(u" | ").toStdString());
+}
+
+// Atlas was ended while it wrote: the next opening of the book takes that file away, by the
+// note in the profile, and touches no other.
+void checkUnfinished() {
+    Book book{"A003_outlines_links.pdf"};
+    const auto backups = book.database.parent_path() / "backups";
+    const QString notes = QString::fromStdU16String((backups / "doc").u16string());
+    require(QDir{}.mkpath(notes), "The folder.");
+    const auto put = [](const QString& path, const QByteArray& bytes) {
+        QFile file{path};
+        require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "A file.");
+        return path;
+    };
+    const QDir folder{book.folder}, noted{notes};
+    const QString mine = put(folder.filePath(QStringLiteral(".كتاب البحث.atlas-save-0badcafe.tmp")), "%PDF");
+    const QString flat = put(mine + QStringLiteral(".flat.tmp"), "%PDF");
+    const QString other = put(folder.filePath(QStringLiteral(".كتاب البحث.atlas-save-0badf00d.tmp")), "%PDF");
+    const QString first = put(noted.filePath(QStringLiteral("writing-1.txt")), mine.toUtf8());
+    const QString now = put(noted.filePath(QStringLiteral("writing-2.txt")), other.toUtf8());
+    const QString wrong = put(noted.filePath(QStringLiteral("writing-3.txt")), book.pdf.toUtf8()); // never the reader's own
+    QLockFile atWork{noted.filePath(QStringLiteral("writing-2.lock"))};
+    require(atWork.tryLock(0), "Another Atlas is writing.");
+    require(atlas::app::recoverOutlineSave(*book.store, book.pdf, "doc", backups) == atlas::app::SaveRecovery::none, "Nothing to put right.");
+    require(!QFileInfo::exists(mine) && !QFileInfo::exists(flat) && !QFileInfo::exists(first), "The unfinished file is gone.");
+    require(QFileInfo::exists(other) && QFileInfo::exists(now), "The one being written stays.");
+    require(QFileInfo::exists(book.pdf) && !QFileInfo::exists(wrong), "The book stays.");
+    editA003(book);
+    require(book.save().ok && noted.entryList({QStringLiteral("writing-*")}).size() == 2, "A finished save leaves no note.");
+}
+
+// The bookmarks are read from the file itself, not from a second copy in the temporary folder.
+void checkNoSecondCopy() {
+#ifdef Q_OS_WIN
+    const char* names[] = {"TMP", "TEMP"};
+#else
+    const char* names[] = {"TMPDIR"};
+#endif
+    std::vector<QByteArray> before;
+    for (const auto* name : names) {
+        before.push_back(qgetenv(name));
+        qputenv(name, "no such folder/at all");
+    }
+    QPdfDocument document;
+    document.load(fixture("A003_outlines_links.pdf"));
+    QFile file{fixture("A003_outlines_links.pdf")};
+    require(file.open(QIODevice::ReadOnly), "read");
+    const QByteArray bytes = file.readAll();
+    const auto direct = atlas::app::readOutline(document, bytes, {}, nullptr, file.fileName());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        if (before[i].isEmpty()) qunsetenv(names[i]);
+        else qputenv(names[i], before[i]);
+    }
+    require(titles(direct) == titles(atlas::app::readOutline(document, bytes)) && direct.size() > 1, "The same bookmarks.");
+    require(titles(atlas::app::readOutline(document, bytes, {}, nullptr, fixture("A001_simple_text.pdf"))) == titles(direct), "A file that changed is not believed.");
+}
+
+#ifdef Q_OS_WIN
+// A program that is just reading the book does not make the save fail.
+void checkBusyFile() {
+    QTemporaryDir dir;
+    const auto write = [&](const QString& name, const char* words) {
+        QFile file{dir.filePath(name)};
+        require(file.open(QIODevice::WriteOnly) && file.write(words) > 0, "A file.");
+        return file.fileName();
+    };
+    const QString target = write(QStringLiteral("book.pdf"), "old");
+    const QString next = write(QStringLiteral("next.tmp"), "new");
+    const HANDLE reader = CreateFileW(QDir::toNativeSeparators(target).toStdWString().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                      OPEN_EXISTING, 0, nullptr);
+    require(reader != INVALID_HANDLE_VALUE, "Another reader.");
+    std::thread ends{[reader] {
+        Sleep(3000); // a slow virus scanner
+        CloseHandle(reader);
+    }};
+    const bool replaced = atlas::app::replaceFile(target, next);
+    ends.join();
+    QFile now{target};
+    require(replaced && now.open(QIODevice::ReadOnly) && now.readAll() == "new" && QDir{dir.path()}.entryList(QDir::Files).size() == 1,
+            "Replaced when the other program let go.");
+}
+#endif
+
+// Colour, bold, italic, a web address and a zoom reach the PDF and come back from it.
+void checkLookAndTarget() {
+    Book book{"A003_outlines_links.pdf"};
+    atlas::bookmarks::LookChange look;
+    look.color = 0xC00000;
+    look.bold = true;
+    book.run(book.editor->setLook({book.id("0"), book.id("1")}, look));
+    atlas::bookmarks::LookChange italic;
+    italic.italic = true;
+    book.run(book.editor->setLook({book.id("1")}, italic));
+    book.run(book.editor->create(std::nullopt, 0, "Site", atlas::bookmarks::encodeUri("https://example.org/a?b=c")));
+    LocationEnvelope wide;
+    wide.pdf.pageIndex = 1;
+    wide.pdf.kind = DestinationKind::fitH;
+    wide.pdf.top = 0.25;
+    book.run(book.editor->create(std::nullopt, 1, "Wide", encodeLocation(wide)));
+    const auto saved = book.save();
+    require(saved.ok && saved.pdfChanged, "Looks and targets are saved: " + saved.reason.toStdString());
+    const auto entries = qtOutline(book.pdf);
+    const auto entry = [&](const char* key) {
+        for (const auto& item : entries) if (item.toMap().value(QStringLiteral("key")).toString() == QLatin1String(key)) return item.toMap();
+        throw std::runtime_error("no entry");
+    };
+    require(entry("2").value(QStringLiteral("color")).toUInt() == 0xC00000 && entry("2").value(QStringLiteral("bold")).toBool() &&
+                !entry("2").value(QStringLiteral("italic")).toBool() && entry("3").value(QStringLiteral("italic")).toBool() &&
+                entry("3").value(QStringLiteral("bold")).toBool(),
+            "The PDF has the looks.");
+    require(entry("0").value(QStringLiteral("action")).toMap().value(QStringLiteral("target")).toString() == QStringLiteral("https://example.org/a?b=c"),
+            "The PDF has the address.");
+    book.open();
+    require(book.lastAdoption == BaseAdoption::unchanged, "Reopening finds nothing new.");
+    atlas::bookmarks::LookChange plain;
+    plain.color = 0;
+    plain.bold = false;
+    book.run(book.editor->setLook({book.id("2")}, plain));
+    require(book.save().ok, "A look can be taken away again.");
+    const auto after = qtOutline(book.pdf);
+    for (const auto& item : after) {
+        const auto map = item.toMap();
+        if (map.value(QStringLiteral("key")).toString() == QStringLiteral("2"))
+            require(!map.contains(QStringLiteral("color")) && !map.value(QStringLiteral("bold")).toBool(), "It is plain in the PDF.");
+    }
+}
+
+// A book deep in folders, its path longer than the 260 characters old programs take.
+void checkLongPath() {
+#ifdef Q_OS_WIN
+    QTemporaryDir root;
+    QString deep = root.path();
+    while (deep.size() < 300) deep += QStringLiteral("/a folder with a long name, as in an archive");
+    require(QDir{}.mkpath(deep), "deep folder");
+    std::error_code error;
+    if (!std::filesystem::exists(fsPath(deep), error)) {
+        std::cout << "Long paths are switched off in this Windows; the long-path save is not checked.\n";
+        return;
+    }
+    const QString usual = std::exchange(g_bookRoot, deep);
+    {
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto saved = book.save();
+        require(saved.ok && saved.pdfChanged, "A long path is saved in place: " + saved.reason.toStdString());
+        book.open();
+        require(book.lastAdoption == BaseAdoption::unchanged, "And read back.");
+    }
+    g_bookRoot = usual;
+#endif
+}
+
+// As deep as Atlas allows, and back.
+void checkDeepTree() {
+    Book book{"A003_outlines_links.pdf"};
+    std::optional<std::string> parent;
+    for (std::size_t level = 0; level < atlas::bookmarks::OverlayLimits::maxDepth; ++level) {
+        const auto made = book.editor->create(parent, 0, "Level " + std::to_string(level), at(0, 0.1));
+        book.run(made);
+        parent = made.nodeId;
+    }
+    require(!book.editor->create(parent, 0, "Too deep", at(0, 0.1)).ok, "No deeper than can be saved.");
+    const auto saved = book.save();
+    require(saved.ok, "The deepest tree is saved: " + saved.reason.toStdString());
+    book.open();
+    require(book.lastAdoption == BaseAdoption::unchanged, "And read back whole.");
+}
+
 void checkProcessRecovery() {
     for (const QString& phase : {QStringLiteral("journalPrepared"), QStringLiteral("afterReplace"),
                                  QStringLiteral("commitSave:beforeCommit"), QStringLiteral("afterOverlayCommit"),
@@ -273,7 +465,40 @@ void checkFailures() {
                 "A database transaction exception restores the PDF.");
         require(book.store->load("doc").revision == revision, "Failed database transaction rolls back.");
     }
-    for (const char* failing : {"reindex", "commitOverlay"}) {
+    {
+        // Bookmarks edited while the save was being written: the PDF is not touched.
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto original = sha(book.pdf);
+        const auto outcome = book.save({}, [&](std::string_view step) {
+            if (step == "backup") book.run(book.editor->create(std::nullopt, 0, "written meanwhile", at(0, 0.1)));
+            return true;
+        });
+        require(!outcome.ok && outcome.reason == QStringLiteral("overlayChanged") && !outcome.pdfChanged &&
+                    sha(book.pdf) == original,
+                "A newer edit stops the save before the PDF is replaced.");
+    }
+    {
+        // The checked copy disappears before its fingerprint is taken.
+        Book book{"A003_outlines_links.pdf"};
+        editA003(book);
+        const auto original = sha(book.pdf);
+        const QFileInfo pdf{book.pdf};
+        int removed = 0;
+        bool replaced = false;
+        const auto outcome = book.save({}, [&](std::string_view step) {
+            if (step == "beforeReplace") {
+                for (const auto& file : pdf.dir().entryInfoList({QStringLiteral(".*.atlas-save-*.tmp")}, QDir::Files | QDir::Hidden))
+                    removed += QFile::remove(file.absoluteFilePath()) ? 1 : 0;
+            }
+            if (step == "replace") replaced = true;
+            return true;
+        });
+        require(removed > 0 && !replaced && !outcome.ok && outcome.reason == QStringLiteral("validation") && !outcome.pdfChanged
+                    && sha(book.pdf) == original,
+                "Without a fingerprint nothing is replaced.");
+    }
+    for (const char* failing : {"replacementHash", "reindex", "commitOverlay"}) {
         Book book{"A003_outlines_links.pdf"};
         editA003(book);
         const auto original = sha(book.pdf);
@@ -614,11 +839,15 @@ void checkRotatedNavigation() {
     worker.open(source.readAll(), {}, 1);
     worker.links(0);
     require(links.size() == 2, "Both A012 links available");
+    // Pages of 200 by 300 points; the third is the turned one.
+    const auto pointOf = [](const QVariantMap& link, int angle) {
+        const bool turned = link.value("page").toInt() == 2 && angle % 180 != 0;
+        return QPointF{link.value("fx").toDouble() * (turned ? 300 : 200), link.value("fy").toDouble() * (turned ? 200 : 300)};
+    };
     for (const auto& value : links) {
         const auto link = value.toMap();
-        const auto point = link.value("location").toPointF();
         const auto expected = link.value("page").toInt() == 1 ? QPointF{40, 50} : QPointF{250, 40};
-        require((point - expected).manhattanLength() < 1.0, "Link destination includes inherent page rotation");
+        require((pointOf(link, 90) - expected).manhattanLength() < 1.0, "Link destination includes inherent page rotation");
     }
     QTemporaryDir variants;
     for (const int angle : {0, 180, 270}) {
@@ -637,7 +866,7 @@ void checkRotatedNavigation() {
             const auto link = value.toMap();
             if (link.value("page").toInt() != 2) continue;
             const auto expected = angle == 0 ? QPointF{40, 50} : angle == 180 ? QPointF{160, 250} : QPointF{50, 160};
-            require((link.value("location").toPointF() - expected).manhattanLength() < 1.0,
+            require((pointOf(link, angle) - expected).manhattanLength() < 1.0,
                     "Destination normalized for every quarter-turn");
             found = true;
         }
@@ -952,6 +1181,50 @@ void checkCopyAudit() {
     }
 }
 
+// The backup of an interrupted save is gone: keeping the current PDF still ends the hold.
+void checkKeepWithoutBackup() {
+    Book book{"A003_outlines_links.pdf"};
+    editA003(book);
+    const auto outcome = book.save({}, [](std::string_view step) { return step != "afterReplace" && step != "restore"; });
+    require(outcome.reason == QStringLiteral("recoveryRequired") && QFile::remove(outcome.backupPath), "An interrupted save.");
+    const auto current = sha(book.pdf);
+    const auto backups = fsPath(book.dir.filePath(QStringLiteral("backups")));
+    using atlas::app::RecoveryChoice;
+    require(atlas::app::resolveSaveRecovery(*book.store, book.pdf, "doc", backups, RecoveryChoice::restoreOriginal)
+                == QStringLiteral("backupMissing"), "There is nothing to put back.");
+    require(atlas::app::resolveSaveRecovery(*book.store, book.pdf, "doc", backups, RecoveryChoice::keepCurrent)
+                == QStringLiteral("kept") && sha(book.pdf) == current, "The current PDF is kept, unchanged.");
+    require(atlas::app::recoverOutlineSave(*book.store, book.pdf, "doc", backups) == atlas::app::SaveRecovery::none,
+            "Saving works again.");
+}
+
+// An unchanged bookmark whose link lives in another object: a changed address is noticed.
+void checkActionBehindReference() {
+    const auto document = [](const char* address) {
+        return QByteArray{R"({"version":2,"pages":[{"object":"3 0 R"}],"outlines":[{"object":"5 0 R","title":"Site","dest":null,"kids":[]}],
+            "qpdf":[{"jsonversion":2,"maxobjectid":6},{"trailer":{"value":{"/Root":"1 0 R"}},
+            "obj:1 0 R":{"value":{"/Type":"/Catalog","/Pages":"2 0 R","/Outlines":"4 0 R"}},
+            "obj:2 0 R":{"value":{"/Type":"/Pages","/Kids":["3 0 R"],"/Count":1}},
+            "obj:3 0 R":{"value":{"/Type":"/Page","/Parent":"2 0 R","/MediaBox":[0,0,600,800]}},
+            "obj:4 0 R":{"value":{"/First":"5 0 R","/Last":"5 0 R","/Count":1}},
+            "obj:5 0 R":{"value":{"/Title":"u:Site","/Parent":"4 0 R","/A":"6 0 R"}},
+            "obj:6 0 R":{"value":{"/S":"/URI","/URI":"u:)"} + address + R"("}}}]})";
+    };
+    using atlas::app::QpdfOutlineWriter;
+    const auto before = QpdfOutlineWriter::parse(document("https://a.example"));
+    require(before.ok && before.items.size() == 1, "The outline is read: " + before.error.toStdString());
+    atlas::bookmarks::SavePlan plan;
+    atlas::bookmarks::PlannedItem item;
+    item.title = before.items.front().title.toStdString();
+    item.baseKey = before.items.front().key.toStdString();
+    item.parent = -1;
+    plan.items.push_back(item);
+    require(QpdfOutlineWriter::verify(before, QpdfOutlineWriter::parse(document("https://a.example")), plan).isEmpty(),
+            "The same link passes.");
+    require(QpdfOutlineWriter::verify(before, QpdfOutlineWriter::parse(document("https://b.example")), plan)
+                == QStringLiteral("outlineDiffers"), "Another address does not.");
+}
+
 // The app's path: BookmarkModel → BookmarkService worker → safe save → reload.
 void checkThroughModel() {
     Book book{"A003_outlines_links.pdf"};
@@ -969,7 +1242,10 @@ void checkThroughModel() {
     require(waitFor([&] { return model.status() == QStringLiteral("editable"); }), "The model opens the book.");
     model.addBookmark(-1, false, QStringLiteral("من النموذج"), {{QStringLiteral("page"), 2}, {QStringLiteral("fx"), 0.1},
                                                                  {QStringLiteral("fy"), 0.4}});
-    require(model.unsavedCount() == 1, "One bookmark waits to be saved.");
+    model.addBookmark(-1, false, QStringLiteral("and another"), {{QStringLiteral("page"), 2}, {QStringLiteral("fx"), 0.1},
+                                                                 {QStringLiteral("fy"), 0.5}});
+    model.rename(model.rowCount() - 1, QStringLiteral("renamed at once"));
+    require(model.unsavedCount() == 2, "Two bookmarks wait to be saved.");
     bool finished = false;
     bool saved = false;
     QObject::connect(&model, &atlas::app::BookmarkModel::saveFinished,
@@ -978,7 +1254,8 @@ void checkThroughModel() {
     require(model.saving() && !model.editable(), "Editing pauses while saving.");
     require(waitFor([&] { return finished; }) && saved, "The model saves into the PDF.");
     require(!model.saving() && model.editable() && model.unsavedCount() == 0, "Everything is Embedded afterwards.");
-    require(titles(qtOutline(book.pdf)).last() == QStringLiteral("2 من النموذج"), "The PDF holds the new bookmark.");
+    require(titles(qtOutline(book.pdf)).last() == QStringLiteral("3 renamed at once"),
+            "The PDF holds edits made right before the save.");
 }
 
 } // namespace
@@ -1016,9 +1293,20 @@ int main(int argc, char** argv) {
     try {
         checkRotatedNavigation();
         checkSave();
+        checkLeftovers();
+        checkUnfinished();
+        checkNoSecondCopy();
+#ifdef Q_OS_WIN
+        checkBusyFile();
+#endif
+        checkLookAndTarget();
+        checkLongPath();
+        checkDeepTree();
         checkProcessRecovery();
         checkHidden();
         checkFailures();
+        checkKeepWithoutBackup();
+        checkActionBehindReference();
         checkProtected();
         checkCopy();
         checkCopyAudit();

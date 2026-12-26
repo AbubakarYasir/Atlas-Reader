@@ -56,7 +56,7 @@ jobs:
           $url = 'https://github.com/qpdf/qpdf/releases/download/v12.4.1/qpdf-12.4.1-msvc64.zip'
           $archive = Join-Path $env:RUNNER_TEMP $env:QPDF_ASSET
           $root = Join-Path $env:RUNNER_TEMP 'qpdf-12.4.1-msvc64'
-          Invoke-WebRequest -Uri $url -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $url -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $env:QPDF_ASSET_SHA256) {
             throw "qpdf archive SHA-256 mismatch: $actual != $env:QPDF_ASSET_SHA256"
@@ -86,7 +86,7 @@ jobs:
           )
           foreach ($file in $files) {
             $path = Join-Path $compliance $file.Name
-            Invoke-WebRequest -Uri $file.Url -OutFile $path
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $file.Url -OutFile $path
             $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($actual -ne $file.Sha) { throw "$($file.Name) SHA-256 mismatch: $actual != $($file.Sha)" }
           }
@@ -125,7 +125,7 @@ jobs:
           New-Item -ItemType Directory -Force $pdfNotices | Out-Null
           $indexUrl = 'https://doc.qt.io/qt-6.10/qtpdf-licensing.html'
           $index = Join-Path $pdfNotices 'qtpdf-licensing.html'
-          Invoke-WebRequest -Uri $indexUrl -OutFile $index
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $indexUrl -OutFile $index
           $indexSha = (Get-FileHash $index -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($indexSha -ne '4091ec60b97a7112b05ee059f92120a62af8ba8bf6635ecf17e6727149aa358e') {
             throw "Qt PDF licensing index SHA-256 mismatch: $indexSha"
@@ -137,7 +137,7 @@ jobs:
           $manifest = @()
           foreach ($page in $pages) {
             $target = Join-Path $pdfNotices $page
-            Invoke-WebRequest -Uri "https://doc.qt.io/qt-6.10/$page" -OutFile $target
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri "https://doc.qt.io/qt-6.10/$page" -OutFile $target
             $manifest += [ordered]@{
               file = $page
               source = "https://doc.qt.io/qt-6.10/$page"
@@ -160,6 +160,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A009 generation failed' }
           python tests/fixtures/pdf/source/generate_a010_certification_structure.py
           if ($LASTEXITCODE -ne 0) { throw 'A010 generation failed' }
+          python tests/fixtures/pdf/source/generate_a011_visual_geometry.py
+          if ($LASTEXITCODE -ne 0) { throw 'A011 generation failed' }
+          python tests/fixtures/pdf/source/generate_a013_image_only.py
+          if ($LASTEXITCODE -ne 0) { throw 'A013 generation failed' }
           python tests/fixtures/pdf/validate_n2_fixtures.py --output artifacts/n2-production-route/fixture-validation.json
           if ($LASTEXITCODE -ne 0) { throw 'Independent fixture validation failed' }
 

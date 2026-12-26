@@ -1,8 +1,8 @@
-# ADR-0008 — Bookmark Overlay Storage and Location Envelope
+# ADR-0008: Bookmark Overlay Storage and Location Envelope
 
-- **Status:** Proposed (implemented in N5.2; becomes Accepted with `N5 PASS`)
+- **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-03
-- **Checkpoint:** N5 — Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.2
+- **Checkpoint:** N5: Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.2
 
 ## Context
 
@@ -49,6 +49,8 @@ and `.atlas-bookmarks.json` (N5.5), so it constrains the future.
    The major version and scheme come first; values are percent-encoded UTF-8;
    unknown keys are kept and written back in order; a newer major version or an
    unknown scheme is reported as unsupported and the text is kept unchanged.
+   Since N6 a web or mail address has its own scheme, `scheme=uri;uri=https://…`,
+   with no page.
    PDF coordinates are fractions of the page as displayed at view rotation 0
    (after its own /Rotate and crop box), origin top-left. Numbers use the
    shortest exact round-trip form, independent of locale.

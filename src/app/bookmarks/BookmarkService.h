@@ -30,9 +30,11 @@ struct BookmarkOpenResult final {
         notInLibrary,       // no library document at this path: read-only outline
         ambiguous,          // more than one library document at this path: read-only
         outlineUnsupported, // the PDF's outline breaks overlay limits: read-only
+        partMissing,        // Atlas's own qpdf is gone, so no PDF's outline can be read
         storageError,       // the profile could not be read: read-only
         recoveryRequired,   // unresolved interrupted save; preserve local research
         recoveredReopen,    // original restored; reader must reload its PDF
+        differentBook,      // another book seems to be in this one's place: the reader decides
     };
     Status status{Status::storageError};
     std::string documentId;
@@ -73,10 +75,11 @@ public:
     // Each callback runs on this object's thread, and only while `receiver` exists.
     // A PDF whose outline changed outside Atlas is reconciled here: Atlas
     // follows the PDF where the reader did nothing and marks conflicts. If
-    // that would drop most of the PDF's bookmarks, it waits for
-    // `followPdf` (the reader's go-ahead).
-    void open(const QString& path, const QVariantList& outline, QObject* receiver,
-              std::function<void(BookmarkOpenResult)> done, bool followPdf = false);
+    // that would drop most of the PDF's bookmarks, or if the file looks like
+    // another book, it waits for the reader's answer.
+    enum class OpenChoice { ask, followPdf, anotherBook };
+    void open(const QString& path, const QVariantList& outline, int pageCount, QObject* receiver,
+              std::function<void(BookmarkOpenResult)> done, OpenChoice choice = OpenChoice::ask);
     void write(const std::string& documentId, std::int64_t expectedRevision, bookmarks::OverlayChangeSet change,
                QObject* receiver, std::function<void(BookmarkWriteResult)> done);
     void reload(const std::string& documentId, QObject* receiver,
@@ -95,6 +98,7 @@ public:
     // <profile>/backups/<document>: where recovery backups are kept.
     [[nodiscard]] QString backupFolder(const std::string& documentId) const;
 
+    [[nodiscard]] QString passwordFor(const QString& path) const { return passwordSource_ ? passwordSource_(path) : QString{}; }
     void setPasswordSource(std::function<QString(const QString& path)> source) { passwordSource_ = std::move(source); }
 
     // Blocks until every queued request has finished (tests and shutdown).

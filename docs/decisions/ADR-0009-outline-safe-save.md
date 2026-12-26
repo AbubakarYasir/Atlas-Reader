@@ -1,8 +1,8 @@
-# ADR-0009 — Writing Bookmarks into the PDF (Outline Safe Save)
+# ADR-0009: Writing Bookmarks into the PDF (Outline Safe Save)
 
 - **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-03
-- **Checkpoint:** N5 — Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.4
+- **Checkpoint:** N5: Bookmarks + document safety (`2.0.0-beta.3`), sub-stage N5.4
 
 ## Context
 
@@ -104,7 +104,8 @@ Resolution archives are outside normal retention; failure archives are retained 
 Retention runs only after a conclusive successful save. Pending backups cannot be
 pruned by later saves. Process-termination tests cover prepared, replaced,
 pre-database-commit and post-database-commit boundaries. These tests do not prove
-physical power-loss durability of a disk/controller. Hash checks narrow external
+physical power-loss durability of a disk/controller. The new file and the backup are
+flushed to the drive before the replacement (2026-12-22); a drive may still hold back. Hash checks narrow external
 writer races; they are not an operating-system compare-and-swap guarantee against
 an uncooperative writer changing bytes at the exact replacement instant.
 
@@ -148,11 +149,16 @@ an uncooperative writer changing bytes at the exact replacement instant.
 
 Before constructing Qt's eager bookmark model, inspect raw outline links through
 the already bundled qpdf process boundary, with a 15-second process timeout,
-128 MiB JSON ceiling, 100,000-node and 32-level tree bounds. Repeated references
+128 MiB JSON ceiling, 100,000-node and 32-level tree bounds. (Changed
+2026-12-22: 60 seconds, and the ceiling counts only the page and bookmark objects
+kept while the list is read. The list of a tagged 6 MB book is 157 MB, and that
+book lost its bookmarks to the old ceiling.) Repeated references
 and malformed links fail closed: pages remain readable and bookmarks stay
 unsupported/read-only. No partial tree is adopted as a new authoritative base.
-The worker uses a temporary copy of the exact encrypted/source bytes, removes it
-on return, and supplies the session password through standard input only.
+qpdf reads the book's own file, so no second copy of a book is written. Only when
+the file changed after it was opened does the worker give qpdf a temporary copy of
+the bytes it has, and removes it on return. The session password goes through
+standard input only.
 
 Explicit Keep current recovery validates the journal identity/path and backup
 hash, checks the current PDF, preserves both versions and a receipt in a resolved

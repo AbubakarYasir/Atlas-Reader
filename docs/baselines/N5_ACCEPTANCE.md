@@ -1,6 +1,6 @@
 # N5 Bookmarks and Document Safety Acceptance
 
-**Checkpoint:** N5 — Bookmarks + document safety
+**Checkpoint:** N5: Bookmarks + document safety
 
 **Version:** `2.0.0-beta.3`
 

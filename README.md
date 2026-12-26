@@ -7,9 +7,9 @@
 
 Atlas Reader is a PDF reader and book library for Windows. It is made for people who read many long books. The whole app is in English, Arabic (العربية) and Urdu (اردو).
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
-**[Download the current beta](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1)** · [Getting started](docs/GETTING_STARTED.md) · [What's new](CHANGELOG.md) · [What comes next](#where-it-stands)
+**[Download the current beta](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4)** · [Getting started](docs/GETTING_STARTED.md) · [What's new](CHANGELOG.md) · [What comes next](#where-it-stands)
 
 ![A book open in Atlas Reader, with its bookmarks beside the page](docs/images/bookmarks.png)
 
@@ -58,7 +58,7 @@ The pictures show the version being built now, with sample books made for them.
 
 ## Install
 
-1. Open the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) and get the file that ends in `setup-x64.exe`.
+1. Open the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4) and get the file that ends in `setup-x64.exe`.
 2. Run it. Windows may say "Windows protected your PC", because the setup is not signed yet. Choose **More info**, then **Run anyway**.
 3. Press **Add Folder** and choose the folder where your books are.
 
@@ -72,8 +72,8 @@ It is a beta, so keep a copy of PDFs that matter to you. The [getting started gu
 | Library (N3) | Folders, search, Favorites, recent books | Released in [beta 1](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.1) |
 | Reader (N4) | Reading, find and search, page thumbnails, links | Released in [beta 2](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.2) |
 | Bookmarks (N5) | Editing bookmarks, safe saving, the installer | Released in [beta 3](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3) and [3.1](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1) |
-| **Pen and comments (N6)** | Highlights, notes, shapes, pen | **Being tested now** |
-| Everyday tools (N7) | Printing, covers, sorting, collections, tags | Planned |
+| Pen and comments (N6) | Highlights, notes, shapes, pen | Released in [beta 4](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4) |
+| **Everyday tools (N7)** | Printing, covers, sorting, collections, tags | **Next** |
 | Backup (N8) | Back up, restore, move from the old app | Planned |
 | Finish (N9 to N11) | Language, accessibility and speed checks, then 2.0 | Planned |
 

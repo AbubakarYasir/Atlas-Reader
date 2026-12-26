@@ -1,12 +1,20 @@
 #include "app/reader/ReaderController.h"
 
+#include "app/annotations/CommentImport.h"
 #include "app/index/LibraryMetadataPolicy.h"
+#include "app/platform/FreeMemory.h"
+#include "app/reader/PdfLinks.h"
+#include "app/storage/ReplaceFile.h"
+#include "core/reader/ViewportLayout.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QProcess>
 #include <QFileInfo>
 #include <QPdfDocument>
@@ -16,10 +24,17 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <map>
+#include <ranges>
 #include <utility>
 
 namespace atlas::app {
 namespace {
+
+[[nodiscard]] bool isCommentList(const QString& name) {
+    return std::ranges::any_of(std::initializer_list<const char*>{".fdf", ".xfdf", ".atlas-comments.json"},
+                               [&name](const char* ending) { return name.endsWith(QLatin1String(ending), Qt::CaseInsensitive); });
+}
 
 [[nodiscard]] std::string toUtf8(const QString& value) {
     const auto bytes = value.toUtf8();
@@ -45,8 +60,19 @@ namespace {
     using atlas::reader::OpenResult;
     using atlas::reader::OpenState;
     const QFileInfo fileInfo{sourcePath};
+    bool notPdf = false;
+    // The PC may have stopped while a save was putting the new file in place.
+    if (!fileInfo.exists()) returnSetAsideFile(sourcePath);
     if (!fileInfo.exists() || !fileInfo.isFile()) {
         return {OpenState::missing, {}, 0, "The file is no longer available."};
+    }
+    {
+        QFile file{sourcePath};
+        if (!file.open(QIODevice::ReadOnly)) return {OpenState::noAccess, {}, 0, toUtf8(file.errorString())};
+        if (file.size() == 0) return {OpenState::malformed, {}, 0, "empty-file"};
+        if (file.size() > kLargestPdf) return {OpenState::failed, {}, 0, "too-large"};
+        if (!memoryFor(file.size())) return {OpenState::failed, {}, 0, "no-memory"};
+        if (!file.read(1024).contains("%PDF-")) notPdf = true;
     }
 
     QPdfDocument document;
@@ -66,7 +92,7 @@ namespace {
     case QPdfDocument::Error::UnsupportedSecurityScheme:
         return {OpenState::unsupportedSecurity, {}, 0, "This PDF uses unsupported security."};
     case QPdfDocument::Error::InvalidFileFormat:
-        return {OpenState::malformed, {}, 0, "This file is not a readable PDF."};
+        return {OpenState::malformed, {}, 0, notPdf ? "not-pdf" : "damaged-pdf"};
     case QPdfDocument::Error::DataNotYetAvailable:
     case QPdfDocument::Error::Unknown:
         return {OpenState::failed, {}, 0, "Atlas could not open this PDF."};
@@ -78,10 +104,16 @@ namespace {
 
 ReaderController::ReaderController(std::filesystem::path profileDirectory, QObject* parent)
     : QAbstractListModel{parent}, profileDirectory_{std::move(profileDirectory)} {
+    connect(this, &ReaderController::activeIndexChanged, this, [this] {
+        if (!walk_.empty()) return;
+        std::erase(used_, frontTab());
+        used_.insert(used_.begin(), frontTab());
+    });
     restoreSessions();
 }
 
 ReaderController::~ReaderController() {
+    endsWell();
     for (auto& [id, pending] : pending_) {
         Q_UNUSED(id);
         QObject::disconnect(pending->watcher.get(), nullptr, this, nullptr);
@@ -114,7 +146,8 @@ QVariant ReaderController::data(const QModelIndex& index, int role) const {
     case SessionIdRole: return QVariant::fromValue<qulonglong>(session.id);
     case TitleRole: return pathToQString(session.source.stem());
     case SourceRole: return pathToQString(session.source);
-    case StatusRole: return QString::fromLatin1(atlas::reader::openStateName(session.state));
+    case StatusRole: return asleep_.contains(session.id) ? QStringLiteral("asleep")
+                                                          : QString::fromLatin1(atlas::reader::openStateName(session.state));
     case PageCountRole: return session.pageCount;
     case DetailRole: return fromUtf8(session.detail);
     case DocumentTitleRole: return fromUtf8(session.title);
@@ -122,6 +155,7 @@ QVariant ReaderController::data(const QModelIndex& index, int role) const {
         const auto it = capabilities_.find(session.id);
         return it == capabilities_.end() ? QVariantMap{{QStringLiteral("checked"), false}} : it->second.map;
     }
+    case UnsavedRole: return unsaved_.contains(session.id);
     default: return {};
     }
 }
@@ -129,7 +163,7 @@ QVariant ReaderController::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> ReaderController::roleNames() const {
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {SourceRole, "sourcePath"},
         {StatusRole, "status"}, {PageCountRole, "pageCount"}, {DetailRole, "detail"},
-        {DocumentTitleRole, "documentTitle"}, {CapabilityRole, "capability"}};
+        {DocumentTitleRole, "documentTitle"}, {CapabilityRole, "capability"}, {UnsavedRole, "unsaved"}};
 }
 
 int ReaderController::activeIndex() const { return libraryVisible_ ? -1 : model_.activeIndex(); }
@@ -140,6 +174,7 @@ void ReaderController::setActiveIndex(int index) {
     libraryVisible_ = false;
     const bool activated = model_.activate(model_.sessions().at(static_cast<std::size_t>(index)).id);
     Q_ASSERT(activated);
+    wake();
     if (previous != activeIndex()) emit activeIndexChanged();
     saveSessions();
 }
@@ -158,6 +193,146 @@ void ReaderController::openLocalPath(const QString& path) {
     openLocalFile(QUrl::fromLocalFile(path));
 }
 
+QVariantMap ReaderController::checkedLink(const QVariantMap& action, const QString& bookPath) const { return checkedAction(action, bookPath); }
+
+void ReaderController::openLocalPathAt(const QString& path, int page) {
+    openLocalPath(path);
+    if (page >= 0) askFor({{QStringLiteral("page"), page}});
+}
+
+void ReaderController::askFor(QVariantMap start) {
+    const int at = activeIndex();
+    if (at < 0) return;
+    const auto id = model_.sessions().at(static_cast<std::size_t>(at)).id;
+    starts_[id] = std::move(start);
+    emit startPageAsked(id);
+}
+
+QString ReaderController::requestFor(const QString& argument, const QString& page, const QString& words) {
+    QString path = argument;
+    QUrlQuery place;
+    if (!QFileInfo::exists(argument)) { // a name may hold a #, so the file itself comes first
+        const QUrl address{argument};
+        const qsizetype mark = argument.lastIndexOf(QStringLiteral(".pdf#"), -1, Qt::CaseInsensitive);
+        if (address.isLocalFile()) {
+            path = address.toLocalFile();
+            place.setQuery(address.fragment(QUrl::FullyEncoded));
+        } else if (mark > 0) {
+            path = argument.left(mark + 4);
+            place.setQuery(argument.mid(mark + 5));
+        }
+    }
+    if (!page.isEmpty()) { place.removeAllQueryItems(QStringLiteral("page")); place.addQueryItem(QStringLiteral("page"), QString::fromLatin1(QUrl::toPercentEncoding(page))); }
+    if (!words.isEmpty()) { place.removeAllQueryItems(QStringLiteral("search")); place.addQueryItem(QStringLiteral("search"), QString::fromLatin1(QUrl::toPercentEncoding(words))); }
+    path = QFileInfo{path}.absoluteFilePath();
+    if (place.isEmpty()) return path;
+    QUrl request = QUrl::fromLocalFile(path);
+    request.setFragment(place.query(QUrl::FullyEncoded), QUrl::StrictMode);
+    return QString::fromLatin1(request.toEncoded());
+}
+
+void ReaderController::openFiles(const QList<QUrl>& files) {
+    QStringList comments;
+    for (const QUrl& file : files) {
+        if (isCommentList(file.toLocalFile())) comments << file.toLocalFile();
+        else openLocalFile(file);
+    }
+    openWithBooks(comments);
+}
+
+// Only the name is taken from the file: the book is the one in front, or lies beside it.
+void ReaderController::openWithBooks(const QStringList& files) {
+    if (files.isEmpty()) return;
+    struct Found {
+        QString file;
+        QString book;  // its path
+        QString named;
+    };
+    QtConcurrent::run([files] {
+        constexpr qint64 largest = 256LL * 1024 * 1024;
+        std::vector<Found> all;
+        for (const QString& path : files) {
+            Found found{path, {}, {}};
+            QFile content{path};
+            if (content.size() <= largest && content.open(QIODevice::ReadOnly)) found.named = bookOfComments(content.readAll());
+            const QDir folder = QFileInfo{path}.dir();
+            for (const QString& name : {found.named, QUrl::fromPercentEncoding(found.named.toUtf8())}) {
+                if (found.book.isEmpty() && name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) && QFileInfo{folder.filePath(name)}.isFile()) found.book = folder.filePath(name);
+            }
+            all.push_back(std::move(found));
+        }
+        return all;
+    }).then(this, [this](const std::vector<Found>& all) {
+        std::map<QString, QStringList> byBook;
+        const int at = activeIndex();
+        const QString front = at < 0 ? QString{} : pathToQString(model_.sessions().at(static_cast<std::size_t>(at)).source);
+        for (const Found& found : all) {
+            const bool isFront = !found.named.isEmpty() && QFileInfo{front}.fileName().compare(found.named, Qt::CaseInsensitive) == 0;
+            const QString book = isFront ? front : found.book;
+            if (book.isEmpty()) emit commentsWithoutBook(found.named);
+            else byBook[book] << found.file;
+        }
+        for (const auto& [book, comments] : byBook) {
+            openLocalPath(book);
+            askFor({{QStringLiteral("comments"), comments}});
+        }
+    });
+}
+
+void ReaderController::openRequest(const QString& request) {
+    if (isCommentList(request)) return openWithBooks({request});
+    if (!request.startsWith(QStringLiteral("file:"))) {
+        openLocalPath(request);
+        return;
+    }
+    const QUrl address = QUrl::fromEncoded(request.toLatin1());
+    if (!address.isLocalFile()) return;
+    openLocalFile(address);
+    const QUrlQuery place{address.fragment(QUrl::FullyEncoded)};
+    QVariantMap start;
+    const auto take = [&](const QString& item, const QString& as) {
+        // Links write a word list in quotation marks, with + or %20 between the words.
+        QString value = place.queryItemValue(item, QUrl::FullyDecoded);
+        if (item == QStringLiteral("search")) value = value.replace(u'+', u' ').remove(u'"');
+        if (value = value.trimmed(); !value.isEmpty()) start.insert(as, value);
+    };
+    take(QStringLiteral("page"), QStringLiteral("label"));
+    take(QStringLiteral("search"), QStringLiteral("words"));
+    if (!start.isEmpty()) askFor(std::move(start));
+}
+
+void ReaderController::lookForFiles(const QStringList& paths) {
+    QtConcurrent::run([paths] {
+        QStringList gone;
+        for (const QString& path : paths) if (!QFileInfo::exists(path)) gone.append(path);
+        return gone;
+    }).then(this, [this](const QStringList& gone) { emit filesMissing(gone); });
+}
+
+void ReaderController::wake() {
+    const int at = activeIndex();
+    if (restoring_ || at < 0) return;
+    const auto& session = model_.sessions().at(static_cast<std::size_t>(at));
+    if (asleep_.erase(session.id) == 0) return;
+    const auto row = index(at);
+    emit dataChanged(row, row, {StatusRole});
+    launchOpen(session.id, session.revision, pathToQString(session.source));
+}
+
+bool ReaderController::isOpen(const QUrl& file) const {
+    const QString path = QDir::cleanPath(file.toLocalFile());
+    return std::ranges::any_of(model_.sessions(), [&](const auto& session) {
+        return QDir::cleanPath(pathToQString(session.source)).compare(path, Qt::CaseInsensitive) == 0;
+    });
+}
+
+bool ReaderController::wasRestored(quint64 sessionId) const { return restored_.contains(sessionId); }
+
+QVariantMap ReaderController::takeStart(quint64 sessionId) {
+    const auto found = starts_.extract(sessionId);
+    return found.empty() ? QVariantMap{} : found.mapped();
+}
+
 void ReaderController::openLocalFile(const QUrl& file) {
     if (file.isLocalFile()) beginOpen(QDir::cleanPath(file.toLocalFile()));
 }
@@ -167,16 +342,116 @@ void ReaderController::closeAt(int index) {
     const int previousActive = activeIndex();
     const int previousCount = rowCount();
     const auto id = model_.sessions().at(static_cast<std::size_t>(index)).id;
+    if (const auto held = held_.find(id); held != held_.end()) {
+        held->second = true;
+        emit closeWaiting(id);
+        return;
+    }
+    closed_.prepend(pathToQString(model_.sessions().at(static_cast<std::size_t>(index)).source));
+    if (closed_.size() > 10) closed_.removeLast();
     cancelPending(id);
     sessionPasswords_.erase(id);
     capabilities_.erase(id);
-    beginResetModel();
+    starts_.erase(id);
+    asleep_.erase(id);
+    restored_.erase(id);
+    unsaved_.erase(id);
+    beginRemoveRows({}, index, index);
     const bool closed = model_.close(id);
     Q_ASSERT(closed);
-    endResetModel();
+    endRemoveRows();
     if (model_.sessions().empty()) libraryVisible_ = true;
     refreshModel(previousActive, previousCount);
     saveSessions();
+    emit closedChanged();
+}
+
+void ReaderController::setUnsaved(quint64 sessionId, bool unsaved) {
+    const auto& sessions = model_.sessions();
+    const auto at = std::ranges::find(sessions, sessionId, &atlas::reader::Session::id);
+    if (at == sessions.end() || unsaved == unsaved_.contains(sessionId)) return;
+    if (unsaved) unsaved_.insert(sessionId);
+    else unsaved_.erase(sessionId);
+    const auto row = index(static_cast<int>(at - sessions.begin()));
+    emit dataChanged(row, row, {UnsavedRole});
+}
+
+void ReaderController::reopenClosed() {
+    if (!closed_.isEmpty()) openLocalPath(QString{closed_.front()});
+}
+
+void ReaderController::forgetClosed() {
+    if (closed_.isEmpty()) return;
+    closed_.clear();
+    emit closedChanged();
+}
+
+void ReaderController::sortDropped(const QList<QUrl>& files) {
+    struct Sorted {
+        QStringList books, folders, comments, bookmarks;
+        int others{};
+    };
+    QtConcurrent::run([files] {
+        Sorted sorted;
+        for (const QUrl& file : files) {
+            const QString path = file.isLocalFile() ? QDir::cleanPath(file.toLocalFile()) : QString{};
+            const QString name = path.toLower();
+            const QFileInfo info{path};
+            if (path.isEmpty()) ++sorted.others;
+            else if (info.isDir()) sorted.folders.append(path);
+            else if (!info.isFile()) ++sorted.others;
+            else if (isCommentList(name)) sorted.comments.append(path);
+            else if (name.endsWith(QStringLiteral(".atlas-bookmarks.json")) || name.endsWith(QStringLiteral(".xml"))) sorted.bookmarks.append(path);
+            else {
+                // A PDF is one by what it holds, whatever it is called.
+                QFile content{path};
+                const bool pdf = name.endsWith(QStringLiteral(".pdf"))
+                    || (content.open(QIODevice::ReadOnly) && content.read(1024).contains("%PDF-"));
+                if (pdf) sorted.books.append(path);
+                else ++sorted.others;
+            }
+        }
+        return sorted;
+    }).then(this, [this](const Sorted& sorted) {
+        emit droppedSorted(sorted.books, sorted.folders, sorted.comments, sorted.bookmarks, sorted.others);
+    });
+}
+
+void ReaderController::openLinkedPdf(const QString& path, int page) {
+    QtConcurrent::run([path] { return QFileInfo{path}.isFile(); }).then(this, [this, path, page](bool found) {
+        if (found) openLocalPathAt(path, page);
+        else emit linkedPdfMissing(QFileInfo{path}.fileName());
+    });
+}
+
+void ReaderController::askFileSize(const QString& path) {
+    QtConcurrent::run([path] { return static_cast<double>(QFileInfo{path}.size()); }).then(this, [this, path](double bytes) { emit fileSizeKnown(path, bytes); });
+}
+
+void ReaderController::holdOpen(quint64 sessionId) { held_.try_emplace(sessionId, false); }
+
+void ReaderController::announceHeld() {
+    std::vector<std::uint64_t> ids;
+    for (const auto& [id, asked] : held_) ids.push_back(id);
+    for (const auto id : ids) emit closeWaiting(id);
+}
+
+void ReaderController::cancelClose() {
+    for (auto& [id, asked] : held_) asked = false;
+    emit closeCancelled();
+}
+
+void ReaderController::letClose(quint64 sessionId, bool saved) {
+    const auto held = held_.find(sessionId);
+    if (held == held_.end()) return;
+    const bool close = held->second && saved;
+    held_.erase(held);
+    if (close) {
+        const auto& sessions = model_.sessions();
+        const auto at = std::ranges::find(sessions, sessionId, &atlas::reader::Session::id);
+        if (at != sessions.end()) closeAt(static_cast<int>(at - sessions.begin()));
+    }
+    emit released(saved);
 }
 
 void ReaderController::closeOthers(int index) {
@@ -206,7 +481,7 @@ void ReaderController::copyText(const QString& text) const {
 }
 
 bool ReaderController::openExternalLink(const QString& url) const {
-    const QUrl target{url, QUrl::StrictMode};
+    const QUrl target{url}; // as the question before it reads the address: a space becomes %20
     const QString scheme = target.scheme().toLower();
     if (!target.isValid() || (scheme != QStringLiteral("https") && scheme != QStringLiteral("http") &&
                               scheme != QStringLiteral("mailto"))) {
@@ -220,8 +495,16 @@ void ReaderController::showInFolderAt(int index) const {
     showPathInFolder(pathToQString(model_.sessions().at(static_cast<std::size_t>(index)).source));
 }
 
+QVariantList ReaderController::zoomLevels() {
+    return {atlas::reader::kZoomLevels.begin(), atlas::reader::kZoomLevels.end()};
+}
+
 void ReaderController::showPathInFolder(const QString& path) const {
     if (path.isEmpty() || !QFileInfo::exists(path)) return;
+    if (QFileInfo{path}.isDir()) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        return;
+    }
 #ifdef Q_OS_WIN
     // Explorer opens the folder with the file selected; nothing is executed.
     QProcess::startDetached(QStringLiteral("explorer.exe"),
@@ -270,6 +553,7 @@ std::optional<ReaderController::RenderSource> ReaderController::renderSource(qul
         RenderSource source;
         source.path = pathToQString(session.source);
         source.revision = session.revision;
+        source.opening = session.revision - session.saves;
         if (const auto it = sessionPasswords_.find(sessionId); it != sessionPasswords_.end()) {
             source.password = it->second;
         }
@@ -288,19 +572,62 @@ void ReaderController::showLibrary() {
     if (!libraryVisible_) {
         libraryVisible_ = true;
         emit activeIndexChanged();
+        saveSessions();
     }
+}
+
+std::uint64_t ReaderController::frontTab() const {
+    return activeIndex() < 0 ? 0 : model_.sessions().at(static_cast<std::size_t>(activeIndex())).id;
+}
+
+void ReaderController::recentTab(int step) {
+    const auto& sessions = model_.sessions();
+    const auto open = [&](std::uint64_t id) { return id == 0 || std::ranges::contains(sessions, id, &atlas::reader::Session::id); };
+    if (walk_.empty() || !std::ranges::all_of(walk_, open)) {
+        endWalk();
+        std::erase_if(used_, [&](std::uint64_t id) { return !open(id); });
+        // Tabs that were never in front come last, as they stand.
+        for (const auto& session : sessions) if (!std::ranges::contains(used_, session.id)) used_.push_back(session.id);
+        if (!std::ranges::contains(used_, std::uint64_t{0})) used_.push_back(0);
+        walk_ = used_;
+        walked_ = 0;
+        qGuiApp->installEventFilter(this);
+    }
+    const auto count = static_cast<std::ptrdiff_t>(walk_.size());
+    walked_ = static_cast<std::size_t>(((static_cast<std::ptrdiff_t>(walked_) + step) % count + count) % count);
+    const auto id = walk_[walked_];
+    if (id == 0) showLibrary();
+    else setActiveIndex(static_cast<int>(std::ranges::find(sessions, id, &atlas::reader::Session::id) - sessions.begin()));
+}
+
+void ReaderController::endWalk() {
+    if (walk_.empty()) return;
+    qGuiApp->removeEventFilter(this);
+    walk_.clear();
+    std::erase(used_, frontTab());
+    used_.insert(used_.begin(), frontTab());
+}
+
+bool ReaderController::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::ApplicationDeactivate
+        || (event->type() == QEvent::KeyRelease && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control)) endWalk();
+    return QAbstractListModel::eventFilter(watched, event);
 }
 
 void ReaderController::beginOpen(const QString& sourcePath) {
     const QFileInfo fileInfo{sourcePath};
     const int previousActive = activeIndex();
     const int previousCount = rowCount();
-    beginResetModel();
-    const auto result = model_.beginOpen(
-        toPath(sourcePath), toUtf8(normalizedSourceKey(sourcePath)), toUtf8(fileInfo.completeBaseName()));
+    const std::string key = toUtf8(normalizedSourceKey(sourcePath));
+    if (closed_.removeIf([&](const QString& path) { return toUtf8(normalizedSourceKey(path)) == key; }) > 0) emit closedChanged();
+    // The other tabs keep their views, comments and running saves.
+    const bool isNew = std::ranges::find(model_.sessions(), key, &atlas::reader::Session::sourceKey) == model_.sessions().end();
+    if (isNew) beginInsertRows({}, previousCount, previousCount);
+    const auto result = model_.beginOpen(toPath(sourcePath), key, toUtf8(fileInfo.completeBaseName()));
     libraryVisible_ = false;
-    endResetModel();
-    if (result.needsOpen) launchOpen(result.sessionId, result.revision, sourcePath);
+    if (isNew) endInsertRows();
+    if (result.needsOpen && restoring_) asleep_.insert(result.sessionId);
+    else if (result.needsOpen) launchOpen(result.sessionId, result.revision, sourcePath);
     refreshModel(previousActive, previousCount);
     saveSessions();
 }
@@ -384,12 +711,50 @@ void ReaderController::recheckCapabilities(int index) {
     if (session.state == atlas::reader::OpenState::ready) startCapabilityCheck(session.id);
 }
 
+void ReaderController::lookAgain(int index) {
+    if (index < 0 || index >= rowCount()) return;
+    const auto& session = model_.sessions().at(static_cast<std::size_t>(index));
+    const auto known = capabilities_.find(session.id);
+    if (session.state != atlas::reader::OpenState::ready || known == capabilities_.end() || !known->second.baseline.valid()) return;
+    if (std::exchange(looking_, true)) return; // a drive that is off answers late
+    const auto id = session.id;
+    const RevisionStamp baseline = known->second.baseline;
+    QtConcurrent::run([path = pathToQString(session.source)] { return FileFactsProbe::stamp(path); })
+        .then(this, [this, id, baseline](const RevisionStamp& now) {
+            looking_ = false;
+            const auto found = capabilities_.find(id);
+            // A save of Atlas's own has forgotten the baseline meanwhile.
+            if (found == capabilities_.end() || found->second.baseline != baseline) return;
+            const QString gone = QStringLiteral("gone");
+            const bool wasGone = found->second.map.contains(gone);
+            if (now.valid() == wasGone) {
+                if (wasGone) found->second.map.remove(gone);
+                else found->second.map.insert(gone, true); // the rest still holds for the pages that are open
+                const auto& sessions = model_.sessions();
+                const auto at = std::ranges::find(sessions, id, &atlas::reader::Session::id);
+                const auto row = this->index(static_cast<int>(at - sessions.begin()));
+                if (at != sessions.end()) emit dataChanged(row, row, {CapabilityRole});
+            }
+            // Once for each change: the check reads the whole file.
+            RevisionStamp& seen = found->second.seen;
+            if (now.valid() && now != (seen.valid() ? seen : baseline)) {
+                seen = now;
+                startCapabilityCheck(id);
+            }
+        });
+}
+
 void ReaderController::acceptSavedFile(const QString& path) {
     const QString key = normalizedSourceKey(path);
-    for (const auto& session : model_.sessions()) {
+    for (std::size_t row = 0; row < model_.sessions().size(); ++row) {
+        const auto& session = model_.sessions().at(row);
         if (normalizedSourceKey(pathToQString(session.source)) != key) continue;
+        capabilities_[session.id].seen = {};
         capabilities_[session.id].baseline = {}; // the next check records the saved revision
-        if (session.state == atlas::reader::OpenState::ready) startCapabilityCheck(session.id);
+        if (!model_.markSaved(session.id)) continue;
+        startCapabilityCheck(session.id);
+        const QModelIndex changed = index(static_cast<int>(row));
+        emit dataChanged(changed, changed); // the page view and thumbnails read the new file
     }
 }
 
@@ -436,15 +801,53 @@ void ReaderController::startCapabilityCheck(std::uint64_t sessionId) {
 }
 
 void ReaderController::refreshModel(int previousActiveIndex, int previousCount) {
+    wake();
     if (previousCount != rowCount()) emit countChanged();
     if (previousActiveIndex != activeIndex()) emit activeIndexChanged();
 }
 
 void ReaderController::restoreSessions() {
     QSettings settings{settingsPath(), QSettings::IniFormat};
-    restoreEnabled_ = settings.value(QStringLiteral("restoreEnabled"), false).toBool();
+    restoreEnabled_ = settings.value(QStringLiteral("restoreEnabled"), true).toBool(); // Foxit-style "restore last session", on unless turned off
     if (!restoreEnabled_) return;
-    for (const QString& source : settings.value(QStringLiteral("sources")).toStringList()) beginOpen(source);
+    const QStringList sources = settings.value(QStringLiteral("sources")).toStringList();
+    const int active = settings.value(QStringLiteral("active"), -1).toInt(); // read before opening rewrites it
+    const QString stage = settings.value(QStringLiteral("running")).toString();
+    if (!sources.isEmpty()) lastEnd_ = stage == QStringLiteral("starting") ? QStringLiteral("atStart")
+                                     : stage.isEmpty() ? QString{} : QStringLiteral("early");
+    // A book that ended Atlas would end it again at every start: its tab comes back, the book does not.
+    const bool library = settings.value(QStringLiteral("library"), false).toBool() || lastEnd_ == QStringLiteral("atStart");
+    restoring_ = true;
+    for (const QString& source : sources) beginOpen(source);
+    for (const auto& session : model_.sessions()) restored_.insert(session.id);
+    if (active >= 0 && active < rowCount()) setActiveIndex(active); // the tab that was in front
+    if (library) showLibrary();
+    restoring_ = false;
+    markRunning(QStringLiteral("starting"));
+    settle();
+    wake();
+}
+
+void ReaderController::markRunning(const QString& stage) const {
+    QSettings settings{settingsPath(), QSettings::IniFormat};
+    if (stage.isEmpty()) settings.remove(QStringLiteral("running"));
+    else settings.setValue(QStringLiteral("running"), stage);
+}
+
+void ReaderController::sessionEnds() {
+    endsWell();
+    if (std::exchange(sessionEnding_, true)) return;
+    emit sessionEndingChanged();
+}
+
+void ReaderController::endsWell() const { markRunning({}); }
+
+// The first pages are drawn a while after the book is open.
+void ReaderController::settle() {
+    QTimer::singleShot(15000, this, [this] {
+        if (!pending_.empty()) settle();
+        else markRunning(QStringLiteral("reading"));
+    });
 }
 
 void ReaderController::saveSessions() const {
@@ -458,6 +861,10 @@ void ReaderController::saveSessions() const {
     QStringList sources;
     for (const auto& session : model_.sessions()) sources.push_back(pathToQString(session.source));
     settings.setValue(QStringLiteral("sources"), sources);
+    settings.setValue(QStringLiteral("active"), model_.activeIndex());
+    settings.setValue(QStringLiteral("library"), libraryVisible_);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) qWarning("Atlas: the open tabs could not be remembered for the next start.");
 }
 
 QString ReaderController::settingsPath() const {

@@ -17,11 +17,15 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.sm
         IconImage {
-            visible: atlasSystem.defaultPdfReader
-            source: Theme.icon("checkmark")
+            // The tick means "Atlas opens your PDFs"; a copy that is not installed
+            // cannot claim that, even when an installed copy is the default.
+            readonly property bool isDefault: atlasSystem.installed && atlasSystem.defaultPdfReader
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 2
+            source: Theme.icon(isDefault ? "checkmark" : "info")
             sourceSize.width: 16
             sourceSize.height: 16
-            color: Theme.accent
+            color: isDefault ? Theme.accent : Theme.muted
             Accessible.ignored: true
         }
         Label {
@@ -36,8 +40,6 @@ ColumnLayout {
     }
     AtlasButton {
         visible: card.canSet
-        kind: "primary"
-        iconName: "star"
         text: I18n.t("defaultApp.set")
         onClicked: atlasSystem.openDefaultAppsSettings()
     }

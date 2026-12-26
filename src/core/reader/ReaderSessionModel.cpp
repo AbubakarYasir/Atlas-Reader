@@ -33,11 +33,20 @@ std::optional<std::uint64_t> ReaderSessionModel::reopen(std::uint64_t sessionId)
     const auto session = find(sessionId);
     if (session == sessions_.end()) return std::nullopt;
     ++session->revision;
+    session->saves = 0;
     session->state = OpenState::loading;
     session->pageCount = 0;
     session->detail.clear();
     activeSessionId_ = sessionId;
     return session->revision;
+}
+
+bool ReaderSessionModel::markSaved(std::uint64_t sessionId) {
+    const auto session = find(sessionId);
+    if (session == sessions_.end() || session->state != OpenState::ready) return false;
+    ++session->revision;
+    ++session->saves;
+    return true;
 }
 
 bool ReaderSessionModel::completeOpen(
@@ -108,6 +117,7 @@ const char* openStateName(OpenState state) noexcept {
     case OpenState::ready: return "ready";
     case OpenState::passwordRequired: return "passwordRequired";
     case OpenState::missing: return "missing";
+    case OpenState::noAccess: return "noAccess";
     case OpenState::malformed: return "malformed";
     case OpenState::unsupportedSecurity: return "unsupportedSecurity";
     case OpenState::cancelled: return "cancelled";

@@ -1,7 +1,7 @@
-# ADR-0007 — Foxit workspace parity
+# ADR-0007: Foxit workspace parity
 
 **Status:** Accepted (owner direction 2026-11-01)
-**Checkpoint:** N4.3 — Ribbon workspace, design system and three languages
+**Checkpoint:** N4.3, Ribbon workspace, design system and three languages
 **Supersedes:** the "concepts only, own layout" rule in PLAN §7 and the slim command bar of DESIGN §3 (2026-11-01 morning)
 
 ## Context

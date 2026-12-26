@@ -8,6 +8,7 @@
 #include "core/bookmarks/BookmarkSearch.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -344,9 +345,53 @@ void checkSearch() {
     require(index.find("ال", 1).size() == 1, "The result limit is respected.");
 }
 
-} // namespace
-
 // Auto Create Bookmarks: a whole tree in one step, three placements, one undo.
+// "Replace" clears Atlas's own bookmarks wherever they sit.
+void checkReplaceClearsNested() {
+    Fixture f;
+    const auto child = f.persist(f.editor->create(f.source("0").id, 0, "old note under a PDF bookmark", at(1)));
+    const auto folder = f.persist(f.editor->create(std::nullopt, 0, "old folder", {}));
+    f.persist(f.editor->move(f.source("1").id, folder.nodeId, 0)); // a PDF bookmark inside Atlas's folder
+    const auto pdfBookmark = f.source("1").id;
+    f.persist(f.editor->createBatch({{"new", at(1), 0}}, BatchPlacement::replace));
+    f.requireInSync("replace nested");
+    require(f.editor->find(child.nodeId) == nullptr && f.editor->find(folder.nodeId) == nullptr,
+            "No old local bookmark is left, nested or not.");
+    const auto* moved = f.editor->find(pdfBookmark);
+    require(moved && !moved->parentId && moved->state == StorageState::locallyHidden,
+            "The PDF bookmark leaves the removed folder and is hidden.");
+    f.persist(f.editor->undo());
+    f.requireInSync("replace nested undone");
+    require(f.editor->find(child.nodeId) != nullptr && f.editor->find(pdfBookmark)->parentId == folder.nodeId,
+            "Undo brings the old tree back.");
+}
+
+// Nothing is flattened or wrapped around at the depth limit.
+void checkDepthLimit() {
+    std::vector<BookmarkNode> chain;
+    for (std::size_t i = 0; i < OverlayLimits::maxDepth; ++i) {
+        BookmarkNode node;
+        node.id = "n" + std::to_string(i);
+        node.documentId = "doc";
+        if (i > 0) node.parentId = "n" + std::to_string(i - 1);
+        node.title = node.id;
+        node.state = StorageState::localOnly;
+        chain.push_back(node);
+    }
+    BookmarkEditor editor{"doc", chain, std::nullopt, 1};
+    const auto last = "n" + std::to_string(OverlayLimits::maxDepth - 1);
+    const auto above = "n" + std::to_string(OverlayLimits::maxDepth - 2);
+    const auto tooDeep = editor.createBatch({{"a", {}, 0}}, BatchPlacement::after, last);
+    require(!tooDeep.ok && tooDeep.reason == "tooDeep", "Nothing goes below the deepest level.");
+    const auto partly = editor.createBatch({{"a", {}, 0}, {"b", {}, 1}}, BatchPlacement::after, above);
+    require(!partly.ok && partly.reason == "tooDeep" && editor.size() == OverlayLimits::maxDepth,
+            "A tree that does not fit is refused whole.");
+    NewBookmark attached{"c", {}, 0};
+    attached.attachTo = last;
+    require(!editor.createBatch({attached}, BatchPlacement::after).ok, "The limit holds for merged imports too.");
+    require(editor.createBatch({{"a", {}, 0}}, BatchPlacement::after, above).ok, "The last level can be used.");
+}
+
 void checkBatch() {
     {
         Fixture f;
@@ -423,10 +468,123 @@ void checkBatch() {
     }
 }
 
+// Several bookmarks at once: one step each, in their own order, all or nothing.
+void checkSeveral() {
+    Fixture f;
+    const auto initial = f.store->load("doc");
+    const auto folder = f.source("0").id;
+    const auto first = f.source("0/0").id;
+    const auto second = f.source("0/1").id;
+    const auto partTwo = f.source("1").id;
+    const auto index = f.source("2").id;
+    const auto order = [&] {
+        std::vector<std::string> out;
+        for (const auto* node : f.editor->inOrder()) out.push_back(node->id);
+        return out;
+    };
+
+    f.persist(f.editor->moveMany({index, first}, partTwo, Placement::after));
+    f.requireInSync("moved after");
+    require(order() == std::vector<std::string>{folder, second, partTwo, first, index}, "They land after it, in reading order.");
+    f.persist(f.editor->moveMany({first, index}, partTwo, Placement::under));
+    f.requireInSync("moved under");
+    require(f.editor->find(first)->parentId == partTwo && f.editor->find(index)->parentId == partTwo, "They land inside it.");
+    // What is inside a chosen bookmark goes with it and stays inside.
+    f.persist(f.editor->moveMany({partTwo, first}, folder, Placement::under));
+    require(f.editor->find(partTwo)->parentId == folder && f.editor->find(first)->parentId == partTwo, "A child stays with its parent.");
+    const auto cycle = f.editor->moveMany({folder}, first, Placement::under);
+    require(!cycle.ok && cycle.reason == "cycle" && !f.editor->hasPending(), "Nothing goes inside itself.");
+
+    LookChange look;
+    look.bold = true;
+    look.color = 0xC00000;
+    f.persist(f.editor->setLook({folder, second}, look));
+    LookChange italic;
+    italic.italic = true;
+    f.persist(f.editor->setLook({second}, italic));
+    require(f.editor->find(folder)->look == TitleLook{0xC00000, true, false} && f.editor->find(second)->look == TitleLook{0xC00000, true, true},
+            "Only what was asked changes.");
+    require(f.editor->find(folder)->state == StorageState::localOverride, "A changed look waits to be saved.");
+    for (const auto& node : f.store->load("doc").nodes) require(node.look == f.editor->find(node.id)->look, "The look is stored.");
+
+    const auto own = f.persist(f.editor->create(std::nullopt, 0, "Mine", at(3))).nodeId;
+    f.persist(f.editor->removeMany({own, second}));
+    f.requireInSync("removed");
+    require(f.editor->find(own) == nullptr && f.editor->find(second)->state == StorageState::locallyHidden,
+            "My own goes, the PDF's waits for the save.");
+
+    // Alone: what was inside takes its place.
+    f.persist(f.editor->undo());
+    f.persist(f.editor->undo());
+    const auto parent = std::ranges::find_if(initial.nodes, [&](const auto& node) {
+        return std::ranges::any_of(initial.nodes, [&](const auto& child) { return child.parentId == node.id; });
+    })->id;
+    const auto inside = f.editor->children(parent);
+    const auto outside = f.editor->find(parent)->parentId;
+    const auto position = f.editor->find(parent)->position;
+    f.persist(f.editor->removeKeepingChildren(parent));
+    f.requireInSync("removed alone");
+    require(!inside.empty() && f.editor->find(parent)->state == StorageState::locallyHidden, "The PDF's own is hidden.");
+    for (std::size_t i = 0; i < inside.size(); ++i) {
+        const auto* child = f.editor->find(inside[i]);
+        require(child->parentId == outside && child->position == position + 1 + i && child->state == (inside[i] == partTwo ? StorageState::embedded : StorageState::localOverride),
+                "Its children stand after it; Part Two is then where the PDF has it.");
+    }
+    f.persist(f.editor->undo());
+    f.requireInSync("back inside");
+    const auto group = f.persist(f.editor->create(std::nullopt, 0, "Group", at(1))).nodeId;
+    f.persist(f.editor->create(group, 0, "Late", at(9)));
+    f.persist(f.editor->create(group, 1, "Early", at(2)));
+    const auto late = f.editor->children(group)[0];
+    const auto early = f.editor->children(group)[1];
+    // By page; one without a place stays behind the one before it.
+    f.persist(f.editor->sortBy({{late, 9.0}, {early, 2.0}}));
+    f.requireInSync("sorted");
+    require(f.editor->children(group) == std::vector<std::string>{early, late}, "By place.");
+    const auto again = f.editor->sortBy({{late, 9.0}, {early, 2.0}});
+    require(!again.ok && again.reason == "unchanged", "Sorted already.");
+    f.persist(f.editor->removeKeepingChildren(group));
+    f.requireInSync("own removed alone");
+    require(f.editor->find(group) == nullptr && f.editor->children(std::nullopt)[0] == early && f.editor->children(std::nullopt)[1] == late,
+            "My own goes, its children stay.");
+    for (int i = 0; i < 5; ++i) f.persist(f.editor->undo());
+    f.requireInSync("all of it undone");
+    require(f.editor->find(group) == nullptr && f.editor->find(early) == nullptr, "Nothing is left of it.");
+
+    int steps = 0;
+    while (f.editor->canUndo()) {
+        f.persist(f.editor->undo());
+        ++steps;
+    }
+    require(steps == 5, "Each is one step to undo.");
+    require(f.editor->revert().reason == "unchanged", "As the PDF has it already.");
+    while (f.editor->canRedo()) f.persist(f.editor->redo());
+    const auto extra = f.persist(f.editor->create(std::nullopt, 0, "Own", at(1))).nodeId;
+    f.persist(f.editor->revert());
+    f.requireInSync("reverted");
+    for (const auto* node : f.editor->inOrder()) require(node->state == StorageState::embedded, "Every bookmark is the PDF's.");
+    require(f.editor->find(extra) == nullptr, "The reader's own are gone.");
+    f.persist(f.editor->undo());
+    f.requireInSync("work brought back");
+    require(f.editor->find(extra) != nullptr, "One step brings the work back.");
+    while (f.editor->canUndo()) f.persist(f.editor->undo());
+    f.requireInSync("undone");
+    for (const auto& node : initial.nodes) {
+        const auto* now = f.editor->find(node.id);
+        require(now && now->state == StorageState::embedded && now->look == TitleLook{} && now->parentId == node.parentId && now->position == node.position,
+                "Everything is back as it was.");
+    }
+}
+
+} // namespace
+
 int main() {
     try {
+        checkSeveral();
         checkCommandsAndStates();
         checkBatch();
+        checkReplaceClearsNested();
+        checkDepthLimit();
         checkUndoRedo();
         checkStoreRestoreRules();
         checkSearch();

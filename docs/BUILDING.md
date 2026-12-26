@@ -1,6 +1,8 @@
 # Building Atlas Reader
 
-The command line is the source of truth; no IDE is required.
+How to build Atlas from its source on Windows. Everything works from the command line; no IDE is needed.
+
+**In short:** install the tools in section 1, run section 2 once, make the test files (section 3), then build and test (section 4).
 
 ## 1. Canonical Windows toolchain
 
@@ -42,6 +44,8 @@ python tests/fixtures/pdf/source/generate_a006_unicode_semantics.py
 python tests/fixtures/pdf/source/generate_a007_a008_security_semantics.py
 python tests/fixtures/pdf/source/generate_a009_restricted_permissions.py
 python tests/fixtures/pdf/source/generate_a010_certification_structure.py
+python tests/fixtures/pdf/source/generate_a011_visual_geometry.py
+python tests/fixtures/pdf/source/generate_a013_image_only.py
 python tests/fixtures/pdf/validate_n2_fixtures.py --output build/local-fixture-validation.json
 ```
 
@@ -57,14 +61,14 @@ cmake --build --preset windows-release   # VS 2026: windows-2026-release
 ctest  --preset windows-release
 ```
 
-Run: `.\build\windows-msvc2022\Release\atlas_reader.exe` (or `build\windows-msvc2026\…`). The preset sets `ATLAS_PRERELEASE=beta.1` until N4 earns beta.2.
+Run: `.\build\windows-msvc2022\Release\atlas_reader.exe` (or `build\windows-msvc2026\…`). The preset names the build (`ATLAS_PRERELEASE`), today `beta.4`.
 
 Both Debug and Release must pass. CI adds `ATLAS_WARNINGS_AS_ERRORS=ON` (`/W4 /permissive- /Zc:__cplusplus /WX` on Atlas targets); accepted code must pass that strict configuration.
 
 ## 5. Useful app flags (diagnostics)
 
 ```text
---language en|ar   --theme system|light|dark   --profile-directory PATH
+--language en|ar|ur   --theme system|light|dark   --profile-directory PATH
 --quit-after-ms N  --metrics-file PATH         --benchmark-shell
 ```
 
@@ -82,10 +86,12 @@ After a successful Release build and test:
 ./tools/release/package-n4-review.ps1 `
   -Executable build/windows-msvc2022/Release/atlas_reader.exe `
   -QtRoot $env:CMAKE_PREFIX_PATH `
-  -OutputDirectory artifacts/n4-review-local
+  -OutputDirectory artifacts/review-local
 ```
 
-The script refuses to overwrite an existing output. It deploys the Qt runtime, restores the accepted `qt.conf`, adds public samples with their provenance, the [review guide](N4_REVIEW.md) as `START-HERE.md`, Atlas/Qt/SQLite notices and the Qt SBOM, records build identity, runs an isolated-profile startup check, and writes file and ZIP SHA-256 checksums. It needs Internet only to gather notices; the app itself runs offline. It rejects a standalone `pdfium.dll`. CI builds the same package **only on request** (owner, 2026-11-03): GitHub → Actions → Windows CI → *Run workflow* on the stage branch, with "Build and upload the owner review package" ticked; it is kept for 30 days.
+The script has kept its first name; it makes the package of the present stage.
+
+The script refuses to overwrite an existing output. It deploys the Qt runtime, restores the accepted `qt.conf`, adds public samples with their provenance, a `START-HERE.md`, the [review guide](N6_REVIEW.md), Atlas/Qt/SQLite notices and the Qt SBOM, records build identity, runs an isolated-profile startup check, and writes file and ZIP SHA-256 checksums. It needs Internet only to gather notices; the app itself runs offline. It rejects a standalone `pdfium.dll`. CI builds the same package **only on request** (owner, 2026-11-03): GitHub → Actions → Windows CI → *Run workflow* on the stage branch, with "Build and upload the owner review package" ticked; it is kept for 30 days.
 
 ## 7. CI
 

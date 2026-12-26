@@ -1,8 +1,8 @@
 # N1 Windows Empty-Shell Baseline
 
-**Checkpoint:** N1 — Windows toolchain + empty-shell baseline  
+**Checkpoint:** N1: Windows toolchain + empty-shell baseline\
 **Release:** `2.0.0-alpha.1`  
-**Status:** **Accepted — owner PASS recorded 2026-09-22**
+**Status:** **Accepted: owner PASS recorded 2026-09-22**
 
 This file preserves the N1 investigation history and points to the final qualification record in `N1_FINAL_QUALIFICATION.md`.
 
@@ -37,7 +37,7 @@ For the complete final metrics, tradeoff statement, and acceptance record, see `
 
 ## Investigation history
 
-### Attempt 1 — initial packaged shell
+### Attempt 1: initial packaged shell
 
 The first physical Windows run exposed two separate issues:
 
@@ -120,7 +120,7 @@ The strict provisional `<800 ms p95` target was therefore not met for English on
 
 ---
 
-## Manual qualification — Accepted
+## Manual qualification (Accepted)
 
 The owner confirmed all required N1 manual checks pass:
 
@@ -150,15 +150,15 @@ N1 contains no:
 - migration implementation;
 - installer implementation.
 
-## N1 acceptance gate — Complete
+## N1 acceptance gate: Complete
 
-1. exact-head Debug + Release CI passes — **PASS**;
-2. final portable artifact is produced — **PASS**;
-3. physical performance evidence is valid — **PASS**;
-4. 100%/200% and LTR/RTL/theme/process manual checks pass — **PASS**;
-5. Enter/Return keyboard activation retest passes — **PASS**;
-6. owner explicitly accepts the measured English startup tradeoff — **PASS**;
-7. owner explicitly records `N1 PASS` — **PASS, 2026-09-22**.
+1. exact-head Debug + Release CI passes: **PASS**;
+2. final portable artifact is produced: **PASS**;
+3. physical performance evidence is valid: **PASS**;
+4. 100%/200% and LTR/RTL/theme/process manual checks pass, **PASS**;
+5. Enter/Return keyboard activation retest passes: **PASS**;
+6. owner explicitly accepts the measured English startup tradeoff, **PASS**;
+7. owner explicitly records `N1 PASS`: **PASS, 2026-09-22**.
 
 ## Acceptance and checkpoint immutability
 

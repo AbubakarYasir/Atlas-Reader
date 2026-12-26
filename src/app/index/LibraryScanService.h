@@ -37,6 +37,7 @@ struct IntegratedLibraryScanSummary final {
 enum class DiscoveredLibraryFileKind {
     newPath,
     replacementAtKnownPath,
+    changedAtKnownPath, // the same file with new content, or one never read yet
 };
 
 struct DiscoveredLibraryFile final {

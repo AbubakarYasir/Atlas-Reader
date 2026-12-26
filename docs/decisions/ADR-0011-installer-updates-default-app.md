@@ -1,4 +1,4 @@
-# ADR-0011 — Windows installer, in-place updates and default PDF reader
+# ADR-0011: Windows installer, in-place updates and default PDF reader
 
 - **Status:** Accepted (2026-12-05, with the owner's N5 acceptance; released in `2.0.0-beta.3`)
 - **Date:** 2026-11-30
@@ -54,7 +54,8 @@ are each a few lines, and the result is a single `.exe` people expect.
   support address, version, icon and size; uninstall from Settings → Apps.
 - **Registration as a PDF reader** (in the install's registry hive, HKCU or
   HKLM): ProgID `AtlasReader.PDF`; `.pdf\OpenWithProgids`; the application's
-  `SupportedTypes`; `Capabilities` under `Software\DerekSol\Atlas Reader` and
+  `SupportedTypes`; ProgID `AtlasReader.Comments` with the same for `.fdf` and
+  `.xfdf` (since N6.R); `Capabilities` under `Software\DerekSol\Atlas Reader` and
   an entry in `RegisteredApplications`. Atlas then appears in Default apps and
   in "Open with". The installer never writes the user's choice (`UserChoice`).
 - **"Make Atlas Reader my PDF reader"** is a task on the last page, ticked by
@@ -109,6 +110,34 @@ are each a few lines, and the result is a single `.exe` people expect.
   compromised release; code signing (N11) adds that. The dialog links to the
   release notes.
 - Portable copies get *Open Download Page* instead of installing.
+
+### Updates without a word (owner, 2026-12-22)
+
+"These updates btw should happen silently … in the bg." This replaces the update window
+that opened by itself.
+
+- An automatic check that finds a newer version downloads its setup at low priority,
+  checks the SHA-256 and keeps it. Nothing is shown. A connection that Windows marks
+  as metered is not used.
+- When Atlas is closed, the setup is hashed again and started as the last thing Atlas
+  does, with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOLAUNCH=1`. Atlas stays closed.
+  *Restart to Update* in the Check for Updates window does it at once and opens Atlas again.
+- Not when Windows is shutting down: the setup would be cut off. It is still there the
+  next time, and is not downloaded twice.
+- A version whose setup was started once and did not take is not started by itself again.
+- Atlas started while a silent setup runs leaves the files it was asked to open in
+  `open-after-update.txt` in the profile and ends; setup sees the note and opens Atlas.
+  A note older than a minute means setup is stuck, and Atlas starts.
+- **Copies installed for all users** need an administrator, and Windows asks. That question
+  never comes out of nowhere: the setup is downloaded, one short message says that it is
+  ready, and *Restart to Update* brings the question. A service that updates with full
+  rights would remove it, but not while setups are unsigned.
+- **Portable copies** download nothing; one short message names the new version.
+- Preferences → Updates has the three choices Foxit has: install updates automatically
+  (the default), download and let me choose, do not look. How often stays there too.
+- Risk accepted until N11: a setup that runs without a question is only as safe as the
+  GitHub account that publishes it. The SHA-256 comes from the same place. When the
+  certificate exists, Atlas must check the signature of the setup before running it.
 
 ### Release rule
 

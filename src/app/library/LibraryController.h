@@ -5,10 +5,13 @@
 #include "app/index/NativeLibraryEnumerator.h"
 #include "app/index/QtPdfDocumentInspector.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "app/library/FolderWatch.h"
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 
@@ -17,6 +20,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -79,6 +83,22 @@ public:
     // The lists again from the database (a book was just opened on its own).
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void rescan();
+    // Ends the scan that runs. What it found so far stays.
+    Q_INVOKABLE void stopScan();
+    // A cause as the problem log keeps it: without the names of folders and books.
+    [[nodiscard]] static QString withoutPlaces(QString text);
+    // From now on files that come, go or change are noticed without a word.
+    void watchFolders();
+    // The folder was moved or its drive has another letter: its books are looked for in `to`.
+    Q_INVOKABLE void locateRoot(const QString& rootId, const QUrl& to);
+    // Stops looking at this folder (SqliteLibraryIndex::removeRoot); a scan that runs is ended first.
+    Q_INVOKABLE void removeRoot(const QString& rootId);
+    // SqliteLibraryIndex::takeOutBook
+    Q_INVOKABLE void removeBook(const QString& documentId);
+    // The file of a missing book, chosen by the reader. Refused when another book with work of its own is there.
+    Q_INVOKABLE void locateBook(const QString& documentId, const QString& oldPath, const QUrl& file);
+    // What the Recent view lists, the latest first: the same files as on the File page.
+    void setRecentFiles(const QStringList& paths);
     Q_INVOKABLE void setFavorite(const QString& documentId, bool favorite);
     Q_INVOKABLE void openInReader(const QString& documentId);
     // N5.3 Command Center: books whose title, author or file name match, from
@@ -91,6 +111,8 @@ public:
     Q_INVOKABLE void dismissProposal(const QString& proposalId);
 
 signals:
+    // A folder was asked for: `added` is false when it was there already.
+    void folderTaken(const QString& rootId, const QString& name, bool added);
     void queryChanged();
     void viewModeChanged();
     void scanningChanged();
@@ -99,17 +121,24 @@ signals:
     void rootsChanged();
     void selectedRootChanged();
     void pendingProposalsChanged();
-    void operationError(const QString& message);
+    void operationError(const QString& key); // of a sentence in Strings.js
     void openDocumentRequested(const QUrl& source);
+    // A folder or a book was found elsewhere, with the old and new paths of its opened books, one by one.
+    void placeMoved(const QString& from, const QString& to, const QStringList& oldPaths, const QStringList& newPaths);
     void booksFound(int requestId, const QVariantList& books);
 
 private:
     void requestRefresh();
     void checkOpenedFiles();
-    void logProblem(const QString& message) const;
+    void takeFileCheck(std::vector<std::filesystem::path> files, std::set<std::filesystem::path> present);
+    void logProblem(const QString& cause) const;
     void runOnWorker(std::function<void()> task);
-    void reportWorkerError(const QString& message);
+    void reportWorkerError(const QString& key, const QString& detail);
+    [[nodiscard]] bool busy() const { return scanPreparationPending_ || running_; }
     void startScan();
+    void scanChanged();
+    void folderUnreachable(const QString& folderId);
+    void takeOutFolders(bool scanAgain);
     void beginScan(std::vector<atlas::index::LibraryScanRoot> roots);
     void setScanPreparationFailed(const QString& message);
     [[nodiscard]] static QString availabilityName(atlas::document::Availability availability);
@@ -127,19 +156,38 @@ private:
     QThread workerThread_;
     QObject* workerContext_{};
     std::atomic_bool cancelled_{};
+    std::vector<std::string> removals_; // folders to take out as soon as no scan runs
+    bool scanAgain_{};                  // a folder was added during a scan
+    // Shared with the thread that looks for files, which can outlive this.
+    struct FileCheck final {
+        std::mutex mutex;
+        LibraryController* owner{};
+        std::atomic_bool running{};
+        std::atomic_bool again{};
+    };
+    std::shared_ptr<FileCheck> fileCheck_{std::make_shared<FileCheck>()};
     std::vector<atlas::index::LibraryRecord> records_;
     std::set<std::string> favoriteIds_;
     QVariantList pendingProposals_;
     QVariantList roots_;
     QString query_;
+    QStringList recentFiles_;
     QString selectedRootId_;
     QString selectedRootName_;
     int viewMode_{AllBooks};
     QString statusKey_{QStringLiteral("ready")};
     int lastAddedCount_{};
     int rootCount_{};
-    std::uint64_t refreshRevision_{};
+    std::atomic_uint64_t refreshRevision_{};
     bool scanPreparationPending_{};
+    bool running_{}; // until its end is dealt with, which is later than when the work ends
+    bool quiet_{};                   // the scan that runs was not asked for: nothing is said about it
+    bool stopped_{};                 // the reader ended the scan
+    std::unique_ptr<FolderWatch> folderWatch_;
+    std::set<std::string> changed_;  // folders to look at again
+    QTimer changedTimer_;
+    qint64 lastScanMs_{};
+    QElapsedTimer scanTime_;
 };
 
 } // namespace atlas::app

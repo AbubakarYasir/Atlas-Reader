@@ -37,9 +37,13 @@ public:
     [[nodiscard]] LibraryIngestionSummary ingest(
         const std::vector<LibraryScanRoot>& roots,
         const std::atomic_bool& cancelled,
-        std::int64_t completedAtUtcMs) const;
+        std::int64_t completedAtUtcMs,
+        const std::function<void()>& onBooksAdded = {}) const;
 
 private:
+    [[nodiscard]] LibraryDocumentInspection inspect(const DiscoveredLibraryFile& file) const;
+    void addBook(const std::string& rootId, const DiscoveredLibraryFile& file) const;
+
     const LibraryScanService& scanService_;
     SqliteLibraryIndex& index_;
     const ILibraryDocumentInspector& documentInspector_;

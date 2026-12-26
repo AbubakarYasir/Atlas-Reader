@@ -33,7 +33,7 @@ Each scenario records the first operation separately from the warm sample distri
 
 ## Canonical scenarios
 
-### A003 — ordinary English/navigation fixture
+### A003: ordinary English/navigation fixture
 
 - Query: `Atlas N2 Fixture A003 page 1`
 - Expected hits: 1
@@ -41,7 +41,7 @@ Each scenario records the first operation separately from the warm sample distri
 
 This gives a small ordinary-text/navigation workload using the existing independently validated fixture.
 
-### A006 — Unicode/Arabic fixture
+### A006: Unicode/Arabic fixture
 
 - Query: `مرحبا بالعالم`
 - Expected hits: 2

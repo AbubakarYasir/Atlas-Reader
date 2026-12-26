@@ -1,4 +1,4 @@
-# Atlas Reader — Quality, Testing and Speed
+# Atlas Reader: Quality, Testing and Speed
 
 Correctness here means more than "doesn't crash". A fast build is still unacceptable if it corrupts a PDF, attaches research to the wrong copy, breaks Arabic, blocks a screen-reader user, or silently drops local work. Stage-by-stage obligations are in [CHECKPOINTS.md](../CHECKPOINTS.md); this file defines **how** we prove them.
 
@@ -11,6 +11,7 @@ Correctness here means more than "doesn't crash". A fast build is still unaccept
 | Contract | Every implementation of a port meets shared expectations | PDF adapters normalize pages, rotation, boxes and destinations identically |
 | Integration | Real subsystem chains | Folder → scan → SQLite → search; open → render → navigate; overlay → reconcile → safe save → reopen; external change → conflict; backup → clean profile → restore |
 | GUI | Qt Test / QML tests on behavior, focus, state and semantics | Not brittle pixel positions |
+| Whole program | The real start, windows and files, driven by the names a screen reader speaks (`tests/app/`) | One sitting per way of working: mark and save, close with unsaved work, bookmarks by keyboard, Save As, a file moved away. A user who clicks and types at random, in three languages, with dark, touch and small windows. Any interface error fails it |
 | Manual / hardware | Only where automation can't prove it | Pen latency, Narrator flow, printing, high-DPI/multi-monitor, HDD/external drives, Arabic visual correctness, installer |
 
 ## 2. PDF fixtures
@@ -27,7 +28,7 @@ Embedded data is reopened by (1) Atlas in a fresh session and (2) an **independe
 
 ## 4. Safety: failure injection and hostile input
 
-Before stable: source locked · permission removed after open · disk full · temporary-file validation failure · source moved/deleted while open · external modification · removable folder disconnected · process killed at each safe-save step · corrupted or partial local database · restore with ambiguous books. The expected outcome is **preservation and recoverability**, not just an error dialog.
+Before stable: source locked · permission removed after open · disk full · temporary-file validation failure · source moved/deleted while open · external modification · removable folder disconnected · process killed at each safe-save step · corrupted or partial local database · restore with ambiguous books. The expected outcome is **preservation and recoverability**; an error dialog alone fails.
 
 Fuzz Atlas-owned parsers as they land (bookmark JSON in N5, backup manifest and migration input in N8). Engine errors must be contained and never lead to an unsafe write or a UI crash. Imports enforce size, depth and node limits that are high enough for 10,000+ real bookmarks.
 
@@ -61,7 +62,7 @@ Engineering targets for baseline hardware (named in the [N1 baseline](baselines/
 
 1. Reproduce in a **Release** build with a minimal scenario.
 2. Measure: QML Profiler (bindings, frames), Tracy (C++ zones, queues, locks), RenderDoc (GPU), WPR/WPA (startup, I/O, scheduling), Visual Studio profiler.
-3. Fix the actual cause. It is usually eager rendering, synchronous I/O, unbounded tasks, wrong caching or binding storms, not micro-optimizations.
+3. Fix the actual cause. It is usually eager rendering, synchronous I/O, unbounded tasks, wrong caching or binding storms, not micro-optimizations. Make windows, side panels and menus on first use (`Later.qml`); starting must not wait for them.
 4. Record before/after with hardware, build, fixture, warm/cold state, p50/p95/p99 and sample count.
 5. Add a regression threshold once the numbers are stable.
 
@@ -74,7 +75,7 @@ Never compare Debug with Release, or different machines, without saying so. A fa
 - Complete keyboard route, logical focus order, visible focus.
 - UI Automation role, name and state for custom controls; Narrator by hand.
 - 100% and 200% (spot-check 125% and 150%), Windows high contrast, reduced motion, never color alone.
-- **Interface languages:** every key present and reviewed in English, Arabic and Urdu (`tools/i18n/check-strings.py` in CI fails on any gap); rendered screenshots in all three; Arabic and Urdu mirrored with correct announcements; Urdu Nastaliq legible at every size used; no clipped translations (Urdu and Arabic run longer and taller); error and recovery dialogs usable without a pointer.
+- **Interface languages:** every key present and reviewed in English, Arabic and Urdu (`tools/i18n/check-strings.py` in CI fails on any gap); rendered screenshots in all three; Arabic and Urdu mirrored with correct announcements; Arabic and Urdu legible at every size used; no clipped translations (Urdu and Arabic run longer and taller); error and recovery dialogs usable without a pointer.
 - **Any-script content:** text fields, bookmarks, notes, tags and search accept input through Windows keyboards/IMEs and round-trip exactly: Arabic (with tashkeel), Urdu, Persian, English, Hebrew, Devanagari, Chinese/Japanese/Korean, emoji and mixed-direction strings.
 - Mixed fixtures: Arabic, English, Urdu, mixed titles, both digit systems, punctuation and brackets, diacritics, long Unicode/RTL+LTR paths. Round trips preserve Unicode exactly unless a documented normalization is intended.
 

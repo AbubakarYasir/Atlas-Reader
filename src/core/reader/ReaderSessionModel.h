@@ -13,6 +13,7 @@ enum class OpenState {
     ready,
     passwordRequired,
     missing,
+    noAccess, // there, but Windows or another program keeps it closed
     malformed,
     unsupportedSecurity,
     cancelled,
@@ -29,6 +30,7 @@ struct OpenResult {
 struct Session {
     std::uint64_t id{};
     std::uint64_t revision{};
+    std::uint64_t saves{}; // how many revisions came from Atlas saving the open file
     std::filesystem::path source;
     std::string sourceKey;
     std::string title;
@@ -50,6 +52,8 @@ public:
         std::string sourceKey,
         std::string fallbackTitle);
     [[nodiscard]] std::optional<std::uint64_t> reopen(std::uint64_t sessionId);
+    // Atlas saved the open file: the same book with new bytes. False unless it is ready.
+    bool markSaved(std::uint64_t sessionId);
     [[nodiscard]] bool completeOpen(
         std::uint64_t sessionId,
         std::uint64_t revision,

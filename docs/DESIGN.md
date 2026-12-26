@@ -1,4 +1,4 @@
-# Atlas Reader — Design System, Accessibility and Arabic/RTL
+# Atlas Reader: Design System, Accessibility and Arabic/RTL
 
 This is the design contract. A user-facing change is done only when it meets this document in its **rendered** form, in **English, Arabic and Urdu**.
 
@@ -10,7 +10,7 @@ This is the design contract. A user-facing change is done only when it meets thi
 
 Atlas looks **designed** when it has:
 
-- Foxit's neutral surface family and one Atlas Blue accent from the logo, used sparingly;
+- Foxit's neutral surface family and one accent (DerekSol red by default, Atlas Blue in Skins), used sparingly;
 - hierarchy built from type size, weight and space, not from boxes and color;
 - everything aligned to a 4 px grid, with generous space in the Library and calm density in reader panels;
 - borders before shadows; a single soft shadow only for the page and floating surfaces;
@@ -47,14 +47,14 @@ The full measured layout is in [FOXIT_PARITY.md §1](FOXIT_PARITY.md#1-window-an
 ├────┴───────────┴ status 32: « ‹ [ 12 / 340 ] › »  ……  layouts − ━●━ + 125% ⛶ ┤
 ```
 
-- **Title bar (custom, Windows snap kept):** app mark; Quick Access Toolbar (Open, Save, Undo, Redo, Mouse/Touch mode; Print from N7; customize from N7); file name; Command Center magnifier (Alt+Q) that opens into a search field with commands, books and bookmarks; minimize, maximize, close. Colourful skin tints it with the theme colour; Classic keeps it neutral.
+- **Title bar (custom; `WindowFrame` keeps the shadow, round corners, movement, snap layouts and window menu of Windows):** app mark; Quick Access Toolbar (Open, Save, Undo, Redo, Mouse/Touch mode; Print from N7; customize from N7); file name; Command Center magnifier (Alt+Q) that opens into a search field with commands, books and bookmarks; the language button (English, العربية, اردو); minimize, maximize, close. Colourful skin tints it with the theme colour; Classic keeps it neutral.
 - **Ribbon:** *File* opens the File page (backstage). Task tabs follow Foxit's order and appear only with working commands: **Home · View · Accessibility · Help** in N4.3, **Comment** in N6, others after 2.0. Commands are grouped with 1 px separators; large buttons (24 px icon over a 12 px label, ▾ for menus) and small buttons (16 px icon, 2–3 per column). Ctrl+F11 or the ⌃ button collapses the ribbon to its tab row; clicking a tab then shows it as a temporary overlay.
-- **Document tabs:** the **Library** is the first, pinned tab (Foxit's *Start* tab). Book tabs are 124 px wide, filename-first with ellipsis, close ✕ on the active or hovered tab, Ctrl+Tab cycling, middle-click closes, overflow ▾ lists all tabs.
+- **Document tabs:** the **Library** is the first, pinned tab (Foxit's *Start* tab). Book tabs are 124 px wide, up to 360 px while there is room for the name, filename-first with ellipsis, close ✕ on the active or hovered tab, Ctrl+Tab cycling, middle-click closes, overflow ▾ lists all tabs.
 - **Navigation rail:** 40 px, icon buttons for panels (Bookmarks = document outline and Pages, done in N4; editable Atlas bookmarks N5, Comments N6; Search opens on the right); a panel opens beside the rail, resizable (200–480 px), F4 toggles; icons appear only when their panel works.
-- **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, percentage menu and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
+- **Status bar:** « ‹ page box "n / total" › » on the leading side; page-display buttons, zoom −, slider, +, a zoom box (a percentage can be typed, its arrow opens the list) and Full screen on the trailing side. View → View Setting can show, auto-hide or hide it.
 - **File page:** left list (Open, Close, Close All, Skins, Preferences, About, Exit; Save/Print/Properties as their stages land); Open shows *Recent Documents* (from the Library's history) and *Computer* (file dialog).
 - **Preferences (Ctrl+K):** window with a search box over a category list (General, Languages, Skins, Page Display, Accessibility in N4.3; more per stage) and OK / Cancel.
-- **Read mode (Ctrl+H):** hides title bar, ribbon, tabs, rail and status bar; a floating mini bar appears on mouse movement or focus. **Full screen (F11):** the page fills the screen; Esc exits.
+- **Read mode (Ctrl+H):** the title bar, the row of ribbon tabs and the document tabs stay, as in Foxit; the ribbon's commands, rail, panels and status bar go. A ribbon tab opens its commands over the page until one is used or the page is clicked. A floating mini bar appears on mouse movement or focus. **Full screen (F11):** the page fills the screen; Esc exits.
 
 ## 4. Tokens
 
@@ -62,7 +62,7 @@ All values live in one QML singleton, `Theme`. Screens never contain literal col
 
 ### 4.1 Color
 
-**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. Colourful title bar: Atlas Blue `#0b3d91` (default), Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
+**Neutral colours are Foxit's measured skin roles** (from the owner's Foxit UI reference package, `skins/Color/Light` and `skins/Ribbon/Black`, values only; see [FOXIT_PARITY §2](FOXIT_PARITY.md#2-skins)). **The accent comes from the Atlas logo** ([FOXIT_PARITY §2.1](FOXIT_PARITY.md#21-atlas-colours-from-the-logo)): `accent` Atlas Blue `#0b4fae` (dark mode: Sky `#6cc4ff`), `accentSoft` `#e3f1fb` (dark `#123a66`), decorative `highlight` cyan `#00a0f8`. **DerekSol skin (default since 2026-12-10, owner request):** the publisher's scheme from dereksol.com: title bar near-black `#0b1014` with white text, accent red `#de1d2e` (4.8:1 on white; dark mode `#ff6470`, 5:1 or more on the dark surfaces), `accentSoft` `#fde8ea` (dark `#3d1a20`); in dark mode the neutrals turn to DerekSol's blue-blacks and greys (`#0b1014`, `#141b21`, `#212a31`, muted `#a7afb4`, borders `#6f787e`). Errors keep their own red with an icon and text, never colour alone. Saved as `skinColor` (0 = DerekSol); a beta.3 `themeColor` is moved up by one so it keeps its colour. Other colourful title bars: Atlas Blue `#0b3d91`, Midnight `#0a2f6e`, Sky `#0b4fae`, Teal `#155e75`, Plum `#6b3a6b`, Graphite `#3c4148`, each with white text at ≥ 7:1.
 
 | Token | Light | Dark | Foxit role |
 |---|---|---|---|
@@ -81,24 +81,25 @@ The table below is the earlier warm palette, kept for history; the values above 
 
 | Token | Light | Dark | Use | Contrast |
 |---|---|---|---|---|
-| `canvas` | `#f5f3ed` | `#17191d` | App background | — |
-| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | — |
-| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | — |
+| `canvas` | `#f5f3ed` | `#17191d` | App background | none |
+| `panel` | `#fffdf8` | `#20242a` | Sidebars, sheets | none |
+| `raised` | `#ffffff` | `#292e36` | Cards, menus, fields | none |
 | `ink` | `#20231f` | `#f4f2eb` | Primary text | 14.3 / 15.7 on canvas |
 | `muted` | `#667064` | `#aeb5bf` | Secondary text | 4.65 / 8.5 on canvas (AA) |
 | `line` | `#d9ddd4` | `#3a414b` | Decorative dividers only | 1.2 / 1.7 (not for controls) |
 | `controlBorder` | `#7d867a` | `#757e8a` | Field and control outlines | ≥ 3.4 / 3.8 (WCAG 1.4.11) |
-| `accent` | `#28633a` | `#9fc8a7` | Primary action, selection, focus | 6.45 / 9.5 on canvas |
+| `accent` | `#28633a` | `#9fc8a7` | Primary action, selection | 6.45 / 9.5 on canvas |
 | `accentText` | `#ffffff` | `#17191d` | Text on accent | 7.2 / 9.5 |
+| `selectedRow` | `accentSoft`; the gray of `pressed` in the red skin | same | A selected row. The focus ring comes only with the keyboard |
 | `accentSoft` | `#e3f0e5` | `#243d2c` | Selected rows, info banners | accent text 6.1 / 6.4 |
 | `danger` / `dangerSoft` | `#7a201c` / `#fff0ee` | `#ffd7d3` / `#4a2525` | Errors | 9.2 / 10.1 |
 | `warning` | `#87550b` | `#efc27e` | Caution text and icons | 6.3 / 8.3 |
-| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | — |
-| `focusRing` | = `accent` | = `accent` | 2 px ring with a 2 px gap | ≥ 3:1 |
+| `readerBackdrop` | `#e9e6de` | `#0f1113` | Around pages | none |
+| `focusRing` | = `ink` | = `ink` | 2 px ring, only while the keyboard is moving the focus. Black or white as in Windows; never the accent, which read as an error in the red skin. A field with a caret keeps a 1 px line | ≥ 3:1 |
 
 The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, Offline, Locked) each get **an icon plus text**. Color only supports them.
 
-**High contrast:** when Windows contrast themes are active, use system colors (`palette`) for every token and drop shadows and soft fills. System theme beats the brand palette.
+**High contrast:** when Windows contrast themes are active, use system colors (`palette`) for every token and drop shadows and soft fills. A line then says what a fill said: 1 px under the mouse, 2 px for what is chosen (`Theme.markWidth`). System theme beats the brand palette.
 
 **Reading themes (N4.5):** Paper (default), Sepia, Dark and an optional *Invert page colors* that changes rendering only and never the PDF. UI theme and page theme are set separately.
 
@@ -115,8 +116,7 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 | `label` | 12 / 16 | Semibold | Small caps-free section labels |
 
 - **Latin UI:** the Windows application system font, explicitly selected rather than an empty font family. Verify the actual family in the running build; do not assume Segoe UI Variable is installed or selected.
-- **Arabic UI and Arabic content:** bundled **Atlas Naskh** (Noto Naskh Arabic with Latin from Noto Sans, OFL). Check joining, marks, baseline and small menu labels in the running build.
-- **Urdu UI and Urdu content:** bundled **Atlas Nastaliq** (Noto Nastaliq Urdu at weights 400 and 600, OFL). Allow the actual shaped text height, including descending strokes and marks; never shrink text to force Foxit's English row height.
+- **Arabic and Urdu, interface and content:** one font, as Foxit draws them: the Windows interface font (Segoe UI) when it has every Arabic-script character the interface uses, otherwise the bundled **Atlas Sans Arabic** (Noto Sans Arabic with Latin from Noto Sans, OFL, line height 1.45 em) ([ADR-0013](decisions/ADR-0013-one-arabic-script-font.md)). Same size as English, with either font. No Nastaliq in the interface: it needs twice the line height and broke ribbon labels, rows and buttons. Check joining, marks, final heh (ہ) and small menu labels in the running build.
 - **User content:** script detection is a heuristic, not a language detector. Arabic and Urdu share letters; text without Urdu-specific letters can use the Arabic family. Include these ambiguous names in review and do not claim automatic language detection is perfect.
 - **PDF pages:** retain the document's own fonts and layout through the PDF renderer. Interface font choices must not replace fonts inside a PDF.
 - **Other scripts:** use system fallback; verify the intended test corpus. Font fallback is not a guarantee that every possible character exists on every PC.
@@ -127,8 +127,8 @@ The storage states (Embedded, Local only, Pending, Conflict, Signed, Read-only, 
 ### 4.3 Space, shape, depth, motion
 
 - **Spacing (4 px grid):** `xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32 · xxxl 48`.
-- **Radii:** `small 4` (chips, badges) · `control 8` (buttons, fields, rows) · `surface 12` (sheets, menus, dialogs). The page itself has a 0–2 px radius.
-- **Depth:** level 0 is flat with `line`; level 1 (menus, popovers) uses a border and a 0 2 8 shadow at 12% black; the page uses a 0 1 3 shadow at 15% black. No other shadows.
+- **Radii**, measured in Foxit on 22 December 2026: `small 2` (ribbon tools, fields, rows, chips, badges) · `control 4` (buttons, menus, cards on the page) · `surface 8` (dialogs, as Windows 11). All four corners, also when a menu hangs under a button. The page itself has a 0–2 px radius.
+- **Depth:** level 0 is flat with `line`; level 1 (menus, popovers) uses a border and a 0 2 8 shadow at 16% black (40% in the dark theme, none in high contrast); the page uses a 0 1 3 shadow at 15% black. No other shadows.
 - **Sizes (Foxit-measured):** title bar 48, ribbon tab row 28, ribbon command area 72, document tab bar 28 (tabs 124 wide), rail 40, status bar 32; large ribbon button min 42 wide with a 24 px icon, small ribbon button 24 × 24 with a 16 px icon, Quick Access buttons 32 wide with 16 px icons. Minimum pointer target 24 px (WCAG 2.2); Touch mode adds 8 px to every target and bar. Library controls 32 px high.
 - **Motion:** `fast 120 ms` (hover, press), `normal 180 ms` (panels, menus), `slow 240 ms` (sheets). Ease-out to enter, ease-in to exit; always interruptible. With reduced motion, durations are 0 and nothing scales or slides. Large page surfaces never animate in a way that costs frame time.
 
@@ -140,16 +140,52 @@ Each component ships with default, hover, pressed, focused, disabled and (where 
 |---|---|
 | `AtlasButton` | Primary (accent fill), Secondary (border), Quiet (text), Danger. One primary per view. |
 | `AtlasIconButton` | Always has a tooltip and an accessible name; 32 px target. |
+| A button or menu row that shows a state | `choice: true` and `on:` bound to the state. Never Qt's `checked`: a click changes that by itself and the mark goes out. |
+| Buttons of the title bar, ribbon, panels and status bar | A click leaves the keyboard on the page (`Qt.TabFocus`). Tab still reaches them; Enter and Space press them. |
+| `RibbonButton`, `RibbonSmallButton` | Every one has a `help` sentence, shown in the `HelpCard` and read by screen readers. `split` gives the picture its own command. |
+| `HelpCard` | One for a whole bar. Name, shortcut and one sentence saying what the command does, never the name again. Opens after 600 ms, at once when the mouse goes along the bar, closes on a press. |
 | `AtlasTextField` | Label above, never placeholder-as-label; `controlBorder`; inline error with icon and text. |
-| `AtlasTabStrip` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
-| `AtlasSidePanel` | Collapsible, resizable, remembers width; drawer when narrow. |
-| `AtlasTree` | Outline and bookmarks: arrow-key semantics, type-ahead, breadcrumbs, RTL indentation, accessible expanded/selected states. |
-| `AtlasBanner` | Info, warning, error; icon + one sentence + at most two actions. |
-| `AtlasEmptyState` | One explanation + one primary action (for example, *No folders yet → Add folder*). |
-| `AtlasDialog` / `AtlasSheet` | Only for destructive or preview decisions; buttons follow platform order. |
-| `AtlasStateBadge` | Storage and availability states: icon + text + tooltip with details. |
-| `AtlasProgress` | Inline and calm; appears only when work is perceptible (over about 400 ms). |
-| `AtlasToast` / announcer | Non-modal results, also announced to Narrator without moving focus. |
+| `DocumentTabBar` | Filename-first titles with ellipsis in the middle; close button inside the tab; `Ctrl+Tab` order; selected tab kept visible. |
+| `PanelSplitter` | The edge of a side panel: drag, arrow keys, double-click to hide the panel. The width is remembered. The small arrow in its middle hides the panel, and brings it back while it is hidden. |
+| Side panels in a narrow window (under 900 px) | One at a time. Search or Format takes the place of the open panel, which comes back when they close. |
+| `ReadingRuler` | A clear strip about three lines high under the pointer, with `readingShade` above and below. Off until it is turned on under Accessibility. |
+| `AtlasToolButton` | The small icon button of panels, bars and tabs: 26 px, 40 px in touch mode. |
+| `BookmarksPanel` | The tree: arrow-key semantics, type-ahead, RTL indentation, accessible expanded/selected states. |
+| `PanelNotice`, `PageBanner` | A notice in a side panel, and one across the top of the page: icon, one sentence, at most two buttons. |
+| `PanelTitle` | The name of a side panel, the same in every panel. |
+| An empty list | One explanation + one primary action (for example, *No books yet → Add Folder*). |
+| `DialogWindow` | A form in a window of its own. The main button comes first, then other choices, Cancel last, as in Windows and Foxit. See §5.1 for its measures. |
+| `MessageWindow` | A question or warning: sign at the start, one plain sentence, the detail in gray, and a filled main button. |
+| `FieldGroup` | Settings that belong together: a thin frame with its name in the line. |
+| `Badge` in `LibraryView` | Why a book cannot be opened: icon + text. |
+| `AtlasSpinner` | Inline and calm; appears only after 400 ms of work. |
+| Message (`ReaderDialogs`) | One at a time, wraps, at most 520 px wide, announced to Narrator without moving the focus. A result closes itself after about the time it takes to read. A problem has a warning icon and stays until it is closed (button or Esc). A command that had nothing to do ("Already at the top.") is not a problem: it goes by itself. |
+| `AtlasScrollBar`, `AtlasScrollView` | Always seen when there is more to see: 5 px thumb, 8 px under the mouse, 16 px in touch mode, never shorter than 28 px. Thumb `controlBorder`, at least 3:1. |
+| `AtlasMenu` | Never taller than the window. When it has to scroll, the bar has its own place beside the shortcut keys. |
+| Anything that cannot be used now | Drawn at `Theme.greyed`: 38%, and 66% in the contrast themes, where it must still be readable. |
+| `TipSurface` | The paper of everything that floats. `edge` border and a shadow, so a dialog has an edge in the dark theme. |
+
+### 5.1 Window types (owner directive, 2026-12-10)
+
+Choose the container before building a feature; they are not interchangeable. Follow what Foxit does for the same feature.
+
+| Use | When | Examples |
+|---|---|---|
+| **Main window** | The document and the tools that act on it | Reader, ribbon, panels, status bar |
+| **Owned modal window** (separate OS window, system title bar, moves; [`DialogWindow`](../qml/DialogWindow.qml) sizes itself to its content) | A task with settings, a choice to confirm, or information the reader reads and closes | Preferences, About, welcome, Check for Updates, Save to PDF, Export, Import, Zoom To, Word Count, link confirmation |
+| **Owned window that does not block** | A task for which the reader needs the page at the same time | Auto Create Bookmarks: a heading is selected on the page while the window stays open |
+| **Popup inside the window** | A short decision tied to the spot on screen; closes with Esc, outside click only when nothing is lost | Rename, notices |
+| **Panel** (docked, resizable, remembers width) | Navigation or a list the reader keeps open | Bookmarks, Pages, Search |
+| **Menu / context menu** | Commands, no state of their own. **Right-click:** only what can be done to the thing clicked; the rest is left out, not greyed. **Drop-down from a button:** always the same rows; what cannot run now is grey. Rows carry the icon the command has on the ribbon and its keys at the far edge; a check mark takes the icon's place on a tinted square; separators start at the words and appear only between groups that have rows. Rarely used families go in a submenu | [`AtlasMenu`](../qml/AtlasMenu.qml), [`AtlasTextMenu`](../qml/AtlasTextMenu.qml) for every field that can be typed in |
+| **Inline banner or toast** | Results and states | Saved, read-only, protected |
+
+While such a window is open, the shortcuts of the main window rest: every `Shortcut` asks `atlasAccessibility.keyboardWindow` whether its own window has the keyboard. `check-qml-rules.py` checks this.
+
+**Measures of every window**, taken from Foxit on 22 December 2026. The title bar carries the name and the content does not repeat it. Text is 12 px, 13 px in Arabic and Urdu, with no larger headings. Buttons, fields and lists are 26 px high (40 px in touch mode), buttons at least 86 px wide and without icons. The main button is outlined in a form and filled in a message. No tinted cards. Lists have a frame and rows of the same height as menu rows.
+
+Settings windows stage their changes: nothing takes effect until **OK** or **Apply**; **Cancel**, Esc and the close button drop unapplied changes; **Apply** is enabled only when something changed. Buttons inside a settings page that act at once (Clear History, Check for Updates, Set as Default) are actions and look like buttons. Settings that belong together stand in a thin frame with its name in the line ([`FieldGroup`](../qml/FieldGroup.qml)), as in Foxit. Wording comes from [TERMINOLOGY.md](TERMINOLOGY.md).
+
+**Trees with content in any script:** the tree's structure (indent, arrows, icons) follows the interface direction; each title reads in its own direction and sits at the structure's start edge, next to its arrow. Arrows are chosen per direction, never mirrored from the text. As in Foxit, every title starts beside its own icon whatever its script. The chosen bookmark keeps its fill while the page is read; the place of the reader is a strip at the edge and an icon in the accent colour. Titles use the same font and size for every script, as Foxit (`I18n.listFamily`); every row has the same height whatever its script (26 px at the default 14 px text). The bookmark tree's text size follows the user (A+ / A- buttons, Ctrl+wheel, touchpad pinch; 10 to 32 px, saved), and rows grow with it.
 
 ## 6. Words and states
 
@@ -170,11 +206,15 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 
 | Action | Keys |
 |---|---|
-| Open PDF | `Ctrl+O` (in the Library, *Add folder* is on its button and `Ctrl+Shift+O`) |
+| Open PDF | `Ctrl+O` (in the Library, *Add Folder* is on its button and `Ctrl+Shift+O`) |
 | Close tab / all tabs / exit | `Ctrl+W` or `Ctrl+F4` / `Ctrl+Shift+W` / `Ctrl+Q` |
 | Preferences | `Ctrl+K` |
 | Collapse or pin the ribbon | `Ctrl+F11` |
-| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Keyboard to the ribbon / to the page | `F10` / `F5` (in the Library `F5` scans the folders again) |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` in the order of last use, `Ctrl+Shift+Page Down` / `Page Up` in the order shown (the Library is one of them) |
+| Next / previous part of the window | `F6` / `Shift+F6`: title bar, ribbon, tabs, side panel, page |
+| Along the ribbon | `←` / `→` between tabs and between buttons, once the keyboard is in it. For `Tab` the tabs are one stop and the buttons another |
+| Side panel width | `←` / `→` on its edge |
 | Title-bar search / Command Center | `Alt+Q` (N5.3: ↑/↓ choose, Enter runs, Esc closes) |
 | Find in the Library | `Ctrl+F` |
 | Find in document / next / previous | `Ctrl+F` / `F3` / `Shift+F3`; Search panel `Ctrl+Shift+F` |
@@ -185,17 +225,27 @@ Foxit's default keys for every command Atlas has ([FOXIT_PARITY §4](FOXIT_PARIT
 | Zoom in / out | `Ctrl++` (`Ctrl+=`) / `Ctrl+-`, `Ctrl+wheel` at the pointer |
 | Actual size / Fit width / Fit page | `Ctrl+1` / `Ctrl+2` / `Ctrl+0` |
 | Rotate view clockwise / counter-clockwise | `Ctrl+Shift++` / `Ctrl+Shift+-` |
-| Show/hide navigation panel | `F4` |
+| Show/hide navigation panel / Search or Format | `F4` / `Shift+F4` |
+| Next / previous comment | `F8` / `Shift+F8` |
+| Text cursor on the page | `F7` |
+| Open the last closed tab again | `Ctrl+Shift+T` |
+| All shortcuts | `F1` |
 | Read mode / Full screen | `Ctrl+H` / `F11` (`Esc` exits either) |
 | Back / Forward (history) | `Alt+←` / `Alt+→` (temporal, not mirrored in RTL) |
+| Links on the page | `Tab` / `Shift+Tab` through the links in view, `Enter` follows, Menu key for more |
 | Add bookmark | `Ctrl+B` (N5.3: opens the Bookmarks panel and names the new bookmark at once) |
-| Move bookmark / nest under the one above / move out | `Alt+↑` `Alt+↓` / `Alt+→` / `Alt+←` (Bookmarks panel; nest/move-out mirrored in RTL) |
+| Move bookmark / nest under the one above / move out | `Alt+Shift+↑` `Alt+Shift+↓` / `Alt+Shift+→` / `Alt+Shift+←` (Bookmarks panel, the keys of Word's outline; nest/move-out mirrored in RTL). `Alt+←` alone is always Back |
 | Save bookmarks into the PDF | `Ctrl+S` (N5.4; first save of a book shows what will change) |
-| Save a copy with bookmarks | `Ctrl+Shift+S` (N5.4; for read-only, in-use, signed or certified books) |
+| Save As | `Ctrl+Shift+S` (a new PDF takes the place of the open book; also for read-only, in-use, signed or certified books) |
 | Print | `Ctrl+P` (N7) |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` (N5.3: bookmark edits in the open book; text fields keep their own) |
 | Rename / delete / activate | `F2` / `Delete` / `Enter` |
-| Context menu | `Shift+F10` or the Menu key |
+| Context menu | `Shift+F10` or the Menu key, on the page, tabs, books, recent files, bookmarks and comments |
+| Pointer of the Hand | An open hand. Over words it becomes an I after a rest of 250 ms, and only then does a drag choose them; a quick pull always moves the page |
+| Pointer of Select Text | An arrow; an I only over words. A click beside the words or on a comment lets go of the selection, and a drag from there draws a box |
+| Pointer over a comment | An arrow. The four-way arrow only over a chosen comment that can move |
+| Pointer of a tool that marks words | An I with the tool's icon beside it. Pencil, highlighter pen and eraser show their size; shapes and notes a cross |
+| Stop, let go, put the tool away | `Esc` ends what is going on; otherwise it clears the selection and returns to the Hand in one press; the next press leaves Read mode or Full screen |
 
 Shortcuts appear in tooltips and menus, and their labels are localized; the keys themselves are the same in every language. Trees use standard arrow semantics (mirrored in RTL).
 
@@ -208,7 +258,7 @@ Every interactive element has an accessible **role, name and state**; a logical 
 - UI text scaling and PDF zoom are independent.
 - Text wraps instead of clipping at 200%; check 125% and 150% as well.
 - Never use color alone; honor reduced motion; support Windows contrast themes.
-- **Reading colours** (Foxit's "replace document colours" concept, rendering only, never written to the PDF): Paper (default), Sepia, Night (light text on dark), High contrast (black/white or white/black) and *Follow Windows contrast theme*; a custom page/text colour pair arrives with Settings (N7).
+- **Reading colours** (Foxit's "replace document colours" concept, rendering only, never written to the PDF): Paper (default), Sepia, Green, Night, High Contrast (white on black, or black on white), Invert Colors, and a page and text colour of the reader's own. Pages can take the colours of a Windows contrast theme. The list is `Theme.pageColors`.
 - **Touch mode:** one switch enlarges every target to 40 px and spacing to match.
 - **Caret browsing and system selection colour** options for keyboard and magnifier users (N7).
 - Tools: Accessibility Insights for diagnostics. **Narrator by hand is still required**, because automated checks don't prove a usable flow.
@@ -220,7 +270,7 @@ Every interactive element has an accessible **role, name and state**; a logical 
 - Arabic and Urdu mirror the structure with `LayoutMirroring.enabled` and `childrenInherit` at the window root.
 - **User content is any language.** Every input accepts any script via Windows keyboards/IMEs; text direction of each field follows its content (first strong character), not the UI language.
 - User content is never force-reversed. Filenames, paths and mixed segments get bidi isolation.
-- Directional icons (back, forward, next page in an LTR book) mirror with UI direction. Universal icons (search, close, play) do not. Page progression follows the **book's** reading direction, not the UI language.
+- Directional icons (back, forward, next page in an LTR book) mirror with UI direction. Universal icons (search, close, play) do not. The ones that turn round are listed once, in `Theme.turningIcons`. Page progression follows the **book's** reading direction, not the UI language.
 - Tree indentation, breadcrumbs and chevrons read naturally in RTL.
 - Arabic, English, Urdu, punctuation, brackets, Arabic-Indic and Western digits, and diacritics are always tested together.
 - Search normalization (alef forms, taa marbuta, diacritics, tatweel) is a documented policy. Stored text is never altered to make search easier.
@@ -257,8 +307,9 @@ Screenshots and answers go into the stage evidence ledger. Raw screenshots stay 
 
 - `qml/Theme.qml` (`pragma Singleton`) holds every token in §4 and switches on dark mode, Windows contrast and touch mode.
 - `qml/I18n.qml` (`pragma Singleton`) exposes `language`, `rtl`, `t(key, args…)` and font families per language; strings live in `qml/i18n/Strings.js` as one table per language. Bindings that call `I18n.t()` re-evaluate when the language changes, so switching is instant with no restart ([ADR-0006](decisions/ADR-0006-interface-languages.md)). `tools/i18n/check-strings.py` (CI) fails if any key is missing, empty or has mismatched `%1` placeholders in any language.
-- Fonts: Atlas Naskh and Atlas Nastaliq ship in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
+- Fonts: Atlas Sans Arabic ships in `assets/fonts/` (OFL; built from pinned Noto sources by `tools/fonts/build-ui-fonts.py`) and are registered at startup.
 - Icons: one outline family (Fluent UI System Icons, MIT, pinned) in `assets/icons/`, tinted through the control's `icon.color`; directional icons mirror in RTL.
+- Windows, menus and side panels are made when they are first needed (`Later.qml`, `AtlasMenu.draw()`), so that starting does not wait for them.
 - Components and views live in `qml/`; `Main.qml` only composes views. No literal colours, sizes or strings in views.
 - Respect `Qt.styleHints` for reduced motion and Windows accessibility settings.
 
@@ -272,8 +323,8 @@ Windows is mouse and keyboard first, but:
 
 ### N5 repair refinements
 
-The Arabic interface explicitly selects the bundled Naskh font; Urdu retains
-the bundled Nastaliq font (both are derived fonts since 2026-11-21, see §4.2). Export, Import and Save dialogs constrain their height to the
+The Arabic and Urdu interfaces select the bundled Atlas Sans Arabic (Naskh and
+Nastaliq until 2026-12-10, see §4.2 and ADR-0013). Export, Import and Save dialogs constrain their height to the
 available window and keep their action row outside scrollable options. Toasts use
 Qt accessibility announcements. Qt 6.10 does not expose QML expanded/expandable
 properties; descriptions currently convey that state and a real Narrator review
@@ -296,4 +347,4 @@ Use familiar software terms and short action labels. Urdu uses بُک مارک،
 
 Compare right-click menus, submenus, dialogs, toolbars, panels and buttons to runtime Foxit evidence at matched scale. Record the reference image, measured size, Atlas size and reason for any difference. Match English density where practical; enlarge only as needed for readable Arabic/Urdu, accessibility or viewport fit. Never clip marks, silently truncate commands or shrink text to claim parity. Keep Atlas assets and existing layout.
 
-Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context, not just translation-key coverage. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.
+Before closure, render existing workflows in English/Arabic/Urdu, light/dark, wide/narrow and required display scales. Check joined letters, vowel marks, Urdu line height, mixed Latin paths/numbers, punctuation, focus, menu opening near screen edges and long labels. Review the wording in context; translation-key coverage alone proves nothing. Save before/after evidence and list unverified cases explicitly. Owner language review complements automated checks; neither a font filename nor a successful build proves perfect rendering.

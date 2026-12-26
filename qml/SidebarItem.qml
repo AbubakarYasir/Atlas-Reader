@@ -20,6 +20,8 @@ ItemDelegate {
     rightPadding: Theme.sm
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    Keys.onReturnPressed: clicked()
+    Keys.onEnterPressed: clicked()
     highlighted: selected
     Accessible.role: Accessible.ListItem
     Accessible.name: detail.length > 0 ? text + ", " + detail : text
@@ -30,6 +32,7 @@ ItemDelegate {
         IconImage {
             visible: control.iconName.length > 0
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
+            mirror: control.mirrored && Theme.turnsRound(control.iconName)
             sourceSize.width: Theme.iconSize
             sourceSize.height: Theme.iconSize
             color: control.selected ? Theme.accent : Theme.muted
@@ -40,7 +43,7 @@ ItemDelegate {
             text: I18n.contentIn(control.text, I18n.uiFamily)   // folder names are user content
             color: Theme.ink
             font.family: I18n.uiFamily
-            font.pixelSize: Math.round(14 * I18n.sizeScale)
+            font.pixelSize: Theme.fontBody
             font.weight: control.selected ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
         }
@@ -48,13 +51,13 @@ ItemDelegate {
             visible: control.detail.length > 0
             text: control.detail
             color: Theme.warning
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
     }
 
     background: Rectangle {
         radius: Theme.radiusControl
-        color: control.selected ? Theme.accentSoft : control.down ? Theme.pressed : control.hovered ? Theme.hover : "transparent"
+        color: control.selected ? Theme.selectedRow : control.down ? Theme.pressed : control.hovered ? Theme.hover : "transparent"
         border.width: control.visualFocus ? 2 : 0
         border.color: Theme.focusRing
         Rectangle {

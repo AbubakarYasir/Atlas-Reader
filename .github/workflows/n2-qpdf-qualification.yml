@@ -38,7 +38,7 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP $env:QPDF_ASSET
           $root = Join-Path $env:RUNNER_TEMP 'qpdf-12.4.1-msvc64'
 
-          Invoke-WebRequest -Uri $url -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $url -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $env:QPDF_ASSET_SHA256) {
             throw "qpdf package SHA-256 mismatch: $actual != $env:QPDF_ASSET_SHA256"

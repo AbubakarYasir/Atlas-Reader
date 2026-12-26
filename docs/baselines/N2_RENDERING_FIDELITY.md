@@ -1,7 +1,7 @@
 # N2 Rendering Fidelity / Geometry Baseline
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Canonical candidate evidence — N2 Accepted**
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Canonical candidate evidence: N2 Accepted**
 **Recorded:** 2026-09-23  
 **Branch:** `native-v2-n2-pdf-engine-qualification`
 
@@ -15,10 +15,10 @@ Canonical implementation head:
 
 Qualification runs on that exact implementation head:
 
-- `N2 PDF Fidelity` run `35796991213` — PASS;
-- normal Windows CI run `35796991256` — PASS;
-- `N2 PDF Performance` run `35796991304` — PASS;
-- `N2 qpdf Qualification` run `35796991284` — PASS.
+- `N2 PDF Fidelity` run `35796991213`: PASS;
+- normal Windows CI run `35796991256`: PASS;
+- `N2 PDF Performance` run `35796991304`: PASS;
+- `N2 qpdf Qualification` run `35796991284`: PASS.
 
 Canonical fidelity artifact:
 
@@ -98,14 +98,14 @@ Raw MediaBox/CropBox/Rotate values are established independently by pypdf, not i
 
 Each engine renders A011 at:
 
-- **1×** — one output pixel per effective PDF point;
-- **2×** — two output pixels per effective PDF point.
+- **1×**: one output pixel per effective PDF point;
+- **2×**: two output pixels per effective PDF point.
 
 The acceptance contract intentionally does **not** require byte-identical raster hashes. Different antialiasing, pixel formats, alpha policy or implementation details may legitimately produce different raw bytes while preserving the same visible semantics.
 
 Instead, qualification checks stable interior landmarks with a bounded channel tolerance of 24.
 
-### Page 0 — normal orientation
+### Page 0: normal orientation
 
 Both engines produce the expected landmarks at 1× and 2×:
 
@@ -114,7 +114,7 @@ Both engines produce the expected landmarks at 1× and 2×:
 - bottom-left blue;
 - bottom-right yellow.
 
-### Page 1 — CropBox
+### Page 1: CropBox
 
 Both engines produce the expected visible `200 × 150` page and the same crop-relative landmarks at 1× and 2×:
 
@@ -124,7 +124,7 @@ Both engines produce the expected visible `200 × 150` page and the same crop-re
 
 This demonstrates that content outside the effective CropBox is not incorrectly shifted into the normalized visible page.
 
-### Page 2 — 90° page rotation
+### Page 2: 90° page rotation
 
 Both engines produce `300 × 200` output and the expected rotated landmark orientation at 1× and 2×:
 

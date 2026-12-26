@@ -8,8 +8,7 @@ namespace atlas::reader {
 
 namespace {
 
-constexpr int kMinBucket = -8 * kBucketStepsPerOctave; // 1/256 px per point
-constexpr int kMaxBucket = 8 * kBucketStepsPerOctave;  // 256 px per point
+constexpr double kMaxPixelsPerPoint = 1024.0;
 
 double centreDistance(const RectF& page, double centreY) noexcept {
     if (centreY < page.y) {
@@ -23,45 +22,38 @@ double centreDistance(const RectF& page, double centreY) noexcept {
 
 } // namespace
 
-// ------------------------------------------------------------------ buckets
+// -------------------------------------------------------------------- scale
 
-int scaleBucketFor(double pixelsPerPoint) noexcept {
+int renderScale(double pixelsPerPoint) noexcept {
     if (!(pixelsPerPoint > 0.0) || !std::isfinite(pixelsPerPoint)) {
-        return 0;
+        return kScaleUnit;
     }
-    const double exact = std::log2(pixelsPerPoint) * kBucketStepsPerOctave;
-    const int bucket = static_cast<int>(std::ceil(exact - 1e-9));
-    return std::clamp(bucket, kMinBucket, kMaxBucket);
+    return std::max(1, static_cast<int>(std::lround(std::min(pixelsPerPoint, kMaxPixelsPerPoint) * kScaleUnit)));
 }
 
-double bucketScale(int bucket) noexcept {
-    return std::exp2(static_cast<double>(bucket) / kBucketStepsPerOctave);
-}
-
-SizeF renderedPixelSize(const PageGeometry& rotatedPage, int bucket) noexcept {
+SizeF renderedPixelSize(const PageGeometry& rotatedPage, int scale) noexcept {
     const SizeF points = rotatedSizePoints(rotatedPage);
-    const double scale = bucketScale(bucket);
-    return SizeF{std::max(1.0, std::ceil(points.width * scale)),
-                 std::max(1.0, std::ceil(points.height * scale))};
+    const double pixelsPerPoint = static_cast<double>(scale) / kScaleUnit;
+    return SizeF{std::max(1.0, std::round(points.width * pixelsPerPoint)),
+                 std::max(1.0, std::round(points.height * pixelsPerPoint))};
 }
 
-int cappedBucket(const PageGeometry& rotatedPage, int wanted, int maxSide) noexcept {
-    int bucket = std::clamp(wanted, kMinBucket, kMaxBucket);
-    const double limit = std::max(1, maxSide);
-    while (bucket > kMinBucket) {
-        const SizeF size = renderedPixelSize(rotatedPage, bucket);
-        if (size.width <= limit && size.height <= limit) {
-            break;
-        }
-        --bucket;
-    }
-    return bucket;
+SizeF pixelsOnScreen(const RectF& page, double devicePixelRatio) noexcept {
+    return SizeF{std::max(1.0, std::round(page.width * devicePixelRatio)), std::max(1.0, std::round(page.height * devicePixelRatio))};
 }
+
+int cappedScale(const PageGeometry& rotatedPage, int wanted, int maxSide) noexcept {
+    const SizeF points = rotatedSizePoints(rotatedPage);
+    const double most = std::max(1, maxSide) / std::max({1.0, points.width, points.height});
+    return std::clamp(wanted, 1, std::max(1, static_cast<int>(std::floor(std::min(most, kMaxPixelsPerPoint) * kScaleUnit))));
+}
+
+// --------------------------------------------------------------------- keys
 
 std::size_t TextureKeyHash::operator()(const TextureKey& key) const noexcept {
     std::uint64_t h = key.documentRevision * 0x9E3779B97F4A7C15ULL;
     h ^= (static_cast<std::uint64_t>(key.page) << 20) ^
-         (static_cast<std::uint64_t>(static_cast<std::uint16_t>(key.bucket)) << 4) ^
+         (static_cast<std::uint64_t>(static_cast<std::uint32_t>(key.scale)) * 0x94D049BB133111EBULL) ^
          (static_cast<std::uint64_t>(key.rotation) << 2) ^
          (static_cast<std::uint64_t>(key.theme) << 52);
     h ^= h >> 31;
@@ -108,20 +100,20 @@ RenderPlan planRenders(const ViewportLayout& layout, const ViewportState& state)
 
     const double dpr = state.devicePixelRatio > 0.0 ? state.devicePixelRatio : 1.0;
     const double pixelsPerPoint = layout.settings().zoom * kPointsToLogicalPixels * dpr;
-    const int wanted = scaleBucketFor(pixelsPerPoint);
+    const int wanted = renderScale(pixelsPerPoint);
     const double centreY = top + state.viewportHeight / 2.0;
 
     plan.requests.reserve(plan.nearby->count());
     for (std::size_t i = plan.nearby->first; i <= plan.nearby->last; ++i) {
         PageGeometry rotated = layout.page(i);
         rotated.rotation = layout.effectiveRotation(i);
-        const int bucket = cappedBucket(rotated, wanted, state.maxTextureSide);
+        const int scale = cappedScale(rotated, wanted, state.maxTextureSide);
         RenderRequest request;
         request.key = TextureKey{state.documentRevision, static_cast<std::uint32_t>(i),
-                                 static_cast<std::int16_t>(bucket), rotated.rotation, state.theme};
+                                 scale, rotated.rotation, state.theme};
         request.priority = plan.visible->contains(i) ? RenderPriority::visible : RenderPriority::prefetch;
         request.distance = centreDistance(layout.pageRect(i), centreY);
-        request.pixelSize = renderedPixelSize(rotated, bucket);
+        request.pixelSize = scale < wanted ? renderedPixelSize(rotated, scale) : pixelsOnScreen(layout.pageRect(i), dpr);
         plan.requests.push_back(request);
     }
 
@@ -132,6 +124,14 @@ RenderPlan planRenders(const ViewportLayout& layout, const ViewportState& state)
                          }
                          return a.distance < b.distance;
                      });
+    if (state.textureBudget > 0) {
+        std::size_t used = 0;
+        const auto tooMany = std::find_if(plan.requests.begin(), plan.requests.end(), [&](const RenderRequest& request) {
+            used += textureBytes(request.pixelSize);
+            return request.priority == RenderPriority::prefetch && used > state.textureBudget;
+        });
+        plan.requests.erase(tooMany, plan.requests.end());
+    }
     return plan;
 }
 
@@ -169,6 +169,11 @@ SchedulerActions RenderScheduler::update(const RenderPlan& plan,
     SchedulerActions started = fill();
     actions.start = std::move(started.start);
     return actions;
+}
+
+void RenderScheduler::reset() {
+    queued_.clear();
+    inFlight_.clear();
 }
 
 SchedulerActions RenderScheduler::finished(RenderTicket ticket) {
@@ -278,24 +283,22 @@ std::vector<TextureKey> PageTextureCache::clear() {
 std::optional<TextureKey> PageTextureCache::bestAvailable(std::uint64_t documentRevision,
                                                           std::uint32_t page, PageRotation rotation,
                                                           std::uint8_t theme,
-                                                          int wantedBucket) const {
-    std::optional<TextureKey> below;
-    std::optional<TextureKey> above;
+                                                          int wantedScale) const {
+    std::optional<TextureKey> best;
+    double leastApart = 0.0;
     for (const auto& entry : lru_) {
         const TextureKey& key = entry.key;
         if (key.documentRevision != documentRevision || key.page != page ||
             key.rotation != rotation || key.theme != theme) {
             continue;
         }
-        if (key.bucket <= wantedBucket) {
-            if (!below || key.bucket > below->bucket) {
-                below = key;
-            }
-        } else if (!above || key.bucket < above->bucket) {
-            above = key;
+        const double apart = std::abs(std::log2(static_cast<double>(key.scale) / std::max(1, wantedScale)));
+        if (!best || apart < leastApart) {
+            best = key;
+            leastApart = apart;
         }
     }
-    return below ? below : above;
+    return best;
 }
 
 } // namespace atlas::reader

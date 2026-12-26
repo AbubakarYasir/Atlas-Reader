@@ -1,13 +1,13 @@
 # Architecture Decision Records
 
-ADRs record decisions that materially constrain Atlas architecture, data formats, dependencies, portability, security, or release engineering.
+An architecture decision record (ADR) says what was decided, why, and what else was considered. It is for choices that are hard to change later.
 
 ## Status values
 
-- **Proposed** — being evaluated; not binding.
-- **Accepted** — current project decision.
-- **Superseded** — replaced by a newer ADR; history retained.
-- **Rejected** — evaluated and intentionally not chosen.
+- **Proposed**: being evaluated; not binding.
+- **Accepted**: current project decision.
+- **Superseded**: replaced by a newer ADR; history retained.
+- **Rejected**: evaluated and intentionally not chosen.
 
 ## Naming
 
@@ -44,16 +44,20 @@ Ordinary implementation details do not need an ADR.
 
 ## Current records
 
-- `ADR-0001-native-stack.md` — **Accepted** — C++23 + Qt Quick native successor architecture.
-- `ADR-0002-vcpkg-manifest.md` — **Accepted** — vcpkg manifest mode for non-Qt native production dependencies.
-- `ADR-0003-n1-qt-toolchain-pin.md` — **Accepted** — public N1 Qt 6.10.3/MSVC 2022 baseline while newer compatible Qt kits may be separately qualified.
-- `ADR-0004-pdf-engine-responsibilities.md` — **Accepted** — N2 evidence-driven assignment of read/render/text/navigation versus structure/security/transformation responsibilities.
-- `ADR-0005-document-identity-and-reconciliation.md` — **Accepted** — Atlas-owned document IDs with conservative, reviewable move/copy/offline reconciliation.
-- `ADR-0006-interface-languages.md` — **Accepted** — English/Arabic/Urdu interface via checked string tables, live switching, bundled Nastaliq and Naskh fonts.
-- `ADR-0007-foxit-workspace-parity.md` — **Accepted** — Foxit PDF Editor ribbon workspace, measurements and shortcuts reproduced with Atlas's own icons, colours and three languages; Foxit features staged before/after 2.0.
-- `ADR-0008-bookmark-overlay-and-location-envelope.md` — **Proposed** — bookmark overlay in the profile database (schema 5) with explicit storage states, base snapshot and tombstones, plus the versioned `atlas-location/1` envelope; Accepted with `N5 PASS`.
-- `ADR-0009-outline-safe-save.md` — **Accepted** — what Save writes into the PDF (the visible bookmark tree; hidden PDF bookmarks kept unless removal is chosen), qpdf `--update-from-json` with a fresh outline item set that keeps every existing key, destination conversion through crop box and /Rotate, and the proof chain before Embedded; Accepted with `N5 PASS`.
-- `ADR-0010-screen-reader-interfaces.md` — **Accepted** — screen-reader interfaces on Qt 6.10 through Qt Quick's private accessibility API: native tree open/closed state, focus on the current list item, named dialog containers; revisit at the Qt 6.12 upgrade; Accepted with `N5 PASS`.
-- `ADR-0011-installer-updates-default-app.md` — **Accepted** — Inno Setup installer (per-user, fixed AppId for in-place updates, Installed apps entry, Default-apps registration, uninstall keeps the profile); in-app default-reader button, one window per profile, opt-in update check against GitHub Releases with SHA-256-verified in-place install; moved forward from N11 for beta.3; Accepted with `N5 PASS`.
+| Record | Decision | Status |
+|---|---|---|
+| [ADR-0001](ADR-0001-native-stack.md) | Atlas is written in C++23 with Qt Quick | Accepted |
+| [ADR-0002](ADR-0002-vcpkg-manifest.md) | Libraries other than Qt come through vcpkg, at fixed versions | Accepted |
+| [ADR-0003](ADR-0003-n1-qt-toolchain-pin.md) | Qt 6.10.3 with the Visual Studio 2022 compiler | Accepted |
+| [ADR-0004](ADR-0004-pdf-engine-responsibilities.md) | Qt PDF reads and draws PDFs; qpdf checks and writes them | Accepted |
+| [ADR-0005](ADR-0005-document-identity-and-reconciliation.md) | How Atlas recognises a book that was moved, copied or is offline | Accepted |
+| [ADR-0006](ADR-0006-interface-languages.md) | English, Arabic and Urdu screens, switched while Atlas runs. Its fonts are replaced by ADR-0013 | Accepted |
+| [ADR-0007](ADR-0007-foxit-workspace-parity.md) | Foxit's layout, sizes and shortcuts, with Atlas's own icons and colours | Accepted |
+| [ADR-0008](ADR-0008-bookmark-overlay-and-location-envelope.md) | How bookmarks are kept in Atlas beside the PDF | Accepted |
+| [ADR-0009](ADR-0009-outline-safe-save.md) | What Save writes into the PDF, and the checks before it counts as saved | Accepted |
+| [ADR-0010](ADR-0010-screen-reader-interfaces.md) | How screen readers are told about lists, trees and windows | Accepted |
+| [ADR-0011](ADR-0011-installer-updates-default-app.md) | The installer, updates, and Atlas as the default PDF reader | Accepted |
+| [ADR-0012](ADR-0012-annotation-model-and-pdf-route.md) | How comments are kept and written into the PDF | Accepted |
+| [ADR-0013](ADR-0013-one-arabic-script-font.md) | One font for Arabic and Urdu | Accepted |
 
-ADR-0004 was Accepted by owner `N2 PASS` on 2026-09-27: Qt PDF 6.10.3 for reading/rendering plus qpdf 12.4.1 CLI for structure/security/writes. ADR-0005 governs identity and reconciliation (implemented in N3, extended by N5). Scope and priority decisions that are not architectural are recorded in the [PLAN.md decision log](../../PLAN.md#9-decision-log).
+Scope and priority decisions are in the [decision log of the plan](../../PLAN.md#9-decision-log).

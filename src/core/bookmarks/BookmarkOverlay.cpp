@@ -172,6 +172,7 @@ std::string validateNode(const BookmarkNode& node) {
     for (const auto& tag : node.tags) {
         if (tag.empty() || tag.size() > OverlayLimits::maxTagBytes || !isValidUtf8(tag)) return "badTag";
     }
+    if (node.look.color > 0xFFFFFF) return "badColor";
     if (auto problem = validateLocationText(node.location); !problem.empty()) return problem;
     if (node.localRevision < 1) return "badRevision";
     if ((node.state == S::conflict) != node.conflict.has_value()) return "conflictMismatch";
@@ -212,6 +213,7 @@ std::string validateBase(const BaseSnapshot& base) {
             return "badKey";
         }
         if (node.title.size() > OverlayLimits::maxTitleBytes || !isValidUtf8(node.title)) return "badTitle";
+        if (node.look.color > 0xFFFFFF) return "badColor";
         if (auto problem = validateLocationText(node.location); !problem.empty()) return problem;
     }
     return validateHierarchy(
@@ -246,7 +248,7 @@ std::string validateAgainstBase(const std::vector<BookmarkNode>& nodes, const st
         }
         if (node.state != S::embedded) continue;
         const BaseNode& source = *found->second;
-        if (node.title != source.title || node.location != source.location) return "embeddedDiffersFromSource";
+        if (node.title != source.title || node.look != source.look || node.location != source.location) return "embeddedDiffersFromSource";
         std::optional<std::string> parentBaseKey;
         if (node.parentId) {
             const auto parent = byId.find(*node.parentId);
@@ -281,6 +283,7 @@ std::vector<BookmarkNode> embeddedNodesFromBase(std::string_view documentId, con
         node.position = source.position;
         node.title = source.title;
         node.location = source.location;
+        node.look = source.look;
         node.state = S::embedded;
         node.baseKey = source.key;
         nodes.push_back(std::move(node));

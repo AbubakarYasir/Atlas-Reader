@@ -1,21 +1,16 @@
 # Security Policy
 
-## Supported versions
+## Which versions get fixes
 
-Atlas Reader Native is currently in pre-release development on the `2.0.0` line. Until Windows `2.0.0` is released, only the latest accepted/published native preview is considered supported for security fixes.
+The newest release on the [releases page](https://github.com/AbubakarYasir/Atlas-Reader/releases), today `2.0.0-beta.4`. Older betas and the earlier Flutter app get none.
 
-The existing Flutter Atlas Reader has its own release status and should not be assumed to share native security behavior.
+## Report a security problem
 
-## Reporting a vulnerability
+**Please don't put the details, private documents or passwords in a public issue.**
 
-Please **do not publish exploit details, private documents, passwords, or sensitive file samples in a public issue**.
+Write to info@dereksol.com with "Atlas Reader security" in the subject. If you can't use e-mail, open an issue that only asks for a private way to reach us.
 
-Preferred reporting path:
-
-1. Use GitHub **Private Vulnerability Reporting / Security Advisories** for this repository when available.
-2. If that private channel is unavailable, open a public issue containing only a non-sensitive request for a private security contact/channel. Do not include exploit details until a private channel is established.
-
-Include when safe:
+Helpful to include, when it is safe:
 
 - affected Atlas version/commit;
 - Windows version/platform;
@@ -47,4 +42,4 @@ Atlas does not include or endorse password cracking, PDF restriction removal, or
 
 ## Disclosure
 
-We prefer coordinated disclosure after a fix or mitigation is available. Security fixes still require targeted regression/preservation testing before release, but critical issues may use an expedited release process.
+We prefer coordinated disclosure after a fix or mitigation is available. Security fixes still require targeted regression/preservation testing before release, but critical issues may use an expedited release process.

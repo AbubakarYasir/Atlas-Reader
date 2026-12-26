@@ -74,6 +74,49 @@ void checkRevisionOnly() {
             "The same outline in a new revision changes nothing.");
 }
 
+// A look or an address the PDF already had when an older Atlas read the book is learned
+// quietly; one that changed later follows the PDF unless the reader chose another.
+void checkLooks() {
+    BaseSnapshot styled = before();
+    styled.nodes[3].look = {0x0000FF, true, false};
+    styled.nodes[4].location = encodeUri("https://example.org");
+    BaseSnapshot older = before();
+    older.nodes[4].location.clear();
+    const auto learned = reconcile("doc", embeddedNodesFromBase("doc", older), older, styled);
+    require(learned.refusal.empty() && learned.conflicts == 0 && learned.updated == 0, "Learning it is no change to tell of.");
+    require(byTitle(learned, "Part Two")->look == TitleLook{0x0000FF, true, false} &&
+                byTitle(learned, "Index")->location == styled.nodes[4].location && byTitle(learned, "Index")->state == StorageState::embedded,
+            "The look and the address arrive.");
+
+    Overlay overlay;
+    LookChange mine;
+    mine.color = 0x00AA00;
+    overlay.run(overlay.editor.setLook({overlay.id("1")}, mine));
+    styled.sourceRevision = "r2";
+    const auto r = reconcile("doc", overlay.nodes(), before(), styled);
+    require(r.refusal.empty() && byTitle(r, "Part Two")->look.color == 0x00AA00 && byTitle(r, "Part Two")->state == StorageState::localOverride,
+            "The reader's own colour stays.");
+}
+
+// Notes and tags live only in Atlas: they outlast the PDF bookmark they are on.
+void checkResearchSurvives() {
+    Overlay overlay;
+    overlay.run(overlay.editor.setNotes(overlay.id("1"), "my note", {}));
+    overlay.run(overlay.editor.setNotes(overlay.id("2"), "", {"tag"}));
+    overlay.run(overlay.editor.setHidden(overlay.id("2"), true));
+    BaseSnapshot changed = before();
+    changed.sourceRevision = "r2";
+    changed.nodes.resize(3); // "Part Two" and "Index" are gone from the PDF
+    const auto r = reconcile("doc", overlay.nodes(), before(), changed);
+    require(r.refusal.empty() && r.removed.empty(), "A bookmark with notes or tags is not dropped.");
+    const auto* noted = byTitle(r, "Part Two");
+    const auto* tagged = byTitle(r, "Index");
+    require(noted && noted->description == "my note" && noted->state == StorageState::conflict &&
+                noted->conflict->reason == ConflictReason::sourceRemoved,
+            "Its notes stay, and the reader decides.");
+    require(tagged && tagged->tags.size() == 1, "Tags stay, also on a deleted bookmark.");
+}
+
 void checkMerge() {
     Overlay overlay;
     const auto note = overlay.editor.create(overlay.id("0"), 9, "my note", at(1));
@@ -147,6 +190,61 @@ void checkRemovedWithLocalWork() {
     require(child && !child->parentId, "Its local child moves up instead of being lost.");
 }
 
+// The reader's bookmarks, saved into a copy that then took this file's place.
+void checkAlreadyInPdf() {
+    Overlay overlay;
+    const auto folder = overlay.editor.create(std::nullopt, 0, "My notes", "");
+    overlay.run(folder);
+    overlay.run(overlay.editor.create(folder.nodeId, 0, "مقدمة", at(3)));
+    overlay.run(overlay.editor.create(folder.nodeId, 1, "مقدمة", at(3)));
+    overlay.run(overlay.editor.create(std::nullopt, 9, "Elsewhere", at(7)));
+    overlay.run(overlay.editor.rename(overlay.id("1"), "Part Two, mine"));
+    BaseSnapshot copy;
+    copy.sourceRevision = "r2";
+    copy.nodes = {{"0", std::nullopt, 0, "My notes", ""},
+                  {"0/0", "0", 0, "مقدمة", at(3)},
+                  {"0/1", "0", 1, "مقدمة", at(3)},
+                  {"1", std::nullopt, 1, "الباب الأول", at(0)},
+                  {"1/0", "1", 0, "الفصل الأول", at(1)},
+                  {"1/1", "1", 1, "الفصل الثاني", at(2)},
+                  {"2", std::nullopt, 2, "Part Two, mine", at(10)},
+                  {"3", std::nullopt, 3, "Index", at(40)},
+                  {"4", std::nullopt, 4, "Elsewhere", at(8)}};
+    const auto r = reconcile("doc", overlay.nodes(), before(), copy);
+    require(r.refusal.empty(), "Consistent: " + r.refusal);
+    require(r.nodes.size() == 10 && r.added == 1 && r.conflicts == 0, "Nothing is doubled, and nothing conflicts.");
+    for (const auto& node : r.nodes)
+        require(node.state == (node.title == "Elsewhere" && !node.baseKey ? StorageState::localOnly : StorageState::embedded),
+                "What the PDF holds is embedded; the same title on another page stays the reader's own.");
+    require(byTitle(r, "My notes")->id == folder.nodeId, "The reader's bookmark keeps its identity, notes and tags.");
+}
+
+void checkAnotherBook() {
+    const auto outline = [](std::vector<std::string> titles) {
+        BaseSnapshot base{"r", {}};
+        for (std::size_t i = 0; i < titles.size(); ++i)
+            base.nodes.push_back({std::to_string(i), std::nullopt, static_cast<std::uint32_t>(i), titles[i], at(static_cast<int>(i))});
+        return base;
+    };
+    const auto book = outline({"Introduction", "One", "Two", "Three", "Four", "Index"});
+    const auto edited = outline({"Introduction", "One", "Two (new)", "Index", "Afterword"});
+    const auto other = outline({"Introduction", "Trees", "Rivers", "Birds"});
+    const auto none = outline({});
+    struct Case { PdfFacts before; PdfFacts now; bool another; const char* why; };
+    for (const auto& [was, is, another, why] : std::vector<Case>{
+             {{"a", 9, &book}, {"a", 12, &other}, false, "The same file ID is the same book, whatever was edited."},
+             {{"a", 9, &book}, {"b", 9, &edited}, false, "A program that writes a new ID on every save."},
+             {{"a", 9, &book}, {"b", 11, &edited}, false, "And added pages."},
+             {{"a", 9, &book}, {"b", 9, &other}, true, "Another ID and another outline; one common title says nothing."},
+             {{"a", 9, &book}, {"b", 9, &none}, true, "Another ID, and the whole outline is gone."},
+             {{"a", 9, &none}, {"b", 9, &book}, false, "Someone added an outline."},
+             {{"a", 9, &none}, {"b", 9, &none}, false, "Nothing but the ID differs."},
+             {{"a", 9, &none}, {"b", 300, &none}, true, "Another ID and another length."},
+             {{"", 0, &book}, {"b", 9, &other}, false, "Nothing is known from before: never guessed."},
+             {{"", 9, &book}, {"b", 9, nullptr}, false, "An outline that cannot be read says nothing alone."}})
+        require(looksLikeAnotherBook(was, is) == another, why);
+}
+
 } // namespace
 
 int main() {
@@ -159,8 +257,12 @@ int main() {
         const auto ambiguous = reconcile("doc", embeddedNodesFromBase("doc", duplicates), duplicates, changedDuplicates);
         require(ambiguous.refusal == "ambiguousMatch", "Indistinguishable bookmarks never acquire guessed identities.");
         checkRevisionOnly();
+        checkLooks();
         checkMerge();
+        checkResearchSurvives();
         checkRemovedWithLocalWork();
+        checkAlreadyInPdf();
+        checkAnotherBook();
     } catch (const std::exception& error) {
         std::cerr << "Reconcile test failed: " << error.what() << '\n';
         return 1;

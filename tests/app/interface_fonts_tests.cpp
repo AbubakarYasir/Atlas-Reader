@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QRawFont>
 
@@ -25,8 +26,7 @@ void require(bool condition, const std::string& message) {
 
 void bundledFamiliesHaveBothWeights() {
     const QString directory = QStringLiteral(ATLAS_FONT_DIRECTORY);
-    for (const char* file : {"AtlasNaskh-Regular.ttf", "AtlasNaskh-SemiBold.ttf", "AtlasNastaliq-Regular.ttf",
-                             "AtlasNastaliq-SemiBold.ttf"}) {
+    for (const char* file : {"AtlasSansArabic-Regular.ttf", "AtlasSansArabic-SemiBold.ttf"}) {
         const int id = QFontDatabase::addApplicationFont(directory + QLatin1Char('/') + QLatin1String(file));
         require(id >= 0, std::string("font not registered: ") + file);
     }
@@ -66,6 +66,42 @@ void bundledFontsCarryLatinAndDirectionMarks() {
             }
         }
     }
+}
+
+// The Arabic-script interface font keeps a line close to Segoe UI's: the source
+// font's 2.1 em line made every Urdu row a third taller than English.
+void bundledFontHasCompactLines() {
+    QFont font(QString::fromLatin1(atlas::fonts::arabicFamily));
+    font.setPixelSize(100);
+    const QFontMetricsF metrics(font);
+    require(metrics.height() <= 150.0, "Atlas Sans Arabic line is taller than 1.5 em");
+    require(metrics.height() >= 140.0, "Atlas Sans Arabic line lost room for its letters");
+}
+
+// Arabic and Urdu use the Windows interface font when it is complete, as in
+// Foxit; otherwise the bundled font, which must itself be complete.
+void arabicScriptFamilyMatchesFoxit() {
+    const QString bundled = QString::fromLatin1(atlas::fonts::arabicFamily);
+    // Urdu letters, final heh and yeh barree, Urdu full stop, Arabic digits.
+    const QString urdu = QString::fromUtf8("ٹڈڑںھہےۓ۔؟،٠١٢ آخری بات اللہ فہرست");
+    require(atlas::fonts::familyCovers(bundled, urdu), "Atlas Sans Arabic lacks an Urdu character");
+#ifdef Q_OS_WIN
+    // Report, not a gate: which family Windows gets and what Segoe UI and Tahoma
+    // lack, so the choice can be checked against Foxit on real PCs.
+    const QString needed = atlas::fonts::arabicScriptInterfaceCharacters();
+    for (const QString& family : {QStringLiteral("Segoe UI"), QStringLiteral("Tahoma")}) {
+        for (const int weight : {int(QFont::Normal), int(QFont::DemiBold)}) {
+            const QStringList missing = atlas::fonts::missingCharacters(family, weight, needed);
+            std::cout << "ARABIC-SCRIPT " << family.toStdString() << ' ' << weight << ": "
+                      << (missing.isEmpty() ? std::string("complete") : missing.join(QLatin1Char(' ')).toStdString()) << '\n';
+        }
+    }
+    std::cout << "ARABIC-SCRIPT chosen: " << atlas::fonts::arabicScriptFamily(QStringLiteral("Segoe UI")).toStdString() << '\n';
+#else
+    require(atlas::fonts::arabicScriptFamily(QStringLiteral("DejaVu Sans")) == bundled,
+            "off Windows the bundled font draws Arabic and Urdu");
+#endif
+    require(!atlas::fonts::familyCovers(QStringLiteral("No Such Family 1234"), urdu), "a missing family covers nothing");
 }
 
 QString fromCodePoints(std::initializer_list<char32_t> codePoints) {
@@ -135,6 +171,8 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     try {
         bundledFamiliesHaveBothWeights();
+        bundledFontHasCompactLines();
+        arabicScriptFamilyMatchesFoxit();
         bundledFontsCarryLatinAndDirectionMarks();
         contentIsShownWithoutCharactersItsFontLacks();
         fallbackProbeReturnsADuration();

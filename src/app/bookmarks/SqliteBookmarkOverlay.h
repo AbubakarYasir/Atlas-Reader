@@ -86,6 +86,14 @@ public:
 
     [[nodiscard]] OverlaySnapshot load(std::string_view documentId) const;
 
+    // Which PDF the base was read from, to notice another book in its place.
+    struct SourceFacts final {
+        std::string fileId; // PdfFileId; empty when not known
+        int pageCount{};    // 0 when not known
+    };
+    [[nodiscard]] SourceFacts sourceFacts(std::string_view documentId) const;
+    void noteSourceFacts(std::string_view documentId, const SourceFacts& facts);
+
     // Records the outline read from the PDF at `base.sourceRevision`. The first
     // time, Embedded nodes mirroring it are created ahead of any local nodes.
     // Later, a different outline is never applied here: it needs reconciling.

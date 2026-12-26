@@ -1,9 +1,16 @@
 #include "app/platform/SystemIntegration.h"
 
+#include "app/platform/ShortcutKeys.h"
+
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QSettings>
+#include <QSysInfo>
+#include <QUrl>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -49,14 +56,86 @@ bool atlasIsDefaultForPdf() {
 }
 #endif
 
+// False when the reader turned animations off in Windows; true elsewhere.
+bool systemAnimationsEnabled() {
+#ifdef Q_OS_WIN
+    BOOL animations = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE) return animations != FALSE;
+#endif
+    return true;
+}
+
+qlonglong keyboardInUse() {
+#ifdef Q_OS_WIN
+    return reinterpret_cast<qlonglong>(GetKeyboardLayout(0));
+#else
+    return 0;
+#endif
+}
+
 } // namespace
 
-// Not read here: asking Windows costs time that belongs after the first frame.
-SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent} {}
+// The registration is not read here: asking Windows costs time that belongs after the first frame.
+SystemIntegration::SystemIntegration(QObject* parent) : QObject{parent}, animations_{systemAnimationsEnabled()}, keyboard_{keyboardInUse()} {
+    if (auto* app = QCoreApplication::instance()) app->installNativeEventFilter(this);
+}
+
+SystemIntegration::~SystemIntegration() {
+    if (auto* app = QCoreApplication::instance()) app->removeNativeEventFilter(this);
+}
+
+bool SystemIntegration::nativeEventFilter([[maybe_unused]] const QByteArray& type, [[maybe_unused]] void* message, qintptr*) {
+#ifdef Q_OS_WIN
+    const auto* event = static_cast<const MSG*>(message);
+    if (event->message == WM_INPUTLANGCHANGE && keyboard_ != event->lParam) {
+        keyboard_ = event->lParam;
+        emit keyboardChanged();
+    }
+    if (event->message == WM_SETTINGCHANGE) {
+        const bool now = systemAnimationsEnabled();
+        if (now != animations_) {
+            animations_ = now;
+            emit animationsChanged();
+        }
+    }
+#endif
+    return false;
+}
+
+QStringList SystemIntegration::keys(const QString& sequence) const {
+    return shortcutKeys(sequence, reinterpret_cast<void*>(keyboard_));
+}
 
 bool SystemIntegration::supported() const {
 #ifdef Q_OS_WIN
     return true;
+#else
+    return false;
+#endif
+}
+
+QString SystemIntegration::details() const {
+    QStringList lines{
+        QStringLiteral("Atlas Reader %1 (%2)").arg(QCoreApplication::applicationVersion(), !installed_ ? QStringLiteral("portable")
+                                                   : allUsers_ ? QStringLiteral("installed for all users") : QStringLiteral("installed")),
+        QStringLiteral("%1, %2").arg(QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture()),
+        QStringLiteral("Qt %1").arg(QString::fromLatin1(qVersion())),
+    };
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr) {
+        for (const QScreen* screen : QGuiApplication::screens())
+            lines.append(QStringLiteral("Screen %1 x %2, %3%").arg(qRound(screen->size().width() * screen->devicePixelRatio()))
+                             .arg(qRound(screen->size().height() * screen->devicePixelRatio())).arg(qRound(screen->devicePixelRatio() * 100)));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+static QString noticesFolder() { return QDir{QCoreApplication::applicationDirPath()}.filePath(QStringLiteral("notices")); }
+bool SystemIntegration::hasNotices() const { return QFileInfo{noticesFolder()}.isDir(); }
+void SystemIntegration::showNotices() const { QDesktopServices::openUrl(QUrl::fromLocalFile(noticesFolder())); }
+
+bool SystemIntegration::capsLock() const {
+#ifdef Q_OS_WIN
+    return (GetKeyState(VK_CAPITAL) & 1) != 0;
 #else
     return false;
 #endif

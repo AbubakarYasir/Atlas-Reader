@@ -6,6 +6,7 @@
 
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 #include "core/bookmarks/LocationEnvelope.h"
 
 #include <sqlite3.h>
@@ -193,6 +194,11 @@ void checkMigrationFromSchema4() {
         const auto utf8 = database.generic_u8string();
         sqlite3_open(reinterpret_cast<const char*>(utf8.c_str()), &db);
         require(sqlite3_exec(db,
+                             "CREATE VIRTUAL TABLE documents_fts USING fts5(title, author, file_name, content='documents', content_rowid='rowid');"
+                             "CREATE TRIGGER documents_fts_insert AFTER INSERT ON documents BEGIN SELECT 1; END;"
+                             "CREATE TRIGGER documents_fts_delete AFTER DELETE ON documents BEGIN SELECT 1; END;"
+                             "CREATE TRIGGER documents_fts_update AFTER UPDATE ON documents BEGIN SELECT 1; END;"
+                             "DROP TABLE annotation_pdf_versions; DROP TABLE annotations; DROP TABLE annotation_sets;"
                              "DROP TABLE bookmark_node_tags; DROP TABLE bookmark_nodes; DROP TABLE bookmark_base_nodes;"
                              "DROP TABLE bookmark_base_snapshots; DROP TABLE bookmark_overlays; PRAGMA user_version = 4;",
                              nullptr, nullptr, nullptr) == SQLITE_OK,
@@ -208,8 +214,8 @@ void checkMigrationFromSchema4() {
     require(refused, "The overlay waits for the library index to upgrade the profile.");
 
     atlas::index::SqliteLibraryIndex index{database};
-    require(index.schemaVersion() == 5, "The index upgrades a schema-4 profile to 5.");
-    require(index.search("كتاب").size() == 1, "Library data survives the upgrade.");
+    require(index.schemaVersion() == 6, "The index upgrades a schema-4 profile to the current one.");
+    require(atlas::index::searchBooks(index.allRecords(), "كتاب").size() == 1, "Library data survives the upgrade.");
     SqliteBookmarkOverlay overlay{database};
     require(overlay.load("doc-ar").revision == 0, "An upgraded profile starts with an empty overlay.");
 }
@@ -492,7 +498,11 @@ int runSelf(std::string_view mode, const fs::path& database) {
 #ifdef _WIN32
     command = "\"" + command + "\""; // cmd.exe strips one outer pair of quotes
 #endif
+#ifdef _WIN32
     return std::system(command.c_str());
+#else
+    return std::system(command.c_str()) >> 8; // a normal exit's code
+#endif
 }
 
 void checkCrashRecovery() {
@@ -504,14 +514,14 @@ void checkCrashRecovery() {
                 "Baseline written.");
     }
 
-    require(runSelf("--crash-in-apply", database) != 0, "The child ends abruptly inside the transaction.");
+    require(runSelf("--crash-in-apply", database) == 41, "The child ends abruptly inside the transaction.");
     {
         SqliteBookmarkOverlay overlay{database};
         const auto snapshot = overlay.load("doc-ar");
         require(snapshot.revision == 1 && snapshot.nodes.size() == 1 && snapshot.nodes.front().title == "يبقى",
                 "A crash before commit leaves the previous overlay exactly.");
     }
-    require(runSelf("--crash-in-adopt", database) != 0, "The child ends abruptly inside base adoption.");
+    require(runSelf("--crash-in-adopt", database) == 42, "The child ends abruptly inside base adoption.");
     {
         SqliteBookmarkOverlay overlay{database};
         const auto snapshot = overlay.load("doc-en");
@@ -520,7 +530,7 @@ void checkCrashRecovery() {
         require(overlay.adoptBase("doc-en", sampleBase()) == BaseAdoption::adopted,
                 "Base adoption succeeds after the crash.");
     }
-    require(runSelf("--crash-after-commit", database) != 0, "The child ends abruptly after committing.");
+    require(runSelf("--crash-after-commit", database) == 43, "The child ends abruptly after committing.");
     {
         SqliteBookmarkOverlay overlay{database};
         const auto snapshot = overlay.load("doc-ar");

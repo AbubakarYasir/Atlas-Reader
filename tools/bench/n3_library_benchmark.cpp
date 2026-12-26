@@ -1,6 +1,7 @@
 #include "app/index/LibraryScanner.h"
 #include "app/index/NativeLibraryEnumerator.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 
 #include <algorithm>
 #include <atomic>
@@ -71,13 +72,13 @@ int run(const std::filesystem::path& root, const std::filesystem::path& database
     const auto indexFinish = Clock::now();
 
     if (query.empty() && !files.empty()) query = utf8(files.front().stem());
-    for (int warmup = 0; warmup < 20; ++warmup) static_cast<void>(index.search(query));
+    for (int warmup = 0; warmup < 20; ++warmup) static_cast<void>(atlas::index::searchBooks(index.allRecords(), query));
     std::vector<std::int64_t> queryMicroseconds;
     queryMicroseconds.reserve(200);
     std::size_t resultCount{};
     for (int sample = 0; sample < 200; ++sample) {
         const auto start = Clock::now();
-        const auto results = index.search(query);
+        const auto results = atlas::index::searchBooks(index.allRecords(), query);
         const auto finish = Clock::now();
         resultCount = results.size();
         queryMicroseconds.push_back(

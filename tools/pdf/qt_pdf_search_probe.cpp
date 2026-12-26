@@ -159,6 +159,8 @@ int main(int argc, char* argv[])
     const int effectiveTimeoutMs = timeoutMs.has_value() && *timeoutMs > 0 ? *timeoutMs : 5000;
     constexpr qint64 minimumObservationMs = 500;
     constexpr qint64 stableWindowMs = 150;
+    // On a busy computer the first hit can come later than the observation time.
+    const int wantedCount = parser.isSet(expectCountOption) ? parser.value(expectCountOption).toInt() : 0;
     const QModelIndex rootIndex;
     int lastCount = model.rowCount(rootIndex);
     qint64 lastChangeMs = timer.elapsed();
@@ -171,7 +173,7 @@ int main(int argc, char* argv[])
             lastCount = currentCount;
             lastChangeMs = timer.elapsed();
         }
-        if (timer.elapsed() >= minimumObservationMs
+        if (timer.elapsed() >= minimumObservationMs && currentCount >= wantedCount
             && timer.elapsed() - lastChangeMs >= stableWindowMs) {
             settled = true;
             break;

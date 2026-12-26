@@ -23,16 +23,18 @@ struct PlannedItem final {
     std::optional<std::string> baseKey; // the PDF item it continues, if any
     std::string title;                  // exact UTF-8
     std::string location;               // encoded envelope, or empty (no destination)
+    TitleLook look{};
     int parent{-1};                     // index into SavePlan::items; -1 = top level
     bool titleChanged{false};           // differs from the base item (or new)
     bool locationChanged{false};
+    bool lookChanged{false};
     bool hidden{false};                 // kept in the PDF although hidden in Atlas
 };
 
 struct SavePlan final {
     std::vector<PlannedItem> items; // depth first, in reading order
     std::size_t added{};            // new in the PDF
-    std::size_t changed{};          // base items with a new title, place or destination
+    std::size_t changed{};          // base items with a new title, look, place or destination
     std::size_t kept{};             // base items written exactly as they were
     std::size_t removed{};          // base items left out (hidden, removeHidden)
     std::string refusal;            // empty when Save may go ahead

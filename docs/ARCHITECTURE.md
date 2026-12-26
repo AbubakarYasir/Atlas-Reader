@@ -1,4 +1,4 @@
-# Atlas Reader — Architecture and Technology
+# Atlas Reader: Architecture and Technology
 
 How Atlas is built and why. Decisions that constrain the future are recorded as ADRs in [decisions/](decisions/README.md).
 
@@ -18,7 +18,7 @@ Predictable frame pacing, low input latency, bounded memory on long PDFs, respon
 | Index and search | SQLite 3.53.4 + FTS5, static `x64-windows-static-md` | N3 acceptance |
 | Native dependencies | vcpkg manifest mode, pinned baseline `9e2895bf`; Qt installed separately | [ADR-0002](decisions/ADR-0002-vcpkg-manifest.md) |
 | Document identity | Atlas-owned IDs, conservative reconciliation | [ADR-0005](decisions/ADR-0005-document-identity-and-reconciliation.md) |
-| Build and test | CMake ≥ 3.28 + presets, CTest; Qt Test; Catch2/Google Benchmark only when justified | — |
+| Build and test | CMake ≥ 3.28 + presets, CTest; Qt Test; Catch2/Google Benchmark only when justified | none |
 
 **Before the release candidate (N10):** move to the current secure, supported Qt LTS/patch that can be reproduced in CI. This needs Debug/Release CI, a benchmark comparison and a license review.
 
@@ -45,7 +45,7 @@ Infrastructure adapters
 - **Domain** is pure C++ values and rules with no Qt GUI types.
 - **Infrastructure** implements ports with Qt, the OS and third-party libraries.
 
-Current source layout: `src/core/` (portable contracts: `document`, `index`, `pdf/IPdfEngine.h`, `platform`, `reader`), `src/app/` (controllers, index services, Qt PDF inspector, SQLite index, logging, diagnostics), `qml/` (presentation), `tests/` (index, reader, PDF fixtures).
+Current source layout: `src/core/` (portable rules and values: `annotations`, `bookmarks`, `document`, `index`, `reader`), `src/app/` (controllers, index services, Qt PDF inspector, SQLite index, logging, diagnostics), `qml/` (presentation), `tests/` (index, reader, PDF fixtures).
 
 ## 4. Threads and scheduling
 
@@ -57,7 +57,7 @@ The GUI thread owns the Qt Quick scene and UI state. Heavy work runs on **bounde
 | near-view | Neighbor pages, visible thumbnails |
 | background | Scanning, covers, metadata refresh |
 | serialization | PDF save/validation, export |
-| database writer | Ordered, transactional, batched local writes (bookmarks: `BookmarkService`, one worker thread; edits apply in memory at once and their writes queue in order) |
+| database writer | Ordered, transactional, local writes, each change its own transaction (bookmarks: `BookmarkService`, one worker thread; edits apply in memory at once and their writes queue in order) |
 | document text thread | One per open book (`DocumentTextWorker`): outline, search, selection, links, word count, and the Auto Create Bookmarks scan in 40 ms slices so other text work is answered in between; heading rules are pure C++ (`core/bookmarks/HeadingDetector`) |
 
 Cancellation is first-class: a render that scrolled out of view loses priority or is cancelled. Foreground reading always outranks background scanning. No unbounded thread or task creation.
@@ -71,7 +71,7 @@ Atlas owns the viewport; it is not a monolithic PDF widget.
 ```text
 ReaderViewport
  ├─ virtual page layout model   (sizes, rotation, boxes, spreads, direction)
- ├─ render scheduler + texture cache (scale buckets, priorities, budgets)
+ ├─ render scheduler + texture cache (exact sizes, priorities, budgets)
  ├─ text / search / link overlay
  ├─ annotation overlay          (N6)
  ├─ live ink overlay            (N6)
@@ -79,21 +79,24 @@ ReaderViewport
 ```
 
 - A 2,000-page book never allocates 2,000 full-resolution images. Only visible and near pages get sharp textures; distant pages keep dimensions and optional thumbnails.
-- Cache keys include document revision, page, scale bucket, rotation/crop and theme inputs. Don't keep duplicate full-resolution CPU and GPU copies without a measured reason.
+- Cache keys include document revision, page, exact scale, rotation/crop and theme inputs. Don't keep duplicate full-resolution CPU and GPU copies without a measured reason.
+- Pages, text and search are worked on beside the window at normal priority. At low priority Windows hardly let them run while other programs kept every core busy (`atlas_busy_computer`).
+- A page is drawn at the very size it is shown, in pixels of the screen, and stands on whole pixels. Nothing stretches it. A page of more than 8,192 pixels a side also gets a second picture of the part in view, drawn at the right size.
 - Zoom gestures reuse existing textures and sharpen asynchronously. Fast scrolling may briefly show a placeholder instead of blocking input.
-- **Live ink:** pointer samples update a lightweight stroke buffer and scene-graph node. They never touch PDF serialization, SQLite or page re-rasterization. Saving happens after the stroke through the safe-save pipeline.
+- **Live ink:** pointer samples go into a stroke buffer, and the processor paints the new part of the stroke over the page tiles it touches, on the window's thread. They never touch PDF serialization, SQLite or the PDF engine. An ordinary stroke costs well under a millisecond for each sample; the measurements are in the N6 evidence. Saving happens after the stroke through the safe-save pipeline.
 
 ## 6. PDF facade
 
-```text
-IPdfEngine (Atlas-owned)
- ├─ inspect / open        ├─ text / search / links
- ├─ page information      ├─ outline
- ├─ render                ├─ security / capability
- └─ create mutation transaction (qpdf)
-```
+| Work | Atlas class | Engine |
+|---|---|---|
+| Open, page sizes, page pictures | `PdfRenderWorker`, `PageThumbnailProvider` | Qt PDF |
+| Text, search, selection, links, headings, outline | `DocumentTextWorker`, `PdfPlaces` | Qt PDF, with qpdf for the outline's objects; Arabic and Urdu signs that stand for several letters are read from a copy in memory with corrected letter maps, and so are lines whose spaces the engine passes over (`ReadingCopy`). Where a map names a wrong letter or none, the letter comes from the tables of the font in the PDF (`FontLetters`); the reading with the most common words is taken. Vowel signs that Word draws by themselves, off the line, are put beside their letter (`VowelPlaces`) |
+| Title, author and state for the library | `QtPdfDocumentInspector` | Qt PDF |
+| Permissions, signatures, encryption | `DocumentCapabilityCheck` | qpdf |
+| Comments | `QpdfAnnotationReader`, `QpdfAnnotationWriter` | qpdf |
+| Writing bookmarks and comments, checking the result | `QpdfOutlineWriter`, `OutlineSafeSave` | qpdf writes, Qt PDF reads it again |
 
-Adapters normalize coordinates, rotation, crop/media boxes, destinations, permissions and errors into Atlas types. Qt PDF, qpdf or PDFium types never escape. Never call them from QML.
+These classes are the facade. Nothing else in Atlas includes an engine header, and the core includes none. They normalize coordinates, rotation, crop/media boxes, destinations, permissions and errors into Atlas types. Qt PDF, qpdf or PDFium types never escape. Never call them from QML.
 
 ## 7. Files and sessions
 
@@ -101,7 +104,7 @@ Reading and writing are separate capabilities. A reading session may hold immuta
 
 ## 8. Database
 
-SQLite is a local projection and search store, not an authority over portable PDF data. Migrations and schema, a read/search pool, a serialized writer queue, repository interfaces, FTS indexes, identity and availability tables, local bookmark overlay (N5) and app-local state. Scans publish progressively. **Only a successfully enumerated folder may delete records.**
+SQLite is a local projection and search store, not an authority over portable PDF data. Migrations and schema, a read/search pool, a serialized writer queue, repository interfaces, identity and availability tables, local bookmark overlay (N5) and app-local state. Scans publish progressively. **Only a successfully enumerated folder may delete records.**
 
 ## 9. Platform ports
 

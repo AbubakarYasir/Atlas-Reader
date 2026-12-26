@@ -47,14 +47,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the declared vcpkg baseline.' }
           git -C $vcpkgRoot checkout --detach 9e2895bf6afb246396d85232ba70fcfa1fa67ba1
           if ($LASTEXITCODE -ne 0) { throw 'The vcpkg checkout does not match its declared baseline.' }
-          & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
-          if ($LASTEXITCODE -ne 0) { throw 'Could not bootstrap the pinned vcpkg executable.' }
+          foreach ($try in 1..3) { # it downloads one file, and a dropped connection is not our fault
+            & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($try -eq 3) { throw 'Could not bootstrap the pinned vcpkg executable.' }
+            Start-Sleep -Seconds (15 * $try)
+          }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "VCPKG_ROOT=$vcpkgRoot"
 
       - name: Validate Markdown governance
         if: matrix.configuration == 'Release'
         shell: pwsh
         run: ./tools/docs/check-markdown.ps1
+
+      - name: No AI-sounding writing (docs, interface strings, comments, this push's commit messages)
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          python tools/docs/check-human-writing.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The checkout is shallow: fetch history without file contents to
+          # find where this branch left main, then check every message since.
+          git fetch --no-tags --filter=blob:none --unshallow origin main
+          if ($LASTEXITCODE -ne 0) { git fetch --no-tags --filter=blob:none origin main }
+          $base = git merge-base HEAD origin/main
+          if ($LASTEXITCODE -ne 0 -or -not $base) { throw 'Could not find where this branch left main.' }
+          git log --format='%B%n' "$base..HEAD" | Set-Content -Encoding utf8 commit-messages.txt
+          python tools/docs/check-human-writing.py --commit-message commit-messages.txt --message-only
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Validate interface strings (English, Arabic, Urdu)
         if: matrix.configuration == 'Release'
@@ -134,7 +154,7 @@ jobs:
           $expected = '739a57d597d864297909cc40a2411eba728490c76a0fa25e3ea299c7f6b07020'
           $archive = Join-Path $env:RUNNER_TEMP 'pdfium-win-x64-chromium-8066.tgz'
           $root = Join-Path $env:RUNNER_TEMP 'pdfium-chromium-8066'
-          Invoke-WebRequest -Uri $url -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $url -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) {
             throw "PDFium package SHA-256 mismatch: $actual != $expected"
@@ -202,6 +222,16 @@ jobs:
             throw "A010 deterministic fixture generation failed with exit code $LASTEXITCODE"
           }
 
+          python tests/fixtures/pdf/source/generate_a011_visual_geometry.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "A011 deterministic fixture generation failed with exit code $LASTEXITCODE"
+          }
+
+          python tests/fixtures/pdf/source/generate_a013_image_only.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "A013 deterministic fixture generation failed with exit code $LASTEXITCODE"
+          }
+
           $securityFixtures = @(
             @{
               Id = 'A007'
@@ -222,6 +252,16 @@ jobs:
               Id = 'A010'
               Path = 'tests/fixtures/pdf/generated/A010_certification_structure.pdf'
               Expected = '95bc8daabea7d46bb70432bb65fc2fd8af3ad6e590f0fbf539e443930ce8f668'
+            },
+            @{
+              Id = 'A011'
+              Path = 'tests/fixtures/pdf/generated/A011_visual_geometry.pdf'
+              Expected = 'b25d6b6716fbbcf095cbd68bcf57913d4e14bca3e64be19f513c35fd3ddadd29'
+            },
+            @{
+              Id = 'A013'
+              Path = 'tests/fixtures/pdf/generated/A013_image_only.pdf'
+              Expected = 'f6b1173e34bbd7dab6ad5d91c3000190e1de9f6c156536f06d7f48812bd40021'
             }
           )
           foreach ($fixture in $securityFixtures) {
@@ -253,7 +293,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP $env:QPDF_ASSET
           $root = Join-Path $env:RUNNER_TEMP 'qpdf-12.4.1-msvc64'
-          Invoke-WebRequest -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.1/qpdf-12.4.1-msvc64.zip' -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.1/qpdf-12.4.1-msvc64.zip' -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $env:QPDF_ASSET_SHA256) { throw "qpdf archive SHA-256 mismatch: $actual" }
           Expand-Archive -LiteralPath $archive -DestinationPath $root -Force
@@ -267,7 +307,7 @@ jobs:
             @{ Name = 'LICENSE.txt'; Url = 'https://raw.githubusercontent.com/qpdf/qpdf/v12.4.1/LICENSE.txt'; Sha = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' },
             @{ Name = 'NOTICE.md'; Url = 'https://raw.githubusercontent.com/qpdf/qpdf/v12.4.1/NOTICE.md'; Sha = 'b207f65a9e5491195ded63b2941199b19a4d30148871f2742c88eae7bfc513a6' })) {
             $path = Join-Path $compliance $file.Name
-            Invoke-WebRequest -Uri $file.Url -OutFile $path
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $file.Url -OutFile $path
             if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.Sha) { throw "$($file.Name) SHA-256 mismatch" }
           }
           "ATLAS_QPDF=$($qpdf[0].FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
@@ -285,7 +325,7 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DPDFium_DIR="$env:PDFium_DIR"
           -DATLAS_ENABLE_PDFIUM_PROBE=ON
-          "-DATLAS_PRERELEASE:STRING=beta.3.1"
+          "-DATLAS_PRERELEASE:STRING=beta.4"
           -DATLAS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
@@ -302,6 +342,16 @@ jobs:
           -C ${{ matrix.configuration }}
           --output-on-failure
 
+      - name: Arabic and Urdu font on Windows (report which font Atlas picks and what each lacks)
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          # The real Windows platform: offscreen uses another font database.
+          $env:QT_QPA_PLATFORM = 'windows'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & "build/ci-Release/Release/atlas_interface_fonts_tests.exe" | Select-String 'ARABIC-SCRIPT'
+
       - name: N5 bookmark benchmark (10,000 nodes, gates from QUALITY.md)
         if: matrix.configuration == 'Release'
         shell: pwsh
@@ -316,10 +366,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File tools/perf/measure-startup.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -FontCheckFile (Join-Path $env:RUNNER_TEMP 'atlas-font-check.txt')
 
-      - name: Accessibility sweep on Windows (EN/AR/UR, ten surfaces)
+      - name: Accessibility sweep on Windows (EN/AR/UR, 21 surfaces)
         if: matrix.configuration == 'Release'
         shell: pwsh
-        run: pwsh -NoProfile -File tools/a11y/run-a11y-check.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -Pdf tests/fixtures/pdf/generated/A003_outlines_links.pdf -HeadingPdf tests/fixtures/pdf/generated/A001_simple_text.pdf
+        run: pwsh -NoProfile -File tools/a11y/run-a11y-check.ps1 -Exe build/ci-Release/Release/atlas_reader.exe -Pdf tests/fixtures/pdf/generated/A003_outlines_links.pdf -HeadingPdf tests/fixtures/pdf/generated/A001_simple_text.pdf -NotesPdf tests/fixtures/pdf/generated/A020_annotations.pdf
 
       - name: Keyboard and Narrator review through UI Automation (EN/AR/UR)
         if: matrix.configuration == 'Release'
@@ -528,7 +578,7 @@ jobs:
 
           @(
             'Atlas Reader Native inherited N2 PDF qualification probes'
-            'Version: 2.0.0-beta.3.1'
+            'Version: 2.0.0-beta.4'
             'Checkpoint evidence origin: N2 PDF engine qualification spike'
             "Implementation head SHA: $env:ATLAS_IMPLEMENTATION_SHA"
             "Checkout SHA: $env:ATLAS_CHECKOUT_SHA"
@@ -579,19 +629,19 @@ jobs:
             -CheckoutSha $env:ATLAS_CHECKOUT_SHA `
             -QpdfBin $env:QPDF_BIN `
             -QpdfCompliance $env:QPDF_COMPLIANCE `
-            -PackageName 'atlas-reader-2.0.0-beta.3.1-windows-x64' `
-            -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3.1' `
-            -Purpose 'Accepted beta: N5 accepted by the owner on 2026-12-05'
+            -PackageName 'atlas-reader-2.0.0-beta.4-windows-x64' `
+            -Checkpoint 'N6' `
+            -Version '2.0.0-beta.4' `
+            -Purpose 'Accepted beta: N6 accepted by the owner on 2026-12-26'
 
       - name: Upload accepted beta package (main)
         if: matrix.configuration == 'Release' && (github.head_ref || github.ref_name) == 'main'
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-reader-2.0.0-beta.3.1-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
+          name: atlas-reader-2.0.0-beta.4-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            artifacts/beta/atlas-reader-2.0.0-beta.3.1-windows-x64.zip
-            artifacts/beta/atlas-reader-2.0.0-beta.3.1-windows-x64.zip.sha256
+            artifacts/beta/atlas-reader-2.0.0-beta.4-windows-x64.zip
+            artifacts/beta/atlas-reader-2.0.0-beta.4-windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -609,8 +659,8 @@ jobs:
             -QpdfBin $env:QPDF_BIN `
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
-            -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3.1' `
+            -Checkpoint 'N6' `
+            -Version '2.0.0-beta.4' `
             -Purpose 'CI smoke test only; not uploaded'
           $zip = Join-Path $out 'atlas-reader-review-windows-x64.zip'
           $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
@@ -620,10 +670,10 @@ jobs:
           $exe = @(Get-ChildItem $run -Recurse -Filter atlas_reader.exe)[0].FullName
           # The review instructions travel with the build (PKG-01).
           $root = Split-Path $exe
-          foreach ($doc in 'START-HERE.md', 'docs/N5_REVIEW.md', 'docs/baselines/N1_N5_CLOSURE.md') {
+          foreach ($doc in 'START-HERE.md', 'docs/N6_REVIEW.md', 'docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md') {
             if (-not (Test-Path (Join-Path $root $doc))) { throw "Package is missing $doc" }
           }
-          if ((Get-Content (Join-Path $root 'START-HERE.md') -Raw) -notmatch 'N5_REVIEW\.md') { throw 'START-HERE does not point to the N5 review guide' }
+          if ((Get-Content (Join-Path $root 'START-HERE.md') -Raw) -notmatch 'N6_REVIEW\.md') { throw 'START-HERE does not point to the N6 review guide' }
           $qpdf = @(Get-ChildItem (Split-Path $exe) -Recurse -Filter qpdf.exe)[0].FullName
           # Clean PATH: only Windows itself, so a missing DLL in the package fails here.
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -656,8 +706,8 @@ jobs:
             -QpdfBin $env:QPDF_BIN `
             -QpdfCompliance $env:QPDF_COMPLIANCE `
             -PackageName 'atlas-reader-review-windows-x64' `
-            -Checkpoint 'N5' `
-            -Version '2.0.0-beta.3.1' `
+            -Checkpoint 'N6' `
+            -Version '2.0.0-beta.4' `
             -Purpose 'Owner review build; the stage is in progress'
 
       - name: Upload owner review package (on request)
@@ -702,6 +752,7 @@ jobs:
           if ((Get-ItemProperty 'HKCU:\Software\DerekSol\Atlas Reader\Capabilities\FileAssociations').'.pdf' -ne 'AtlasReader.PDF') { throw 'PDF capability missing.' }
           if ((Get-ItemProperty 'HKCU:\Software\Classes\AtlasReader.PDF\shell\open\command').'(default)' -notmatch 'atlas_reader\.exe" "%1"$') { throw 'Open command is wrong.' }
           if ($null -eq (Get-ItemProperty 'HKCU:\Software\Classes\.pdf\OpenWithProgids').'AtlasReader.PDF') { throw 'Not offered in Open with.' }
+          if ($null -eq (Get-ItemProperty 'HKCU:\Software\Classes\.xfdf\OpenWithProgids').'AtlasReader.Comments') { throw 'Not offered for lists of comments.' }
           $metrics = Join-Path $env:RUNNER_TEMP 'installed.jsonl'
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $run = Start-Process (Join-Path $dir 'atlas_reader.exe') -PassThru -ArgumentList "--profile-directory `"$env:RUNNER_TEMP\installed-profile`" --metrics-file `"$metrics`" --quit-after-ms 6000"
@@ -718,6 +769,7 @@ jobs:
           if (Test-Path -LiteralPath $uninstallKey) { throw 'Uninstall left the Installed apps entry.' }
           if ($null -ne (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'Atlas Reader') { throw 'Uninstall left the Default apps registration.' }
           if (Test-Path -LiteralPath 'HKCU:\Software\Classes\AtlasReader.PDF') { throw 'Uninstall left the PDF file type.' }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\AtlasReader.Comments') { throw 'Uninstall left the type of comment lists.' }
           if (-not (Test-Path -LiteralPath $keep)) { throw 'Uninstall deleted the profile.' }
           Write-Host "Installer: installed, started, updated in place and uninstalled; the profile was kept. $((Get-Item $setup).Length) bytes."
 

@@ -8,13 +8,14 @@ DirectoryEnumeration NativeLibraryEnumerator::forEachEntry(
     const std::filesystem::path& directory,
     const std::function<bool(const EnumeratedEntry&)>& visitor) const {
     std::error_code error;
-    const auto rootStatus = std::filesystem::symlink_status(directory, error);
-    if (error || std::filesystem::is_symlink(rootStatus) || !std::filesystem::is_directory(rootStatus)) {
+    // The chosen folder may itself be a link to another place. Links inside it are
+    // never followed: they are reported as links, so no loop can start.
+    if (!std::filesystem::is_directory(directory, error) || error) {
         return {false, false};
     }
     error.clear();
     std::filesystem::directory_iterator current{directory, std::filesystem::directory_options::none, error};
-    if (error) return {false, false};
+    if (error) return {false, false, error == std::errc::permission_denied};
 
     const std::filesystem::directory_iterator end;
     while (current != end) {

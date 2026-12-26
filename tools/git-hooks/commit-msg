@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rejects a commit message that reads as AI filler (AGENTS.md section 8).
+# Install once: git config core.hooksPath tools/git-hooks
+python3 "$(git rev-parse --show-toplevel)/tools/docs/check-human-writing.py" --commit-message "$1" --message-only || {
+    echo "Commit message rejected: rewrite it in plain words." >&2
+    exit 1
+}

@@ -4,8 +4,8 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 
 // Signatures panel (Foxit navigation pane → Digital Signatures, N5.3):
-// status only. Lists the PDF's signature fields from the capability check —
-// signed or empty, and on which page — and says when the document is
+// status only. Lists the PDF's signature fields from the capability check
+// (signed or empty, and on which page) and says when the document is
 // certified. Atlas does not validate signatures; the panel says so.
 Rectangle {
     id: panel
@@ -24,46 +24,15 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.md
-            Layout.topMargin: Theme.sm
-            Layout.bottomMargin: Theme.sm
-            horizontalAlignment: Text.AlignLeft
-            text: I18n.t("panel.signatures")
-            color: Theme.ink
-            font.pixelSize: Math.round(13 * I18n.sizeScale)
-        }
+        PanelTitle { text: I18n.t("panel.signatures"); Layout.topMargin: Theme.sm; Layout.bottomMargin: Theme.sm }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.spacing }
 
         // Certified: the author locked the document against changes.
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.margins: Theme.sm
+        PanelNotice {
+            Layout.topMargin: Theme.sm
             visible: panel.inspected && panel.capability.certified === true
-            implicitHeight: certifiedRow.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSmall
-            color: Theme.warningSoft
-            RowLayout {
-                id: certifiedRow
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.sm
-                IconImage {
-                    Layout.alignment: Qt.AlignTop
-                    source: Theme.icon("lock_closed")
-                    sourceSize.width: 16; sourceSize.height: 16
-                    color: Theme.ink
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("signatures.certified")
-                    color: Theme.ink
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
-                }
-            }
+            iconName: "lock_closed"
+            text: I18n.t("signatures.certified")
         }
 
         Label {   // summary, or why there is nothing to list
@@ -74,7 +43,7 @@ Rectangle {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignLeft
             color: panel.fields.length > 0 ? Theme.ink : Theme.muted
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
             text: !panel.checked ? I18n.t("signatures.checking")
                 : !panel.inspected ? I18n.t("signatures.notInspected")
                 : panel.fields.length === 0 ? I18n.t("signatures.none")
@@ -90,10 +59,12 @@ Rectangle {
             model: panel.fields
             keyNavigationEnabled: true
             activeFocusOnTab: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AtlasScrollBar {}
             Accessible.role: Accessible.List
             Accessible.name: I18n.t("panel.signatures")
             Keys.onReturnPressed: if (currentItem) currentItem.clicked()
+            Keys.onEnterPressed: if (currentItem) currentItem.clicked()
+            Keys.onPressed: (event) => AppState.listKey(list, event)
 
             delegate: ItemDelegate {
                 id: row
@@ -104,10 +75,10 @@ Rectangle {
                 highlighted: ListView.isCurrentItem && list.activeFocus
                 enabled: modelData.page > 0
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name + ", " + stateLabel.text + ", " + pageLabel.text
+                Accessible.name: [modelData.name, stateLabel.text, details.text, pageLabel.text].filter(s => s.length > 0).join(", ")
                 onClicked: { list.currentIndex = index; if (panel.view) panel.view.goToPage(modelData.page) }
                 background: Rectangle {
-                    color: row.highlighted ? Theme.accentSoft : row.hovered ? Theme.hover : "transparent"
+                    color: row.highlighted ? Theme.selectedRow : row.hovered ? Theme.hover : "transparent"
                     border.width: row.visualFocus ? 2 : 0
                     border.color: Theme.focusRing
                 }
@@ -132,7 +103,7 @@ Rectangle {
                             horizontalAlignment: Text.AlignLeft
                             color: Theme.ink
                             font.family: I18n.contentFamily(text) || I18n.uiFamily
-                            font.pixelSize: Math.round(13 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontBody
                         }
                         Text {
                             id: stateLabel
@@ -142,17 +113,33 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             color: Theme.muted
                             font.family: I18n.uiFamily
-                            font.pixelSize: Math.round(11 * I18n.sizeScale)
+                            font.pixelSize: Theme.fontCaption
+                        }
+                        Text { // the signature's own words; nothing here is checked
+                            id: details
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            readonly property var said: row.modelData
+                            text: [said.by ? I18n.t("signatures.by", I18n.isolate(said.by)) : "",
+                                   said.date ? I18n.t("signatures.date", I18n.isolate(CommentTools.dateText(said.date))) : "",
+                                   said.reason ? I18n.t("signatures.reason", I18n.isolate(said.reason)) : "",
+                                   said.location ? I18n.t("signatures.location", I18n.isolate(said.location)) : ""].filter(s => s.length > 0).join("\n")
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            color: Theme.muted
+                            font.family: I18n.uiFamily
+                            font.pixelSize: Theme.fontCaption
                         }
                     }
                     Text {
                         id: pageLabel
                         Layout.alignment: Qt.AlignTop
                         visible: row.modelData.page > 0
-                        text: I18n.t("signatures.page", row.modelData.page)
+                        text: I18n.t("signatures.page", AppState.pageLabel(panel.view, row.modelData.page))
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(11 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                     }
                 }
             }
@@ -167,7 +154,7 @@ Rectangle {
             horizontalAlignment: Text.AlignLeft
             text: I18n.t("signatures.notValidated")
             color: Theme.muted
-            font.pixelSize: Math.round(11 * I18n.sizeScale)
+            font.pixelSize: Theme.fontCaption
         }
     }
 }

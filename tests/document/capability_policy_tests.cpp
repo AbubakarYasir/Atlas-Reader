@@ -84,7 +84,13 @@ int main() {
         }
         { // Copying text not permitted: no search
             const auto a = assessCapabilities(normal, userOpened({true, true, true, true, false, true}), same);
-            require(!a.capabilities.canSearchText, "Extraction-restricted PDFs are not text-searched.");
+            require(!a.capabilities.canCopyText, "Text is not copied out of a PDF that forbids it.");
+        }
+        for (const bool mentionsEncryption : {false, true}) { // qpdf could not say
+            PdfFacts facts;
+            facts.encryptionUnknown = mentionsEncryption;
+            require(assessCapabilities(normal, facts, same).capabilities.canCopyText == !mentionsEncryption,
+                    "Without a check, only a PDF that names no encryption is copied from.");
         }
         { // Read-only file and read-only folder
             FileFacts file;

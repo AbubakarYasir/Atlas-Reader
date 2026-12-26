@@ -41,6 +41,10 @@ const char* kSigned = R"({"version":2,"acroform":{"fields":[{"fieldtype":"/Sig",
 const char* kRoot = R"({"version":2,"qpdf":[{"jsonversion":2},{"obj:1 0 R":{"value":{"/Type":"/Catalog",
  "/Perms":{"/DocMDP":"9 0 R"}}}}]})";
 
+const char* kBook = R"({"version":2,"qpdf":[{"jsonversion":2},{"obj:1 0 R":{"value":{"/Type":"/Catalog","/Pages":"2 0 R",
+ "/PageLayout":"/TwoColumnRight","/PageMode":"/UseOutlines","/ViewerPreferences":"5 0 R"}},"obj:5 0 R":{"value":{"/Direction":"/R2L"}},
+ "obj:7 0 R":{"value":{"/Type":"/Sig","/Name":"u:أبو بكر","/M":"u:D:20261222093000+05'00'","/Reason":"u:Approved"}}}]})";
+
 const char* kTrailer = R"({"version":2,"qpdf":[{"jsonversion":2},{"trailer":{"value":{"/Root":"1 0 R","/Size":10}}}]})";
 
 } // namespace
@@ -65,6 +69,20 @@ int main(int argc, char** argv) {
         require(map.value(QStringLiteral("signatures")).toList().size() == 2 &&
                     map.value(QStringLiteral("certified")).toBool(),
                 "The Signatures panel receives the fields and the certification.");
+        require(app::QpdfInspector::alsoNeeded(kSigned, kBook) == QStringList({QStringLiteral("5,0"), QStringLiteral("7,0")}),
+                "What the two outputs only point at is asked for.");
+        facts = app::QpdfInspector::parse(kSigned, kBook, 0, {});
+        require(facts.opening.layout == document::OpeningView::Layout::continuousFacing && facts.opening.coverPage
+                    && facts.opening.direction == document::OpeningView::Direction::rightToLeft, "The book's own view is read.");
+        const auto details = app::capabilityMap({}, facts);
+        require(details.value(QStringLiteral("opening")).toMap() == QVariantMap{{QStringLiteral("display"), 3},
+                    {QStringLiteral("coverPage"), true}, {QStringLiteral("rightToLeft"), true}, {QStringLiteral("panel"), QStringLiteral("bookmarks")}}, "The reader receives it.");
+        const auto signature = details.value(QStringLiteral("signatures")).toList().first().toMap();
+        require(signature.value(QStringLiteral("by")) == QStringLiteral("أبو بكر") && signature.value(QStringLiteral("reason")) == QStringLiteral("Approved")
+                    && signature.value(QStringLiteral("date")) == QStringLiteral("2026-12-22T04:30:00Z")
+                    && signature.value(QStringLiteral("location")).toString().isEmpty(), "A signature's own words are read.");
+        require(app::capabilityMap({}, app::QpdfInspector::parse(kSigned, kRoot, 0, {})).value(QStringLiteral("opening")).toMap().isEmpty(),
+                "A book that says nothing changes nothing.");
         facts = app::QpdfInspector::parse(R"({"acroform":{"fields":[{"fieldtype":"/Sig","value":null}]},"encrypt":{}})", {},
                                           0, {});
         require(!facts.hasSignatures && !facts.certified, "An empty signature field is not a signature.");
@@ -76,6 +94,12 @@ int main(int argc, char** argv) {
                                           "WARNING: xref repaired");
         require(facts.inspected && facts.malformed, "Warnings mean repaired (malformed) structure.");
         require(app::QpdfInspector::rootReference(kTrailer) == QStringLiteral("1 0 R"), "The catalog is found.");
+        // Certification hides in the catalogue: an answer without it is no answer.
+        require(app::QpdfInspector::hasCatalog(R"({"qpdf":[{},{"obj:1 0 R":{"value":{"/Pages":"2 0 R"}}}]})",
+                                               QStringLiteral("1 0 R")) &&
+                    !app::QpdfInspector::hasCatalog(R"({"qpdf":[{},{}]})", QStringLiteral("1 0 R")) &&
+                    !app::QpdfInspector::hasCatalog("cut off", QStringLiteral("1 0 R")),
+                "The catalogue counts as read only when it is there.");
         require(!app::QpdfInspector::parse({}, {}, 0, {}).inspected, "No output means not inspected.");
 
         // ---- real qpdf on the fixtures (skipped when qpdf is not installed)

@@ -6,6 +6,13 @@ import QtQuick.Controls.Basic
 RadioButton {
     id: control
     font.family: I18n.uiFamily
+    hoverEnabled: true
+    horizontalPadding: 0
+    // Foxit and Windows option rows are about 24 px: 2 px above and below the
+    // text line, never under the 24 px target (40 px in touch mode).
+    topPadding: Theme.touch ? 10 : 2
+    bottomPadding: Theme.touch ? 10 : 2
+    implicitHeight: Math.max(Theme.touch ? 40 : 24, implicitContentHeight + topPadding + bottomPadding)
     spacing: Theme.sm
     // Explicit, so screen readers find the option even before Qt Quick
     // Controls registers its own accessibility role (found by the a11y dump).
@@ -14,7 +21,8 @@ RadioButton {
     Accessible.checkable: true
     Accessible.checked: checked
     Accessible.focusable: true
-    Accessible.onPressAction: if (enabled) { checked = true; clicked() }
+    // Not checked = true: that cuts the link to the setting it shows.
+    Accessible.onPressAction: if (enabled) { if (!checked) { toggle(); toggled() } clicked() }
 
     indicator: Rectangle {
         implicitWidth: 16
@@ -22,9 +30,11 @@ RadioButton {
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
         radius: width / 2
-        color: Theme.raised
+        opacity: control.enabled ? 1 : Theme.greyed
+        color: control.down ? Theme.pressed : Theme.raised
         border.width: control.visualFocus ? 2 : 1
-        border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent : Theme.controlBorder
+        border.color: control.visualFocus ? Theme.focusRing : control.checked ? Theme.accent
+            : control.hovered ? Theme.ink : Theme.controlBorder
         Rectangle {
             anchors.centerIn: parent
             width: 8

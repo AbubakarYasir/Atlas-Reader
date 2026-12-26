@@ -1,7 +1,7 @@
 # N2 qpdf Structural / Security / Transformation Baseline
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Canonical candidate evidence — qpdf route frozen; N2 Accepted**
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Canonical candidate evidence: qpdf route frozen; N2 Accepted**
 **Recorded:** 2026-09-23  
 **Branch:** `native-v2-n2-pdf-engine-qualification`
 
@@ -15,9 +15,9 @@ Canonical implementation head:
 
 Qualification runs on that exact implementation head:
 
-- `N2 qpdf Qualification` run `35793085186` — PASS;
-- normal Windows CI run `35793085026` — Debug and Release PASS, including deterministic A007–A010 regeneration, independent validation of the ten-fixture corpus, existing strict Qt PDF/PDFium tests, Release evidence staging and upload;
-- `N2 PDF Performance` run `35793085077` — PASS, confirming the fixture/safety additions did not disturb the isolated read-engine benchmark pipeline.
+- `N2 qpdf Qualification` run `35793085186`: PASS;
+- normal Windows CI run `35793085026`: Debug and Release PASS, including deterministic A007–A010 regeneration, independent validation of the ten-fixture corpus, existing strict Qt PDF/PDFium tests, Release evidence staging and upload;
+- `N2 PDF Performance` run `35793085077`: PASS, confirming the fixture/safety additions did not disturb the isolated read-engine benchmark pipeline.
 
 Canonical qpdf artifact:
 
@@ -34,8 +34,8 @@ Same-head Windows engineering artifact:
 
 Historical qpdf heads remain valid evidence for the narrower slices they first qualified:
 
-- `35888d8d09510c2366f68537fd5d2f2d3e05ea2d` — no-op preservation + controlled ASCII/Unicode outline-title mutation;
-- `d794d4f09b238099b4b136704cc192f40fa3d1cb` — restricted-permission + user/owner-password evidence.
+- `35888d8d09510c2366f68537fd5d2f2d3e05ea2d`: no-op preservation + controlled ASCII/Unicode outline-title mutation;
+- `d794d4f09b238099b4b136704cc192f40fa3d1cb`: restricted-permission + user/owner-password evidence.
 
 `1d645e13...` supersedes them as the current qpdf N2 baseline by retaining those checks and adding deterministic signature/DocMDP structural-safety evidence plus the generic Windows fixture-regeneration gate.
 
@@ -272,7 +272,7 @@ Independent pypdf comparison proves exactly the intended one outline title chang
 ### A006 Unicode title mutation
 
 - source title: `اردو`;
-- new title: `اردو — فوائد`;
+- new title: `اردو: فوائد`;
 - source target object: `obj:56 0 R`;
 - qpdf mutation exit: 0;
 - rewritten `qpdf --check`: 0.

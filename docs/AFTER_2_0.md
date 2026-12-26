@@ -1,4 +1,4 @@
-# Atlas Reader — After 2.0
+# Atlas Reader: After 2.0
 
 These capabilities come after Windows 2.0: those moved out by the **2026-11-01 focus decision**, plus **every remaining Foxit PDF Editor feature** (owner direction 2026-11-01: Atlas covers all of them at some point; full list in [FOXIT_PARITY.md §3](FOXIT_PARITY.md#3-complete-foxit-feature-catalogue-and-atlas-plan)) ([PLAN.md §9](../PLAN.md#9-decision-log)). Their requirements are kept so nothing is forgotten, but **none of them may start before stable `2.0.0`** unless the owner explicitly changes scope. The original, fuller specifications are preserved unchanged in [history](history/plan-v1/docs/FORMAT_EXPANSION_ROADMAP.md) ([formats](history/plan-v1/docs/FORMAT_EXPANSION_ROADMAP.md), [offline editing](history/plan-v1/docs/OFFLINE_EDITING_ROADMAP.md), [platforms](history/plan-v1/docs/PLATFORM_ROADMAP.md)).
 
@@ -17,7 +17,7 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 | Track | Theme | Foxit places | Proposed order |
 |---|---|---|---|
 | A | Reading Plus | View, Home | 1 |
-| B | More formats | — | 2 |
+| B | More formats | none | 2 |
 | C | Pages, Create and Convert | Organize, Convert, File → Create/Export | 3 |
 | D | Edit content and rich annotations | Edit, Comment (advanced), Measure | 4 |
 | E | Forms | Form | 5 |
@@ -26,7 +26,7 @@ Each track is a release line (`2.x`) with its own stages, Automated QA, owner re
 | H | Automate, batch and customize | File → Action Wizard, Index, Portfolio, Binder; Customize; add-ins | 7 |
 | I | Review and Share | Share, comment status, Tracker | 8 |
 | J | Connected features (opt-in) | Cloud places, ECM, e-signature services, AI/Translate assistants, updates | 9 |
-| K | Platforms | — | in parallel after 2.0 |
+| K | Platforms | none | in parallel after 2.0 |
 
 ## Track A: Reading Plus
 
@@ -69,10 +69,10 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 
 | ID | Capability | Must never |
 |---|---|---|
-| E2 | **Edit text and objects** (text, image, shape, shading), link & join text, add text/images/shapes, reflow editing, spell check, search & replace (Ctrl+T); offline, sandboxed equation editor | Corrupt Arabic shaping or fonts; execute equation input |
+| E2 | **Edit text and objects** (text, image, shape, shading), link & join text, add text/images/shapes, reflow editing, spell check (also while writing comments), copy with formatting, search & replace (Ctrl+T); offline, sandboxed equation editor | Corrupt Arabic shaping or fonts; execute equation input |
 | D1 | **Image editing tools:** select, magic wand, lasso, polygonal lasso, filters (dodge, greyen, sharpen, soften, binarize, convex/concave) | Change the original without safe save |
 | D2 | **Links and structure:** create links, detect web links, cross references, articles and article boxes, named destinations | Create links that launch programs |
-| D3 | **Advanced comments:** callout, polygon, polyline, cloud, file attachment annotation, image annotation, stamps (custom, dynamic, sequential, favourites), symbols/numbers/letters, tick marks, comment summary (PDF Summary) | Break interoperability with other readers |
+| D3 | **Advanced comments:** file attachment annotation, image annotation, stamps (custom, dynamic, sequential, favourites), symbols/numbers/letters, tick marks; rulers, guides and a grid for placing them. Callouts, polygons, clouds and the comment summary came earlier, in N6 | Break interoperability with other readers |
 | D4 | **Measure** (distance, perimeter, area, calibration) and **accounting calculator** | Wrong units on scaled drawings |
 | D5 | **Attachments, layers, 3D and multimedia panels** (view, save copy; layers show/hide, overrides, merge, flatten; U3D/PRC viewer; audio/video playback) | Execute attachments; play media without consent; use the network |
 
@@ -106,7 +106,7 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 | ID | Capability | Key gates |
 |---|---|---|
 | H1 | **Action Wizard** (create, manage, run sequences of commands on files and folders) and batch operations (batch print, convert multiple files, batch OCR) | Every batch step previewable and reversible; new files by default |
-| H2 | **Customize ribbon and shortcuts:** custom tabs and groups, rename, reorder, import/export, reset; keyboard customization | Settings backup includes it |
+| H2 | **Customize ribbon and shortcuts:** custom tabs and groups, rename, reorder, import/export, reset; keyboard customization; choosing the parts of the status bar and the icons of the side panels | Settings backup includes it |
 | H3 | **Portfolio and Binder** (create, add files/folders, cover sheet, extract), **embedded indexes** and save search results to PDF/CSV | Open embedded files only as copies |
 | H4 | **Windows integration:** Explorer thumbnails and preview handler, right-click convert/combine, Office and browser add-ins | Installer remains removable cleanly |
 | H5 | **Plug-ins** with a signed, sandboxed model (ADR) | Run unsigned code; read files outside a grant |
@@ -117,7 +117,7 @@ Each format goes through: qualification (lawful fixtures, open-source candidates
 |---|---|---|
 | I1 | **E-mail** current/all tabs and comments (FDF) through the local mail app | Never sends silently |
 | I2 | **Shared review** through a shared folder (network or synced drive) and **e-mail review**: invite, join, publish/merge comments, deadlines, Tracker | No Atlas server; conflict-safe merges |
-| I3 | **Comment workflow:** status (accepted, rejected, cancelled, completed, deferred, future), checkmarks, labels, author names, sort and filter | Interoperable with other readers' review states |
+| I3 | **Comment workflow:** done in N6 (status, checkmarks, labels, author names, sort and filter); here only what a shared review adds | Interoperable with other readers' review states |
 
 ## Track J: Connected features (opt-in)
 
@@ -128,7 +128,7 @@ Atlas stays **offline by default**. Each connected feature is off until the user
 | J1 | **Cloud places** in File → Open/Save: OneDrive, Google Drive, Dropbox, Box, Egnyte, ShareFile (local sync folders already work in 2.0) | Official APIs; tokens in Windows Credential Manager; offline copies stay usable |
 | J2 | **Document management systems:** SharePoint, iManage, NetDocuments, Documentum, OpenText, Alfresco, Worldox (check in/out, properties) | Enterprise ADR per connector |
 | J3 | **E-signature services** (DocuSign and similar) and Microsoft Information Protection / RMS / AIP labels, security watermarks, batch encrypt | No credential storage outside the OS vault |
-| J4 | **Assistants:** summarize, ask, translate — **on-device models first**; a cloud model only with explicit per-document consent | Never uploads by default; Arabic/Urdu quality gate |
+| J4 | **Assistants:** summarize, ask, translate, **on-device models first**; a cloud model only with explicit per-document consent | Never uploads by default; Arabic/Urdu quality gate |
 | J5 | **Updates** check, online help and tutorials, notifications | Opt-in; signed updates |
 | J6 | **Sync reading state** (progress, bookmarks overlay, tags) between the user's PCs through a folder they already sync (OneDrive, Google Drive, Dropbox); each PC writes only its own files, merged by newest change with a guard for wrong clocks and tombstones for deletions ([Librera study](research/LIBRERA_READER_STUDY.md)) | No Atlas server or account; never moves or deletes books; conflicts follow the N5 rules |
 | J7 | **OPDS catalogues** (browse, search and download from online libraries such as Calibre-Web and Project Gutenberg) | Opt-in; downloads go to a folder the user chooses; no tracking |

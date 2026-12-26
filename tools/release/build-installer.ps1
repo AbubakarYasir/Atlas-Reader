@@ -34,6 +34,8 @@ $last = '0'
 if ($Matches[4] -and $Matches[4] -match '^-[A-Za-z-]+\.(\d+)(?:\.(\d+))?$') {
     $update = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
     $last = [string]([int]$Matches[1] * 100 + $update)
+} elseif ($Matches[4] -match '^-beta\.(\d+)(?:\.\d+)?-n\d+-review\.(\d+)$') {
+    $last = [string]([int]$Matches[1] * 100 + 50 + [int]$Matches[2]) # after every update of that beta, before the next beta
 }
 $numeric = "$core.$last"
 

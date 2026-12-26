@@ -9,18 +9,26 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QPdfBookmarkModel>
 #include <QPdfDocument>
 #include <QTemporaryDir>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <unordered_map>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -210,11 +218,95 @@ void checkRefusals(const QString& qpdf, const QTemporaryDir& dir) {
     (void)dir;
 }
 
+// A change behind a reference (here an annotation's text) is noticed; new
+// object numbers alone are not a change.
+void checkFollowsReferences() {
+    const auto document = [](const char* array, const char* note, const char* text) {
+        const QString json = QStringLiteral(R"({"pages":[{"object":"3 0 R"}],"outlines":[],"qpdf":[{"maxobjectid":9},{
+            "trailer":{"value":{"/Root":"1 0 R"}},
+            "obj:1 0 R":{"value":{"/Type":"/Catalog","/Pages":"2 0 R"}},
+            "obj:2 0 R":{"value":{"/Kids":["3 0 R"]}},
+            "obj:3 0 R":{"value":{"/Parent":"2 0 R","/MediaBox":[0,0,100,100],"/Annots":"%1"}},
+            "obj:%1":{"value":["%2"]},
+            "obj:%2":{"value":{"/Contents":"u:%3","/P":"3 0 R","/Self":"%2"}}}]})")
+                                 .arg(QLatin1String(array), QLatin1String(note), QLatin1String(text));
+        const auto parsed = QpdfOutlineWriter::parse(json.toUtf8());
+        require(parsed.ok, "small document parses");
+        return parsed.preservation;
+    };
+    require(document("4 0 R", "5 0 R", "mine") == document("7 0 R", "4 0 R", "mine"), "renumbering is no change");
+    require(document("4 0 R", "5 0 R", "mine") != document("4 0 R", "5 0 R", "other"), "a changed annotation is");
+}
+
+// Optional: ATLAS_LOCAL_PDFS names a folder of real PDFs. Each one is saved to a
+// temporary copy with one new bookmark and must pass the same comparison, so a
+// valid PDF is not refused. Files are numbered: names never reach a log.
+void checkLocalFiles(const QString& qpdf, const QTemporaryDir& dir) {
+    const QDir folder{qEnvironmentVariable("ATLAS_LOCAL_PDFS")};
+    int passed = 0;
+    int skipped = 0;
+    int refused = 0;
+    int number = 0;
+    for (const auto& info : folder.entryInfoList({QStringLiteral("*.pdf")}, QDir::Files, QDir::Name)) {
+        ++number;
+        try {
+            const auto saved = save(qpdf, info.absoluteFilePath(), dir.filePath(QStringLiteral("local.pdf")), {},
+                                    [](BookmarkEditor& editor, const BaseSnapshot&) {
+                                        run(editor, editor.create(std::nullopt, 0, "Atlas check", at(0, 0.1, 0.1)));
+                                    });
+            if (saved.verdict.isEmpty()) ++passed;
+            else {
+                ++refused;
+                std::cout << "file " << number << " refused: " << saved.verdict.toStdString() << '\n';
+            }
+        } catch (const std::exception& error) {
+            ++skipped;
+            std::cout << "file " << number << " not saved: " << QString::fromUtf8(error.what()).left(60).toStdString() << '\n';
+        }
+        QFile::remove(dir.filePath(QStringLiteral("local.pdf")));
+    }
+    std::cout << "local files: " << passed << " passed, " << refused << " refused, " << skipped << " not saved\n";
+    require(refused == 0, "A valid local PDF was refused.");
+}
+
+#ifdef Q_OS_WIN
+// Another program holds the file beside the new PDF for a moment, as a virus scanner may.
+void checkHeldForAMoment(const QString& qpdf, const QTemporaryDir& dir) {
+    const QString output = dir.filePath(QStringLiteral("held.pdf"));
+    const QString held = output + QStringLiteral(".update.json");
+    const auto hold = [&] {
+        const HANDLE file = CreateFileW(QDir::toNativeSeparators(held).toStdWString().c_str(), GENERIC_WRITE, 0, nullptr,
+                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        require(file != INVALID_HANDLE_VALUE, "The file is held.");
+        return file;
+    };
+    const PdfSourceOutline source = QpdfOutlineWriter::read(qpdf, fixture("A001_simple_text.pdf"), {});
+    const QByteArray update = QpdfOutlineWriter::updateDocument(source, {});
+    std::thread other{[file = hold()] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{150});
+        CloseHandle(file);
+    }};
+    const QString moment = QpdfOutlineWriter::write(qpdf, fixture("A001_simple_text.pdf"), {}, update, output);
+    other.join();
+    require(moment.isEmpty(), "A file held for a moment does not stop the save: " + moment.toStdString());
+    const HANDLE file = hold();
+    const QString always = QpdfOutlineWriter::write(qpdf, fixture("A001_simple_text.pdf"), {}, update, output);
+    CloseHandle(file);
+    require(!always.isEmpty(), "A file held all the time does.");
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app{argc, argv};
+    try {
+        checkFollowsReferences(); // needs no qpdf
+    } catch (const std::exception& error) {
+        std::cerr << "Outline writer test failed: " << error.what() << '\n';
+        return 1;
+    }
     const QString qpdf = atlas::app::QpdfInspector::locate();
     if (qpdf.isEmpty()) {
         std::cout << "qpdf not found; outline writer tests skipped.\n";
@@ -227,6 +319,10 @@ int main(int argc, char** argv) {
         checkGeometry(qpdf, dir);
         checkEncrypted(qpdf, dir);
         checkRefusals(qpdf, dir);
+#ifdef Q_OS_WIN
+        checkHeldForAMoment(qpdf, dir);
+#endif
+        if (qEnvironmentVariableIsSet("ATLAS_LOCAL_PDFS")) checkLocalFiles(qpdf, dir);
     } catch (const std::exception& error) {
         std::cerr << "Outline writer test failed: " << error.what() << '\n';
         return 1;

@@ -54,10 +54,12 @@ function Book([string]$fixture, [string]$name) {
     $path
 }
 $outline = Book 'A003_outlines_links.pdf' 'Outline Sample.pdf'
+$mixed = Book 'A019_mixed_script_outline.pdf' 'Urdu Outline.pdf'
 $headings = Book 'A001_simple_text.pdf' 'Heading Sample.pdf'
 $certified = Book 'A010_certification_structure.pdf' 'Certified Sample.pdf'
 $restricted = Book 'A009_restricted_permissions_rc4_40.pdf' 'Restricted Sample.pdf'
 $password = Book 'A015_encrypted_outline_rc4_40.pdf' 'Password Sample.pdf'
+$comments = Book 'A020_annotations.pdf' 'Annotated Sample.pdf'
 $malformed = Book 'A016_malformed_outline.pdf' 'Damaged Outline Sample.pdf'
 
 function Quote([string[]]$items) { ($items | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }) -join ' ' }
@@ -92,21 +94,28 @@ function Shot([string]$name, [string]$lang, [string[]]$extra, [int]$w, [int]$h, 
 
 # Surfaces and states: name, --show value, book, delay
 $surfaces = @(
-    @('library', $null, $null, 2500),
-    @('library-empty', $null, $null, 2500),
+    @('library', 'library', $null, 2500),
+    @('library-empty', 'library', $null, 2500),
     @('bookmarks', 'bookmarks-select:0', $outline, 2500),
+    @('bookmarks-urdu', 'bookmarks-expand', $mixed, 2500),
     @('menu', 'bookmarks-menu', $outline, 2500),
     @('preferences', 'preferences', $outline, 2500),
     @('about', 'about', $outline, 2500),
+    @('welcome', 'welcome', $outline, 2500),
     @('autocreate', 'autobookmarks', $headings, 4000),
     @('save', 'bookmarks-autocreate-save', $headings, 5000),
     @('export', 'bookmarks-export', $outline, 2500),
     @('backstage', 'backstage', $outline, 2500),
+    @('comment-format', 'comments-format', $comments, 3000),
+    @('comment-menu', 'comments-menu', $comments, 3000),
+    @('comment-review', 'comments-review', $comments, 3000),
+    @('comment-ribbon', 'ribbon-comment', $comments, 3000),
+    @('search', 'search:e', $comments, 3500),
     @('certified', 'bookmarks', $certified, 3000),
     @('password-restricted', $null, $restricted, 2500),
     @('password', $null, $password, 2500),
     @('damaged-outline', 'bookmarks', $malformed, 3000))
-$narrow = @('bookmarks', 'preferences', 'autocreate', 'save', 'menu', 'library')
+$narrow = @('bookmarks', 'bookmarks-urdu', 'preferences', 'autocreate', 'save', 'menu', 'library', 'comment-format')
 
 function Pass([string]$tag, [int]$w, [int]$h, [string[]]$only) {
     foreach ($lang in $Languages) {
@@ -153,7 +162,7 @@ try {
     $hc = [AtlasDisplay]::HighContrast($true)
     Start-Sleep -Seconds 3
     $summary.Add("high contrast switched on: $hc")
-    Pass 'hc-wide' 1280 820 @('library', 'bookmarks', 'preferences', 'save', 'menu')
+    Pass 'hc-wide' 1280 820 @('library', 'bookmarks', 'preferences', 'save', 'menu', 'comment-format', 'comment-menu', 'comment-review', 'comment-ribbon', 'search')
 } finally {
     [AtlasDisplay]::HighContrast($false) | Out-Null
     [AtlasDisplay]::ScaleSteps(0) | Out-Null

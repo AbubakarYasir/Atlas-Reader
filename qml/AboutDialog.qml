@@ -3,45 +3,43 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 // Help > About Atlas Reader: version, what Atlas is, and licence notices.
-Popup {
+DialogWindow {
     id: dialog
-    modal: true
-    focus: true
-    x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.round((parent.height - height) / 2) : 0
-    width: Math.min(460, (parent ? parent.width : 500) - 40)
-    padding: Theme.xl
+    title: I18n.t("about.title")
+    bodyWidth: 412
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    signal checkUpdatesRequested()
 
-    background: Rectangle { color: Theme.raised; radius: Theme.radiusSurface; border.color: Theme.chromeLine }
-
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.t("about.title")
         spacing: Theme.md
         RowLayout {
+            Layout.fillWidth: true
             spacing: Theme.md
             Image {
                 source: "assets/branding/atlas-reader-icon.png"
-                sourceSize.width: 48
-                sourceSize.height: 48
+                // Qt does not scale a PNG's sourceSize with the display, so ask for real pixels.
+                sourceSize.width: 48 * Screen.devicePixelRatio
+                sourceSize.height: 48 * Screen.devicePixelRatio
                 Layout.preferredWidth: 48
                 Layout.preferredHeight: 48
                 Accessible.ignored: true
             }
             ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 0
                 Label {
                     text: I18n.t("app.name")
                     color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
-                    font.weight: Font.DemiBold
+                    font.pixelSize: Theme.fontHeading
                 }
                 Label {
                     text: I18n.t("about.version", I18n.ltr(atlasVersion))
                     color: Theme.muted
                 }
             }
+            AtlasButton { text: I18n.t("updates.check"); onClicked: { dialog.close(); dialog.checkUpdatesRequested() } }
         }
         Label {
             Layout.fillWidth: true
@@ -51,65 +49,43 @@ Popup {
             wrapMode: Text.WordWrap
         }
         // Publisher (DerekSol) and its offer of custom software.
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: dereksolColumn.implicitHeight + Theme.md * 2
-            radius: Theme.radiusControl
-            color: Theme.accentSoft
-            ColumnLayout {
-                id: dereksolColumn
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                spacing: Theme.xs
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("about.publisher")
-                    color: Theme.ink
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("about.dereksolPitch")
-                    color: Theme.ink
-                    wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    spacing: Theme.sm
-                    AtlasButton {
-                        kind: "primary"
-                        iconName: "open"
-                        text: I18n.t("about.visitDereksol")
-                        onClicked: readerController.openExternalLink("https://dereksol.com")
-                    }
-                    AtlasButton {
-                        iconName: "copy"
-                        text: I18n.t("about.copyEmail")
-                        onClicked: readerController.copyText("info@dereksol.com")
-                    }
-                }
-                Label {
-                    text: I18n.ltr("dereksol.com · info@dereksol.com")
-                    color: Theme.muted
-                    font.pixelSize: 12
-                }
+        FieldGroup {
+            title: I18n.t("about.publisherGroup")
+            contentSpacing: Theme.sm
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                text: I18n.t("about.publisher") + " " + I18n.t("about.dereksolPitch")
+                color: Theme.ink
+                wrapMode: Text.WordWrap
+            }
+            Flow { // the address goes to a line of its own where the words are longer
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                AtlasButton { text: I18n.t("about.visitDereksol"); onClicked: readerController.openExternalLink("https://dereksol.com") }
+                AtlasButton { text: I18n.t("about.copyEmail"); onClicked: readerController.copyText("info@dereksol.com") }
+                Label { height: Theme.dialogControlHeight; verticalAlignment: Text.AlignVCenter; text: I18n.ltr("info@dereksol.com"); color: Theme.muted }
             }
         }
         Label {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignLeft
+            // One credit per line; every line starts at the interface's start edge.
+            LayoutMirroring.enabled: false
+            horizontalAlignment: I18n.rtl ? Text.AlignRight : Text.AlignLeft
             text: I18n.t("about.notices")
             color: Theme.muted
-            font.pixelSize: Math.round(12 * I18n.sizeScale)
             wrapMode: Text.WordWrap
         }
-        AtlasButton {
-            Layout.alignment: Qt.AlignRight
-            kind: "primary"
-            text: I18n.t("action.close")
-            onClicked: dialog.close()
+        RowLayout {
+            Layout.fillWidth: true
+            AtlasButton { text: I18n.t("about.copyInfo"); onClicked: readerController.copyText(atlasSystem.details()) } // for a report
+            AtlasButton { visible: atlasSystem.hasNotices(); text: I18n.t("about.licenses"); onClicked: atlasSystem.showNotices() }
+            Item { Layout.fillWidth: true }
+            AtlasButton {
+                kind: "primary"
+                text: I18n.t("action.close")
+                onClicked: dialog.close()
+            }
         }
     }
 }

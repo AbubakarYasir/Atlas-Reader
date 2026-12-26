@@ -38,6 +38,9 @@ struct HeadingOptions final {
     double largerBy{1.12};          // a heading is at least this much larger than body text
     std::size_t maxHeadings{5000};  // preview limit
     std::size_t maxTitleBytes{400}; // longer lines are not headings
+    std::vector<std::string> beginWith; // short lines that begin with one of these are headings too
+    bool matchCase{false};              // in beginWith
+    std::vector<double> sizes;      // type sizes in points the reader pointed out: short lines of that size are headings too
 };
 
 struct DetectedHeading final {

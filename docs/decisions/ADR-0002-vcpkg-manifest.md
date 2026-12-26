@@ -1,4 +1,4 @@
-# ADR-0002 — vcpkg Manifest Mode for Non-Qt Native Dependencies
+# ADR-0002: vcpkg Manifest Mode for Non-Qt Native Dependencies
 
 **Status:** Accepted
 
@@ -88,4 +88,4 @@ A change requires a superseding ADR and migration plan.
 
 - `docs/DEPENDENCIES.md` (dependencies and licensing)
 - `docs/ARCHITECTURE.md` (technology)
-- N2 — PDF engine qualification
+- N2: PDF engine qualification

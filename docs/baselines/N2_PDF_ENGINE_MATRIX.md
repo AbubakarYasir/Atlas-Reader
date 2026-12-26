@@ -1,7 +1,7 @@
 # N2 PDF Engine Qualification Matrix
 
-**Checkpoint:** N2 — PDF engine qualification spike  
-**Status:** **Accepted — owner N2 PASS recorded 2026-09-27**
+**Checkpoint:** N2: PDF engine qualification spike\
+**Status:** **Accepted: owner N2 PASS recorded 2026-09-27**
 **Branch:** `native-v2-n2-pdf-engine-qualification`  
 **Opened:** 2026-09-22  
 **Last evidence refresh:** 2026-09-27
@@ -10,12 +10,12 @@ This is the binding comparison sheet for N2. Detailed evidence remains in the fo
 
 ## Result vocabulary
 
-- **PASS** — requirement satisfied by measured fixture/evidence.
-- **PASS WITH LIMITATION** — usable with a named bounded limitation/workaround.
-- **FAIL** — unsuitable for that responsibility.
-- **BLOCKED** — evidence cannot currently be produced.
-- **N/A** — outside the candidate's intended role.
-- **PENDING** — not yet qualified or not yet selected.
+- **PASS**: requirement satisfied by measured fixture/evidence.
+- **PASS WITH LIMITATION**: usable with a named bounded limitation/workaround.
+- **FAIL**: unsuitable for that responsibility.
+- **BLOCKED**: evidence cannot currently be produced.
+- **N/A**: outside the candidate's intended role.
+- **PENDING**: not yet qualified or not yet selected.
 
 ## Canonical evidence ledger
 
@@ -44,7 +44,7 @@ Focused sources:
 - `docs/baselines/N2_COORDINATE_NORMALIZATION.md`
 - `docs/baselines/N2_STRESS_CONCURRENCY.md`
 - `docs/baselines/N2_PRODUCTION_DISTRIBUTION.md`
-- `docs/decisions/ADR-0004-pdf-engine-responsibilities.md` — is **Accepted**.
+- `docs/decisions/ADR-0004-pdf-engine-responsibilities.md`: is **Accepted**.
 
 Later documentation-only commits do not redefine which binaries/probes were physically tested. Each evidence row above remains bound to its recorded implementation SHA.
 
@@ -55,11 +55,11 @@ Later documentation-only commits do not redefine which binaries/probes were phys
 | Intended responsibility | read/render/text/search/navigation candidate | read/render/text/search/navigation candidate | structural/security/transformation candidate |
 | Exact version tested | **6.10.3** | **156.0.8066.0 / `chromium/8066`** | **12.4.1** |
 | Qualification acquisition | official Qt 6.10.3 MSVC 2022 x64 + `qtpdf` | pinned `bblanchon/pdfium-binaries` non-V8 x64 package | official first-party qpdf MSVC64 ZIP |
-| Exact package hash | official 6.10.3 installer identity plus deployed-file hashes in CI inventory | **PASS** — `739a57d597d864297909cc40a2411eba728490c76a0fa25e3ea299c7f6b07020` | **PASS** — `3cd016cd433ef7232e42f4c13348a49cc14907a3c7278ef4f99120593126f7a6` |
-| Probe build integration | **PASS** | **PASS WITH LIMITATION** — community prebuilt probe package | **PASS WITH LIMITATION** — CLI route |
-| Proposed production route | **SELECTED** — official dynamic Qt 6.10.3 distribution | **REJECTED FOR N2 PRODUCTION** — community binary remains probe-only | **SELECTED** — first-party qpdf CLI process boundary |
-| Production route frozen? | **PASS WITH LIMITATION** — runtime/SBOM/license bundle frozen; final legal license choice is release-specific | **N/A** — excluded from production package | **PASS WITH LIMITATION** — exact ten-file runtime and compliance bundle frozen |
-| Replaceability in N2 | **PASS** — isolated probe | **PASS** — isolated probe | **PASS** — isolated CLI workflow |
+| Exact package hash | official 6.10.3 installer identity plus deployed-file hashes in CI inventory | **PASS**: `739a57d597d864297909cc40a2411eba728490c76a0fa25e3ea299c7f6b07020` | **PASS**: `3cd016cd433ef7232e42f4c13348a49cc14907a3c7278ef4f99120593126f7a6` |
+| Probe build integration | **PASS** | **PASS WITH LIMITATION**: community prebuilt probe package | **PASS WITH LIMITATION**: CLI route |
+| Proposed production route | **SELECTED**: official dynamic Qt 6.10.3 distribution | **REJECTED FOR N2 PRODUCTION**: community binary remains probe-only | **SELECTED**: first-party qpdf CLI process boundary |
+| Production route frozen? | **PASS WITH LIMITATION**: runtime/SBOM/license bundle frozen; final legal license choice is release-specific | **N/A**: excluded from production package | **PASS WITH LIMITATION**: exact ten-file runtime and compliance bundle frozen |
+| Replaceability in N2 | **PASS**: isolated probe | **PASS**: isolated probe | **PASS**: isolated CLI workflow |
 
 No candidate is linked into the production `atlas_reader`/portable domain boundary by N2 qualification work.
 
@@ -119,7 +119,7 @@ A006 deterministic logical-Unicode fixture SHA-256:
 | Urdu search | **PASS** | **PASS** | A006 page 3 |
 | Fully vocalized Arabic query | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | source-order form gets 0 hits; canonical-equivalent normalized/raw form hits |
 | Hit page/per-page ordinal | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | shared portable identity; native indexes differ |
-| Search-hit rectangles — normal/crop/90° | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | A011 cross-engine maximum observed field delta 0.43 pt |
+| Search-hit rectangles: normal/crop/90° | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | A011 cross-engine maximum observed field delta 0.43 pt |
 | Multi-line/real-font/bidi geometry | **N4.4/N9** | **N4.4/N9** | binding Reader text/search and final Arabic/RTL coverage |
 
 Atlas must Unicode-normalize before equality, indexing and user-query comparison. Qt and PDFium search timing APIs represent different execution models; timing evidence must not be treated as a pure internal algorithm ratio.
@@ -139,8 +139,8 @@ Atlas coordinate contract:
 | Destination page normalization | **PASS** | **PASS** | current outline/link corpus |
 | Source link rectangle normalization | **PASS** | **PASS** | A003 exact normalized rectangles |
 | Search rectangle normalization | **PASS WITH LIMITATION** | **PASS WITH LIMITATION** | Qt raw rotated QRect can have negative width and is canonicalized before portable exposure |
-| `/XYZ` destination — normal target | **PASS** | **PASS** | A012 expected `(40,50)` |
-| `/XYZ` destination — 90° target | **PASS WITH LIMITATION** | **PASS** | Qt needs external inherent-rotation metadata to transform `(40,50)` into Atlas `(250,40)`; PDFium normalizes directly |
+| `/XYZ` destination: normal target | **PASS** | **PASS** | A012 expected `(40,50)` |
+| `/XYZ` destination: 90° target | **PASS WITH LIMITATION** | **PASS** | Qt needs external inherent-rotation metadata to transform `(40,50)` into Atlas `(250,40)`; PDFium normalizes directly |
 | Fit/FitH/FitV destination modes | **N4.3/N4.4** | **N4.3/N4.4** | binding Reader navigation regression coverage |
 
 A012 SHA-256:
@@ -183,7 +183,7 @@ Stress run `35801464463`; artifact `10726420090`; digest `sha256:6fa983cc8974595
 | Queue completion | **PASS** | submitted = completed = 1,000; failed = 0; clean shutdown |
 | Production queue cancellation/back-pressure policy | **N4.2** | binding viewport/task scheduling and cancellation gate |
 | Exact package pin/checksum | **PASS** | `chromium/8066`; archive SHA recorded above |
-| Production source/package route | **PASS WITH LIMITATION — route defined, not frozen** | proposed Atlas-owned upstream source build if selected |
+| Production source/package route | **PASS WITH LIMITATION: route defined, not frozen** | proposed Atlas-owned upstream source build if selected |
 
 The stress queue proves the serialized-executor architecture is viable; it does **not** prove simultaneous PDFium calls are safe, and N2 deliberately never attempts them.
 
@@ -234,7 +234,7 @@ Exact first-party qpdf package:
 | No-op rewrite + qpdf re-check | **PASS** | A003/A006 |
 | Unrelated semantic preservation | **PASS WITH LIMITATION** | explicit synthetic invariant set |
 | Controlled ASCII outline title mutation | **PASS** | `Chapter 2` → `Atlas Controlled Outline` |
-| Controlled Unicode outline title mutation | **PASS** | `اردو` → `اردو — فوائد` |
+| Controlled Unicode outline title mutation | **PASS** | `اردو` → `اردو: فوائد` |
 | Signature/DocMDP structural visibility | **PASS WITH LIMITATION** | A010 synthetic structure; not crypto verification |
 | Signed/certified pre-mutation safety interlock | **PASS WITH LIMITATION** | source state detectable; rewrite bytes change while signature dictionaries can remain |
 | Add/remove/reparent outline nodes | **PASS** | A003 breadth probe also covers delete/reorder/nest/unnest, Unicode and duplicate titles |
@@ -270,11 +270,11 @@ This section records **defined candidate shipping routes**, not final responsibi
 
 | Surface | Current production-route evidence | Status |
 |---|---|---|
-| Qt PDF | official Qt 6.10.3 dynamic route; deployed inventory/footprint, installed SPDX files, immutable source-license commits and official PDF attribution pages staged in selected-route CI | **PASS WITH LIMITATION — selected Windows read route; final legal license choice remains release-specific** |
-| standalone PDFium | upstream build uses Chromium `depot_tools`/`gclient`/GN/Ninja; only qualified DLL is community/probe-only | **REJECTED FOR N2 PRODUCTION — evidence retained; no standalone `pdfium.dll` in selected package** |
-| `bblanchon/pdfium-binaries` | exact qualification asset pinned and hashed | **PROBE-ONLY — not production approval** |
-| qpdf | official 12.4.1 MSVC64 package; exact ten-file 9,104,336-byte runtime; source license/NOTICE, binary license and SPDX inventory staged | **PASS WITH LIMITATION — selected structural route; bounded capability limitations retained** |
-| Cross-platform acquisition | N2 runtime evidence is Windows-focused | **PENDING — not required to select Windows N2 responsibilities unless product scope changes** |
+| Qt PDF | official Qt 6.10.3 dynamic route; deployed inventory/footprint, installed SPDX files, immutable source-license commits and official PDF attribution pages staged in selected-route CI | **PASS WITH LIMITATION: selected Windows read route; final legal license choice remains release-specific** |
+| standalone PDFium | upstream build uses Chromium `depot_tools`/`gclient`/GN/Ninja; only qualified DLL is community/probe-only | **REJECTED FOR N2 PRODUCTION: evidence retained; no standalone `pdfium.dll` in selected package** |
+| `bblanchon/pdfium-binaries` | exact qualification asset pinned and hashed | **PROBE-ONLY: not production approval** |
+| qpdf | official 12.4.1 MSVC64 package; exact ten-file 9,104,336-byte runtime; source license/NOTICE, binary license and SPDX inventory staged | **PASS WITH LIMITATION: selected structural route; bounded capability limitations retained** |
+| Cross-platform acquisition | N2 runtime evidence is Windows-focused | **PENDING: not required to select Windows N2 responsibilities unless product scope changes** |
 
 Production selection still requires, for each selected responsibility:
 

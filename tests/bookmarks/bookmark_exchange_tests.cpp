@@ -10,7 +10,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
+#include <cmath>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -62,6 +65,22 @@ std::vector<const BookmarkNode*> pointers(const std::vector<BookmarkNode>& nodes
     return out;
 }
 
+void checkLooks() {
+    auto nodes = sample();
+    nodes[0].look = {0xC00000, true, true};
+    nodes[0].location = encodeUri("https://example.org/a");
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto imported = importJson(exportJson(selection, {}, ExportScope::all, QStringLiteral("2"), QStringLiteral("2026-12-22T10:00:00Z")));
+    require(imported.ok && imported.items[0].look == TitleLook{0xC00000, true, true} && imported.items[1].look == TitleLook{},
+            "color, bold and italic come back");
+    require(uriOf(imported.items[0].location) == "https://example.org/a", "an address comes back");
+    const auto bad = [](const char* member) {
+        return importJson(QByteArray{R"({"format":"atlas-bookmarks","schemaVersion":"1.1.0","bookmarks":[{"title":"a",)"} + member + "}]}").ok;
+    };
+    require(bad(R"("color":"#12aB34")") && !bad(R"("color":"red")") && !bad(R"("color":5)") && !bad(R"("bold":"yes")") && !bad(R"("italic":1)"),
+            "only a colour is a colour, only true or false a style");
+}
+
 void checkRoundTrip() {
     const auto nodes = sample();
     const auto selection = exportSelection(pointers(nodes), ExportScope::all);
@@ -71,7 +90,7 @@ void checkRoundTrip() {
     require(!json.contains("password"), "no passwords in exports");
     const auto imported = importJson(json);
     require(imported.ok, "own export imports: " + imported.error.toStdString());
-    require(imported.schemaVersion == QStringLiteral("1.0.0"), "schema version");
+    require(imported.schemaVersion == QStringLiteral("1.1.0"), "schema version");
     require(imported.hints.fileName == QStringLiteral("book.pdf") && imported.hints.pageCount == 120, "hints");
     require(imported.items.size() == 4, "all exported items come back");
     require(imported.items[0].title == nodes[0].title && imported.items[0].level == 0, "exact Unicode title");
@@ -92,8 +111,76 @@ void checkScopes() {
     const auto imported = importJson(json);
     require(imported.ok && imported.items[0].level == 0 && imported.items[1].level == 1,
             "levels follow exported parents only");
-    const auto sub = exportSelection(pointers(nodes), ExportScope::subtree, "b");
+    const auto sub = exportSelection(pointers(nodes), ExportScope::subtree, {"b"});
     require(sub.size() == 2 && sub[0]->id == "b" && sub[1]->id == "d", "subtree");
+    const auto chosen = exportSelection(pointers(nodes), ExportScope::subtree, {"d", "e", "b"});
+    require(chosen.size() == 3 && chosen[0].level == 0 && chosen[1]->id == "d" && chosen[1].level == 1 && chosen[2]->id == "e" && chosen[2].level == 0,
+            "several, each once, with what is under them");
+}
+
+// A bookmark whose parent is left out hangs under the nearest exported one, and
+// what follows it does not slip under the wrong bookmark.
+void checkOmittedParents() {
+    const auto item = [](const char* id, std::optional<std::string> parent, std::uint32_t position, StorageState state) {
+        BookmarkNode n;
+        n.id = id;
+        n.documentId = "doc";
+        n.parentId = std::move(parent);
+        n.position = position;
+        n.title = id;
+        n.state = state;
+        return n;
+    };
+    const std::vector<BookmarkNode> nodes{item("a", std::nullopt, 0, StorageState::embedded),
+                                          item("gone", "a", 0, StorageState::locallyHidden),
+                                          item("c", "gone", 0, StorageState::embedded),
+                                          item("d", "a", 1, StorageState::embedded),
+                                          item("e", std::nullopt, 1, StorageState::embedded)};
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto imported = importJson(exportJson(selection, {}, ExportScope::all, {}, {}));
+    require(imported.ok && imported.items.size() == 4, "hidden parent left out");
+    require(imported.items[1].title == "c" && imported.items[1].level == 1 && imported.items[2].title == "d" &&
+                imported.items[2].level == 1 && imported.items[3].level == 0,
+            "nearest exported parent decides the level");
+}
+
+void checkExportTargets() {
+    QTemporaryDir folder;
+    require(folder.isValid(), "temporary folder");
+    const auto write = [](const QString& path, const QByteArray& bytes) {
+        QFile file{path};
+        require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "write fixture");
+    };
+    const auto read = [](const QString& path) {
+        QFile file{path};
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    };
+    const QString book = folder.filePath(QStringLiteral("book.pdf"));
+    const QString odd = folder.filePath(QStringLiteral("really a pdf.json"));
+    write(book, "%PDF-1.7 book");
+    write(odd, "%PDF-1.4 other");
+    const auto nodes = sample();
+    const auto selection = exportSelection(pointers(nodes), ExportScope::all);
+    const auto to = [&](const QString& target) {
+        return writeExport(selection, QStringLiteral("json"), ExportScope::all, {}, {}, book, target);
+    };
+    require(to(book) == QStringLiteral("isPdf") && to(folder.filePath(QStringLiteral("new.PDF"))) == QStringLiteral("isPdf") &&
+                to(odd) == QStringLiteral("isPdf"),
+            "bookmarks never replace a PDF");
+    require(read(book) == "%PDF-1.7 book" && read(odd) == "%PDF-1.4 other", "both PDFs untouched");
+    const QString titled = folder.filePath(QStringLiteral("titled.json"));
+    write(titled, R"({"format":"atlas-bookmarks","title":"What %PDF- means"})");
+    require(to(titled).isEmpty(), "an export that mentions a PDF header can be written over");
+    // The book itself, reached by another name and without a readable header.
+    const QString plain = folder.filePath(QStringLiteral("plain.pdf"));
+    const QString alias = folder.filePath(QStringLiteral("alias.json"));
+    write(plain, "no header");
+    std::filesystem::create_hard_link(std::filesystem::path{plain.toStdU16String()}, std::filesystem::path{alias.toStdU16String()});
+    require(writeExport(selection, QStringLiteral("json"), ExportScope::all, {}, {}, plain, alias) == QStringLiteral("isPdf"),
+            "the open book is known by what it is, not by its name");
+    require(read(plain) == "no header", "and stays as it was");
+    const QString good = folder.filePath(QStringLiteral("كتاب.atlas-bookmarks.json"));
+    require(to(good).isEmpty() && importJson(read(good)).ok, "an ordinary export is written");
 }
 
 QByteArray withRoot(const std::function<void(QJsonObject&)>& change) {
@@ -352,10 +439,111 @@ void checkFuzz() {
 
 } // namespace
 
+// The XML that Foxit PDF Editor 2026.1.1 wrote, with other titles, and what a person might have in one.
+void checkFoxit() {
+    using atlas::annotations::PageFrame;
+    const std::vector<PageFrame> frames{{{0, 0, 600, 800}, 0}, {{10, 20, 610, 820}, 0}, {{0, 0, 600, 800}, 90}};
+    const auto item = [](const char* more, const char* inner = "") {
+        return QByteArray{"<ITEM NAME=\"باب ١ &amp; more\" "} + more + "\n>" + inner + "</ITEM\n>";
+    };
+    const auto file = [](const QByteArray& items) { return QByteArray{"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<BOOKMARKS\n>"} + items + "</BOOKMARKS\n>"; };
+    const auto placeOf = [&](const char* more) {
+        const auto read = importFoxit(file(item(more)), frames);
+        require(read.ok && read.items.size() == 1, "one bookmark");
+        return atlas::bookmarks::placeOf(read.items.front().location);
+    };
+    const auto near = [](const std::optional<double>& value, double wanted) { return value && std::abs(*value - wanted) < 1e-6; };
+
+    const auto tree = importFoxit(file(item(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000" COLOR="255,0,16" STYLE="bold,notitalic" ACTION="" Open="true" INDENT="0")",
+                                            R"(<ITEM NAME="two" PAGE="2" FITETYPE="Fit" COLOR="0,0,0" STYLE="notbold,italic" INDENT="1"/><ITEM NAME="three" PAGE="2" INDENT="1"/>)")
+                                       + item(R"(PAGE="9")")), frames);
+    require(tree.ok && tree.items.size() == 4 && tree.items[0].title == "باب ١ & more", "titles");
+    require(tree.items[0].level == 0 && tree.items[1].level == 1 && tree.items[2].level == 1 && tree.items[3].level == 0, "the tree");
+    require(tree.items[0].look == TitleLook{0xFF0010, true, false} && tree.items[1].look == TitleLook{0, false, true}, "colour and style");
+    require(tree.items[3].location.empty(), "a page this book does not have gives a heading");
+
+    auto place = placeOf(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000")");
+    require(place && place->pageIndex == 0 && near(place->left, 0.1) && near(place->top, 0.25) && !place->zoom, "the point, and the zoom the reader has");
+    place = placeOf(R"(PAGE="2" FITETYPE="XYZ" ZOOM="1.5" VIEWRECT="Left=70;Top=620")");
+    require(place && place->pageIndex == 1 && near(place->left, 0.1) && near(place->top, 0.25) && near(place->zoom, 1.5), "a page whose box does not begin at 0");
+    place = placeOf(R"(PAGE="3" FITETYPE="XYZ" VIEWRECT="Left=60;Top=600")");
+    require(place && near(place->left, 0.75) && near(place->top, 0.1), "a page that is shown turned");
+    place = placeOf(R"(PAGE="1" FITETYPE="FitH" VIEWRECT="Top=600")");
+    require(place && place->kind == DestinationKind::fitH && near(place->top, 0.25), "fit width at a height");
+    place = placeOf(R"(PAGE="1" FITETYPE="FitR" VIEWRECT="Left=60;Bottom=200;Right=300;Top=600")");
+    require(place && place->kind == DestinationKind::fitR && near(place->right, 0.5) && near(place->bottom, 0.75), "a rectangle");
+    place = placeOf(R"(PAGE="1" FITETYPE="Fit")");
+    require(place && place->kind == DestinationKind::fit, "a whole page");
+    place = placeOf(R"(PAGE="1" FITETYPE="XYZ" ZOOM="nan" VIEWRECT="Left=inf;Top=x")");
+    require(place && place->pageIndex == 0 && !place->zoom, "numbers that are none");
+    require(!placeOf(R"(PAGE="1" ACTION="javascript:app.beep")")->zoom, "no script comes in");
+    const auto web = importFoxit(file(item(R"(ACTION="https://example.org/a")")), frames);
+    require(web.ok && atlas::bookmarks::uriOf(web.items.front().location) == "https://example.org/a", "a web address");
+    const auto foxitWeb = importFoxit(file(item(R"(PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="" ACTION="&quot;uri:https://example.org/a&quot;")")), frames);
+    require(foxitWeb.ok && atlas::bookmarks::uriOf(foxitWeb.items.front().location) == "https://example.org/a", "a web address as Foxit writes it");
+    const auto heading = importFoxit(file(item(R"(PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="" ACTION="")")), frames);
+    require(heading.ok && heading.items.front().location.empty(), "a heading as Foxit writes it");
+
+    require(atlas::app::isFoxitBookmarks(file("")) && !atlas::app::isFoxitBookmarks("{\"format\":1}") && !atlas::app::isFoxitBookmarks("<html/>"), "recognised");
+    require(!importFoxit(file(item(R"(PAGE="1")")).chopped(20), frames).ok, "cut off: refused whole");
+    require(!importFoxit("<!DOCTYPE x [<!ENTITY a \"b\">]>" + file(item(R"(PAGE="1")")).mid(39), frames).ok, "no entities");
+    QByteArray deep;
+    for (int i = 0; i < 60; ++i) deep += "<ITEM NAME=\"x\">";
+    for (int i = 0; i < 60; ++i) deep += "</ITEM>";
+    require(importFoxit(file(deep), frames).error == QStringLiteral("tooDeep"), "too deep");
+}
+
+// What Atlas writes for Foxit has the form Foxit writes, and comes back as it was.
+void checkFoxitExport() {
+    using atlas::annotations::PageFrame;
+    const std::vector<PageFrame> frames{{{0, 0, 600, 800}, 0}, {{10, 20, 610, 820}, 0}, {{0, 0, 600, 800}, 90}};
+    const auto to = [](std::uint32_t page, DestinationKind kind, std::optional<double> left, std::optional<double> top, std::optional<double> zoom = {}) {
+        LocationEnvelope envelope;
+        envelope.pdf.pageIndex = page;
+        envelope.pdf.kind = kind;
+        envelope.pdf.left = left;
+        envelope.pdf.top = top;
+        envelope.pdf.zoom = zoom;
+        return encodeLocation(envelope);
+    };
+    std::vector<BookmarkNode> nodes{node("a", std::nullopt, "باب ١ & \"more\" <x>\x01", to(0, DestinationKind::xyz, 0.1, 0.25)),
+                                    node("b", "a", "two", to(1, DestinationKind::xyz, 0.1, 0.25, 1.5)),
+                                    node("c", "b", "turned", to(2, DestinationKind::xyz, 0.75, 0.1)),
+                                    node("d", "a", "width", to(1, DestinationKind::fitH, {}, 0.25)),
+                                    node("e", std::nullopt, "whole", to(0, DestinationKind::fit, {}, {})),
+                                    node("f", std::nullopt, "heading", ""),
+                                    node("g", std::nullopt, "web", encodeUri("https://example.org/a"))};
+    nodes[0].look = {0xFF0010, true, false};
+    const auto xml = exportFoxit(exportSelection(pointers(nodes), ExportScope::all), frames);
+    require(xml.contains(R"(PAGE="1" FITETYPE="XYZ" ZOOM="0.000000" VIEWRECT="Left=60.000000;Top=600.000000" COLOR="255,0,16" STYLE="bold,notitalic" ACTION="" Open="true" INDENT="0")"),
+            "as Foxit writes it: " + xml.toStdString());
+    require(xml.contains(R"(NAME="heading" PAGE="" FITETYPE="" ZOOM="0" VIEWRECT="")") && xml.contains(R"(ACTION="&quot;uri:https://example.org/a&quot;")"),
+            "a heading and an address as Foxit writes them: " + xml.toStdString());
+    const auto read = importFoxit(xml, frames);
+    require(isFoxitBookmarks(xml) && read.ok && read.items.size() == nodes.size(), "it comes back");
+    const std::uint32_t levels[] = {0, 1, 2, 1, 0, 0, 0};
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        require(read.items[i].level == levels[i] && read.items[i].look == nodes[i].look, "tree and look of " + nodes[i].title);
+        const auto was = atlas::bookmarks::placeOf(nodes[i].location);
+        const auto is = atlas::bookmarks::placeOf(read.items[i].location);
+        const auto same = [](const std::optional<double>& a, const std::optional<double>& b) { return a.has_value() == b.has_value() && (!a || std::abs(*a - *b) < 1e-6); };
+        require(was.has_value() == is.has_value() && (!was || (was->pageIndex == is->pageIndex && was->kind == is->kind && same(was->left, is->left) && same(was->top, is->top) && same(was->zoom, is->zoom))),
+                "place of " + nodes[i].title);
+    }
+    require(read.items[0].title == "باب ١ & \"more\" <x> " && atlas::bookmarks::uriOf(read.items[6].location) == "https://example.org/a", "title and address");
+    require(writeExport(exportSelection(pointers(nodes), ExportScope::all), QStringLiteral("foxit"), ExportScope::all, {}, {}, {}, QStringLiteral("x.xml")) == QStringLiteral("pdfUnread"),
+            "not without the pages");
+}
+
 int main() {
     try {
+        checkFoxit();
+        checkFoxitExport();
         checkRoundTrip();
+        checkLooks();
         checkScopes();
+        checkOmittedParents();
+        checkExportTargets();
         checkRefusals();
         checkReadable();
         checkPlacement();

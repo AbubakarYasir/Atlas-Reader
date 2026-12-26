@@ -1,4 +1,4 @@
-# Atlas Reader — Foxit Workspace Parity
+# Atlas Reader: Foxit Workspace Parity
 
 <!-- Living reference. Decision: ADR-0007. -->
 
@@ -39,12 +39,14 @@ y 190 ├──┬──┬─────────────────�
 |---|---|---|
 | Title bar | 48 px high, 1 px bottom line | `Theme.titleBarHeight` 48 |
 | App mark | 16 px at x 12, vertically centred | |
-| Quick Access Toolbar | 16 px icons, 32 px pitch, starts at x 53 after a 1 px separator at x 40 | `Theme.qatButton` 32 |
+| Quick Access Toolbar | 16 px of drawing (Atlas: 20 px Fluent icon), 32 px pitch, starts at x 53 after a 1 px separator at x 40 | `Theme.qatButton` 32 |
 | File name | 12 px text at x ≈ 358, after a 16 px document icon | |
 | Window buttons | 16 px glyphs on a 42 px pitch (min, max, close), right-aligned | `Theme.captionButton` 42 |
 | Ribbon tab row | 28 px; labels 14 px; 16 px padding each side; selected = accent text + 3 px underline the width of the text, 2 px below the text | `Theme.ribbonTabHeight` 28 |
-| Ribbon command area | 72 px; large button: icon 24 px with 6 px top padding, label 12 px one or two lines, ▾ for menus; min width 42; 8 px side padding; pressed/hover fill, radius 2 | `Theme.ribbonHeight` 72 |
-| Small ribbon button | 24 × 24 with 16 px icon, laid out 2–3 per column (Comment markup, View page layouts, Form fields) | |
+| Ribbon command area | 72 px; large button: 24 to 27 px of drawing with 6 px above it (Atlas: 30 px Fluent icon, which has 3 px free on each side), label 12 px one or two lines, ▾ for menus; min width 42; 8 px side padding; pressed/hover fill, radius 2 | `Theme.ribbonHeight` 72 |
+| Small ribbon button | About 18 px of drawing, two to a column (Comment markup, View page layouts) | 30 × 30 with a 20 px Fluent icon |
+| Split ribbon button | Zoom, Page Fit Option, Rotate View and Drawing: the picture runs the command, the words open the menu. A thin border shows round the button and only the half under the mouse is tinted. Clipboard, Export, Visual Mode and View Setting are whole buttons | The same. Down opens the menu from the keyboard. While its menu is open the whole button stays tinted |
+| Help card | After a short wait a card hangs under a ribbon or title bar button: name and shortcut in semibold, then one sentence. Buttons that are off have one too; the words half of a split button has none | The same, in our own words. Atlas also shows it for the button the keyboard is on |
 | Group separator | 1 px line, full command-area height, 4 px margin each side | |
 | Ribbon bottom | 4 px padding, 1 px line; collapse ⌃ at right (Ctrl+F11) | |
 | Gap above tab bar | 7 px | |
@@ -71,31 +73,31 @@ Neutral colours measured (Atlas uses these values for its neutral roles, [DESIGN
 Foxit: **File → Skins**, mode Light / Dark / Use system setting; in Light mode a *Colourful* option tints the title bar with a theme colour. Atlas copies this model:
 
 - **Mode:** Light, Dark, System.
-- **Light theme:** *Classic* (neutral title bar) or *Colourful* (title bar in the theme colour). Theme colours come from the **Atlas logo** (§2.1): Atlas Blue (default), Midnight, Sky, Teal, Plum, Graphite. Never Foxit purple.
+- **Light theme:** *Classic* (neutral title bar) or *Colourful* (title bar in the theme colour). Theme colours come from the **Atlas logo** (§2.1): Atlas Blue, Midnight, Sky, Teal, Plum, Graphite. The default since 2026-12-10 is the publisher's DerekSol skin ([DESIGN.md](DESIGN.md)). Never Foxit purple.
 - **Touch mode** button on the Quick Access Toolbar: larger targets in ribbon and toolbar (+8 px).
 - Reading colours (Paper, Sepia, Night, High contrast) stay in **Accessibility → Reading Option** and View, like Foxit's "Replace document colours".
 
 ### 2.1 Atlas colours from the logo
 
-Atlas's own colour is built from its logo (`assets/branding/atlas-reader-icon.png`): deep navy globe, royal-blue pages, cyan bookmark and compass, ice-white paper. Foxit's neutral greys stay; Foxit's purple is never used.
+The logo (`assets/branding/atlas-reader-icon.png`, chosen by the owner on 22 December 2026) is an open book on a blue rounded square, with a white page, an ice-blue page and a pointed doorway at the spine, half navy and half sky blue. Atlas's own colour was built from the earlier logo and stays as it is by the owner's decision, so "From the logo" in the table names parts of that earlier drawing (navy globe, royal-blue pages, cyan bookmark and star, ice-white paper). Foxit's neutral greys stay; Foxit's purple is never used.
 
 | Role | Light | Dark | From the logo | Contrast |
 |---|---|---|---|---|
 | `accent` (selected ribbon tab, primary buttons, focus, links) | `#0b4fae` Atlas Blue | `#6cc4ff` Sky | Royal-blue pages / cyan star | 7.7:1 on white · 6.6:1 on `#333333` |
 | `accentText` (text on accent) | `#ffffff` | `#131313` | | 7.7:1 · 9.7:1 |
 | `accentSoft` (selected rows, info banners) | `#e3f1fb` | `#123a66` | Ice paper / navy | accent text ≥ 6.3:1 |
-| `brandDeep` (title bar in Colourful skin) | `#0b3d91` | — | Navy globe | white 10:1 |
+| `brandDeep` (title bar in Colourful skin) | `#0b3d91` | none | Navy globe | white 10:1 |
 | `highlight` (decorative only: bookmark marks, progress) | `#00a0f8` | `#00a0f8` | Cyan bookmark | not for text |
 
-Colourful title-bar choices: **Atlas Blue** `#0b3d91` (default), **Midnight** `#0a2f6e`, **Sky** `#0b4fae`, **Teal** `#155e75`, **Plum** `#6b3a6b`, **Graphite** `#3c4148`; all keep white text ≥ 7:1.
+Colourful title-bar choices: **DerekSol** `#0b1014` (default), **Atlas Blue** `#0b3d91`, **Midnight** `#0a2f6e`, **Sky** `#0b4fae`, **Teal** `#155e75`, **Plum** `#6b3a6b`, **Graphite** `#3c4148`; all keep white text ≥ 7:1.
 
 ## 3. Complete Foxit feature catalogue and Atlas plan
 
 **Owner direction (2026-11-01):** Atlas will cover **every feature** of Foxit PDF Editor 2026.1 at some point. This section lists all of them, from the owner's reference package (11 ribbon tabs, the classic menu bar, 114 menus, 159 core dialogs, 107 modules and 62 plug-ins) plus the manual, and gives each one a home:
 
-- **Done** — shipped in N4.1–N4.3.
-- **N4.4 … N10** — a stage before Windows 2.0 ([CHECKPOINTS.md](../CHECKPOINTS.md)).
-- **Track A–K** — after 2.0, in the tracks of [AFTER_2_0.md](AFTER_2_0.md). Track order is decided at N11 from user value.
+- **Done**: shipped in N4.1–N4.3.
+- **N4.4 … N10**: a stage before Windows 2.0 ([CHECKPOINTS.md](../CHECKPOINTS.md)).
+- **Track A–K**: after 2.0, in the tracks of [AFTER_2_0.md](AFTER_2_0.md). Track order is decided at N11 from user value.
 
 A command appears in Atlas only when it works; until then its group is absent, never greyed out as a promise. Every feature keeps Atlas's rules: offline by default, nothing changes a PDF without the safe-save path, protected files are never bypassed, all three languages, keyboard and Narrator.
 
@@ -103,21 +105,21 @@ A command appears in Atlas only when it works; until then its group is absent, n
 
 | Foxit feature | Where in Foxit | Atlas |
 |---|---|---|
-| Custom title bar, file name, window buttons | Title bar | Done (N4.3) |
+| Custom title bar, file name, window buttons | Title bar | Done (N4.3) · Windows 11 snap layouts, round corners, window menu Implemented (N6) |
 | Quick Access Toolbar: Open, Save, Print, Create, Undo, Redo, Hand/Select, Mouse/Touch | Title bar | Done: Open, Save (N5.4, bookmarks into the PDF), Undo, Redo (N5.3), Mouse/Touch · N7: Print · Hand/Select on the Home tab Done (N4.5) |
 | Customize Quick Access Toolbar (add, remove, order, above/below ribbon) | ▾ on QAT, right-click ribbon | N7 |
 | Customize ribbon (new tabs/groups, rename, reorder, import/export, reset) and keyboard shortcuts | Right-click ribbon → Customize | Track H |
-| Title-bar search (commands, text, help; Alt+Q), collapsed search option | Title bar | Done N5.3 (Command Center: commands, library books, bookmarks; collapsed magnifier) · help search with N12 |
+| Title-bar search (commands, text, help; Alt+Q), collapsed search option | Title bar | Done N5.3 (Command Center: commands, library books, bookmarks; collapsed magnifier) · settings, recent commands and why a command is grey Implemented (N6) · help search with N12 |
 | Notifications bell | Title bar | Track J (local notices only before that) |
 | Ribbon collapse / pin (Ctrl+F11), double-click a tab | Ribbon | Done (N4.3) |
 | Classic menu bar (File, Edit, View, Tools, Help) as an option | View → Menu Bar | N7 (keyboard Alt menus) |
-| Document tabs: Ctrl+Tab, middle-click close, overflow list | Tab bar | Done (N4.3) |
+| Document tabs: Ctrl+Tab, middle-click close, overflow list | Tab bar | Done (N4.3); N6.R: order of last use, mouse wheel, double-click to close (off), full names while there is room |
 | Tab context menu: Close, Close Others, Close Left, Close Right, Close All, Copy Path, Open Containing Folder, Print Current/All Tabs | Right-click tab | Done (N4.4) · Print items N7 |
 | Tab groups: New Horizontal/Vertical Tab Group, move tabs between groups | Right-click tab | Track A (C17 side-by-side) |
 | Start page with recent files and tool wizard | Start tab | Done as the Library tab; tool wizard Track H |
-| Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · float/dock Track A |
-| Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · N6 (Format) |
-| Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) |
+| Navigation rail and panels; F4; Reset All Panels; dock/float panels; resize | Left pane | Rail, Bookmarks and Pages panels, Reset All Panels Done (N4.4/N4.5) · small arrow on the edge Implemented (N6) · float/dock Track A |
+| Right panel (Search, Format) and Right Panel Switch | Right side | Search Done (N4.5) · Format Implemented (N6) |
+| Status bar: page navigation, previous/next view, page layouts, zoom slider, zoom menu (1%–6400%), full screen; show / auto-hide / hide | Bottom | Done: navigation, zoom, full screen, show/auto-hide/hide · previous/next view, layouts, full zoom list Done (N4.4) · a zoom typed in the bar Implemented (N6) |
 | Mouse/Touch mode | QAT | Done (N4.3) |
 | Skins: Light / Dark / System; Colourful theme colour | File → Skins | Done (N4.3) |
 | Minimize to tray; tray menu | System tray | N7 |
@@ -130,7 +132,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Open → Recent Documents (pin, open a copy, copy path, remove), Computer, cloud places | Done: recent, Computer, remove · pin, copy path, open containing folder Done (N4.4) · open a copy N7 · cloud places Track J |
 | Create (blank, from file, scanner, clipboard, web page, template, portfolio, binder) | Track C (portfolio/binder Track H) |
 | Properties (Ctrl+D): description, security, fonts, initial view, custom, advanced, XMP | N7 (view and permitted edits) |
-| Save (Ctrl+S), Save As (Ctrl+Shift+S), Revert | Save Done (N5.4: bookmarks, safe save with backup) · Save a Copy Done (N5.4, Ctrl+Shift+S) · Revert: the recovery backup is kept in the profile; a Revert command is Track D |
+| Save (Ctrl+S), Save As (Ctrl+Shift+S), Revert | Done (N5.4, N6.R): a safe save with a backup · Save As opens the new PDF in place of the book · Save a Copy leaves the book open · Revert asks first and is one step to undo |
 | Print (Ctrl+P), Print preview, Batch Print, print current/all tabs | N7 (batch print Track H) |
 | Share: e-mail current/all tabs (Ctrl+Shift+L / K) | Track I |
 | Export (to images, Office, HTML, text) | Track C |
@@ -149,7 +151,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 | Done (N4.3) | General, Languages, Skins, Accessibility |
 | N4.4 | Done: Page Display (default layout, default zoom), History (clear; pinned files kept), Documents (restore tabs, restore last view per book) · N7: Full Screen options, rendering options |
 | N4.5 | Done: Search (whole words, case-sensitive, Arabic/Urdu note) · N7: Reading (reading order, caret browsing) |
-| N5 | Security (re-check on return, protection label), Identity (name, organization, email) — Done N5.3; categories sorted alphabetically as in Foxit |
+| N5 | Security (re-check on return, protection label), Identity (name, organization, email), Done N5.3; categories sorted alphabetically as in Foxit |
 | N6 | Commenting, Tablet (pen and touch) |
 | N7 | Print, File Associations, Library (Atlas), Backup (N8) |
 | N9 | Accessibility completed, Speech (when read-aloud lands, Track A) |
@@ -159,10 +161,10 @@ A command appears in Atlas only when it works; until then its group is absent, n
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste N6 · Select annotation N6 · Bookmark Done (N5.3) |
+| Tools | Hand (Alt+3), Select Text and Image (Alt+6), Select Annotation, SnapShot (Alt+7), Clipboard ▾ (copy, paste, paste in place), Bookmark | Hand Done · the Hand picks words after resting on them, Select Text is an arrow that turns into a text cursor only over words, as in Foxit (N6) · Select Text, SnapShot, Clipboard (copy, select all, deselect) Done (N4.5) · paste and Select Comments Implemented (N6) · Bookmark Done (N5.3) |
 | View | Zoom ▾ (in, out, marquee, loupe, magnifier, Zoom To Ctrl+M), Page Fit Option ▾ (Actual Size Ctrl+1, Fit Page Ctrl+0, Fit Width Ctrl+2, Fit Visible Ctrl+3), Reflow (Ctrl+4), Rotate View ▾ | Zoom, Page Fit, Rotate View Done · Fit Visible, Zoom To, marquee zoom, full zoom list Done (N4.4) · loupe, magnifier, Reflow Track A |
 | Edit | Edit Text, Edit Object ▾ | Track D |
-| Comment | Typewriter, Highlight | N6 |
+| Comment | Typewriter, Highlight | Implemented (N6) |
 | Pages | Rotate Pages ▾, Insert ▾ | Track C |
 | Scan | From Scanner ▾, Quick Recognition | Track G |
 | Sign | Fill & Sign | Track F |
@@ -182,7 +184,7 @@ A command appears in Atlas only when it works; until then its group is absent, n
 |---|---|---|
 | Content | Edit Text, Edit Object (text, image, shape, shading), Link & Join Text, Check Spelling, Search & Replace (Ctrl+T) | Track D |
 | Add | Add Text, Add Images, Add Shapes, Reflow Editing, Add Article Box, Articles panel | Track D |
-| Links | Web Links ▾ (create from URLs, remove all), Link, Bookmark (Ctrl+B), Auto Create Bookmarks, Cross Reference (Ctrl+Shift+C) | Following links Done (N4.5) · Bookmark (Ctrl+B) Done (N5.3) · Auto Create Bookmarks Done (N5.3: headings by type size and wording, preview, levels, placement; Foxit's font/sample-text rules need engine font data, see CHECKPOINTS) · creating links, web-link detection, cross reference Track D |
+| Links | Web Links ▾ (create from URLs, remove all), Link, Bookmark (Ctrl+B), Auto Create Bookmarks, Cross Reference (Ctrl+Shift+C) | Following links Done (N4.5) · Bookmark (Ctrl+B) Done (N5.3) · Auto Create Bookmarks Done (N5.3: headings by type size and wording, preview, levels, placement; N6: a level per type size with an example, sizes added from selected text, page ranges, odd or even pages, words to leave out, no consecutive duplicates. Font names are not used, because the engine does not give them) · creating links, web-link detection, cross reference Track D |
 | Insert | File Attachment, Image Annotation, Audio & Video, Add 3D | Attachments panel (read, save copy) Track D · image annotation Track D · audio/video and 3D playback Track D (sandboxed, off by default) |
 | Image editing | Page Editor tools: magic wand, lasso, polygonal lasso, filters (dodge, greyen, sharpen, binarize, soften…), add image | Track D |
 
@@ -198,32 +200,93 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Highlight, underline, strikeout N6 · squiggly, replace/insert text N6 (display) and Track D (authoring) |
-| Pin | Note (Ctrl+Shift+N), File | Note N6 · File Track D |
-| Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Typewriter, Textbox N6 · Callout Track D |
-| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Pencil (Shift+P), Eraser | Line, arrow, rectangle, oval, pencil, eraser N6 · polygon, polyline, cloud Track D |
-| Area | Area Highlight, Search & Highlight | Area highlight N6 · Search & Highlight N6 |
+| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly, Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Done (N6), all six |
+| Pin | Note (Ctrl+Shift+N), File | Note Implemented (N6) · File Track D |
+| Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
+| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Arrow Shift+W, Select Comments Shift+A |
+| Area | Area Highlight, Search & Highlight | Area Highlight and Search & Highlight Implemented (N6) |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
 | Symbols | Symbols, Numbers, Letters, TickMark (previous/next) | Track D |
-| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Export (JSON/Markdown + FDF/XFDF), show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text N6 · Summarize Track D · FDF via e-mail Track I |
-| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Reply, properties, set as default N6 · status, checkmark, labels Track I |
-| Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | N6 |
+| Manage | Summarize Comments (PDF Summary), Import, Export (Ctrl+L, FDF/XFDF/CSV), Export Highlighted Text (Ctrl+I), FDF via Email, Manage Comments: show/hide all (Ctrl+8 / Ctrl+Shift+8), open/close all pop-ups, Keep Tool Selected | Import (FDF, XFDF, JSON, another copy of the PDF), Export (FDF, XFDF, JSON, Markdown, CSV), Summarize Comments (PDF or CSV; which comments, type, pages, paper and font size; one layout: chapter, page, marked words, note), Flatten, show/hide, pop-ups, Keep Tool Selected, Export Highlighted Text Done (N6.4) · other summary layouts Track D · FDF via e-mail Track I |
+| Selected words | A small bar beside them: copy, highlight, underline, strikeout, squiggly | Implemented (N6), with five highlight colours in one click and Highlight and Add Note |
+| Paste (Ctrl+V) | A copied comment | Implemented (N6): the newest of a copied comment and copied words; words become typewriter text |
+| Comment context menu | Set Status (None, Accepted, Rejected, Cancelled, Completed, Deferred, Future), checkmark, labels, reply, group/ungroup, properties, set as default | Group and ungroup, reply, properties (author, subject, dates, locked; also for several), set as default, Set Status and Mark with Checkmark (several at once, saved as other programs read them) N6 · labels Track I |
+| Comments panel | Sort by page, type, author, date, status, checkmark, colour; filter; search | Implemented (N6), also a filter by date and a tick box on every card |
+
+#### 3.8.1 How the Comment tools behave
+
+Watched in Foxit PDF Editor 2026.1.1 on 22 December 2026, on a copied test PDF. The still pictures this
+document was first written from do not show any of this. "Atlas" says what N6 does with it.
+
+| Action | Foxit | Atlas |
+|---|---|---|
+| Drag with Highlight | The mark appears on release and is selected at once. Round handles sit at both ends of the text. The Hand comes back after one mark. Keep Tool Selected is off at first and keeps the tool when on. | Same, both ends can be dragged, also of replaced words |
+| Selected mark | A small floating bar opens beside it: copy text (text marks only), open note, colour, Format pane. | Same |
+| Colour button on the bar | The bar becomes ten colours in two rows and a colour wheel. The current colour has a grey square behind it. | Same |
+| Right-click a highlight | Reply, Delete, Copy Text, Set Status, Mark with Checkmark, Open Popup Note, Reset Popup Note Location, Open All Popups, Close All Popups, Properties, Set Current Properties as Default | Same order |
+| Double-click a highlight | A pop-up note opens at the page edge, joined to the mark by a band of its colour, ready for typing. | Same, placed beside the mark when the page edge is out of view |
+| Pencil | The ribbon icon shows the current ink colour. Strokes drawn within 2 seconds of each other become one drawing. The time can be changed. Keep Tool Selected is grey because the pencil always stays. | Same |
+| Selected drawing | Eight round handles and a rotate handle above. Hovering shows the author. | Same. A rectangle, oval or text box turns too, and near a right angle it settles there |
+| Eraser | Removes only the part it touches and splits the stroke. The part to go fades during the drag. One drag is one undo step. A very fast drag can miss the stroke. | Same, and a fast drag must not miss |
+| Note | One click places the icon, and the typing box opens in the Comments panel card. The tool then returns to Hand. | One click and back to Hand. The typing box opens beside the note on the page |
+| Shape | Selected after drawing, with its card open for typing. The tool stays chosen while Keep Tool Selected is on. | Selected after drawing. The card does not open by itself. The tool stays only with Keep Tool Selected |
+| Text marks | Of the height of a line: strikeout and underline are an eighth thick, squiggly hangs a quarter below the line. Replace Text is a strikeout and a small mark after it, listed as one comment. | Same weights. A highlight has the height of its line in every script |
+| Typewriter | Click and type. Escape finishes the text and returns to Hand. Default text is blue, 9 pt. | Same |
+| Escape | Leaves the tool and clears the selection. | Same in one press. In Read mode and Full screen the next press leaves that mode |
+| Comments panel | Groups by page with a count. A card has the type icon, author, text or type name, date and a menu: Edit, Reply, Delete, Set Status, Mark with Checkmark, Properties. Choosing a card selects the mark on the page, and the other way round. | Same. Ctrl+click and Shift+click choose several cards, on any pages. Comments on one line are listed the way the words of the page run |
+| Sort | Page, Type, Author, Date, Status, Checkmark Status, Color. The current choice has a tick. | Same |
+| Filter | A window with Status, Author, Type and Checked, with Clear All, OK and Cancel. Escape does not close it. | Type, author, color, status and checkmark. A choice acts at once, and Escape closes it. |
+| Format pane | Preview, style (colours, four widths and a number, opacity), then Arrange. | Preview, painted as it will be on the page, and style. My Styles keeps up to nine looks for each tool (Atlas only). Arrange is in the right-click menu |
+| Drawing menu | Rectangle, Oval, Polygon, Cloud, Arrow, Line, PolyLine, Arc | The same |
+| Export menu | All Comments, Selected Comments, Highlighted Text, Export to Word | The first three |
+
+Preferences seen there: Commenting has a Pencil Settings group (select drawings while drawing, highlight text
+with the pencil, click to create, joining time of 2 seconds). Tablet has pressure and "hide the cursor when a
+pen is used", both on. Reading has Page vs Document ("For large documents, only read the currently visible
+pages"), the page count that makes a document large (50) and the reading order choice.
+
+#### 3.8.2 What Atlas takes from Xournal++
+
+The owner asked for this study on 2026-12-22. It covers the behaviour, not the code: Xournal++ is GPL and Atlas is
+MIT, so no code, icons or files are copied. The source and manual were read first (`master`, commit `46f3688e`).
+Then the installed program (1.3.5+dev) was used with a mouse on a copied test PDF. The rows marked "used" were seen
+there. The others come from the source only. Nothing was tried with a pen or by touch.
+
+| Subject | Xournal++ | Atlas in N6 |
+|---|---|---|
+| Selected text (used) | A small bar opens at the pointer with copy, highlight, underline and strikethrough. It covers the next lines. Its highlight takes the text tool's own colour, black at first, so it blacked out the line | The same bar, placed clear of the selected lines. Highlight always uses the highlighter's colour. The result is real PDF markup, one undo for all lines |
+| Highlighter (used) | Multiplied over the page, no pressure | The same, so the text under it stays black |
+| Touch while writing | Palm rejection is off until found in Preferences. It then blocks touch for one second after the pen | On from the start. Pen writes, one finger moves the page and two zoom it |
+| Pen eraser end and buttons | The eraser end erases; a held button holds another tool | The same. The earlier tool returns when released. Preferences → Tablet: the button is a right-click, the eraser or Lasso Select |
+| Eraser (used) | Cuts strokes while moving. One drag is one undo. A quick drag across two lines cut one and missed the other | The same, but the whole path between two pointer positions erases, so no stroke is missed |
+| Pointer | The eraser shows its size. Users report it too large or missing at some zoom levels | True size at every zoom |
+| Shapes | Shift keeps sides equal, Ctrl draws from the centre, turning snaps every 15 degrees | The same, shown while drawing |
+| Points | Moves under 0.3 pt are dropped, and so are the zero-pressure moves as the pen lifts | The same |
+| Pressure | One straight-line response | Soft, medium or hard |
+| Shake correction | Several methods, off by default | One light setting, off by default |
+| Object selection (used) | Only objects fully inside the frame are taken. Eight handles, with separate marks for delete and turn. A move is one undo | The same frame and handles. Delete stays on the keyboard and menu, not as a mark beside the drawing |
+| Choosing a shape (used) | The shape menu is greyed out until the pen is chosen, with no reason given | Shapes can always be chosen |
+| Clicking outside a selection (used) | Deselects | The same. The click does not also draw |
+
+Left out on purpose: a separate notes file beside the PDF, snapping to a grid the page does not show, autosave that
+stops the pen, white paint offered as erasing, and shortcuts that cannot be changed. Users ask Xournal++ for the
+last one more than for most things. In Atlas that is planned as Track H, not in N6.
 
 ### 3.9 View
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Modes | Read Mode (Ctrl+H), Full Screen (F11), Reflow, Reverse View, Night Mode, Visual Mode ▾, Text Viewer (Ctrl+6, colours, font, find) | Read Mode, Full Screen, Visual Mode (reading colours incl. Night) Done · Reverse View Done (N4.4) · Reflow, Text Viewer Track A |
+| Modes | Read Mode (Ctrl+H), Full Screen (F11), Reflow, Reverse View, Night Mode, Visual Mode ▾, Text Viewer (Ctrl+6, colours, font, find) | Read Mode (keeps the ribbon tabs and document tabs, as in Foxit), Full Screen, Visual Mode (reading colours incl. Night) Done · Reverse View Done (N4.4) · Reflow, Text Viewer Track A |
 | Rotate | Rotate View ▾ | Done |
 | Ruler | Rulers (units: points, picas, mm, cm, inches), Guides, Line Weights (Ctrl+5), Layout Grid | Track A |
 | Page display | Single Page, Continuous, Facing, Continuous Facing, Show Cover Page, Split (vertical, horizontal, spreadsheet) | Layouts Done (N4.4) · Split Track A |
-| AutoScroll | AutoScroll (Ctrl+Shift+H), speed, Esc stops | Done (N4.4) |
+| AutoScroll | AutoScroll (Ctrl+Shift+H), speed with the arrows or 0 to 9, minus turns round, Left and Right change the page, Space pauses, Esc stops | Done (N4.4), the keys and the middle mouse button Implemented (N6) |
 | Page Transitions | Full-screen transitions | Track A |
 | Assistant | AI Assistant, Translate Assistant | Track J (local model first, opt-in) |
 | Read | Read aloud (current page, from page, pause, stop; Ctrl+Shift+V/B/P/E/Y) | Track A (C11) |
 | Compare | Compare documents (text and visual), results tab | Track A |
-| Word Count | Word Count | Done (N4.5) |
+| Word Count | Word Count | Done (N4.5), of the chosen words, with and without spaces Implemented (N6) |
 | View Setting | Navigation Panels, Status Bar, Start Page, Full Screen | Done (Status Bar, Full Screen, Library) · Navigation Panels Done (N4.4) |
 
 ### 3.10 Form
@@ -260,7 +323,7 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Foxit commands | Atlas |
 |---|---|
-| Reading Option (Ctrl+Shift+5): replace document colours, reading order, page vs document reading | Done: reading colours · N9: reading order and page/document options |
+| Reading Option (Ctrl+Shift+5): replace document colours, reading order, page vs document reading | Done: reading colours · reading ruler Implemented (N6, Atlas only) · N9: reading order and page/document options |
 | Setup Assistant | N9 (first-run accessibility settings) |
 | Reading Order (Ctrl+Shift+U), Set Alternate Text, Set Area Reading Order, Change/Apply Area Order | View of reading order N9 · editing Track G |
 | Autotag Document, Autotag Form Field, Full Check, Accessibility Report, PDF/UA | Track G |
@@ -274,17 +337,17 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 | User Manual (F1, offline), Command Line Help, Set to Default PDF Reader, Report Error (local diagnostic bundle) | N7 |
 | Help Center, Online Tutorial, Foxit homepage, Registration, Buy, Deactivate, licence manager | Not applicable (Atlas is free and has no licence server); online help links Track J |
 | Plug-in Management | Track H (signed, sandboxed plug-in model; ADR needed) |
-| Check for updates (Updater) | Track J (opt-in) |
+| Check for updates (Updater) | Implemented (N6): checked, fetched and installed in the background for one user; a copy for all users asks once for each version ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)) |
 
 ### 3.15 Navigation panels (all)
 
 | Panel | Atlas |
 |---|---|
-| Pages (thumbnails, page operations menu) | Done (view, N4.4) · Track C (operations) |
-| Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · Foxit XML bookmark exchange after round-trip fixtures |
+| Pages (thumbnails, page operations menu) | Done (view, N4.4) · the box that shows and moves the part in view Implemented (N6) · Track C (operations) |
+| Bookmarks (Atlas's signature editor) | Editable panel Done (N5.3 slice 2: add, rename, delete/hide, move, nest, undo, find, states); Command Center Done (slice 3); Auto Create Done (slice 4); Save into the PDF, reconcile, Save a Copy Done (N5.4); Export/Import (Atlas JSON, Markdown, CSV) Done (N5.5) · export as the XML of Foxit Implemented (N6); reading it in Foxit itself not tried yet |
 | Outline / document bookmarks (read) | Done (N4.5) |
-| Comments | N6 |
-| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5) · include bookmarks/comments N6 · save results Track H |
+| Comments | Implemented (N6): sorted, filtered and searched, with answers, statuses and ticks |
+| Search (right panel; whole words, case, include bookmarks/comments, highlight all, save results to PDF/CSV) | Done: whole words, case, highlight all (always on), results with context (N4.5), include bookmarks and comments (N6.4; they come first in the list) · Implemented (N6): page text can be left out, bookmarks and comments of several books, sorting, ticking results and highlighting them, the names of files left out, copying a result, phrases that run over two pages, searching inside the books from the Library, and Arabic and Urdu words in PDFs that name wrong letters or draw the vowel signs apart (in such a book Foxit found البقرة twice, Atlas five times) · save results Track H |
 | Attachments | Track D (read and save copy first) |
 | Layers (show/hide, list for all/visible pages, reset, print/export overrides, import, merge, flatten) | Track D (view first) |
 | Signatures | Status panel Done (N5.3 slice 3: fields, signed/empty, page, certified) · Track F (validation) |
@@ -295,13 +358,18 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Foxit menu | Atlas |
 |---|---|
-| Page background (paste, add bookmark, read mode, zoom, fit, rotate, reverse view, print, rulers, navigation panels, look up, preferences) | Done for current features (N4.4/N4.5); more items appear as their features land |
+| Page background (paste, add bookmark, read mode, full screen, zoom, fit, rotate, reverse view, print, rulers, navigation panels) | Implemented, rebuilt in N6 against live Foxit · print N7 · rulers Track A |
 | Document tab (close, others, left, right, copy path, open folder, print, tab groups) | Done (N4.4) · print N7 · tab groups Track A |
-| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | copy and search Done (N4.5) · bookmark implemented N5.3: Ctrl+B uses selected text up to 200 characters · markup N6 |
-| Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · open PDF links in a tab N7 |
+| Text selection (copy, highlight, underline, strikeout, add bookmark, search) | Implemented: across pages, by word, line and page (two, three, four clicks), Shift+click, Shift with the arrow keys, a text cursor (F7), a box (Alt and drag), the whole book, copy, find, the four markups, bookmark (Ctrl+B uses selected text up to 200 characters) |
+| Link (open in browser after confirmation, copy link location; open in tab/new document for PDFs) | Done (N4.5) · targets that give only a height or a fit, their zoom (can be switched off), links over several lines, commands, other PDFs at their page, a tip with the destination: Done (N6) |
 | Image (copy, save image as, bookmark, extract text, edit image) | N7 (copy, save as; SnapShot copies any area now) · Track D/G |
 | Recent file (open, open a copy, pin, copy path, remove) | Done (N4.4) · open a copy N7 |
+| Page picture in the Pages panel (copy, larger, smaller, page commands) | Larger and smaller N7 · page commands Track C |
+| Bookmark (go to, add, rename, destination, move, delete, expand) and the panel's options (auto create, import, export, wrap) | Implemented, two separate menus; Foxit has none on the empty space. Several can be chosen with Ctrl, Shift and Ctrl+A, then deleted, restyled, or cut and pasted after or under another bookmark. Properties holds the name, bold, italic and color, where it goes (a page with its zoom, a web or email address, nothing), notes and tags. Level Up and Level Down buttons, a double click renames, a zoom and a look for new bookmarks, export of the chosen ones |
+| Book in the Library (open, favorites, copy path, open folder, find the file of a missing book, remove from the Library) | Implemented N6 (Atlas only) |
+| Any field that can be typed in (undo, redo, cut, copy, paste, delete, select all) | Implemented N6 |
 | Zoom list (1%–6400%, fit options, Zoom To) | Done (N4.4) |
+| Letters as sharp as the screen allows, at every zoom | Done (N6): measured beside Foxit on one page at 229%, the edges are equally sharp (77.7 and 77.2; before, 66.6) |
 | Ribbon (customize QAT, customize ribbon, minimize the ribbon) | N7 / Track H |
 | Navigation pane (show panels, reset all panels) | Done (N4.4/N4.5) |
 
@@ -331,22 +399,28 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | Key | Before | Now (Foxit) |
 |---|---|---|
 | Ctrl+K | Library search | **Preferences** |
-| Ctrl+F | — | Find in the current view: Library search box, or document Find bar (done) |
-| Alt+Q | — | Title-bar search (Command Center, Done N5.3) |
-| Ctrl+Shift+F | — | Search panel (done) |
-| Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add folder moves to **Ctrl+Shift+O** |
-| Ctrl+Q | — | Exit |
-| Ctrl+F11 | — | Collapse / pin the ribbon |
-| F4 | — | Show / hide navigation panels |
-| Alt+3 / Alt+6 / Alt+7 | — | Hand / Select Text / SnapShot (done) |
-| Ctrl+3 | — | Fit Visible (done) |
-| Ctrl+M | — | Zoom To (done) |
-| F3 / Shift+F3 | — | Next / previous result (done) |
-| Ctrl+C / Ctrl+A | — | Copy selection / select all on the page (done) |
-| Ctrl+Shift+H | — | AutoScroll; Up/Down change speed, Esc or a click stops (done) |
-| Alt+Left / Alt+Right | — | Previous / Next View (done) |
+| Ctrl+F | none | Find in the current view: Library search box, or document Find bar (done) |
+| Alt+Q | none | Title-bar search (Command Center, Done N5.3) |
+| Ctrl+Shift+F | none | Search panel (done) |
+| Ctrl+Shift+A | Add library folder | Deselect all in the reader (done); Add Folder moves to **Ctrl+Shift+O** |
+| Ctrl+Q | none | Exit |
+| Ctrl+F11 | none | Collapse / pin the ribbon |
+| F4 | none | Show / hide navigation panels, the last one used |
+| Shift+F4 | none | Show / hide Search or Format, the last one used |
+| Alt+3 / Alt+6 / Alt+7 | none | Hand / Select Text / SnapShot (done) |
+| Ctrl+3 | none | Fit Visible (done) |
+| Ctrl+M | none | Zoom To (done) |
+| Alt+5 | none | Marquee Zoom (done) |
+| F3 / Shift+F3 | none | Next / previous result (done) |
+| Ctrl+C or Ctrl+Insert / Ctrl+A | none | Copy selection / select all, the whole book (done) |
+| Ctrl+Shift+H | none | AutoScroll; Up/Down or 0 to 9 change speed, minus turns round, Space pauses, Esc or a click stops (done) |
+| Alt+Left / Alt+Right | none | Previous / Next View (done) |
+| F6 / Shift+F6 | none | Next / previous part of the window (done) |
+| Alt+Shift+arrows | Alt+arrows | Move and nest a bookmark. Alt+Left alone is always Back (done) |
 
-Single-key accelerators (H hand, V select, Z zoom, …) are off by default and enabled in Preferences → General, as in Foxit (N7).
+Comments use Foxit's keys (owner decision, 2026-12-26): Shift+L next color, Shift+1 to Shift+0 color 1 to 10, Shift+O open the note, Shift+U and Shift+D the next text markup tool and the next drawing tool. In Foxit the last two need the single keys; in Atlas they always work, because Line, Oval and Squiggly have no key of their own.
+
+Single keys (H Hand, V Select Text, R Select Comments, S Note, E Replace Text, X Textbox, Q Cloud, Z Marquee Zoom, U last text markup tool, D last drawing tool) are off by default and turned on in Preferences → General, as in Foxit (Implemented, N6).
 
 ## 5. Translation of the layout to Arabic and Urdu
 

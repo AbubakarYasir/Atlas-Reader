@@ -2,18 +2,63 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 // Library: folders, favourites, recents and search (N3 behaviour, N4.3 design).
 Item {
     id: library
 
     signal addFolderRequested()
-    property bool gridMode: false
+    signal searchBooksRequested() // in their text
+    signal problemReported(string text)
+    function askRemoveFolder(folder) {
+        removeDialogLater.get().book = null
+        removeDialogLater.get().folder = folder
+        removeDialogLater.get().open()
+    }
+    function askRemoveBook(cell) {
+        removeDialogLater.get().book = { documentId: cell.documentId, name: cell.displayTitle }
+        removeDialogLater.get().open()
+    }
+    Later {
+        id: removeDialogLater
+        RemoveFromLibraryDialog { id: removeDialog }
+    }
+    // Visual QA (--show library-folder-menu, library-folder-remove, library-book-menu, library-book-remove)
+    function booksQa(ask) {
+        if (ask) askRemoveBook(bookView.itemAtIndex(0))
+        else bookView.openMenu(bookView.itemAtIndex(0), bookView.itemAtIndex(0), 40, 40)
+    }
+    function reviewQa() { reviewDialogLater.get().open() }
+    function foldersQa(ask) {
+        if (ask) askRemoveFolder(libraryController.roots[0])
+        else folderMenu.openFor(folderList.itemAtIndex(0))
+    }
+    readonly property bool gridMode: preferences.libraryCards
+    property int timesShown: 0   // how far each book was read is looked up again
+    FolderDialog {
+        id: locateDialog
+        property string rootId: ""
+        title: I18n.t("library.locateFolder").replace("…", "")
+        onAccepted: libraryController.locateRoot(rootId, selectedFolder)
+    }
+    FileDialog {
+        id: bookFileDialog
+        property var book: null
+        title: I18n.t("library.locateBook").replace("…", "")
+        nameFilters: [I18n.t("dialog.pdfFilter") + " (*.pdf)"]
+        onAccepted: {
+            if (readerController.isOpen(selectedFile)) library.problemReported(I18n.t("error.bookOpen"))
+            else libraryController.locateBook(book.documentId, book.path, selectedFile)
+        }
+    }
     property alias searchField: searchField
 
     // Keyboard and screen-reader focus starts in the library: the first book
     // when there are books, otherwise the search field. Without this nothing
     // was focused, so Narrator announced nothing and arrow keys did nothing.
+    // The parts F6 goes through.
+    function parts() { return [sidebar, bookView] }
     function focusDefault() {
         if (!visible) return
         if (bookView.count > 0) {
@@ -23,18 +68,18 @@ Item {
             searchField.forceActiveFocus(Qt.OtherFocusReason)
         }
     }
-    onVisibleChanged: if (visible) Qt.callLater(focusDefault)
+    onVisibleChanged: if (visible) { ++timesShown; Qt.callLater(focusDefault) }
     Component.onCompleted: if (visible) Qt.callLater(focusDefault)
 
     // Book names can use any supported script regardless of interface language.
     // Reserve both title lines and metadata from actual font metrics, not a
     // fixed card height that lets the layout push actions outside the border.
-    FontMetrics { id: latinTitleMetrics; font.family: I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: arabicTitleMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: urduTitleMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-    FontMetrics { id: latinDetailMetrics; font.family: I18n.systemFamily; font.pixelSize: 12 }
-    FontMetrics { id: arabicDetailMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: 12 }
-    FontMetrics { id: urduDetailMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: 12 }
+    FontMetrics { id: latinTitleMetrics; font.family: I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: arabicTitleMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: urduTitleMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+    FontMetrics { id: latinDetailMetrics; font.family: I18n.systemFamily; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: arabicDetailMetrics; font.family: library.gridMode ? I18n.arabicFamily : I18n.systemFamily; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: urduDetailMetrics; font.family: library.gridMode ? I18n.urduFamily : I18n.systemFamily; font.pixelSize: Theme.fontCaption }
     readonly property real gridTitleLineHeight: Math.ceil(Math.max(latinTitleMetrics.height, arabicTitleMetrics.height, urduTitleMetrics.height))
     readonly property real gridDetailHeight: Math.ceil(Math.max(latinDetailMetrics.height, arabicDetailMetrics.height, urduDetailMetrics.height))
     readonly property real gridCardHeight: Theme.libraryCoverHeight + 2 * gridTitleLineHeight
@@ -44,13 +89,43 @@ Item {
         if (value === "scanning") return I18n.t("library.status.scanning")
         if (value === "complete") return I18n.t("library.status.complete", libraryController.lastAddedCount)
         if (value === "completeWithErrors") return I18n.t("library.status.completeWithErrors")
+        if (value === "stopped") return I18n.t("library.status.stopped")
         if (value === "noRoots") return I18n.t("library.status.noRoots")
         if (value === "error") return I18n.t("library.status.error")
         return I18n.t("library.status.ready")
     }
 
+    // Why a book cannot be opened, in words and with a picture: never by colour alone.
+    component Badge: Rectangle {
+        property string state: ""
+        visible: state !== "available"
+        radius: Theme.radiusSmall
+        color: Theme.warningSoft
+        border.width: Theme.highContrast ? 1 : 0
+        border.color: Theme.line
+        implicitWidth: badgeRow.implicitWidth + Theme.md
+        implicitHeight: badgeRow.implicitHeight + Theme.xs
+        Row {
+            id: badgeRow
+            anchors.centerIn: parent
+            spacing: Theme.xs
+            IconImage {
+                anchors.verticalCenter: parent.verticalCenter
+                source: Theme.icon(parent.parent.state === "locked" ? "lock_closed" : parent.parent.state === "readOnly" || parent.parent.state === "cloud" ? "info" : "warning")
+                sourceSize.width: 14
+                sourceSize.height: 14
+                color: Theme.warning
+            }
+            Label {
+                text: library.availabilityText(parent.parent.state)
+                color: Theme.warning
+                font.pixelSize: Theme.fontCaption
+                font.weight: Font.DemiBold
+            }
+        }
+    }
     function availabilityText(value) {
-        const known = ["available", "locked", "offline", "missing", "unreadable", "unsupported", "readOnly"]
+        const known = ["available", "locked", "offline", "missing", "unreadable", "unsupported", "readOnly", "cloud"]
         return I18n.t("availability." + (known.indexOf(value) >= 0 ? value : "unavailable"))
     }
 
@@ -60,6 +135,8 @@ Item {
 
         // ---- sidebar
         Rectangle {
+            id: sidebar
+            visible: library.width >= 560 // beside the Search panel of a small window the books come first
             Layout.preferredWidth: library.width < 900 ? 200 : 240
             Layout.fillHeight: true
             color: Theme.panel
@@ -73,7 +150,7 @@ Item {
                 Label {
                     text: I18n.t("library.section.library")
                     color: Theme.muted
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
+                    font.pixelSize: Theme.fontCaption
                     font.weight: Font.DemiBold
                     Layout.leftMargin: Theme.sm
                     Layout.bottomMargin: Theme.xs
@@ -105,7 +182,7 @@ Item {
                         horizontalAlignment: Text.AlignLeft
                         text: I18n.t("library.section.folders")
                         color: Theme.muted
-                        font.pixelSize: Math.round(12 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontCaption
                         font.weight: Font.DemiBold
                         Layout.leftMargin: Theme.sm
                     }
@@ -116,31 +193,79 @@ Item {
                         onClicked: library.addFolderRequested()
                     }
                 }
-                Repeater {
+                ListView {
+                    id: folderList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: Theme.xs
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                    ScrollBar.vertical: AtlasScrollBar {}
+                    Accessible.role: Accessible.List
+                    Accessible.name: I18n.t("library.section.folders")
                     model: libraryController.roots
                     delegate: SidebarItem {
                         required property var modelData
+                        width: ListView.view.width
+                        onActiveFocusChanged: if (activeFocus) ListView.view.positionViewAtIndex(index, ListView.Contain)
+                        required property int index
                         iconName: modelData.availability === "available" ? "folder_open" : "warning"
                         text: modelData.name
-                        detail: modelData.availability === "available" ? "" : I18n.t("library.folderOffline")
+                        detail: modelData.availability === "available" ? "" : I18n.t("library.folder." + modelData.availability)
                         selected: libraryController.selectedRootId === modelData.id
-                        Accessible.description: modelData.path
+                        Accessible.description: I18n.path(modelData.path)
+                        ToolTip.visible: hovered && !folderMenu.visible
+                        ToolTip.delay: Theme.tipDelay
+                        ToolTip.text: I18n.path(modelData.path)
                         onClicked: libraryController.selectedRootId = modelData.id
+                        Keys.onDeletePressed: library.askRemoveFolder(modelData)
+                        Keys.onMenuPressed: folderMenu.openFor(this)
+                        Keys.onPressed: (event) => {
+                            if (event.key !== Qt.Key_F10 || !(event.modifiers & Qt.ShiftModifier)) return
+                            folderMenu.openFor(this)
+                            event.accepted = true
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (point) => folderMenu.openFor(parent, point.position)
+                        }
+                        HoldTap { onHeld: (point) => folderMenu.openFor(parent, point) }
+                    }
+                    AtlasMenu {
+                        id: folderMenu
+                        property var folder: null
+                        function openFor(row, point) {
+                            folder = row.modelData
+                            const place = row.mapToItem(folderList, point ? point.x : Theme.sm, point ? point.y : row.height)
+                            popup(folderList, place.x, place.y)
+                        }
+                        AtlasMenuItem { iconName: "folder_open"; text: I18n.t("library.openFolder"); onTriggered: readerController.showPathInFolder(folderMenu.folder.path) }
+                        AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(folderMenu.folder.path)) }
+                        AtlasMenuItem {
+                            text: I18n.t("library.locateFolder")
+                            onTriggered: { locateDialog.rootId = folderMenu.folder.id; locateDialog.open() }
+                        }
+                        AtlasMenuSeparator {}
+                        AtlasMenuItem {
+                            iconName: "delete"
+                            text: I18n.t("library.removeFolder") + "\tDel"
+                            onTriggered: library.askRemoveFolder(folderMenu.folder)
+                        }
                     }
                 }
-                Item { Layout.fillHeight: true }
                 AtlasButton {
                     Layout.fillWidth: true
                     visible: libraryController.pendingCount > 0
                     iconName: "warning"
                     text: I18n.t("library.reviewChanges", libraryController.pendingCount)
-                    onClicked: reviewPopup.open()
+                    onClicked: reviewDialogLater.get().open()
                 }
                 Label {
                     Layout.fillWidth: true
                     text: I18n.ltr(atlasVersion)
                     color: Theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fontCaption
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
@@ -168,17 +293,8 @@ Item {
                             : I18n.t("library.title")
                         color: Theme.ink
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(26 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontDisplay
                         font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignLeft
-                        text: I18n.t("library.subtitle")
-                        color: Theme.muted
-                        font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(14 * I18n.sizeScale)
                         elide: Text.ElideRight
                     }
                 }
@@ -190,7 +306,7 @@ Item {
                     onClicked: libraryController.rescan()
                 }
                 AtlasButton {
-                    kind: "primary"
+                    kind: libraryController.rootCount > 0 ? "primary" : "secondary" // the empty Library has its own
                     iconName: "folder_add"
                     text: I18n.t("library.addFolder")
                     Accessible.description: "Ctrl+Shift+O"
@@ -201,29 +317,41 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
-                AtlasTextField {
+                AtlasSearchField {
                     id: searchField
                     Layout.fillWidth: true
                     placeholderText: I18n.t("library.searchPlaceholder")
                     Accessible.name: I18n.t("library.search")
                     selectByMouse: true
                     onTextEdited: searchDelay.restart()
-                    Keys.onEscapePressed: { text = ""; libraryController.query = "" }
-                    Timer { id: searchDelay; interval: 180; onTriggered: libraryController.query = searchField.text }
+                    onCleared: libraryController.query = ""
+                    Timer { id: searchDelay; interval: 180; onTriggered: { libraryController.query = searchField.text; tellCount.restart() } }
+                    Timer { // for screen readers, once typing stopped
+                        id: tellCount
+                        interval: 900
+                        onTriggered: if (searchField.activeFocus && searchField.text.length > 0)
+                            searchField.Accessible.announce(bookView.count === 0 ? I18n.t("library.empty.noMatch") : I18n.t("library.found", bookView.count), Accessible.Polite)
+                    }
+                }
+                AtlasIconButton {
+                    iconName: "search_square"
+                    text: I18n.t("library.searchInside")
+                    shortcutHint: "Ctrl+Shift+F"
+                    onClicked: library.searchBooksRequested()
                 }
                 AtlasIconButton {
                     iconName: "list"
                     text: I18n.t("library.listView")
-                    checkable: true
-                    checked: !library.gridMode
-                    onClicked: library.gridMode = false
+                    choice: true
+                    on: !library.gridMode
+                    onClicked: preferences.libraryCards = false
                 }
                 AtlasIconButton {
                     iconName: "grid"
                     text: I18n.t("library.gridView")
-                    checkable: true
-                    checked: library.gridMode
-                    onClicked: library.gridMode = true
+                    choice: true
+                    on: library.gridMode
+                    onClicked: preferences.libraryCards = true
                 }
             }
 
@@ -232,13 +360,13 @@ Item {
                 visible: libraryController.statusKey !== "ready"
                 implicitHeight: Theme.controlHeight + Theme.sm
                 radius: Theme.radiusControl
-                color: libraryController.statusKey === "error" ? Theme.dangerSoft : Theme.accentSoft
+                color: libraryController.statusKey === "error" ? Theme.dangerSoft : Theme.rail
                 border.color: libraryController.statusKey === "error" ? Theme.dangerBorder : Qt.alpha(Theme.accent, 0.5)
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.md
                     anchors.rightMargin: Theme.md
-                    BusyIndicator { running: libraryController.scanning; visible: running; implicitWidth: 20; implicitHeight: 20 }
+                    AtlasSpinner { busy: libraryController.scanning; implicitWidth: 20; implicitHeight: 20 }
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignLeft
@@ -247,10 +375,16 @@ Item {
                         elide: Text.ElideRight
                     }
                     AtlasButton {
+                        visible: libraryController.scanning
+                        kind: "quiet"
+                        text: I18n.t("library.stopScan")
+                        onClicked: libraryController.stopScan()
+                    }
+                    AtlasButton {
                         visible: libraryController.pendingCount > 0
                         kind: "quiet"
                         text: I18n.t("library.review")
-                        onClicked: reviewPopup.open()
+                        onClicked: reviewDialogLater.get().open()
                     }
                 }
             }
@@ -259,16 +393,67 @@ Item {
                 id: bookView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.rightMargin: -Theme.scrollBar // the scroll bar has the page's margin to itself
+                readonly property real rowWidth: width - Theme.scrollBar
                 clip: true
                 model: libraryController
-                cellWidth: library.gridMode ? Math.max(220, width / Math.max(1, Math.floor(width / 260))) : width
+                cellWidth: library.gridMode ? Math.max(220, rowWidth / Math.max(1, Math.floor(rowWidth / 260))) : rowWidth
                 cellHeight: library.gridMode ? library.gridCardHeight : 84 + 2 * Theme.scriptExtra
                 keyNavigationEnabled: true
                 // Focus ring only once the keyboard is in use (Windows convention);
                 // focus itself starts here so Narrator and arrow keys work at once.
                 readonly property bool showFocus: activeFocus && atlasAccessibility.keyboardInUse
                 activeFocusOnTab: true
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: AtlasScrollBar {}
+                function openMenu(cell, from, x, y) {
+                    currentIndex = cell.index
+                    // Its own copy, at a place in the list: a scan that ends meanwhile makes the rows anew.
+                    bookMenu.book = { documentId: cell.documentId, displayTitle: cell.displayTitle, sourcePath: cell.sourcePath,
+                                      availability: cell.availability, canOpen: cell.canOpen, favorite: cell.favorite }
+                    const place = from.mapToItem(bookView, x, y)
+                    bookMenu.popup(bookView, place.x, place.y)
+                }
+                Keys.onEnterPressed: if (currentItem && currentItem.canOpen) libraryController.openInReader(currentItem.documentId)
+                // The book that was clicked or reached by the arrow keys. Nothing looks chosen before that.
+                property bool picked: false
+                Keys.onPressed: event => {
+                    if (AppState.isMenuKey(event) && currentItem) {
+                        openMenu(currentItem, currentItem, currentItem.width / 2, currentItem.height / 2)
+                        event.accepted = true
+                    } else if (AppState.listKey(bookView, event)) picked = true
+                    else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) >= 0) picked = true
+                }
+                Keys.onDeletePressed: if (currentItem && picked) library.askRemoveBook(currentItem)
+                AtlasMenu {
+                    id: bookMenu
+                    property var book: null
+                    AtlasMenuItem {
+                        applies: bookMenu.book !== null && bookMenu.book.canOpen
+                        iconName: "open"
+                        text: I18n.t("action.open") + "\tEnter"
+                        onTriggered: libraryController.openInReader(bookMenu.book.documentId)
+                    }
+                    AtlasMenuItem {
+                        applies: bookMenu.book !== null && bookMenu.book.availability === "missing"
+                        iconName: "folder_open"
+                        text: I18n.t("library.locateBook")
+                        onTriggered: {
+                            bookFileDialog.book = { documentId: bookMenu.book.documentId, path: bookMenu.book.sourcePath }
+                            bookFileDialog.currentFolder = readerController.fileUrl(bookFileDialog.book.path.replace(/[\\/][^\\/]*$/, "")) // where the file was
+                            bookFileDialog.open()
+                        }
+                    }
+                    AtlasMenuItem {
+                        iconName: bookMenu.book !== null && bookMenu.book.favorite ? "star_filled" : "star"
+                        text: I18n.t(bookMenu.book !== null && bookMenu.book.favorite ? "library.unfavorite" : "library.favorite")
+                        onTriggered: libraryController.setFavorite(bookMenu.book.documentId, !bookMenu.book.favorite)
+                    }
+                    AtlasMenuSeparator {}
+                    AtlasMenuItem { iconName: "copy"; text: I18n.t("tab.copyPath"); onTriggered: readerController.copyText(I18n.nativePath(bookMenu.book.sourcePath)) }
+                    AtlasMenuItem { iconName: "folder_open"; text: I18n.t("tab.showInFolder"); onTriggered: readerController.showPathInFolder(bookMenu.book.sourcePath) }
+                    AtlasMenuSeparator {}
+                    AtlasMenuItem { iconName: "delete"; text: I18n.t("library.removeFolder") + "\tDel"; onTriggered: library.askRemoveBook(bookMenu.book) }
+                }
 
                 delegate: Item {
                     id: bookCell
@@ -282,33 +467,48 @@ Item {
                     required property string fileExtension
                     required property string availability
                     required property bool favorite
-                    readonly property bool canOpen: availability === "available" || availability === "readOnly"
+                    readonly property bool canOpen: ["available", "readOnly", "locked", "cloud"].indexOf(availability) >= 0 // a locked book asks for its password, one in the cloud is fetched
                     readonly property bool hasDistinctTitle: bookTitle.length > 0
                         && bookTitle.toLowerCase() !== fileStem.toLowerCase()
                         && bookTitle.toLowerCase() !== fileName.toLowerCase()
                     readonly property string displayTitle: fileStem || fileName
+                    readonly property string readTo: {
+                        const place = library.timesShown >= 0 ? preferences.positionFor(sourcePath) : ({})
+                        return place.pages > 0 ? I18n.t("nav.pageOf", I18n.isolate(String(place.page)), I18n.isolate(String(place.pages))) : ""
+                    }
                     readonly property string detailLine: [hasDistinctTitle ? bookTitle : "", bookAuthor]
                         .filter(function(part) { return part.length > 0 }).join("  ·  ")
-                    readonly property bool showBadge: !canOpen || availability === "readOnly"
                     width: GridView.view.cellWidth
                     height: GridView.view.cellHeight
                     Accessible.role: Accessible.ListItem
                     Accessible.name: displayTitle
+                    Accessible.description: [detailLine, readTo, availability === "available" ? "" : library.availabilityText(availability)].filter(s => s.length > 0).join(", ")
 
                     Rectangle {
                         id: card
                         anchors.fill: parent
                         anchors.margins: Theme.xs
                         radius: Theme.radiusSurface
-                        color: hoverArea.hovered ? Theme.hover : Theme.raised
-                        border.color: bookView.showFocus && bookCell.GridView.isCurrentItem ? Theme.focusRing : Theme.line
-                        border.width: bookView.showFocus && bookCell.GridView.isCurrentItem ? 2 : 1
+                        readonly property bool chosen: bookView.picked && bookCell.GridView.isCurrentItem
+                        color: chosen ? Theme.selectedRow : hoverArea.hovered ? Theme.hover : Theme.raised
+                        border.color: bookView.showFocus && bookCell.GridView.isCurrentItem ? Theme.focusRing
+                            : chosen ? Theme.controlBorder : Theme.line
+                        border.width: bookView.showFocus && bookCell.GridView.isCurrentItem || chosen && Theme.highContrast ? 2 : 1
                         Behavior on color { ColorAnimation { duration: Theme.fast } }
                         HoverHandler { id: hoverArea }
                         TapHandler {
-                            onTapped: bookView.currentIndex = bookCell.index
+                            onTapped: {
+                                bookView.currentIndex = bookCell.index
+                                bookView.picked = true
+                                bookView.forceActiveFocus(Qt.MouseFocusReason)
+                            }
                             onDoubleTapped: if (bookCell.canOpen) libraryController.openInReader(bookCell.documentId)
                         }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (point) => bookView.openMenu(bookCell, card, point.position.x, point.position.y)
+                        }
+                        HoldTap { onHeld: (point) => bookView.openMenu(bookCell, card, point.x, point.y) }
 
                         // ---- list row: cover · text · actions, vertically centred
                         RowLayout {
@@ -329,7 +529,7 @@ Item {
                                     text: (bookCell.fileExtension || "FILE").toUpperCase()
                                     color: bookCell.canOpen ? Theme.accent : Theme.warning
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -343,7 +543,7 @@ Item {
                                     text: I18n.content(bookCell.displayTitle)
                                     color: Theme.ink
                                     font.family: I18n.contentFamily(text)
-                                    font.pixelSize: 15
+                                    font.pixelSize: Theme.fontBody
                                     font.weight: Font.DemiBold
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideRight
@@ -354,40 +554,33 @@ Item {
                                     text: I18n.content(bookCell.detailLine)
                                     color: Theme.muted
                                     font.family: I18n.contentFamily(text)
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fontCaption
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideRight
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
+                                    text: I18n.path(bookCell.sourcePath)
                                     color: Theme.muted
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fontCaption
                                     horizontalAlignment: Text.AlignLeft
                                     elide: Text.ElideMiddle
                                 }
                             }
 
-                            Rectangle {
-                                visible: bookCell.showBadge
-                                radius: Theme.radiusSmall
-                                color: Theme.warningSoft
-                                implicitWidth: listBadge.implicitWidth + Theme.md
-                                implicitHeight: listBadge.implicitHeight + Theme.xs
-                                Label {
-                                    id: listBadge
-                                    anchors.centerIn: parent
-                                    text: library.availabilityText(bookCell.availability)
-                                    color: Theme.warning
-                                    font.pixelSize: Math.round(12 * I18n.sizeScale)
-                                    font.weight: Font.DemiBold
-                                }
+                            Badge { state: bookCell.availability }
+                            Label {
+                                visible: text.length > 0
+                                text: bookCell.readTo
+                                color: Theme.muted
+                                font.family: I18n.uiFamily
+                                font.pixelSize: Theme.fontCaption
                             }
                             AtlasIconButton {
                                 iconName: bookCell.favorite ? "star_filled" : "star"
-                                checkable: true
-                                checked: bookCell.favorite
+                                choice: true
+                                on: bookCell.favorite
                                 text: bookCell.favorite ? I18n.t("library.unfavorite") : I18n.t("library.favorite")
                                 onClicked: libraryController.setFavorite(bookCell.documentId, !bookCell.favorite)
                             }
@@ -427,7 +620,7 @@ Item {
                                     text: (bookCell.fileExtension || "FILE").toUpperCase()
                                     color: bookCell.canOpen ? Theme.accent : Theme.warning
                                     font.family: I18n.systemFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -436,7 +629,7 @@ Item {
                                 text: I18n.content(bookCell.displayTitle)
                                 color: Theme.ink
                                 font.family: I18n.contentFamily(text)
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fontBody
                                 font.weight: Font.DemiBold
                                 horizontalAlignment: Text.AlignLeft
                                 wrapMode: Text.Wrap
@@ -445,10 +638,10 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: bookCell.detailLine.length > 0 ? I18n.content(bookCell.detailLine) : I18n.ltr(I18n.contentIn(bookCell.sourcePath, I18n.systemFamily))
+                                text: bookCell.detailLine.length > 0 ? I18n.content(bookCell.detailLine) : I18n.path(bookCell.sourcePath)
                                 color: Theme.muted
                                 font.family: bookCell.detailLine.length > 0 ? I18n.contentFamily(text) : I18n.systemFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fontCaption
                                 horizontalAlignment: Text.AlignLeft
                                 elide: bookCell.detailLine.length > 0 ? Text.ElideRight : Text.ElideMiddle
                             }
@@ -456,26 +649,20 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Theme.xs
-                                Rectangle {
-                                    visible: bookCell.showBadge
-                                    radius: Theme.radiusSmall
-                                    color: Theme.warningSoft
-                                    implicitWidth: gridBadge.implicitWidth + Theme.md
-                                    implicitHeight: gridBadge.implicitHeight + Theme.xs
-                                    Label {
-                                        id: gridBadge
-                                        anchors.centerIn: parent
-                                        text: library.availabilityText(bookCell.availability)
-                                        color: Theme.warning
-                                        font.pixelSize: Math.round(12 * I18n.sizeScale)
-                                        font.weight: Font.DemiBold
-                                    }
+                                Badge { state: bookCell.availability }
+                                Label {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignLeft
+                                    elide: Text.ElideRight
+                                    text: bookCell.availability === "available" ? bookCell.readTo : ""
+                                    color: Theme.muted
+                                    font.family: I18n.uiFamily
+                                    font.pixelSize: Theme.fontCaption
                                 }
-                                Item { Layout.fillWidth: true }
                                 AtlasIconButton {
                                     iconName: bookCell.favorite ? "star_filled" : "star"
-                                    checkable: true
-                                    checked: bookCell.favorite
+                                    choice: true
+                                    on: bookCell.favorite
                                     text: bookCell.favorite ? I18n.t("library.unfavorite") : I18n.t("library.favorite")
                                     onClicked: libraryController.setFavorite(bookCell.documentId, !bookCell.favorite)
                                 }
@@ -515,7 +702,7 @@ Item {
                             : I18n.t("library.empty.noBooks")
                         color: Theme.muted
                         font.family: I18n.uiFamily
-                        font.pixelSize: Math.round(15 * I18n.sizeScale)
+                        font.pixelSize: Theme.fontBody
                         wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -527,92 +714,20 @@ Item {
                         text: I18n.t("library.addFolder")
                         onClicked: library.addFolderRequested()
                     }
+                    AtlasButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: searchField.text.length > 0
+                        text: I18n.t("search.clear")
+                        onClicked: { searchField.clear(); libraryController.query = ""; searchField.forceActiveFocus() }
+                    }
                 }
             }
         }
     }
 
     // ---- review of moves/replacements (N3 identity safety)
-    Popup {
-        id: reviewPopup
-        anchors.centerIn: parent
-        width: Math.min(700, library.width - 48)
-        height: Math.min(560, library.height - 72)
-        modal: true
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle { color: Theme.panel; radius: Theme.radiusSurface; border.color: Theme.line }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.xl
-            spacing: Theme.md
-
-            RowLayout {
-                Layout.fillWidth: true
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    text: I18n.t("review.title")
-                    color: Theme.ink
-                    font.pixelSize: Math.round(20 * I18n.sizeScale)
-                    font.weight: Font.DemiBold
-                }
-                AtlasIconButton { iconName: "dismiss"; text: I18n.t("action.close"); onClicked: reviewPopup.close() }
-            }
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignLeft
-                text: I18n.t("review.explanation")
-                color: Theme.muted
-                wrapMode: Text.WordWrap
-            }
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: Theme.sm
-                model: libraryController.pendingProposals
-                delegate: Rectangle {
-                    required property var modelData
-                    width: ListView.view.width
-                    height: proposalColumn.implicitHeight + Theme.xl
-                    radius: Theme.radiusControl
-                    color: Theme.raised
-                    border.color: Theme.line
-                    ColumnLayout {
-                        id: proposalColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.md
-                        spacing: Theme.xs
-                        Label {
-                            text: modelData.canApply ? I18n.t("review.verified") : I18n.t("review.ambiguous")
-                            color: modelData.canApply ? Theme.accent : Theme.warning
-                            font.weight: Font.DemiBold
-                        }
-                        Label { Layout.fillWidth: true; text: I18n.t("review.from", I18n.isolate(modelData.beforePath)); color: Theme.muted; elide: Text.ElideMiddle }
-                        Label { Layout.fillWidth: true; text: I18n.t("review.to", I18n.isolate(modelData.candidatePath)); color: Theme.ink; elide: Text.ElideMiddle }
-                        RowLayout {
-                            Layout.alignment: Qt.AlignRight
-                            AtlasButton { text: I18n.t("review.dismiss"); onClicked: libraryController.dismissProposal(modelData.id) }
-                            AtlasButton {
-                                visible: modelData.canApply
-                                kind: "primary"
-                                text: I18n.t("review.apply")
-                                onClicked: libraryController.applyProposal(modelData.id)
-                            }
-                        }
-                    }
-                }
-                Label {
-                    anchors.centerIn: parent
-                    visible: libraryController.pendingCount === 0
-                    text: I18n.t("review.none")
-                    color: Theme.muted
-                }
-            }
-        }
+    Later {
+        id: reviewDialogLater
+        ReviewDialog { id: reviewDialog }
     }
 }

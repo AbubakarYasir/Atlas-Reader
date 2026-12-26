@@ -1,0 +1,409 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://github.com/AbubakarYasir/Atlas-Reader/docs/formats/atlas-comments.schema.json",
+    "title": "Atlas comments file, schema 1.x",
+    "description": "Comments exported by Atlas Reader (.atlas-comments.json). See atlas-comments.md. Readers accept 1.x.y and ignore unknown members.",
+    "type": "object",
+    "required": [
+        "format",
+        "schemaVersion",
+        "exporter",
+        "document",
+        "comments"
+    ],
+    "properties": {
+        "format": {
+            "const": "atlas-comments"
+        },
+        "schemaVersion": {
+            "type": "string",
+            "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+        },
+        "exporter": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "exportedUtc": {
+                    "type": "string"
+                }
+            }
+        },
+        "document": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string"
+                },
+                "fileName": {
+                    "type": "string"
+                },
+                "pageCount": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            }
+        },
+        "comments": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/comment"
+            }
+        }
+    },
+    "$defs": {
+        "point": {
+            "type": "array",
+            "items": {
+                "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+        },
+        "comment": {
+            "type": "object",
+            "required": [
+                "id",
+                "kind",
+                "page",
+                "color",
+                "opacity"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "ink",
+                        "highlight",
+                        "underline",
+                        "strikeout",
+                        "squiggly",
+                        "note",
+                        "freeText",
+                        "line",
+                        "arrow",
+                        "polyline",
+                        "rectangle",
+                        "ellipse",
+                        "polygon",
+                        "caret",
+                        "other"
+                    ]
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                },
+                "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                },
+                "fill": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                },
+                "dash": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                },
+                "replyTo": {
+                    "type": "string"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "contents": {
+                    "type": "string"
+                },
+                "markedText": {
+                    "type": "string"
+                },
+                "author": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["accepted", "rejected", "cancelled", "completed", "deferred", "future"]
+                },
+                "statusBy": {
+                    "type": "string"
+                },
+                "statusAt": {
+                    "type": "string"
+                },
+                "checked": {
+                    "const": true
+                },
+                "checkedBy": {
+                    "type": "string"
+                },
+                "checkedAt": {
+                    "type": "string"
+                },
+                "created": {
+                    "type": "string"
+                },
+                "modified": {
+                    "type": "string"
+                },
+                "quads": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/$defs/point"
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                    }
+                },
+                "strokes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "points"
+                        ],
+                        "properties": {
+                            "points": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/$defs/point"
+                                }
+                            },
+                            "pressure": {
+                                "type": "array",
+                                "items": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                }
+                            }
+                        }
+                    }
+                },
+                "from": {
+                    "$ref": "#/$defs/point"
+                },
+                "to": {
+                    "$ref": "#/$defs/point"
+                },
+                "rect": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                },
+                "width": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "fontSize": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/point"
+                    },
+                    "minItems": 2
+                },
+                "fromEnd": {
+                    "enum": [
+                        "none",
+                        "openArrow",
+                        "closedArrow",
+                        "reverseOpenArrow",
+                        "reverseClosedArrow",
+                        "butt",
+                        "circle",
+                        "square",
+                        "diamond",
+                        "slash"
+                    ]
+                },
+                "toEnd": {
+                    "enum": [
+                        "none",
+                        "openArrow",
+                        "closedArrow",
+                        "reverseOpenArrow",
+                        "reverseClosedArrow",
+                        "butt",
+                        "circle",
+                        "square",
+                        "diamond",
+                        "slash"
+                    ]
+                },
+                "cloud": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2
+                },
+                "textLook": {
+                    "type": "string"
+                },
+                "frame": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                },
+                "pointer": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/point"
+                    },
+                    "minItems": 2,
+                    "maxItems": 3
+                },
+                "turn": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 359.99
+                },
+                "aspect": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "locked": {
+                    "const": true
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "ink"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "strokes",
+                            "width"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "highlight",
+                                    "underline",
+                                    "strikeout",
+                                    "squiggly"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "quads"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "line",
+                                    "arrow"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "from",
+                            "to",
+                            "width"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "rectangle",
+                                    "ellipse"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "rect",
+                            "width"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "note",
+                                    "freeText",
+                                    "caret",
+                                    "other"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "rect"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "polygon",
+                                    "polyline"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "points",
+                            "width"
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}

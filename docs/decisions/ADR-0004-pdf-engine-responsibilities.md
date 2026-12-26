@@ -1,9 +1,9 @@
-# ADR-0004 — PDF Engine Responsibility Split
+# ADR-0004: PDF Engine Responsibility Split
 
 **Status:** Accepted
 **Date accepted:** 2026-09-27
 **Date proposed:** 2026-09-22  
-**Checkpoint:** N2 — PDF engine qualification spike (`2.0.0-alpha.2`)
+**Checkpoint:** N2: PDF engine qualification spike (`2.0.0-alpha.2`)
 
 ## Context
 

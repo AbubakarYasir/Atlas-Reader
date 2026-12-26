@@ -11,13 +11,17 @@ AbstractButton {
     property string iconName: ""
     property Menu menu: null
     property string shortcutHint: ""
+    // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
+    // mark by itself. Qt's checked would, and the mark of an active tool then went out.
+    property bool choice: false
+    property bool on: false
+    property color swatch: "transparent"   // a tool's own colour, as a bar under the icon
     readonly property bool hasMenu: menu !== null
 
     // Break at the space nearest the middle so the button stays narrow.
     readonly property var lines: {
         const words = text.split(" ")
-        // Nastaliq lines are too tall for two rows inside the ribbon.
-        if (words.length < 2 || I18n.language === "ur") return [text, ""]
+        if (words.length < 2) return [text, ""]
         let best = 1, bestDiff = 1e9
         for (let i = 1; i < words.length; ++i) {
             const a = words.slice(0, i).join(" ").length
@@ -27,38 +31,105 @@ AbstractButton {
         return [words.slice(0, best).join(" "), words.slice(best).join(" ")]
     }
 
+    // A split button (Foxit's Zoom, Page Fit, Rotate View, Drawing): the picture runs the
+    // command, the words open the menu. The keyboard presses in the middle, which is the picture.
+    property bool split: false
+    readonly property real splitY: Math.max(36, height / 2 + 1)
+    readonly property bool overWords: split && mouse.hovered && mouse.point.position.y >= splitY
+    readonly property bool open: hasMenu && menu.visible && menu.parent === control
+    signal run()
+
+    // For the help card. The words half of a split button only opens its menu.
+    property string help: ""
+    property string helpTitle: ""
+    property string helpKeys: shortcutHint
+    readonly property string helpText: open || overWords ? "" : help
+
+    // A bar that wants to know when one of its commands has run has commandRun().
+    function told() { for (let up = parent; up; up = up.parent) if (up.commandRun) { up.commandRun(); return } }
+    function press(event) {
+        if (event.isAutoRepeat) return
+        if (!split) { clicked(); return }
+        told()
+        run()
+    }
+    Connections { target: control.menu; function onRan() { if (control.menu.parent === control) control.told() } }
+    function openMenu() {
+        if (open) { menu.close(); return }
+        // Pressing the button again must close the menu, not close it and open it anew.
+        menu.closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        menu.draw()
+        menu.popup(control, mirrored ? width - menu.width : 0, height)
+    }
+
     implicitHeight: Theme.ribbonHeight
     implicitWidth: Math.max(42, Math.max(line1.implicitWidth, line2.visible ? line2.implicitWidth : 0) + 16)
     hoverEnabled: true
-    focusPolicy: Qt.StrongFocus
-    Accessible.role: hasMenu ? Accessible.ButtonMenu : Accessible.Button
+    // A click leaves the keyboard on the page, as in Foxit: arrows and Esc keep working there.
+    focusPolicy: Qt.TabFocus
+    Accessible.checkable: choice
+    Accessible.checked: on
+    Accessible.role: split ? Accessible.ButtonDropDown : hasMenu ? Accessible.ButtonMenu : Accessible.Button
     Accessible.name: text
-    Accessible.description: shortcutHint
+    Accessible.description: [help, shortcutHint, split ? I18n.t("ribbon.menuKey") : ""].filter(words => words.length > 0).join(". ")
 
-    ToolTip.visible: hovered && !pressed && (shortcutHint.length > 0)
-    ToolTip.delay: 600
-    ToolTip.text: text + "  (" + shortcutHint + ")"
+    HoverHandler { id: mouse }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
+    Keys.onDownPressed: event => { if (hasMenu) openMenu(); else event.accepted = false }
 
-    onClicked: if (hasMenu) menu.popup(control, 0, control.height)
+    onClicked: {
+        if (hasMenu && (!split || pressY >= splitY)) { openMenu(); return }
+        told()
+        if (split) run()
+    }
 
-    background: Rectangle {
-        radius: 2
-        color: !control.enabled ? "transparent"
-            : control.down || control.checked || (control.hasMenu && control.menu.visible) ? Theme.pressed
-            : control.hovered ? Theme.hover : "transparent"
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.focusRing
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusControl
+            color: !control.enabled ? "transparent"
+                : control.on || control.open || (control.down && !control.split) ? Theme.pressed
+                : control.hovered && !control.split ? Theme.hover : "transparent"
+            border.width: Theme.highContrast || control.visualFocus
+                ? Theme.markWidth(control.visualFocus, control.on || control.open, control.hovered)
+                : control.split && control.hovered && !control.open ? 1 : 0
+            border.color: Theme.highContrast || control.visualFocus ? Theme.markColor(control.visualFocus) : Theme.line
+        }
+        Rectangle { // the half under the mouse
+            visible: control.enabled && control.split && control.hovered && !control.open && !control.visualFocus
+            x: 1
+            y: control.overWords ? control.splitY : 1
+            width: parent.width - 2
+            height: control.overWords ? parent.height - control.splitY - 1 : control.splitY - 1
+            topLeftRadius: control.overWords ? 0 : Theme.radiusControl - 1
+            topRightRadius: topLeftRadius
+            bottomLeftRadius: control.overWords ? Theme.radiusControl - 1 : 0
+            bottomRightRadius: bottomLeftRadius
+            color: control.down || control.on ? Theme.pressed : Theme.hover
+        }
     }
 
     contentItem: Item {
         IconImage {
             id: glyph
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 6
+            y: 3   // Fluent icons keep a tenth free all round: 24 px of drawing, 6 px from the top, as in Foxit
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
-            sourceSize.width: 24
-            sourceSize.height: 24
-            color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+            mirror: control.mirrored && Theme.turnsRound(control.iconName)
+            sourceSize.width: 30
+            sourceSize.height: 30
+            color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
+        }
+        Rectangle {
+            visible: control.swatch.a > 0 && control.enabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 30
+            width: 24
+            height: 4
+            color: control.swatch
+            border.width: 1
+            border.color: Theme.controlBorder
         }
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -72,8 +143,8 @@ AbstractButton {
                     id: label1
                     text: control.lines[0]
                     font.family: I18n.uiFamily
-                    font.pixelSize: Math.round(12 * I18n.sizeScale)
-                    color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, 0.38)
+                    font.pixelSize: Theme.fontCaption
+                    color: control.enabled ? Theme.ink : Qt.alpha(Theme.ink, Theme.greyed)
                 }
                 MenuCaret {
                     visible: control.hasMenu && control.lines[1].length === 0

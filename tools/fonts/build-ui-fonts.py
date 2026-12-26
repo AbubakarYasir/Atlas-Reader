@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Builds Atlas Reader's interface fonts from pinned Noto sources.
+"""Builds Atlas Reader's Arabic-script interface font from pinned Noto sources.
 
-Atlas Naskh    = Noto Naskh Arabic + Latin from Noto Sans + bidi control glyphs
-Atlas Nastaliq = Noto Nastaliq Urdu at fixed weights 400 and 600 + bidi control glyphs
+Atlas Sans Arabic = Noto Sans Arabic at fixed weights 400 and 600, with a
+                    Segoe UI-like line height, Latin from Noto Sans and
+                    zero-width bidi control glyphs. It draws Arabic and Urdu
+                    everywhere: interface, lists, trees and titles.
 
 Why the fonts are derived instead of bundled unmodified
 -------------------------------------------------------
@@ -40,9 +42,7 @@ from fontTools.ttLib.tables._g_l_y_f import Glyph
 from fontTools.varLib import instancer
 
 SOURCES = {
-    "NotoNaskhArabic-Regular.ttf": "6f0a92031367b2f5a2078fe9d24f3433122b61a0bad57c423aad8f3c39aa2e6e",
-    "NotoNaskhArabic-SemiBold.ttf": "76616e51f5ff1cf4d81a14df6049646911cd4d7e568903a011711c241991624c",
-    "NotoNastaliqUrdu-wght.ttf": "98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd",
+    "NotoSansArabic-wdth,wght.ttf": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
     "NotoSans-Regular.ttf": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
     "NotoSans-SemiBold.ttf": "a4e91fd530ac2b4ef5367240144ff37d7d65d66cf76f2e9a2187b93c676f92d0",
 }
@@ -51,7 +51,7 @@ SOURCES = {
 FIXED_TIMESTAMP = 3878755200
 FONT_VERSION = 1.0
 
-# Latin and symbols taken from Noto Sans for Atlas Naskh. Characters the Arabic
+# Latin and symbols taken from Noto Sans. Characters the Arabic
 # font already has (digits, space, some punctuation) keep the Arabic font's glyphs.
 LATIN_RANGES = [
     (0x0020, 0x007E),  # Basic Latin
@@ -176,30 +176,40 @@ def save(font: TTFont, path: Path) -> None:
     print(f"{path.name}: {path.stat().st_size} bytes, sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
 
 
-def build_naskh(sources: Path, out: Path, style: str, weight: int, tmp: Path) -> None:
-    arabic = load(sources, f"NotoNaskhArabic-{style}.ttf")
+def compact_line_metrics(font: TTFont) -> None:
+    """Gives Noto Sans Arabic a Segoe UI-like line height.
+
+    The source declares a 2.1 em line (ascent 1374, descent 738) to leave room
+    for stacked marks that interface text and titles almost never use; the
+    letters themselves span about +940 to -420. With the source metrics every
+    Arabic or Urdu line in the interface was a third taller than its English
+    neighbour and two-line ribbon labels did not fit. The new line is 1.45 em,
+    close to Segoe UI (1.33 em). The Windows clipping box stays generous so a
+    rare tall mark is drawn, only overlapping the line above.
+    """
+    ascent, descent = 1000, 450
+    hhea, os2 = font["hhea"], font["OS/2"]
+    hhea.ascent, hhea.descent, hhea.lineGap = ascent, -descent, 0
+    os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = ascent, -descent, 0
+    os2.usWinAscent, os2.usWinDescent = 1374, 738
+    os2.fsSelection |= 1 << 7  # USE_TYPO_METRICS
+
+
+def build_sans_arabic(sources: Path, out: Path, style: str, weight: int, tmp: Path) -> None:
+    variable = load(sources, "NotoSansArabic-wdth,wght.ttf")
+    static = roundtrip(instancer.instantiateVariableFont(variable, {"wght": weight, "wdth": 100}, inplace=False))
     latin = latin_subset(load(sources, f"NotoSans-{style}.ttf"))
-    a_path, l_path = tmp / f"naskh-{style}.ttf", tmp / f"latin-{style}.ttf"
-    arabic.recalcTimestamp = latin.recalcTimestamp = False
-    arabic.save(a_path)
+    a_path, l_path = tmp / f"sansarabic-{style}.ttf", tmp / f"latin-{style}.ttf"
+    static.recalcTimestamp = latin.recalcTimestamp = False
+    static.save(a_path)
     latin.save(l_path)
     merged = roundtrip(Merger().merge([str(a_path), str(l_path)]))
     add_control_glyph(merged)
-    set_names(merged, "Atlas Naskh", style, weight,
-              "Noto Naskh Arabic 2.021 with Latin from Noto Sans 2.015 and zero-width "
-              "direction-control glyphs, built for the Atlas Reader interface.")
-    save(merged, out / f"AtlasNaskh-{style}.ttf")
-
-
-def build_nastaliq(sources: Path, out: Path, style: str, weight: int) -> None:
-    variable = load(sources, "NotoNastaliqUrdu-wght.ttf")
-    static = instancer.instantiateVariableFont(variable, {"wght": weight}, inplace=False)
-    static = roundtrip(static)
-    add_control_glyph(static)
-    set_names(static, "Atlas Nastaliq", style, weight,
-              f"Noto Nastaliq Urdu at fixed weight {weight} with zero-width direction-control "
-              "glyphs, built for the Atlas Reader interface.")
-    save(static, out / f"AtlasNastaliq-{style}.ttf")
+    compact_line_metrics(merged)
+    set_names(merged, "Atlas Sans Arabic", style, weight,
+              f"Noto Sans Arabic 2.012 at fixed weight {weight} with Latin from Noto Sans 2.015 and "
+              "zero-width direction-control glyphs, built for the Atlas Reader interface.")
+    save(merged, out / f"AtlasSansArabic-{style}.ttf")
 
 
 def main() -> None:
@@ -212,8 +222,7 @@ def main() -> None:
     tmp.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
     for style, weight in (("Regular", 400), ("SemiBold", 600)):
-        build_naskh(args.sources, args.out, style, weight, tmp)
-        build_nastaliq(args.sources, args.out, style, weight)
+        build_sans_arabic(args.sources, args.out, style, weight, tmp)
 
 
 if __name__ == "__main__":

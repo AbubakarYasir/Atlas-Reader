@@ -2,42 +2,53 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Controls.impl
 
-// Small ribbon command (Foxit: 16 px icon in a 24 × 24 target, stacked two or
-// three to a column). The label is the tooltip and the accessible name.
+// Small ribbon command (Foxit: a drawing of about 17 px, stacked two to a
+// column). The label shows in the help card and is the accessible name.
 AbstractButton {
     id: control
 
     property string iconName: ""
     property string shortcutHint: ""
+    // The state is Atlas's own (a tool, a panel, a setting), so a click never changes the
+    // mark by itself. Qt's checked would, and the mark of an active tool then went out.
+    property bool choice: false
+    property bool on: false
+    property string help: "" // for the help card
+    readonly property string helpText: help
+    readonly property string helpKeys: shortcutHint
 
-    implicitWidth: 26 + (Theme.touch ? 8 : 0)
-    implicitHeight: 24 + (Theme.touch ? 8 : 0)
+    implicitWidth: 30 + (Theme.touch ? 8 : 0)
+    implicitHeight: 30 + (Theme.touch ? 8 : 0)
     hoverEnabled: true
-    focusPolicy: Qt.StrongFocus
-    Accessible.role: checkable ? Accessible.CheckBox : Accessible.Button
+    focusPolicy: Qt.TabFocus // a click leaves the keyboard on the page
+    // A bar that wants to know when one of its commands has run has commandRun().
+    function told() { for (let up = parent; up; up = up.parent) if (up.commandRun) { up.commandRun(); return } }
+    onClicked: told()
+    function press(event) { if (!event.isAutoRepeat) clicked() }
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
+    Accessible.role: choice ? Accessible.CheckBox : Accessible.Button
     Accessible.name: text
-    Accessible.checked: checked
-    Accessible.description: shortcutHint
-
-    ToolTip.visible: hovered || visualFocus
-    ToolTip.delay: 500
-    ToolTip.text: shortcutHint.length > 0 ? text + "  (" + shortcutHint + ")" : text
+    Accessible.checkable: choice
+    Accessible.checked: on
+    Accessible.description: help.length > 0 && shortcutHint.length > 0 ? help + ". " + shortcutHint : help + shortcutHint
 
     background: Rectangle {
-        radius: 2
+        radius: Theme.radiusSmall
         color: !control.enabled ? "transparent"
-            : control.down || control.checked ? Theme.pressed
+            : control.down || control.on ? Theme.pressed
             : control.hovered ? Theme.hover : "transparent"
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.focusRing
+        border.width: Theme.markWidth(control.visualFocus, control.on, control.hovered)
+        border.color: Theme.markColor(control.visualFocus)
     }
     contentItem: Item {
         IconImage {
             anchors.centerIn: parent
             source: control.iconName.length > 0 ? Theme.icon(control.iconName) : ""
-            sourceSize.width: 16
-            sourceSize.height: 16
-            color: !control.enabled ? Qt.alpha(Theme.ink, 0.38) : control.checked ? Theme.accent : Theme.ink
+            mirror: control.mirrored && Theme.turnsRound(control.iconName)
+            sourceSize.width: 20
+            sourceSize.height: 20
+            color: !control.enabled ? Qt.alpha(Theme.ink, Theme.greyed) : control.on ? Theme.accent : Theme.ink
         }
     }
 }

@@ -1,4 +1,6 @@
+#include "app/index/ProfileCopies.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 
 #include <sqlite3.h>
 
@@ -6,7 +8,10 @@
 #include <cstdint>
 #include <chrono>
 #include <filesystem>
+#include <iterator>
+#include <fstream>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -67,43 +72,34 @@ void executeRaw(sqlite3* db, const char* sql) {
     return db;
 }
 
-void checkSchemaAndFts() {
+void checkSchema() {
     TemporaryDirectory temporary;
     const auto databasePath = temporary.path() / "profile.sqlite3";
     require(sqlite3_compileoption_used("ENABLE_FTS5") != 0, "The pinned SQLite build must enable FTS5.");
 
     {
         atlas::index::SqliteLibraryIndex index{databasePath};
-        require(index.schemaVersion() == 5, "A new profile must reach the current schema version.");
+        require(index.schemaVersion() == 6, "A new profile must reach the current schema version.");
         index.registerRoot({"root-ar", temporary.path() / "مكتبتي", atlas::index::LibraryRootAvailability::available});
         index.upsertRecord({"book-ar", temporary.path() / "مكتبتي" / "مدخل.pdf", "مدخل إلى القراءة", "مؤلف عربي", atlas::document::Availability::available}, "root-ar");
         index.upsertRecord({"book-ur", temporary.path() / "مكتبتي" / "کتاب.pdf", "کتاب", "مصنف", atlas::document::Availability::available}, "root-ar");
         index.upsertRecord({"book-en", temporary.path() / "مكتبتي" / "research.pdf", "Atlas Research", "Atlas Author", atlas::document::Availability::available}, "root-ar");
         index.setFavorite("book-ar", true);
-        index.recordOpened("book-ar", 1000);
-        index.recordOpened("book-en", 2000);
 
-        // unicode61 tokenizes Arabic but does not stem inflected forms.
-        require(index.search("القراءة").size() == 1, "FTS5 must find Arabic metadata.");
-        require(index.search("کتاب").size() == 1, "FTS5 must find Urdu metadata.");
-        require(index.search("research").size() == 1, "FTS5 must find English metadata.");
+        require(atlas::index::searchBooks(index.allRecords(), "القراءة").size() == 1, "An Arabic title.");
+        require(atlas::index::searchBooks(index.allRecords(), "کتاب").size() == 1, "An Urdu title.");
+        require(atlas::index::searchBooks(index.allRecords(), "research").size() == 1, "An English title.");
         require(index.favorites().size() == 1 && index.favorites().front().id == "book-ar", "Favorites must round-trip through the repository.");
-        require(index.recentlyOpened().size() == 2 && index.recentlyOpened().front().id == "book-en", "Recents must sort by persisted open time.");
 
         index.upsertRecord({"book-en", temporary.path() / "مكتبتي" / "research.pdf", "Updated Atlas Research", "Atlas Author", atlas::document::Availability::available}, "root-ar");
-        require(index.search("research").front().title == "Updated Atlas Research", "Updating metadata must update the FTS index.");
-        require(index.search("Updated").size() == 1, "New metadata must be searchable.");
-        require(index.search("Updated Atlas").size() == 1,
+        require(atlas::index::searchBooks(index.allRecords(), "research").front().title == "Updated Atlas Research", "A new title is found.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated").size() == 1, "New metadata must be searchable.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated Atlas").size() == 1,
             "A multi-word library query must match the corresponding metadata phrase.");
-        require(index.search("Research\"").size() == 1,
-            "User punctuation must be escaped rather than interpreted as invalid FTS syntax.");
-        require(index.search("").empty(), "An empty query must not scan the entire index.");
-        require(index.search("Updated Atlas Res").empty() && index.searchPrefix("Updated Atlas Res").size() == 1,
-            "Prefix search finds an unfinished last word; ordinary search does not.");
-        require(index.searchPrefix("Research\"").size() == 1 && index.searchPrefix("").empty(),
-            "Prefix search escapes punctuation and ignores empty queries.");
-        index.rebuildSearchIndex();
-        require(index.search("Updated").size() == 1, "The derived search table must support a complete rebuild.");
+        require(atlas::index::searchBooks(index.allRecords(), "Research\"").size() == 1,
+            "Punctuation in the query does not hide a book.");
+        require(atlas::index::searchBooks(index.allRecords(), "").empty(), "An empty query must not scan the entire index.");
+        require(atlas::index::searchBooks(index.allRecords(), "Updated Atlas Res").size() == 1, "An unfinished last word is enough.");
         require(index.roots().size() == 1, "The root repository must return the configured root.");
         bool rootIdentityConflict = false;
         try {
@@ -117,11 +113,11 @@ void checkSchemaAndFts() {
 
     {
         atlas::index::SqliteLibraryIndex reopened{databasePath};
-        require(reopened.schemaVersion() == 5, "Reopening a profile must preserve its schema version.");
+        require(reopened.schemaVersion() == 6, "Reopening a profile must preserve its schema version.");
         const auto roots = reopened.roots();
         require(roots.size() == 1 && roots.front().availability == atlas::index::LibraryRootAvailability::offline,
             "An offline root must remain in the database after reopening.");
-        require(reopened.search("القراءة").size() == 1, "Arabic FTS results must survive reopening.");
+        require(atlas::index::searchBooks(reopened.allRecords(), "القراءة").size() == 1, "Arabic titles are found after reopening.");
         const auto arabicBook = temporary.path() / "مكتبتي" / "مدخل.pdf";
         require(reopened.documentsAtPath(arabicBook) == std::vector<std::string>{"book-ar"},
             "An indexed path resolves to exactly its document.");
@@ -131,7 +127,6 @@ void checkSchemaAndFts() {
         require(reopened.documentsAtPath(temporary.path() / "elsewhere.pdf").empty(),
             "An unknown path resolves to no document.");
         require(reopened.favorites().size() == 1, "Favorite state must survive reopening.");
-        require(reopened.recentlyOpened().front().id == "book-en", "Recent-opened state must survive reopening.");
 
         bool identityConflict = false;
         try {
@@ -140,7 +135,7 @@ void checkSchemaAndFts() {
             identityConflict = true;
         }
         require(identityConflict, "A path already belonging to another document must not silently be reassigned.");
-        require(reopened.search("Different").empty(), "A conflicting identity write must roll back the newly inserted document.");
+        require(atlas::index::searchBooks(reopened.allRecords(), "Different").empty(), "A conflicting identity write must roll back the newly inserted document.");
     }
 }
 
@@ -213,7 +208,7 @@ void checkScanGenerationSafety() {
         require(root.availability == atlas::index::LibraryRootAvailability::partiallyAvailable
                 && root.lastCompletedScanUtcMs == 1234,
             "A partial scan must preserve the preceding successful completion time.");
-        require(index.search("Preserved").size() == 1,
+        require(atlas::index::searchBooks(index.allRecords(), "Preserved").size() == 1,
             "A partial scan must not delete an indexed book.");
 
         const auto cancelledGeneration = index.beginRootScan("root");
@@ -229,13 +224,13 @@ void checkScanGenerationSafety() {
                 && root.availability == atlas::index::LibraryRootAvailability::partiallyAvailable
                 && root.lastCompletedScanUtcMs == 1234,
             "An interrupted scan must preserve the last known root state after restart.");
-        require(reopened.search("Preserved").size() == 1,
+        require(atlas::index::searchBooks(reopened.allRecords(), "Preserved").size() == 1,
             "An interrupted scan must preserve indexed books after restart.");
         reopened.finishRootScan("root", 3, atlas::index::LibraryRootAvailability::offline);
         root = reopened.roots().front();
         require(root.availability == atlas::index::LibraryRootAvailability::offline
                 && root.lastCompletedScanUtcMs == 1234
-                && reopened.search("Preserved").size() == 1,
+                && atlas::index::searchBooks(reopened.allRecords(), "Preserved").size() == 1,
             "An offline result must preserve both books and prior successful-scan evidence.");
     }
 }
@@ -262,8 +257,8 @@ void checkBooksInUnreachableFoldersAreNotShownAsAvailable() {
     require(stateOf("kept") == atlas::document::Availability::available, "A book the scan saw stays available.");
     require(stateOf("gone") == atlas::document::Availability::missing,
         "A book a complete scan did not find must be shown as missing, not available.");
-    require(index.recordsForRoot("root").size() == 2 && index.search("Gone").size() == 1
-            && index.search("Gone").front().availability == atlas::document::Availability::missing,
+    require(index.recordsForRoot("root").size() == 2 && atlas::index::searchBooks(index.allRecords(), "Gone").size() == 1
+            && atlas::index::searchBooks(index.allRecords(), "Gone").front().availability == atlas::document::Availability::missing,
         "A missing book stays in the Library and in search, with its state.");
 
     // A book added after that scan was observed now and is available.
@@ -348,7 +343,7 @@ void checkDurableReconciliation() {
                 && proposal.mayRelinkAutomatically
                 && proposal.state == atlas::index::ReconciliationProposalState::pending,
             "A completed scan plus preserved filesystem identity must create a reviewable safe-move proposal.");
-        require(index.search("Durable").front().source == oldPath,
+        require(atlas::index::searchBooks(index.allRecords(), "Durable").front().source == oldPath,
             "Creating a reconciliation proposal must not mutate the document location.");
     }
 
@@ -359,7 +354,7 @@ void checkDurableReconciliation() {
                 && pending.front().state == atlas::index::ReconciliationProposalState::pending,
             "A reviewable reconciliation proposal must survive restart before application.");
         reopened.applyReconciliation("move-1");
-        const auto result = reopened.search("Durable");
+        const auto result = atlas::index::searchBooks(reopened.allRecords(), "Durable");
         require(result.size() == 1 && result.front().id == "book" && result.front().source == movedPath,
             "Applying a proven move must retain the stable document ID at the new path.");
         require(reopened.reconciliationProposals().front().state == atlas::index::ReconciliationProposalState::applied,
@@ -396,7 +391,7 @@ void checkDurableReconciliation() {
         } catch (const std::runtime_error&) {
             applyRejected = true;
         }
-        require(applyRejected && index.search("Offline").front().source == source,
+        require(applyRejected && atlas::index::searchBooks(index.allRecords(), "Offline").front().source == source,
             "An ambiguous proposal must be rejected without changing the indexed location.");
         index.dismissReconciliation("ambiguous-1");
         require(index.reconciliationProposals().front().state == atlas::index::ReconciliationProposalState::dismissed,
@@ -445,7 +440,16 @@ PRAGMA user_version = 1;
     sqlite3_close_v2(db);
 
     atlas::index::SqliteLibraryIndex retried{databasePath};
-    require(retried.schemaVersion() == 5, "A later retry must complete the remaining migrations.");
+    require(retried.schemaVersion() == 6, "A later retry must complete the remaining migrations.");
+
+    // What the earlier version could read stays beside it, and a later day takes nothing of that away.
+    const auto before = temporary.path() / "library-copies" / "library-before-upgrade-2.sqlite3";
+    for (int day = 1; day <= 7; ++day) require(atlas::index::keepDailyCopy(databasePath, "2026-12-0" + std::to_string(day)), "A daily copy.");
+    db = openRaw(before);
+    require(sqlite3_prepare_v2(db, "PRAGMA user_version", -1, &statement, nullptr) == SQLITE_OK && sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int(statement, 0) == 2,
+        "The copy from before the upgrade has the earlier version.");
+    sqlite3_finalize(statement);
+    sqlite3_close_v2(db);
 }
 
 void checkNewerSchemaIsPreserved() {
@@ -458,8 +462,8 @@ void checkNewerSchemaIsPreserved() {
     bool rejected = false;
     try {
         atlas::index::SqliteLibraryIndex unsupported{databasePath};
-    } catch (const std::runtime_error&) {
-        rejected = true;
+    } catch (const atlas::index::ProfileError& error) {
+        rejected = error.problem() == atlas::index::ProfileProblem::newer;
     }
     require(rejected, "A newer schema must be rejected without an automatic downgrade.");
     db = openRaw(databasePath);
@@ -470,11 +474,242 @@ void checkNewerSchemaIsPreserved() {
     sqlite3_close_v2(db);
 }
 
+atlas::index::ProfileProblem problemOf(const std::filesystem::path& database) {
+    try {
+        atlas::index::SqliteLibraryIndex index{database};
+    } catch (const atlas::index::ProfileError& error) {
+        return error.problem();
+    }
+    throw std::runtime_error("The library should not open.");
+}
+
+void checkCopiesAndDamage() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto database = temporary.path() / std::filesystem::path{u8"\u0645\u0643\u062A\u0628\u0629"} / "library.sqlite3";
+    const auto folders = [&] { return SqliteLibraryIndex{database}.roots().size(); };
+    const auto before = SqliteLibraryIndex{database}.roots().size();
+    require(!newestCopy(database), "No copy yet.");
+    {
+        SqliteLibraryIndex index{database};
+        index.registerRoot({"root", temporary.path(), LibraryRootAvailability::available, 0, std::nullopt, 0});
+        for (const char* day : {"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"})
+            require(keepDailyCopy(database, day), "A copy while the library is open.");
+        index.registerRoot({"later", temporary.path() / "later", LibraryRootAvailability::available, 0, std::nullopt, 0});
+        require(keepDailyCopy(database, "2026-12-19") && newestCopy(database)->day == "2026-12-19", "One copy a day.");
+    }
+    const auto kept = std::distance(std::filesystem::directory_iterator{database.parent_path() / "library-copies"}, {});
+    require(kept == 5, "The five newest are kept.");
+
+    const auto write = [](const std::filesystem::path& path, const std::string& text) { std::ofstream{path, std::ios::binary} << text; };
+    write(database, std::string(8192, 'x'));
+    require(problemOf(database) == ProfileProblem::damaged, "Damage is recognised.");
+    require(!keepDailyCopy(database, "2026-12-20"), "A damaged file is not copied over good ones.");
+    write(newestCopy(database)->path, "not a database"); // the newest copy is no better
+    const auto copy = newestCopy(database);
+    require(copy && copy->day == "2026-12-18", "The newest sound copy is chosen.");
+    require(replaceDamaged(database, copy, "2026-12-22-100000") && folders() == before + 1, "The library is back as it was that day.");
+    require(std::filesystem::file_size(database.parent_path() / "library-damaged-2026-12-22-100000.sqlite3") == 8192, "The damaged file is kept.");
+    write(database, std::string(8192, 'x'));
+    require(replaceDamaged(database, std::nullopt, "2026-12-22-110000") && folders() == before, "Or a new library begins.");
+
+    // A damaged part that opening does not meet: the daily copy finds it, and the next start asks.
+    for (int i = 0; i < 200; ++i) SqliteLibraryIndex{database}.registerRoot({"r" + std::to_string(i), temporary.path() / std::to_string(i), LibraryRootAvailability::available, 0, std::nullopt, 0});
+    require(!foundDamaged(database) && keepDailyCopy(database, "2026-12-23") && !foundDamaged(database), "A sound file.");
+    const auto size = std::filesystem::file_size(database);
+    {
+        std::fstream file{database, std::ios::binary | std::ios::in | std::ios::out};
+        file.seekp(static_cast<std::streamoff>(size - 4096));
+        file << std::string(4096, 'x');
+    }
+    require(!foundDamaged(database), "Nobody has looked yet.");
+    require(!keepDailyCopy(database, "2026-12-24") && foundDamaged(database) && !foundDamaged(database), "Found once, asked once.");
+    require(newestCopy(database)->day == "2026-12-23" && replaceDamaged(database, newestCopy(database), "2026-12-24-100000")
+                && folders() == before + 200, "The copy brings all back.");
+    require(replaceDamaged(database, std::nullopt, "2026-12-24-110000") && folders() == before, "Empty again.");
+
+    sqlite3* other = openRaw(database);
+    executeRaw(other, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE held (value TEXT);");
+    require(problemOf(database) == ProfileProblem::busy, "Another program holds the file.");
+    sqlite3_close_v2(other);
+    require(folders() == before, "It opens once the file is free.");
+}
+
 } // namespace
+
+void checkBookSearch() {
+    using namespace atlas::index;
+    const auto book = [](const char* id, const char* file, const char* title, const char* author) {
+        return LibraryRecord{id, std::filesystem::path{std::u8string{reinterpret_cast<const char8_t*>(file)}}, title, author, atlas::document::Availability::available};
+    };
+    const std::vector<LibraryRecord> books{
+        book("bukhari", "صحيح البخاري.pdf", "", "محمد بن إسماعيل"),
+        book("urdu", "کتاب الأدب ۲.pdf", "", ""),
+        book("english", "Sahih_al-Bukhari_v10.pdf", "Ṣaḥīḥ al-Bukhārī", "Muhammad ibn Ismāʿīl"),
+        book("usul", "Usul.pdf", "Reading the Sahih", "A. Author"),
+        book("deep", "Insahihment.pdf", "", ""),
+    };
+    const auto ids = [&](std::string_view query) {
+        std::string found;
+        for (const auto& record : atlas::index::searchBooks(books, query)) found += record.id + " ";
+        return found;
+    };
+    require(ids("بخاري") == "bukhari " && ids("البخارى") == "bukhari " && ids("اسماعيل صحيح") == "bukhari ", "Any spelling, any order, the author too.");
+    require(ids("كتاب الادب") == "urdu " && ids("ادب 2") == "urdu ", "An Urdu file name from an Arabic keyboard, and any digits.");
+    require(ids("ismail bukhari") == "english " && ids("BUKHARI 10") == "english ", "Without the accents.");
+    require(ids("sahih") == "english usul deep ", "First what starts with it, then where a word does, then the rest.");
+    require(ids("pdf").empty() && ids("  ").empty() && ids("?!").empty() && ids("sahih nothing").empty(), "Nothing for these.");
+}
+
+void checkFolderRemoval() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto shelf = temporary.path() / "shelf";
+    const auto inner = shelf / "inner";
+    SqliteLibraryIndex index{temporary.path() / "profile.sqlite3"};
+    index.registerRoot({"shelf", shelf, LibraryRootAvailability::available});
+    index.registerRoot({"inner", inner, LibraryRootAvailability::available});
+    index.registerRoot({"other", temporary.path() / "shelf two", LibraryRootAvailability::available});
+    const auto add = [&](const char* id, const std::filesystem::path& file, const char* root) {
+        index.upsertRecord({id, file, id, "", atlas::document::Availability::available}, root);
+    };
+    add("plain", shelf / "plain.pdf", "shelf");
+    add("starred", shelf / "starred.pdf", "shelf");
+    add("read", shelf / "read.pdf", "shelf");
+    add("nested", inner / "nested.pdf", "shelf"); // stored once, under the outer folder
+    add("twice", shelf / "twice.pdf", "shelf");
+    add("twice", temporary.path() / "shelf two" / "twice.pdf", "other");
+    add("elsewhere", temporary.path() / "shelf two" / "elsewhere.pdf", "other");
+    index.setFavorite("starred", true);
+    index.recordOpened("read", 1000);
+
+    index.removeRoot("shelf");
+    std::set<std::string> left;
+    for (const auto& record : index.allRecords()) left.insert(record.id);
+    require(left == std::set<std::string>{"starred", "read", "nested", "twice", "elsewhere"}, "Only the untouched book leaves.");
+    require(index.roots().size() == 2 && index.recordsForRoot("inner").size() == 1 && index.recordsForRoot("other").size() == 2, "The other folders keep theirs.");
+    require(index.openedFiles().size() == 2 && index.favorites().size() == 1, "The reader's books stay as opened files.");
+    for (const auto& record : index.allRecords()) require(record.availability == atlas::document::Availability::available, "And none shows as missing: " + record.id);
+
+    // Added again, the folder takes its books back.
+    index.registerRoot({"again", shelf, LibraryRootAvailability::available});
+    const auto generation = index.beginRootScan("again");
+    require(index.adoptOpenedFile("again", shelf / "read.pdf", generation) == "read", "The same book, with its history.");
+    for (const char* wrong : {"shelf", "", "atlas:opened-files"}) {
+        bool refused = false;
+        try {
+            index.removeRoot(wrong);
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        require(refused && index.openedFiles().size() == 1, "Not a folder of the library.");
+    }
+}
+
+void checkBookTakenOut() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto shelf = temporary.path() / "shelf";
+    const auto database = temporary.path() / "profile.sqlite3";
+    SqliteLibraryIndex index{database};
+    index.registerRoot({"shelf", shelf, LibraryRootAvailability::available});
+    for (const char* id : {"plain", "read", "kept"})
+        index.upsertRecord({id, shelf / (std::string{id} + ".pdf"), id, "", atlas::document::Availability::available}, "shelf");
+    index.setFavorite("read", true);
+    index.recordOpened("read", 1000);
+    const auto listed = [&] {
+        std::string ids;
+        for (const auto& record : index.allRecords()) ids += record.id + " ";
+        return ids;
+    };
+    const auto scan = [&](const char* root) {
+        const auto generation = index.beginRootScan(root);
+        for (const char* name : {"plain.pdf", "read.pdf", "kept.pdf"}) {
+            const auto seen = index.observeLocation(root, shelf / name, generation, std::nullopt);
+            if (seen.state == IndexedLocationObservationState::unlinked) (void)index.adoptOpenedFile(root, shelf / name, generation);
+        }
+        index.finishRootScan(root, generation, LibraryRootAvailability::available, 1);
+    };
+
+    index.takeOutBook("read");
+    index.takeOutBook("plain");
+    index.takeOutBook("plain");
+    require(listed() == "kept " && index.favorites().empty() && index.recordsForRoot("shelf").size() == 1, "They are in no list.");
+    scan("shelf");
+    require(listed() == "kept ", "A scan that sees their files does not bring them back.");
+    require(index.documentsAtPath(shelf / "read.pdf") == std::vector<std::string>{"read"}, "The file still belongs to the same book.");
+    index.recordOpened("read", 2000);
+    require(listed() == "kept read " && index.favorites().size() == 1, "Opening one does, as it was.");
+
+    // Its folder leaves and comes again.
+    index.takeOutBook("read");
+    index.removeRoot("shelf");
+    require(listed().empty() && index.documentsAtPath(shelf / "plain.pdf").empty(), "Nothing is left of the untouched one.");
+    require(index.documentsAtPath(shelf / "read.pdf").size() == 1, "The one that was read is still known.");
+    index.registerRoot({"again", shelf, LibraryRootAvailability::available});
+    index.showBooksIn(temporary.path() / "shel");
+    require(listed().empty(), "A folder with a like name is another one.");
+    index.showBooksIn(shelf);
+    scan("again");
+    require(listed() == "read " && index.recordsForRoot("again").size() == 1, "The folder added anew shows it again.");
+
+    // What counts as the reader's work.
+    require(!index.holdsWork("read") && !index.holdsWork("nobody"), "Opened and starred, but nothing written.");
+    sqlite3* db = nullptr;
+    require(sqlite3_open(database.string().c_str(), &db) == SQLITE_OK, "The profile opens.");
+    executeRaw(db, "INSERT INTO bookmark_overlays(document_id, revision) VALUES('read', 1);"
+                   "INSERT INTO bookmark_nodes(node_id, document_id, position, title, storage_state, base_key, local_revision) "
+                   "VALUES('n', 'read', 0, 'Chapter', 'embedded', 'k', 1)");
+    require(!index.holdsWork("read"), "The PDF's own bookmarks are not.");
+    executeRaw(db, "UPDATE bookmark_nodes SET description = 'a note'");
+    require(index.holdsWork("read"), "A note on one is.");
+    executeRaw(db, "UPDATE bookmark_nodes SET deleted_utc_ms = 1");
+    require(!index.holdsWork("read"), "Not once it is deleted.");
+    sqlite3_close(db);
+}
+
+void checkFolderMoved() {
+    using namespace atlas::index;
+    TemporaryDirectory temporary;
+    const auto before = temporary.path() / "old drive";
+    const auto now = temporary.path() / "كتب جديدة";
+    SqliteLibraryIndex index{temporary.path() / "profile.sqlite3"};
+    index.registerRoot({"shelf", before, LibraryRootAvailability::offline});
+    index.registerRoot({"other", temporary.path() / "old drive two", LibraryRootAvailability::available});
+    const auto add = [&](const char* id, const std::filesystem::path& file, const char* root) {
+        index.upsertRecord({id, file, id, "", atlas::document::Availability::available}, root);
+    };
+    add("read", before / "part" / "read.pdf", "shelf");
+    add("plain", before / "plain.pdf", "shelf");
+    add("taken", before / "taken.pdf", "shelf");
+    add("neighbour", temporary.path() / "old drive two" / "neighbour.pdf", "other");
+    index.recordOpened("read", 1000);
+    index.registerOpenedFile("own", now / "taken.pdf", ""); // opened there already, a book of its own
+
+    const auto opened = index.moveRoot("shelf", now);
+    require(opened.size() == 1 && opened[0].first == before / "part" / "read.pdf" && opened[0].second == now / "part" / "read.pdf", "The opened book, before and now.");
+    require(index.documentsAtPath(now / "plain.pdf") == std::vector<std::string>{"plain"}, "The books go with their folder.");
+    require(index.documentsAtPath(now / "taken.pdf") == std::vector<std::string>{"own"} && index.documentsAtPath(before / "taken.pdf") == std::vector<std::string>{"taken"},
+            "A book of its own there stays one.");
+    require(index.documentsAtPath(temporary.path() / "old drive two" / "neighbour.pdf").size() == 1, "A folder with a like name is left alone.");
+    require(index.roots().size() == 2 && index.filesOfRoot("shelf").size() == 3, "The same folder, elsewhere.");
+    for (const auto& root : index.roots()) require(root.id != "shelf" || root.source == now, "Its new place.");
+    bool refused = false;
+    try {
+        (void)index.moveRoot("shelf", temporary.path() / "old drive two");
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    require(refused && index.documentsAtPath(now / "plain.pdf").size() == 1, "Not onto another folder of the library, and nothing is half done.");
+}
 
 int main() {
     try {
-        checkSchemaAndFts();
+        checkSchema();
+        checkBookSearch();
+        checkFolderRemoval();
+        checkFolderMoved();
+        checkBookTakenOut();
         checkFilenameOrdering();
         checkScanGenerationSafety();
         checkBooksInUnreachableFoldersAreNotShownAsAvailable();
@@ -482,6 +717,7 @@ int main() {
         checkDurableReconciliation();
         checkLaterMigrationRollbackAndRetry();
         checkNewerSchemaIsPreserved();
+        checkCopiesAndDamage();
     } catch (const std::exception& error) {
         std::cerr << "Library index test failed: " << error.what() << '\n';
         return 1;

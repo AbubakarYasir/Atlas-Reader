@@ -1,8 +1,7 @@
 #include "app/bookmarks/SqliteBookmarkOverlay.h"
 
+#include "app/storage/SqliteProfile.h"
 #include "core/bookmarks/OverlayTreeIndex.h"
-
-#include <sqlite3.h>
 
 #include <algorithm>
 #include <limits>
@@ -15,124 +14,12 @@
 namespace atlas::bookmarks {
 namespace {
 
-constexpr int profileApplicationId = 0x41544C53; // "ATLS", shared with the library index
-constexpr int minimumSchemaVersion = 5;          // migration 5 adds the overlay tables
+using storage::execute;
+using storage::scalar;
+using storage::Statement;
+using storage::Transaction;
 
-[[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path) {
-    const auto utf8 = path.generic_u8string();
-    return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
-}
-
-[[noreturn]] void fail(sqlite3* db, std::string_view operation) {
-    std::string message{operation};
-    message += ": ";
-    message += sqlite3_errmsg(db);
-    throw std::runtime_error(message);
-}
-
-void execute(sqlite3* db, const char* sql) {
-    char* error = nullptr;
-    if (sqlite3_exec(db, sql, nullptr, nullptr, &error) != SQLITE_OK) {
-        std::string message{"Bookmark overlay statement failed"};
-        if (error != nullptr) {
-            message += ": ";
-            message += error;
-            sqlite3_free(error);
-        }
-        throw std::runtime_error(message);
-    }
-}
-
-class Statement final {
-public:
-    Statement(sqlite3* db, const char* sql) : db_(db) {
-        if (sqlite3_prepare_v2(db, sql, -1, &statement_, nullptr) != SQLITE_OK) {
-            fail(db, "Preparing a bookmark overlay statement");
-        }
-    }
-    ~Statement() { sqlite3_finalize(statement_); }
-    Statement(const Statement&) = delete;
-    Statement& operator=(const Statement&) = delete;
-
-    void text(int index, std::string_view value) {
-        if (value.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-            throw std::length_error("Bookmark text exceeds SQLite's supported value size.");
-        }
-        // An empty view may have a null data pointer, which SQLite reads as NULL.
-        const char* data = value.data() == nullptr ? "" : value.data();
-        if (sqlite3_bind_text(statement_, index, data, static_cast<int>(value.size()), SQLITE_TRANSIENT) != SQLITE_OK) {
-            fail(db_, "Binding bookmark text");
-        }
-    }
-    void optionalText(int index, const std::optional<std::string>& value) {
-        if (value) text(index, *value);
-        else null(index);
-    }
-    void textOrNull(int index, std::string_view value) {
-        if (value.empty()) null(index);
-        else text(index, value);
-    }
-    void integer(int index, std::int64_t value) {
-        if (sqlite3_bind_int64(statement_, index, value) != SQLITE_OK) fail(db_, "Binding a bookmark value");
-    }
-    void null(int index) {
-        if (sqlite3_bind_null(statement_, index) != SQLITE_OK) fail(db_, "Binding a bookmark value");
-    }
-
-    [[nodiscard]] bool row() {
-        const int result = sqlite3_step(statement_);
-        if (result == SQLITE_ROW) return true;
-        if (result == SQLITE_DONE) return false;
-        fail(db_, "Reading the bookmark overlay");
-    }
-    void run() {
-        if (sqlite3_step(statement_) != SQLITE_DONE) fail(db_, "Writing the bookmark overlay");
-    }
-    void reset() {
-        sqlite3_reset(statement_);
-        sqlite3_clear_bindings(statement_);
-    }
-
-    [[nodiscard]] bool isNull(int column) const { return sqlite3_column_type(statement_, column) == SQLITE_NULL; }
-    [[nodiscard]] std::string string(int column) const {
-        const auto* data = reinterpret_cast<const char*>(sqlite3_column_text(statement_, column));
-        const int size = sqlite3_column_bytes(statement_, column);
-        return data == nullptr ? std::string{} : std::string{data, static_cast<std::size_t>(size)};
-    }
-    [[nodiscard]] std::optional<std::string> optionalString(int column) const {
-        if (isNull(column)) return std::nullopt;
-        return string(column);
-    }
-    [[nodiscard]] std::int64_t int64(int column) const { return sqlite3_column_int64(statement_, column); }
-
-private:
-    sqlite3* db_{};
-    sqlite3_stmt* statement_{};
-};
-
-[[nodiscard]] std::int64_t scalar(sqlite3* db, const char* sql) {
-    Statement statement{db, sql};
-    if (!statement.row()) throw std::runtime_error("The profile database returned no value.");
-    return statement.int64(0);
-}
-
-class Transaction final {
-public:
-    explicit Transaction(sqlite3* db) : db_(db) { execute(db_, "BEGIN IMMEDIATE"); }
-    ~Transaction() {
-        if (!done_) sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr);
-    }
-    Transaction(const Transaction&) = delete;
-    Transaction& operator=(const Transaction&) = delete;
-    void commit() {
-        execute(db_, "COMMIT");
-        done_ = true;
-    }
-
-private:
-    sqlite3* db_{};
-    bool done_{false};
-};
+constexpr int minimumSchemaVersion = 6; // migration 6 adds how a title looks
 
 [[nodiscard]] StorageState storedState(const std::string& name) {
     const auto state = parseStateName(name);
@@ -140,8 +27,14 @@ private:
     return *state;
 }
 
+// The style is kept as a PDF writes it: 1 italic, 2 bold.
+[[nodiscard]] TitleLook lookFrom(std::int64_t color, std::int64_t style) {
+    return {static_cast<std::uint32_t>(color), (style & 2) != 0, (style & 1) != 0};
+}
+[[nodiscard]] int styleOf(const TitleLook& look) { return (look.italic ? 1 : 0) | (look.bold ? 2 : 0); }
+
 [[nodiscard]] bool sameContent(const BookmarkNode& a, const BookmarkNode& b) {
-    return a.parentId == b.parentId && a.position == b.position && a.title == b.title && a.location == b.location &&
+    return a.parentId == b.parentId && a.position == b.position && a.title == b.title && a.location == b.location && a.look == b.look &&
            a.description == b.description && a.tags == b.tags && a.state == b.state && a.baseKey == b.baseKey &&
            a.conflict.has_value() == b.conflict.has_value() &&
            (!a.conflict || (a.conflict->reason == b.conflict->reason && a.conflict->previous == b.conflict->previous &&
@@ -170,7 +63,7 @@ private:
         const auto& x = *left[i];
         const auto& y = *right[i];
         if (x.key != y.key || x.parentKey != y.parentKey || x.position != y.position || x.title != y.title ||
-            x.location != y.location) {
+            x.location != y.location || x.look != y.look) {
             return false;
         }
     }
@@ -224,7 +117,7 @@ struct SqliteBookmarkOverlay::Impl final {
         if (!snapshot.row()) return std::nullopt;
         BaseSnapshot result;
         result.sourceRevision = snapshot.string(0);
-        Statement nodes{db, "SELECT base_key, parent_base_key, position, title, location FROM bookmark_base_nodes "
+        Statement nodes{db, "SELECT base_key, parent_base_key, position, title, location, title_color, title_style FROM bookmark_base_nodes "
                             "WHERE document_id = ?1 ORDER BY parent_base_key, position"};
         nodes.text(1, documentId);
         while (nodes.row()) {
@@ -234,6 +127,7 @@ struct SqliteBookmarkOverlay::Impl final {
             node.position = static_cast<std::uint32_t>(nodes.int64(2));
             node.title = nodes.string(3);
             node.location = nodes.optionalString(4).value_or(std::string{});
+            node.look = lookFrom(nodes.int64(5), nodes.int64(6));
             result.nodes.push_back(std::move(node));
         }
         return result;
@@ -245,7 +139,7 @@ struct SqliteBookmarkOverlay::Impl final {
         std::vector<BookmarkNode> result;
         Statement nodes{db,
             "SELECT node_id, parent_id, position, title, location, storage_state, base_key, local_revision, "
-            "conflict_reason, conflict_previous_state, conflict_source_revision "
+            "conflict_reason, conflict_previous_state, conflict_source_revision, title_color, title_style "
             "FROM bookmark_nodes WHERE document_id = ?1 AND deleted_utc_ms IS NULL"};
         nodes.text(1, documentId);
         while (nodes.row()) {
@@ -256,6 +150,7 @@ struct SqliteBookmarkOverlay::Impl final {
             node.position = static_cast<std::uint32_t>(nodes.int64(2));
             node.title = nodes.string(3);
             node.location = nodes.optionalString(4).value_or(std::string{});
+            node.look = lookFrom(nodes.int64(11), nodes.int64(12));
             node.state = storedState(nodes.string(5));
             node.baseKey = nodes.optionalString(6);
             node.localRevision = nodes.int64(7);
@@ -286,7 +181,7 @@ struct SqliteBookmarkOverlay::Impl final {
         std::unordered_map<std::string, std::size_t> indexById;
         Statement nodes{db,
             "SELECT node_id, parent_id, position, title, location, description, storage_state, base_key, "
-            "local_revision, conflict_reason, conflict_previous_state, conflict_source_revision "
+            "local_revision, conflict_reason, conflict_previous_state, conflict_source_revision, title_color, title_style "
             "FROM bookmark_nodes WHERE document_id = ?1 AND deleted_utc_ms IS NULL ORDER BY parent_id, position"};
         nodes.text(1, documentId);
         while (nodes.row()) {
@@ -297,6 +192,7 @@ struct SqliteBookmarkOverlay::Impl final {
             node.position = static_cast<std::uint32_t>(nodes.int64(2));
             node.title = nodes.string(3);
             node.location = nodes.optionalString(4).value_or(std::string{});
+            node.look = lookFrom(nodes.int64(12), nodes.int64(13));
             node.description = nodes.string(5);
             node.state = storedState(nodes.string(6));
             node.baseKey = nodes.optionalString(7);
@@ -325,6 +221,24 @@ struct SqliteBookmarkOverlay::Impl final {
 
 namespace {
 
+void writeBaseNodes(sqlite3* db, std::string_view documentId, const BaseSnapshot& base) {
+    Statement node{db,
+        "INSERT INTO bookmark_base_nodes(document_id, base_key, parent_base_key, position, title, location, title_color, title_style) "
+        "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"};
+    for (const auto& source : base.nodes) {
+        node.reset();
+        node.text(1, documentId);
+        node.text(2, source.key);
+        node.optionalText(3, source.parentKey);
+        node.integer(4, source.position);
+        node.text(5, source.title);
+        node.textOrNull(6, source.location);
+        node.integer(7, source.look.color);
+        node.integer(8, styleOf(source.look));
+        node.run();
+    }
+}
+
 // Prepared once per transaction; writes a node and replaces its tags.
 class NodeWriter final {
 public:
@@ -332,13 +246,15 @@ public:
         : upsert_{db,
               "INSERT INTO bookmark_nodes(node_id, document_id, parent_id, position, title, location, description, "
               "storage_state, base_key, local_revision, conflict_reason, conflict_previous_state, "
-              "conflict_source_revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) "
+              "conflict_source_revision, title_color, title_style) "
+              "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) "
               "ON CONFLICT(node_id) DO UPDATE SET parent_id = excluded.parent_id, position = excluded.position, "
               "title = excluded.title, location = excluded.location, description = excluded.description, "
               "storage_state = excluded.storage_state, base_key = excluded.base_key, "
               "local_revision = excluded.local_revision, conflict_reason = excluded.conflict_reason, "
               "conflict_previous_state = excluded.conflict_previous_state, "
               "conflict_source_revision = excluded.conflict_source_revision, "
+              "title_color = excluded.title_color, title_style = excluded.title_style, "
               "updated_utc_ms = unixepoch('subsec') * 1000, deleted_utc_ms = NULL"},
           clearTags_{db, "DELETE FROM bookmark_node_tags WHERE node_id = ?1"},
           tag_{db, "INSERT INTO bookmark_node_tags(node_id, position, tag) VALUES (?1, ?2, ?3)"} {}
@@ -364,6 +280,8 @@ public:
             upsert_.null(12);
             upsert_.null(13);
         }
+        upsert_.integer(14, node.look.color);
+        upsert_.integer(15, styleOf(node.look));
         upsert_.run();
 
         clearTags_.reset();
@@ -388,29 +306,7 @@ private:
 
 SqliteBookmarkOverlay::SqliteBookmarkOverlay(const std::filesystem::path& databasePath)
     : impl_{std::make_unique<Impl>()} {
-    const auto path = pathToUtf8(databasePath);
-    // No CREATE flag: the overlay never makes a profile on its own.
-    if (sqlite3_open_v2(path.c_str(), &impl_->db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK) {
-        const std::string message = impl_->db == nullptr ? "out of memory" : sqlite3_errmsg(impl_->db);
-        sqlite3_close_v2(impl_->db);
-        impl_->db = nullptr;
-        throw std::runtime_error("Could not open the Atlas profile for bookmarks: " + message);
-    }
-    try {
-        sqlite3_busy_timeout(impl_->db, 5000);
-        execute(impl_->db, "PRAGMA foreign_keys = ON");
-        execute(impl_->db, "PRAGMA synchronous = FULL");
-        if (scalar(impl_->db, "PRAGMA application_id") != profileApplicationId) {
-            throw std::runtime_error("The selected database is not an Atlas profile.");
-        }
-        if (scalar(impl_->db, "PRAGMA user_version") < minimumSchemaVersion) {
-            throw std::runtime_error("The Atlas profile has not been upgraded for bookmarks yet.");
-        }
-    } catch (...) {
-        sqlite3_close_v2(impl_->db);
-        impl_->db = nullptr;
-        throw;
-    }
+    impl_->db = storage::openProfile(databasePath, minimumSchemaVersion);
 }
 
 SqliteBookmarkOverlay::~SqliteBookmarkOverlay() {
@@ -439,6 +335,24 @@ OverlaySnapshot SqliteBookmarkOverlay::load(std::string_view documentId) const {
     }
 }
 
+SqliteBookmarkOverlay::SourceFacts SqliteBookmarkOverlay::sourceFacts(std::string_view documentId) const {
+    std::lock_guard lock{impl_->mutex};
+    Statement statement{impl_->db, "SELECT file_id, page_count FROM bookmark_base_snapshots WHERE document_id = ?1"};
+    statement.text(1, documentId);
+    if (!statement.row()) return {};
+    return {statement.string(0), static_cast<int>(statement.int64(1))};
+}
+
+void SqliteBookmarkOverlay::noteSourceFacts(std::string_view documentId, const SourceFacts& facts) {
+    std::lock_guard lock{impl_->mutex};
+    Statement statement{impl_->db, "UPDATE bookmark_base_snapshots SET file_id = ?2, page_count = ?3 WHERE document_id = ?1 "
+                                   "AND (file_id <> ?2 OR page_count <> ?3)"};
+    statement.text(1, documentId);
+    statement.text(2, facts.fileId);
+    statement.integer(3, facts.pageCount);
+    statement.run();
+}
+
 BaseAdoption SqliteBookmarkOverlay::adoptBase(std::string_view documentId, const BaseSnapshot& base) {
     if (auto problem = validateBase(base); !problem.empty()) throw OverlayRuleViolation{problem};
     std::lock_guard lock{impl_->mutex};
@@ -455,19 +369,7 @@ BaseAdoption SqliteBookmarkOverlay::adoptBase(std::string_view documentId, const
         snapshot.text(1, documentId);
         snapshot.text(2, base.sourceRevision);
         snapshot.run();
-        Statement node{impl_->db,
-            "INSERT INTO bookmark_base_nodes(document_id, base_key, parent_base_key, position, title, location) "
-            "VALUES (?1, ?2, ?3, ?4, ?5, ?6)"};
-        for (const auto& source : base.nodes) {
-            node.reset();
-            node.text(1, documentId);
-            node.text(2, source.key);
-            node.optionalText(3, source.parentKey);
-            node.integer(4, source.position);
-            node.text(5, source.title);
-            node.textOrNull(6, source.location);
-            node.run();
-        }
+        writeBaseNodes(impl_->db, documentId, base);
     }
 
     // Local nodes made before the outline was first read stay, after it.
@@ -636,19 +538,7 @@ void replaceBaseAndNodes(Impl& impl, std::string_view documentId, const BaseSnap
         snapshot.text(1, documentId);
         snapshot.text(2, base.sourceRevision);
         snapshot.run();
-        Statement node{impl.db,
-            "INSERT INTO bookmark_base_nodes(document_id, base_key, parent_base_key, position, title, location) "
-            "VALUES (?1, ?2, ?3, ?4, ?5, ?6)"};
-        for (const auto& source : base.nodes) {
-            node.reset();
-            node.text(1, documentId);
-            node.text(2, source.key);
-            node.optionalText(3, source.parentKey);
-            node.integer(4, source.position);
-            node.text(5, source.title);
-            node.textOrNull(6, source.location);
-            node.run();
-        }
+        writeBaseNodes(impl.db, documentId, base);
     }
     {
         // Base keys are renumbered; move the old ones aside first so the

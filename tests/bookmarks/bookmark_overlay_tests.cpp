@@ -45,6 +45,19 @@ void checkUtf8() {
     require(!isValidUtf8("\xFF"), "Invalid lead bytes are refused.");
 }
 
+void checkAddresses() {
+    const std::string address = "https://example.org/a?b=1;c=%D9%83";
+    const auto text = encodeUri(address);
+    require(text.starts_with("atlas-location/1;scheme=uri;uri="), "An address has its own scheme.");
+    require(uriOf(text) == address && !placeOf(text), "It comes back as it was, and is no page.");
+    const auto decoded = decodeLocation(text);
+    require(decoded.status == LocationDecodeStatus::ok && encodeLocation(*decoded.envelope) == text, "Re-encoding gives the same text.");
+    require(encodeUri(std::string(100000, 'a')).empty(), "An address too long to keep is refused.");
+    require(decodeLocation("atlas-location/1;scheme=uri").status != LocationDecodeStatus::ok, "No address, no location.");
+    const auto page = encodeLocation(pdfAt(4, DestinationKind::fit));
+    require(placeOf(page) && placeOf(page)->pageIndex == 4 && !uriOf(page), "A page is a place and no address.");
+}
+
 void checkEnvelopeRoundTrips() {
     auto xyz = pdfAt(41, DestinationKind::xyz);
     xyz.pdf.pageLabel = "xii;=%";
@@ -477,6 +490,7 @@ void checkIncrementalValidation() {
 int main() {
     try {
         checkUtf8();
+        checkAddresses();
         checkEnvelopeRoundTrips();
         checkEnvelopeRejections();
         checkTransitions();

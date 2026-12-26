@@ -1,7 +1,7 @@
 # N2 PDFium Provenance and Probe Pin
 
-**Checkpoint:** N2.2 — PDFium qualification  
-**Status:** **Qualification complete on probe package — retained as comparison
+**Checkpoint:** N2.2, PDFium qualification\
+**Status:** **Qualification complete on probe package, retained as comparison
 evidence; standalone PDFium rejected for the selected N2 production route**
 **Branch:** `native-v2-n2-pdf-engine-qualification`  
 **Recorded:** 2026-09-22

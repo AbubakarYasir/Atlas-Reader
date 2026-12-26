@@ -2,6 +2,7 @@
 #include "app/index/LibraryScanService.h"
 #include "app/index/NativeLibraryEnumerator.h"
 #include "app/index/SqliteLibraryIndex.h"
+#include "core/index/BookSearch.h"
 
 #include <algorithm>
 #include <atomic>
@@ -29,6 +30,7 @@ public:
         bool opened{true};
         bool complete{true};
         std::vector<EnumeratedEntry> entries;
+        bool denied{};
     };
 
     std::map<std::filesystem::path, Directory> directories;
@@ -41,7 +43,7 @@ public:
         for (const auto& entry : found->second.entries) {
             if (!visitor(entry)) return {found->second.opened, false};
         }
-        return {found->second.opened, found->second.complete};
+        return {found->second.opened, found->second.complete, found->second.denied};
     }
 };
 
@@ -67,6 +69,9 @@ void checkStreamingPartialAndSymlinkPolicy() {
         {"root/linked", EnumeratedEntryKind::symlink},
         {"root/denied", EnumeratedEntryKind::inaccessible},
         {"root/two.pdf", EnumeratedEntryKind::regularFile},
+        {"root/.two.atlas-save-0badf00d.pdf", EnumeratedEntryKind::regularFile},
+        {"root/.two.atlas-copy-0badf00d.pdf", EnumeratedEntryKind::regularFile},
+        {"root/two.pdf.atlas-restore-17.pdf", EnumeratedEntryKind::regularFile},
     }};
     fixture->directories["root/sub"] = {true, false, {
         {"root/sub/کتاب.pdf", EnumeratedEntryKind::regularFile},
@@ -85,7 +90,7 @@ void checkStreamingPartialAndSymlinkPolicy() {
     require(summary.outcome == LibraryScanOutcome::partial, "An inaccessible entry or incomplete directory must produce a partial result.");
     require(summary.progress.directoriesVisited == 2, "Nested directories must be visited without following symlinks.");
     require(summary.progress.inaccessibleEntries == 1, "An inaccessible child must be isolated and counted.");
-    require(found.size() == 3, "Only PDF files, including Unicode paths, should be emitted.");
+    require(found.size() == 3, "Only PDF files, including Unicode paths, should be emitted, and nothing an ended save left.");
     require(batchSizes.size() == 2 && batchSizes.front() == 2 && batchSizes.back() == 1,
         "Results must stream in bounded batches, including the final partial batch.");
     require(std::find(found.begin(), found.end(), std::filesystem::path{"root/linked"}) == found.end(),
@@ -222,6 +227,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
         {"root/sub/shared.pdf", EnumeratedEntryKind::regularFile},
     }};
     fixture->directories["offline"] = {false, false, {}};
+    fixture->directories["denied"] = {false, false, {}, true};
     fixture->directories["partial"] = {true, false, {
         {"partial/كتاب.pdf", EnumeratedEntryKind::regularFile},
     }};
@@ -242,6 +248,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
     index.registerRoot({"nested", "root/sub", LibraryRootAvailability::available});
     index.registerRoot({"offline", "offline", LibraryRootAvailability::available});
     index.registerRoot({"partial", "partial", LibraryRootAvailability::available});
+    index.registerRoot({"denied", "denied", LibraryRootAvailability::available});
     index.upsertRecord({"known", "root/known.pdf", "Known Book", "", atlas::document::Availability::available}, "parent");
 
     LibraryScanner scanner{fixture, {.batchSize = 2, .maximumDepth = 8, .maximumFiles = 20}};
@@ -254,18 +261,19 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
         {"nested", "root/sub"},
         {"offline", "offline"},
         {"partial", "partial"},
+        {"denied", "denied"},
     }, cancelled, 5000, [&](const auto&, const auto& batch, const auto&) {
         for (const auto& discovered : batch) newFiles.push_back(discovered.source);
     });
 
-    require(summary.roots.size() == 4 && summary.roots[0].knownLocationsSeen == 1,
+    require(summary.roots.size() == 5 && summary.roots[0].knownLocationsSeen == 1,
         "The integrated scan must recognize an existing location without creating a new identity.");
     require(summary.uniqueNewFilesFound == 3 && summary.duplicateNewFilesSkipped == 1,
         "New paths must stream once across overlapping roots while remaining unlinked.");
     require(newFiles.size() == 3
             && std::count(newFiles.begin(), newFiles.end(), std::filesystem::path{"root/sub/shared.pdf"}) == 1,
         "The new-file callback must receive bounded deduplicated discoveries.");
-    require(index.search("Known").size() == 1 && index.search("new").empty(),
+    require(atlas::index::searchBooks(index.allRecords(), "Known").size() == 1 && atlas::index::searchBooks(index.allRecords(), "new").empty(),
         "Scanning must preserve known books and must not invent document IDs for new paths.");
 
     const auto roots = index.roots();
@@ -283,6 +291,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
     require(findRoot("offline").availability == LibraryRootAvailability::offline
             && !findRoot("offline").lastCompletedScanUtcMs,
         "An unavailable root must become offline without receiving a completion time.");
+    require(findRoot("denied").availability == LibraryRootAvailability::permissionDenied, "A folder that may not be read says so.");
     require(findRoot("partial").availability == LibraryRootAvailability::partiallyAvailable
             && !findRoot("partial").lastCompletedScanUtcMs,
         "An incomplete root must become partial without receiving a completion time.");
@@ -300,7 +309,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
             && parent->availability == LibraryRootAvailability::available
             && parent->lastCompletedScanUtcMs == 5000,
         "A cancelled scan must advance its generation without replacing the last trusted root outcome.");
-    require(index.search("Known").size() == 1,
+    require(atlas::index::searchBooks(index.allRecords(), "Known").size() == 1,
         "Cancellation must never remove an existing indexed book.");
 
     cancelled.store(false);
@@ -318,7 +327,7 @@ void checkScanServicePreservesIdentityBoundariesAndRootState() {
             && replacement->kind == DiscoveredLibraryFileKind::replacementAtKnownPath
             && replacement->previousDocumentId == "known",
         "A different filesystem object at a known path must be published as a replacement candidate.");
-    require(index.search("Known").front().source == std::filesystem::path{"root/known.pdf"},
+    require(atlas::index::searchBooks(index.allRecords(), "Known").front().source == std::filesystem::path{"root/known.pdf"},
         "Detecting a same-path replacement must not silently reassign or delete the preceding book.");
 }
 

@@ -37,7 +37,7 @@ jobs:
           $expected = '739a57d597d864297909cc40a2411eba728490c76a0fa25e3ea299c7f6b07020'
           $archive = Join-Path $env:RUNNER_TEMP 'pdfium-win-x64-chromium-8066.tgz'
           $root = Join-Path $env:RUNNER_TEMP 'pdfium-chromium-8066'
-          Invoke-WebRequest -Uri $url -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $url -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "PDFium package SHA-256 mismatch: $actual != $expected" }
           New-Item -ItemType Directory -Force -Path $root | Out-Null

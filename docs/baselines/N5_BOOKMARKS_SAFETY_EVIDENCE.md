@@ -4,14 +4,14 @@
 
 Evidence for N5 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n5--bookmarks--document-safety-200-beta3)); contract in [DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md). Entries are added as work lands; statuses use Planned · Implemented · Verified · Accepted · Released.
 
-## Start — 2026-11-02
+## Start (2026-11-02)
 
 Current correction (2026-11-04): the [N1–N5 closure ledger](N1_N5_CLOSURE.md) supersedes readiness claims below. Historical evidence is retained; recovery, exchange and save regressions now pass locally. Final local Debug/Release qualification is recorded separately from unavailable billing-blocked CI; the explicitly listed Windows accessibility/hardware checks still control readiness.
 
 - Owner wrote `N4 PASS` on 2026-11-02; see [N4 acceptance](N4_ACCEPTANCE.md). `2.0.0-beta.2` is released from `main`.
 - Stage branch `native-v2-n5-bookmarks-safety` opened from `main`. First sub-stage: N5.1 capability check.
 
-## N5.1 Capability check — 2026-11-02
+## N5.1 Capability check (2026-11-02)
 
 - `src/core/document/CapabilityPolicy` (pure C++): `assessCapabilities(FileFacts, PdfFacts, RevisionFacts)` → `DocumentCapabilities` + ordered reasons. Blocking order: external change, not inspected, malformed, certified/signed, read-only file, read-only folder, sharing lock; PDF permissions may allow outline (modify or assemble) and annotations separately; the owner password lifts permission flags; extraction-restricted PDFs are not text-searched. Tests: `atlas_capability_policy` (every row of the table, partial permissions, multiple reasons).
 - `src/app/document/DocumentCapabilityCheck`: `QpdfInspector` runs `qpdf --json=2` (encrypt, acroform; trailer → catalog for `/Perms /DocMDP`), 20 s timeout, password via `--password-file=-` (never on the command line or disk); `FileFactsProbe` uses file attributes, a deny-write share probe (`CreateFileW`, read access only) and the folder ACL (no temporary files); `RevisionStamp` (size + UTC modification time). Tests: `atlas_qpdf_inspector` (parsing of recorded JSON; with qpdf: A001, A009 wrong/user/owner, A010, Unicode-named copy, external change, read-only copy where the account honours it, SHA-256 of sources unchanged). Local run with qpdf 11.9 passes; Windows CI uses the pinned 12.4.1 package.
@@ -20,7 +20,7 @@ Current correction (2026-11-04): the [N1–N5 closure ledger](N1_N5_CLOSURE.md) 
 - Packaging: CI downloads the SHA-256-pinned official qpdf 12.4.1 MSVC64 package, sets `ATLAS_QPDF` for tests and copies the same minimal runtime as the N2 selected route into `qpdf/` with its licence and notice.
 - CI repair: the N2 content-fidelity workflow pins Python 3.12 (Pillow 11.3.0 had no wheel for the runner's newer Python).
 
-## N5.2 Local overlay — 2026-11-03
+## N5.2 Local overlay (2026-11-03)
 
 Status: **Implemented** (automated checks; Windows CI green at `e411225`). Decision: [ADR-0008](../decisions/ADR-0008-bookmark-overlay-and-location-envelope.md) (Proposed until `N5 PASS`).
 
@@ -33,7 +33,7 @@ Status: **Implemented** (automated checks; Windows CI green at `e411225`). Decis
 - Windows CI `41512543308` at `e411225` (MSVC, warnings as errors): Debug and Release 50/50 tests pass, including `atlas_bookmark_overlay` (0.03 s) and `atlas_bookmark_store` (Debug 4.61 s, Release 2.36 s, both including the three crash child processes). All six N2 PDF workflows green on the same commit. ctest does not print the per-operation timings; Windows Release numbers for load, edit and move on 10,000 nodes are recorded with the N5.3 panel benchmark.
 - Not in N5.2 (owned by later sub-stages, each with its test): reading the PDF outline into the overlay when a book opens and the Bookmarks panel → N5.3; reconciling a changed outline and the verified save that produces `EmbedProof` → N5.4; JSON/Markdown/CSV → N5.5.
 
-## N5.3 slice 1: editing engine — 2026-11-03
+## N5.3 slice 1: editing engine (2026-11-03)
 
 Status: **Implemented** (automated checks; Windows CI green at `07df65d`). No UI yet: the Bookmarks panel is slice 2.
 
@@ -41,12 +41,12 @@ Status: **Implemented** (automated checks; Windows CI green at `07df65d`). No UI
 - Rule refinement (DATA_AND_SAFETY, ADR-0008): Embedded siblings must keep the PDF's **relative** order; local bookmarks may sit between them. Before, an absolute-position comparison would have marked every following PDF bookmark as changed when a local one was inserted above them.
 - Repository: `OverlayChangeSet::restores` brings a removed local node back from its tombstone with the same ID (undo of a removal); refused as `idInUse`, `restoreWithoutRecord` or `restoreWithoutTombstone` otherwise. Each write is checked by `OverlayTreeIndex`, kept per document between writes and valid only while the stored revision is unchanged; on any failure it is dropped and rebuilt. Debug builds re-run `validateStructure` + `validateAgainstBase` on every accepted write and fail if they disagree.
 - `src/core/bookmarks/BookmarkSearchIndex`: titles, notes and tags through `normalizeForSearch` (N4.5): case folded, harakat/tatweel/joiners ignored, alef/yeh/kaf/heh variants unified; reading order kept; hidden bookmarks only on request; result limit.
-- Tests: `atlas_bookmark_editor` (every command against a real profile, automatic states, refusals, undo of all 7 commands back to the original outline and redo forward, removal restored with the same IDs, failed write discarded and reloaded, store restore rules, Arabic/English search, notes and tags hits). `atlas_bookmark_overlay` gains the relative-order cases and a 6,000-round differential fuzz: random valid and invalid changes (moves, nesting, cycles, bad positions, removals that orphan, renames, state flips, double base claims, hide/unhide) — the incremental verdict equals the full rules every time and refused changes leave the index unchanged (over 1,000 of each outcome). All earlier tests unchanged and passing.
+- Tests: `atlas_bookmark_editor` (every command against a real profile, automatic states, refusals, undo of all 7 commands back to the original outline and redo forward, removal restored with the same IDs, failed write discarded and reloaded, store restore rules, Arabic/English search, notes and tags hits). `atlas_bookmark_overlay` gains the relative-order cases and a 6,000-round differential fuzz: random valid and invalid changes (moves, nesting, cycles, bad positions, removals that orphan, renames, state flips, double base claims, hide/unhide), the incremental verdict equals the full rules every time and refused changes leave the index unchanged (over 1,000 of each outcome). All earlier tests unchanged and passing.
 - Benchmark `atlas_n5_bookmark_benchmark` (10,000-node Arabic/English outline, 4 levels, real profile): runs in Windows CI Release and fails the job if a gate is missed. Linux container (2 threads, g++ 13 `-O2`, SQLite 3.45.1), two runs: search p95 0.09–0.11 ms (gate < 100 ms); editor command p95 0.21–0.22 ms and undo p95 0.29–0.30 ms (gate < 2 ms); write on the worker p50 2.8 ms / p95 5.8–6.3 ms; load 30 ms; editor build 10 ms; search index build 4 ms. The benchmark first caught undo at 11 ms p95 (full index rebuild) and writes at 50–65 ms (whole-tree reload and check); both were fixed before this commit.
 - Local run: all four bookmark/index test programs pass under AddressSanitizer and UBSan; new code is warning-free with `-Wconversion -Wsign-conversion -Wshadow` (GCC 13) and `-Wshadow-all -Wconversion` (Clang 18).
 - Windows CI `41586451488` at `07df65d` (MSVC, warnings as errors): Debug and Release 51/51 tests pass, including `atlas_bookmark_overlay` (fuzz), `atlas_bookmark_store` and `atlas_bookmark_editor`; the Debug run exercises the full-rules cross-check on every write. All six N2 PDF workflows green. **Windows Release benchmark** (GitHub Windows runner, 2 hardware threads, 10,000 nodes; p50 / p95 / p99 ms): search 0.099 / 0.175 / 0.203 (gate < 100: PASS); editor command 0.075 / 0.199 / 0.218 and undo 0.164 / 0.305 / 0.328 (gate < 2: PASS); write on the worker 2.47 / 9.12 / 12.64; load 33.8 / 37.2; editor build 13.1; search index build 5.3 / 5.5; outline adoption 221. A shared CI runner, not owner hardware: the owner-review build repeats it on the owner's PC.
 
-## N5.3 slice 2: Bookmarks panel — 2026-11-03
+## N5.3 slice 2: Bookmarks panel (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI green at `81ae992`). Owner checks (Windows display scaling, Narrator, real IME typing) are in the end-of-N5 review.
 
@@ -56,11 +56,11 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI g
 - Reader: `DocumentTextWorker` adds key, parent key, position, point (fractions) and zoom to each outline entry; `ReaderViewport::goToNormalized` and `viewLocation`.
 - UI: `BookmarksPanel.qml` rewritten (header: add, delete, one expand/collapse toggle, options; find field; read-only and changed-outline notices; tree with state icons, inline rename, current-page bar; "N hidden" toggle; bookmark menu sized to its longest item). Ctrl+B (`Main.qml`), Home → Bookmark (`RibbonBar.qml`), page menu → Add Bookmark. Keyboard: Enter, F2, Delete, Alt+↑/↓, Alt+→/← (mirrored in RTL), →/← expand/collapse and parent (mirrored), Home/End, Ctrl+Z/Ctrl+Y/Ctrl+Shift+Z, Shift+F10/Menu. Screen readers: role tree item, name = title, description = level, expanded/collapsed, page, storage state (Qt 6.4 lacks `Accessible.expanded`, so state is in the description). 56 new strings × EN/AR/UR (`check-strings` PASS, 354 keys). Five Fluent icons from the pinned commit.
 - Tests: `atlas_bookmark_model` (outline conversion; editing every command through the worker into SQLite and back; reopen shows exactly the edited tree; hidden/show; search with breadcrumbs; undo/redo; current page; refusals with reasons; not-in-library and ambiguous read-only; late answers ignored after detach; 30 edits without waiting all stored in order; a write that loses to another window reloads the stored overlay with `revisionConflict`; queued writes survive closing the tab). `atlas_library_index` covers `documentsAtPath`. Local: all bookmark and index tests pass under AddressSanitizer and UBSan; the full Qt 6.4 test set (18 tests incl. reader controller, viewport render, document inspector) passes. ThreadSanitizer is inconclusive with the system Qt (not instrumented, so its event-queue synchronisation is invisible); the design keeps storage on the worker and the model on the UI thread with only values crossing.
-- Rendered self-review (Qt 6.4.2, Xvfb, `--show bookmarks-*` QA states, real profile with Arabic/Urdu/English bookmarks): 14 screenshots — EN light 1280×800, AR dark 1280×800, UR light 760×560, EN light and AR dark at 200% (`QT_SCALE_FACTOR=2`, 760×560), not-in-library EN light and AR dark, empty book, find "note" (EN) and "العلم" against "الْعِلْمُ…" (AR), bookmark menu EN light and AR dark, add-and-rename EN light and UR dark. Defects found and fixed before commit: Arabic panel title cut off (two header buttons merged into one toggle); Urdu row icons not centred on the Nastaliq line; Urdu search placeholder clipped (field height now includes `scriptExtra`); menu items cut off in English (menu sized to its longest item, two duplicate items removed); search field not showing a filter set elsewhere. Raw screenshots are in the owner's `review-builds/N5.3-slice2-screens/` (not in Git).
+- Rendered self-review (Qt 6.4.2, Xvfb, `--show bookmarks-*` QA states, real profile with Arabic/Urdu/English bookmarks): 14 screenshots, EN light 1280×800, AR dark 1280×800, UR light 760×560, EN light and AR dark at 200% (`QT_SCALE_FACTOR=2`, 760×560), not-in-library EN light and AR dark, empty book, find "note" (EN) and "العلم" against "الْعِلْمُ…" (AR), bookmark menu EN light and AR dark, add-and-rename EN light and UR dark. Defects found and fixed before commit: Arabic panel title cut off (two header buttons merged into one toggle); Urdu row icons not centred on the Nastaliq line; Urdu search placeholder clipped (field height now includes `scriptExtra`); menu items cut off in English (menu sized to its longest item, two duplicate items removed); search field not showing a filter set elsewhere. Raw screenshots are in the owner's `review-builds/N5.3-slice2-screens/` (not in Git).
 - Design review answers (DESIGN §10): (1) adding is one key or one button, and the name is ready to type; (2) the panel stays a side panel, the page dominates; (3) Theme tokens and shared components only; (4) every command has a key and focus is always shown; (5) roles, names and descriptions as above, Narrator to be confirmed by the owner; (6) Arabic and Urdu mirror correctly, each title keeps its own script and font; (7) 200% fits without clipping; (8) read-only, hidden, changed and conflict states are named in words and every refusal says why; (9) moving and nesting are in the menu and on keys, not extra buttons; (10) commands stay under the 2 ms gate, writes run on the worker; (11) calm and consistent with the N4 panels.
 - Windows CI `41612595566` at `81ae992` (MSVC, Qt 6.10.3, warnings as errors): Debug and Release 52/52, including `atlas_bookmark_model`; all six N2 PDF workflows green; the owner review package was built from this commit. Benchmark (Windows runner, 10,000 nodes, p50 / p95 / p99 ms): search 0.099 / 0.177 / 0.183 (gate < 100: PASS); editor command 0.082 / 0.220 / 0.256 and undo 0.204 / 0.333 / 0.422 (gate < 2: PASS); write on the worker 2.50 / 9.69 / 13.90; load 36.0 / 42.3. The QML panel was rendered on Qt 6.4 here; the Qt 6.10 rendering is checked in the owner review build.
 
-## N5.3 slice 3: Command Center, Undo/Redo, Identity, Security, Signatures — 2026-11-03
+## N5.3 slice 3: Command Center, Undo/Redo, Identity, Security, Signatures (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI green at `9c6a172`). Owner checks (Narrator, real IME typing, Windows scaling) are in the end-of-N5 review.
 
@@ -73,9 +73,9 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI g
 - Strings: 30 new keys × EN/AR/UR (`check-strings` PASS, 384 keys). Icons `signature`, `arrow_undo`, `arrow_redo` from the pinned Fluent commit.
 - Tests: `atlas_app_preferences` (identity exact Arabic/Urdu text, cap, persistence; security defaults and persistence; Signatures panel remembered, unknown panel closed), `atlas_qpdf_inspector` (signature field list in the capability map), `atlas_library_index` (prefix search finds a partly typed last word only in prefix mode), `atlas_bookmark_model` (position before/after a mid-page bookmark; search results with breadcrumbs). Full Qt 6.4 set (18 tests) passes; bookmark tests pass under AddressSanitizer and UBSan.
 - Rendered self-review (Qt 6.4.2, Xvfb, `--show command:<text>` and `--show signatures` QA states; startup log free of QML warnings): Command Center EN light (zoom), AR dark (تكبير, and a query with no match), UR light (ص, commands and bookmarks with breadcrumb, scrolling list), EN dark at 200 % 760×560, library books (دليل); Signatures panel EN light and AR dark on a PDF with one signed and two empty fields (one with an Arabic name), and on a PDF without fields; Preferences → Identity UR light, → Security AR light at 200 %; not-in-library notice with the new button EN dark. Defect found and fixed before commit: the magnifier inside the open field sat at the left in Arabic and Urdu.
-- Windows CI `41618477418` at `9c6a172` (MSVC, Qt 6.10.3, warnings as errors): Debug and Release 52/52; all six N2 PDF workflows green. Benchmark (Windows runner, 10,000 nodes, p50 / p95 / p99 ms): search 0.097 / 0.177 / 0.180 (gate < 100: PASS) — the bookmark part of a Command Center query; editor command 0.076 / 0.220 / 0.266 and undo 0.179 / 0.354 / 0.390 (gate < 2: PASS); write on the worker 2.49 / 8.56 / 13.77; load 33.3 / 34.5.
+- Windows CI `41618477418` at `9c6a172` (MSVC, Qt 6.10.3, warnings as errors): Debug and Release 52/52; all six N2 PDF workflows green. Benchmark (Windows runner, 10,000 nodes, p50 / p95 / p99 ms): search 0.097 / 0.177 / 0.180 (gate < 100: PASS), the bookmark part of a Command Center query; editor command 0.076 / 0.220 / 0.266 and undo 0.179 / 0.354 / 0.390 (gate < 2: PASS); write on the worker 2.49 / 8.56 / 13.77; load 33.3 / 34.5.
 
-## N5.3 slice 4: Auto Create Bookmarks — 2026-11-03
+## N5.3 slice 4: Auto Create Bookmarks (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI green at `7f4d164`). With this slice N5.3 is Implemented; owner checks are in the end-of-N5 review.
 
@@ -88,7 +88,7 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI g
 - Engine limit recorded: Qt PDF reports no font name, size or weight, so Foxit's "define each level by a sample text style or font" cannot be matched exactly; doing so needs font data from the PDF engine (PDFium is qualified in N2 but not a production route under ADR-0004), an owner decision.
 - Windows CI `41625623288` at `7f4d164` (MSVC, Qt 6.10.3, warnings as errors): Debug and Release 54/54, including `atlas_heading_detector` and `atlas_heading_scan` (generated 60-page book through Qt PDF 6.10: 1.2 s Release, 13.6 s Debug including writing the book); all six N2 PDF workflows green. Benchmark gates unchanged and PASS: search p95 0.171 ms, editor command p95 0.230 ms, undo p95 0.342 ms.
 
-## N5.4 slice 1: outline writer (no UI) — 2026-11-03
+## N5.4 slice 1: outline writer (no UI) (2026-11-03)
 
 Status: **Implemented** (automated checks; Windows CI result recorded below once green). Nothing in the app writes PDFs yet: the writer is only called by tests.
 
@@ -98,7 +98,7 @@ Status: **Implemented** (automated checks; Windows CI result recorded below once
 - Tests `atlas_qpdf_outline_writer` (qpdf 11.9 locally, 12.4.1 in CI): A003 rename to Arabic, new folder with a child destination, a PDF bookmark moved to the top level → verified, source hash unchanged, Qt PDF reads exactly the planned tree; A002 bookmarks on an upright page (153, 712.8), a page rotated 90° (59.528, 210.472) and a cropped page (20, 580); A015 RC4-40 encrypted with the user password → verified, still encrypted, Qt PDF opens it with the same password, the owner password still works; refusals: base not matching the PDF, a different file as output, a change outside the outline (`preservation`). `atlas_outline_save_plan` for the core.
 - Windows CI at `c88a9f7`: Debug failed `atlas_qpdf_outline_writer` (qpdf could not read the update document from a `QTemporaryFile` on Windows); fixed in `577e271` (update file written beside the output as a plain file and removed afterwards; qpdf's message now reported). Windows CI `41681942587` at `577e271`: Debug and Release 56/56 green; the Release job then failed only at uploading the review artifact ("Artifact storage quota has been hit"), an account storage limit, not a code result. Locally also verified with the qpdf 12.4.1 Linux release.
 
-## N5.4 slice 2: Save into the PDF — 2026-11-03
+## N5.4 slice 2: Save into the PDF (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI tests green at `88e1a60`, see below). First Atlas version that writes PDFs.
 
@@ -111,7 +111,7 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI t
 - Rendered self-review (Qt 6.4.2, Xvfb; `--show bookmarks-autocreate-save` and `…-save-confirm` on a generated 12-page English/Arabic book): save preview EN light and AR dark (counts, safety note, Save with icon), saved state EN light (no state icons, Save and Undo disabled), reopened AR dark with the tree expanded (all Embedded, no "changed outside" notice), the PDF's outline checked with qpdf (four chapters with their children) and the backup present. Defects found and fixed before commit: the save dialog could not find the overlay layer (missing import); same-level headings nested after a skipped level (above). A review run that copied the original book back over the saved one (new modification time) was correctly refused as changed outside Atlas.
 - Windows CI `41685166519` at `88e1a60` (MSVC, Qt 6.10.3, qpdf 12.4.1, warnings as errors): Debug and Release **57/57 tests pass**, including `atlas_outline_safe_save`, `atlas_qpdf_outline_writer` and `atlas_outline_save_plan`; benchmark gates PASS. The Release job and the five N2 PDF workflows are marked failed **only** at uploading their artifacts: "Artifact storage quota has been hit" (about 3 GB of earlier review and N2 artifacts on the account). No review package could be uploaded for this commit; the owner decides whether to delete old artifacts or shorten retention.
 
-## N5.4 slice 3: reconcile, conflicts, Save a Copy — 2026-11-03
+## N5.4 slice 3: reconcile, conflicts, Save a Copy (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI see below). With this slice N5.4 is Implemented.
 
@@ -124,7 +124,7 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI s
 
 - Windows CI `41691259221` at `e260f8f`: Debug and Release stopped at compile, MSVC C4189 (`generation` initialized but not used in `BookmarkModel::attach`, warnings as errors). GCC had shown it as a warning in the local build and it was missed. Fixed in the commit right after it ("drop an unused variable…"); the N2 workflows at `e260f8f` were green. Result for the fix recorded with N5.5.
 
-## N5.5: export and import — 2026-11-03
+## N5.5: export and import (2026-11-03)
 
 Status: **Implemented** (automated checks and rendered self-review; Windows CI see below). With this slice N5 is ready for owner review ([guide](../N5_REVIEW.md)).
 
@@ -136,7 +136,7 @@ Status: **Implemented** (automated checks and rendered self-review; Windows CI s
 - Tests: `atlas_bookmark_exchange` (exact round trip of titles, notes, tags, locations and levels; scopes; refusals incl. refused-whole, 300-deep, 64 MiB + 1, empty children allowed; Markdown and CSV text; `createBatch` under/attachTo/refusals; the fixtures); `atlas_bookmark_model` adds export of all three formats, reading back, merge of the same file → `nothingNew`, import at the end (+5, one undo, undo restores), merge of an edited file (only the new chapter, under its existing parent), a foreign file refused with nothing pending. `-Wconversion -Wsign-conversion` clean on the new code. Full Qt 6.4 set 25/25; qpdf suites with 12.4.1 pass.
 - Rendered self-review (Qt 6.4.2, Xvfb, `--show bookmarks-export` and `bookmarks-import:<file>`): export dialog EN light 100% and AR light 200% (mirrored, no clipping); import preview EN light and UR dark with a file from another book (count, first titles, warning, four modes, safety note). Observed: Urdu option labels wrap earlier than their drawn width (Nastaliq metrics in the Linux Qt 6.4 review build); to be checked on Windows in the owner review. The file dialogs are native and covered by tests.
 
-## Repair pass — 2026-11-04
+## Repair pass (2026-11-04)
 
 The historical N5 test runs above do not qualify the repaired head. The current
 [closure ledger](N1_N5_CLOSURE.md) owns readiness and unresolved checks. Added durable
@@ -144,13 +144,13 @@ restart recovery, cancellable worker exchange, conservative ambiguous matching,
 bookmark Add/Rename UI correction, accessibility announcements, and honest review
 version labelling. No N5 PASS has been recorded.
 
-## Review rehearsal — 2026-11-21
+## Review rehearsal (2026-11-21)
 
 Status: **Verified** (engineering); **Accepted** only with the owner's `N5 PASS`.
 
 - The nine checks of the [review guide](../N5_REVIEW.md) were run end to end on the Qt 6.10.3 build with real key presses (xdotool), and the saved PDFs read back with pypdf and qpdf: add, name with mixed Arabic and English including vowel marks, move, nest, rename, delete, undo, redo, save with Enter; encrypted A015 saved and still asks for both passwords; damaged A008 refused with the reason; signed A018 unchanged; a bookmark changed and one added in another program reconciled ("1 new, 1 updated", conflict menu Keep My Version / Use the PDF's Version); Command Center Auto Create undone in one step; Arabic and Urdu flows.
 - Seven defects found that way are fixed, each with a test or a CI check: keyboard lost after the rename field and after the title-bar search; Enter on default buttons; announcements dropped by Qt; damaged file mislabelled; stale title in Export/Import; the guide's password sample.
 - Windows CI on every Release run repeats the keyboard part through UI Automation in EN/AR/UR (`windows-uia-review.ps1`, `Check-Editing`: Ctrl+B, type, Enter, Delete, Ctrl+Z, Alt+Q, Esc, Ctrl+S, Enter, file hash changes).
-- Startup and fonts: see the closure ledger, "Release candidate — 2026-12-05".
+- Startup and fonts: see the closure ledger, "Release candidate, 2026-12-05".
 
 Owner clarification (2026-11-04): UI-LANG-01 and UI-SIZE-01 in the closure ledger block N5 completion. Common Arabic/Urdu wording, joined text/marks, and measured existing context-menu/dialog sizing must be checked in the Windows build; do not defer these defects to N9.

@@ -16,6 +16,8 @@
 //   percent-encoded UTF-8 (`%`, `;`, `=` and control bytes are escaped).
 // - Unknown keys are kept in `extensions` and written back in the same order,
 //   so a minor-version addition round-trips through an older build.
+// - A web or mail address is `scheme=uri;uri=https://…` with no page. A build that
+//   does not know the scheme keeps the text as it is.
 //
 // PDF coordinates are in normalized Atlas page space: fractions of the page as
 // displayed at view rotation 0 (after the page's own /Rotate and crop box),
@@ -34,6 +36,7 @@ inline constexpr int locationEnvelopeVersion = 1;
 
 enum class LocationScheme : std::uint8_t {
     pdf,
+    uri, // a web or mail address, opened only after the reader agrees
 };
 
 // PDF destination kinds (ISO 32000 12.3.2.2). FitB* behave like Fit* on the
@@ -63,6 +66,7 @@ struct PdfDestination final {
 struct LocationEnvelope final {
     LocationScheme scheme{LocationScheme::pdf};
     PdfDestination pdf;
+    std::string uri; // scheme uri only
     // Unknown keys from a newer minor version, in their original order.
     std::vector<std::pair<std::string, std::string>> extensions;
 };
@@ -82,6 +86,13 @@ struct LocationDecodeResult final {
 // Throws std::invalid_argument if the destination is invalid (see validate).
 [[nodiscard]] std::string encodeLocation(const LocationEnvelope& envelope);
 [[nodiscard]] LocationDecodeResult decodeLocation(std::string_view text);
+// The place in the book the text stands for; none for an address or a text this build cannot read.
+[[nodiscard]] std::optional<PdfDestination> placeOf(std::string_view text);
+[[nodiscard]] std::optional<std::string> uriOf(std::string_view text);
+// The same place, but for the rounding of another program: Foxit writes six decimals of a point.
+[[nodiscard]] bool samePlace(const PdfDestination& one, const PdfDestination& other);
+// Empty when the address is too long to keep.
+[[nodiscard]] std::string encodeUri(std::string uri);
 
 // Empty when valid; otherwise a short machine-readable reason
 // ("coordinateOutOfRange", "missingCoordinate", "zoomOutOfRange", …).

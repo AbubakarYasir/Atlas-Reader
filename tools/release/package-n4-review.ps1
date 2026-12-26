@@ -8,13 +8,14 @@ param(
     [string]$PackageName = 'atlas-reader-review-windows-x64',
     [string]$QpdfBin = '',
     [string]$QpdfCompliance = '',
-    [string]$Version = '2.0.0-beta.3.1',
-    [string]$Checkpoint = 'N4',
+    [string]$Version = '2.0.0-beta.4',
+    [string]$Checkpoint = 'N6',
     [string]$Purpose = 'Owner review build'
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Checkpoint -eq 'N5' -and (-not $QpdfBin -or -not $QpdfCompliance)) { throw 'N5 requires the qpdf runtime and notices.' }
+$writes = $Checkpoint -ne 'N4' # from N5 on Atlas saves into PDFs
+if ($writes -and (-not $QpdfBin -or -not $QpdfCompliance)) { throw "$Checkpoint requires the qpdf runtime and notices." }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $sourceExe = (Resolve-Path -LiteralPath $Executable).Path
 if ((Get-Item -LiteralPath $sourceExe).VersionInfo.ProductVersion -ne $Version) { throw 'Package version must match the built executable.' }
@@ -44,16 +45,25 @@ Copy-Item -LiteralPath $sqliteNotice -Destination (Join-Path $notices 'sqlite3-c
 Copy-Item -LiteralPath (Join-Path $repo 'assets/fonts/OFL.txt') -Destination (Join-Path $notices 'fonts-OFL.txt')
 Copy-Item -LiteralPath (Join-Path $repo 'assets/fonts/README.md') -Destination (Join-Path $notices 'fonts-README.md')
 Copy-Item -LiteralPath (Join-Path $repo 'assets/icons/LICENSE.txt') -Destination (Join-Path $notices 'fluentui-system-icons-LICENSE.txt')
-$reviewGuide = if ($Checkpoint -eq 'N5') { 'N5_REVIEW.md' } else { 'N4_REVIEW.md' }
+$reviewGuide = "${Checkpoint}_REVIEW.md"
+$ledger = @{ N4 = 'N4_READER_FOUNDATION_EVIDENCE.md'; N5 = 'N1_N5_CLOSURE.md'; N6 = 'N6_INK_ANNOTATIONS_EVIDENCE.md' }[$Checkpoint]
+if (-not $ledger) { throw "No evidence page is named for $Checkpoint." }
 foreach ($doc in @($reviewGuide, 'DEPENDENCIES.md')) {
     Copy-Item -LiteralPath (Join-Path $repo "docs/$doc") -Destination $docs
 }
-if ($Checkpoint -eq 'N5') {
-    New-Item -ItemType Directory -Force (Join-Path $docs 'baselines') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repo 'docs/baselines/N1_N5_CLOSURE.md') -Destination (Join-Path $docs 'baselines')
-}
-@"
-# Atlas Reader — $Checkpoint review
+New-Item -ItemType Directory -Force (Join-Path $docs 'baselines') | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo "docs/baselines/$ledger") -Destination (Join-Path $docs 'baselines')
+$start = if ($Purpose -like 'Accepted beta*') { @"
+# Atlas Reader $Version
+
+Unpack the whole folder and run **atlas_reader.exe**. It needs no setup.
+The guide for readers: https://github.com/AbubakarYasir/Atlas-Reader/blob/main/docs/GETTING_STARTED.md
+It is a beta, so keep a copy of PDFs that matter to you.
+
+What was tested, and what not: docs/baselines/$ledger and docs/$reviewGuide.
+The build identity is in BUILD-INFO.json; file hashes are in SHA256SUMS.txt.
+"@ } else { @"
+# Atlas Reader: $Checkpoint review
 
 Version: $Version. This is an inspection build, not a newly accepted release.
 
@@ -61,14 +71,15 @@ Run **atlas_reader.exe**. Use copies of your books for testing.
 Read the [plain-language review guide](docs/$reviewGuide) before testing saves.
 The build identity is in BUILD-INFO.json; file hashes are in SHA256SUMS.txt.
 The samples are synthetic, redistributable fixtures; their provenance is in samples/PROVENANCE.md.
-What remains for your review is listed in the guide and in docs/baselines/N1_N5_CLOSURE.md.
-"@ | Set-Content -LiteralPath (Join-Path $stage 'START-HERE.md') -Encoding utf8
-foreach ($fixture in @('A001_simple_text.pdf','A002_geometry_labels.pdf','A003_outlines_links.pdf','A006_unicode_semantics.pdf','A008_password_rc4_40.pdf','A015_encrypted_outline_rc4_40.pdf','A010_certification_structure.pdf','A012_xyz_destinations.pdf','A016_malformed_outline.pdf','A017_signed_approval.pdf','A018_self_signed.pdf')) {
+What remains for your review is listed in the guide and in docs/baselines/$ledger.
+"@ }
+$start | Set-Content -LiteralPath (Join-Path $stage 'START-HERE.md') -Encoding utf8
+foreach ($fixture in @('A001_simple_text.pdf','A002_geometry_labels.pdf','A003_outlines_links.pdf','A006_unicode_semantics.pdf','A008_password_rc4_40.pdf','A015_encrypted_outline_rc4_40.pdf','A010_certification_structure.pdf','A012_xyz_destinations.pdf','A016_malformed_outline.pdf','A017_signed_approval.pdf','A018_self_signed.pdf','A020_annotations.pdf')) {
     Copy-Item -LiteralPath (Join-Path $repo "tests/fixtures/pdf/generated/$fixture") -Destination $samples
 }
 Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/pdf/README.md') -Destination (Join-Path $samples 'PROVENANCE.md')
 Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/pdf/manifest.json') -Destination $samples
-if ($Checkpoint -eq 'N5') {
+if ($writes) {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/bookmarks/valid-1.0.atlas-bookmarks.json') -Destination $samples
 }
 
@@ -148,7 +159,7 @@ $buildInfo = [ordered]@{
     version = $Version; implementationSha = $ImplementationSha; checkoutSha = $CheckoutSha
     configuration = 'Release'; qt = '6.10.3'; sqlite = '3.53.4#1'
     sourceExeSha256 = (Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash.ToLowerInvariant()
-    builtUtc = [DateTime]::UtcNow.ToString('o'); pageRendering = $true; pdfWrites = ($Checkpoint -eq 'N5')
+    builtUtc = [DateTime]::UtcNow.ToString('o'); pageRendering = $true; pdfWrites = $writes
 }
 $buildInfo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
 

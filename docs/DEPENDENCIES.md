@@ -1,4 +1,4 @@
-# Atlas Reader — Dependencies, Tools and Licensing
+# Atlas Reader: Dependencies, Tools and Licensing
 
 Atlas reuses mature open-source work when it clearly improves reliability or speed, but third-party code never controls the product architecture or data. This is engineering guidance, not legal advice; a release-specific license review happens before every public binary.
 
@@ -6,12 +6,12 @@ Atlas reuses mature open-source work when it clearly improves reliability or spe
 
 | Component | Version / pin | Role | License | Boundary |
 |---|---|---|---|---|
-| Qt (Core, Gui, Network, Qml, Quick, QuickControls2, Pdf) | 6.10.3, dynamic | UI, platform, PDF reading; Network only for the user-requested update check and the one-window hand-over ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)) | LGPLv3 (per module; verify each) | Presentation/infrastructure; Qt PDF only inside adapters |
+| Qt (Core, Concurrent, Gui, Network, Qml, Quick, QuickControls2, Pdf, Svg) | 6.10.3, dynamic | UI, platform, PDF reading; Network only for updates, for asking Windows whether the connection is metered, and for the one-window hand-over ([ADR-0011](decisions/ADR-0011-installer-updates-default-app.md)) | LGPLv3 (per module; verify each) | Presentation/infrastructure; Qt PDF only inside adapters |
 | Microsoft Visual C++ runtime | from the build's Visual Studio (`VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT`) | C++ runtime beside `atlas_reader.exe` (app-local), so Atlas starts on a PC without the redistributable | Microsoft Visual Studio redistributable terms | Copied by `package-n4-review.ps1`; never modified |
 | qpdf CLI | 12.4.1, official MSVC64 package (SHA-256 pinned) | PDF structure/security/writes; bundled in `qpdf/` beside the app from N5.1 (capability check) | Apache-2.0 | PDF infrastructure adapter |
 | SQLite + FTS5 | 3.53.4#1, vcpkg baseline `9e2895bf6afb246396d85232ba70fcfa1fa67ba1`, `x64-windows-static-md` | Index, search, local state | Public domain | Repository layer only |
-| Atlas Naskh, Atlas Nastaliq (built from Noto Naskh Arabic, Noto Nastaliq Urdu, Noto Sans) | pinned sources and build script, see `assets/fonts/README.md` | Arabic and Urdu interface and content | OFL-1.1 | Derived fonts; loaded at startup from bundled resources |
-| Fluent UI System Icons | commit `9eb184e9`, 40 SVGs, see `assets/icons/README.md` | Interface icons | MIT | Tinted at runtime; one family only |
+| Atlas Sans Arabic (built from Noto Sans Arabic and Noto Sans; replaced Atlas Naskh and Atlas Nastaliq on 2026-12-10, ADR-0013) | pinned sources and build script, see `assets/fonts/README.md` | Arabic and Urdu interface and content | OFL-1.1 | Derived fonts; loaded at startup from bundled resources |
+| Fluent UI System Icons | commit `9eb184e9`, 143 SVGs and three drawn for Atlas, see `assets/icons/README.md` | Interface icons | MIT | Tinted at runtime; one family only |
 
 The production distribution route, notices and SBOM are recorded in [N2_PRODUCTION_DISTRIBUTION](baselines/N2_PRODUCTION_DISTRIBUTION.md) and [ADR-0004](decisions/ADR-0004-pdf-engine-responsibilities.md). **PDFium** (`156.0.8066.0`, community `bblanchon/pdfium-binaries` build, see [provenance](baselines/N2_PDFIUM_PROVENANCE.md)) is qualification and comparison evidence only. A standalone `pdfium.dll` must never ship; the review packager enforces this.
 
@@ -50,7 +50,7 @@ Then: pin the exact version and source, add it through vcpkg manifest mode (Qt s
 - **SQLite:** public domain; still record provenance for the SBOM and security maintenance. No proprietary extensions.
 - **PDFium (if ever reconsidered):** a pinned official build route, an audit of Chromium third-party notices, codecs and fonts, and a new ADR. The distributor repository's MIT license is not PDFium's notice set.
 - **Fonts, icons, samples, screenshots:** commit or ship only with known redistribution rights. Private PDFs never enter Git. Competitor screenshots are reference material only.
-- **Brand mark:** the owner-selected mark in `assets/branding` (2026-09-27); see its README for checksums and the no-modification rule.
+- **Brand mark:** the owner-selected "Doorway" mark in `assets/branding` (2026-12-22, replacing the mark of 2026-09-27); see its README for checksums and the no-modification rule.
 
 **Every RC/stable ships:** the Atlas MIT license, third-party licenses and notices, exact dependency versions, required source links or offers, Qt LGPL compliance material, an SBOM (SPDX or CycloneDX), checksums and build provenance. License inventory never waits until installer week.
 

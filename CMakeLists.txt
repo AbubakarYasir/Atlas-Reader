@@ -308,9 +308,14 @@ add_library(atlas_reader_ui STATIC
     src/app/document/QpdfAnnotationWriter.cpp
     src/app/document/QpdfAnnotationWriter.h
     src/app/document/QpdfJson.cpp
+    src/app/document/FontLetters.cpp
+    src/app/document/LetterMap.cpp
     src/app/document/ReadingCopy.cpp
+    src/app/document/VowelPlaces.cpp
     src/app/document/PdfFileId.cpp
     src/app/document/QpdfJson.h
+    src/app/document/FontLetters.h
+    src/app/document/LetterMap.h
     src/app/document/ReadingCopy.h
     src/app/document/QpdfOutlineWriter.cpp
     src/app/document/DocumentCapabilityCheck.h

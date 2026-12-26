@@ -31,6 +31,8 @@ class QPdfSelection;
 
 namespace atlas::app {
 
+struct BookFonts;
+
 class PdfPlaces;
 struct LoadedPdf;
 
@@ -40,7 +42,7 @@ struct LoadedPdf;
 // and by safe save to re-read a written file. `path` is where the bytes came from.
 [[nodiscard]] QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password = {},
                                        std::unique_ptr<PdfPlaces>* places = nullptr, const QString& path = {},
-                                       QStringList* letterMaps = nullptr);
+                                       BookFonts* fonts = nullptr);
 
 // Letters of one page: a search result, or its part on that page.
 struct HitSpot final {

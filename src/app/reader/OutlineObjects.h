@@ -5,11 +5,11 @@
 // and named places are made of, as the text arrives. qpdf writes each object from a
 // line of its own.
 
+#include "app/document/ReadingCopy.h"
+
 #include <QByteArray>
 #include <QJsonObject>
 #include <QList>
-#include <QSet>
-#include <QStringList>
 
 #include <utility>
 
@@ -22,8 +22,7 @@ public:
     // The document without its objects, and the objects kept.
     [[nodiscard]] QJsonObject rest() const;
     [[nodiscard]] QJsonObject objects() const;
-    // The maps of the fonts, see ReadingCopy.h.
-    [[nodiscard]] QStringList letterMaps() const { return QStringList{maps_.begin(), maps_.end()}; }
+    [[nodiscard]] BookFonts fonts() const { return finder_.fonts(); }
 
 private:
     void line(QByteArrayView text);
@@ -33,7 +32,7 @@ private:
     // has one for every page that only its structure needs.
     QList<std::pair<QByteArray, QByteArray>> long_; // reference and object
     qsizetype longSize_{};
-    QSet<QString> maps_;
+    FontFinder finder_;
 };
 
 } // namespace atlas::app

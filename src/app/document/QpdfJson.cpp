@@ -40,6 +40,9 @@ bool startQpdf(QProcess& process, const QString& qpdf, QStringList arguments, co
     const bool throughInput = std::any_of(paths.begin(), paths.end(), isLong) || std::any_of(arguments.begin(), arguments.end(), isLong);
     if (!password.isEmpty()) arguments << (throughInput ? QStringLiteral("--password=") + password : QStringLiteral("--password-file=-"));
     arguments << QStringLiteral("--") << paths;
+    // There each line is an argument, and some hold text from the PDF.
+    const auto breaks = [](const QString& text) { return text.contains(u'\n') || text.contains(u'\r'); };
+    if (std::any_of(arguments.begin(), arguments.end(), breaks)) return false;
     process.start(qpdf, throughInput ? QStringList{QStringLiteral("@-")} : arguments, QIODevice::ReadWrite);
     if (!process.waitForStarted(5000)) return false;
     if (throughInput) process.write(arguments.join(u'\n').toUtf8() + '\n');
@@ -80,7 +83,7 @@ Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringLis
 }
 
 bool isRef(const QJsonValue& value) {
-    static const QRegularExpression pattern{QStringLiteral("^\\d+ \\d+ R$")};
+    static const QRegularExpression pattern{QStringLiteral("\\A\\d{1,10} \\d{1,10} R\\z")};
     return value.isString() && pattern.match(value.toString()).hasMatch();
 }
 

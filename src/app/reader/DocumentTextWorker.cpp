@@ -132,7 +132,7 @@ QRectF withRoom(QRectF line, std::u16string_view text) {
 // damaged part than those looked at here, a circle too, so its bookmarks are read from this.
 bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const QString& password, QList<int>& rotations, QHash<QString, QVariantMap>& actions,
                           QHash<QString, bookmarks::TitleLook>& looks, QSet<QString>& unfolded,
-                          std::unique_ptr<PdfPlaces>& places, QByteArray& repaired, QStringList* letterMaps) {
+                          std::unique_ptr<PdfPlaces>& places, QByteArray& repaired, BookFonts* fonts) {
     const QString executable = QpdfInspector::locate();
     if (executable.isEmpty() || bytes.isEmpty()) return false;
     std::optional<QTemporaryDir> directory;
@@ -164,7 +164,7 @@ bool safeOutlineStructure(const QByteArray& bytes, const QString& source, const 
     if (process.exitStatus() != QProcess::NormalExit || (process.exitCode() != 0 && process.exitCode() != 3)) return false;
     const auto result = output.rest();
     const auto objects = output.objects();
-    if (letterMaps) *letterMaps = output.letterMaps();
+    if (fonts) *fonts = output.fonts();
     if (result.isEmpty() || objects.isEmpty()) return false;
     const auto resolve = [&objects](const QJsonValue& ref) {
         return ref.isObject() ? ref.toObject() : objects.value("obj:" + ref.toString()).toObject().value("value").toObject();
@@ -426,14 +426,14 @@ void DocumentTextWorker::scanSlice() {
 }
 
 QVariantList readOutline(const QPdfDocument& document, const QByteArray& sourceBytes, const QString& password, std::unique_ptr<PdfPlaces>* placesOut,
-                         const QString& path, QStringList* letterMaps) {
+                         const QString& path, BookFonts* fonts) {
     QList<int> rotations;
     QHash<QString, QVariantMap> actions;
     QHash<QString, bookmarks::TitleLook> looks;
     QSet<QString> unfolded; // bookmarks the file shows with what is under them
     std::unique_ptr<PdfPlaces> places;
     QByteArray repaired;
-    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places, repaired, letterMaps);
+    const bool safe = safeOutlineStructure(sourceBytes, path, password, rotations, actions, looks, unfolded, places, repaired, fonts);
     if (placesOut) *placesOut = std::move(places);
     if (!safe || rotations.size() != document.pageCount())
         return {QVariantMap{{QStringLiteral("outlineUnsupported"), true}}};
@@ -481,8 +481,8 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     }
 
     document_ = &source_->document;
-    QStringList maps;
-    const QVariantList outline = readOutline(*document_, bytes, password, &places_, path, &maps);
+    BookFonts fonts;
+    const QVariantList outline = readOutline(*document_, bytes, password, &places_, path, &fonts);
     const int count = document_->pageCount();
     QStringList labels;
     labels.reserve(count);
@@ -501,7 +501,7 @@ void DocumentTextWorker::open(const QByteArray& bytes, const QString& password, 
     // The bookmarks did not have to wait for this; selecting and searching do.
     constexpr qsizetype mostToCopy = 256 * 1024 * 1024;
     if (bytes.size() <= mostToCopy && QFileInfo{path}.size() == bytes.size()) {
-        if (auto copy = readingCopy(*document_, path, password, maps)) {
+        if (auto copy = readingCopy(*document_, bytes, path, password, fonts)) {
             document_ = &copy->document;
             source_ = std::move(copy);
         }

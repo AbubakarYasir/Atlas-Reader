@@ -99,7 +99,7 @@ QString BooksSearchWorker::searchBook(quint64 id, const Book& book, const QStrin
         const QString text = words->getAllText(page).text();
         if (copied || !hasRightToLeft(text)) return text;
         copied = true;
-        copy = readingCopy(document, book.path, book.password, letterMaps(QpdfInspector::locate(), book.path, book.password));
+        copy = readingCopy(document, bytes.data(), book.path, book.password, bookFonts(QpdfInspector::locate(), book.path, book.password));
         if (!copy) return text;
         words = &copy->document;
         return words->getAllText(page).text();

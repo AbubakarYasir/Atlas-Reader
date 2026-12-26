@@ -1,9 +1,9 @@
 #include "app/reader/OutlineObjects.h"
 
 #include "app/document/QpdfJson.h"
-#include "app/document/ReadingCopy.h"
 
 #include <QJsonDocument>
+#include <QSet>
 
 #include <algorithm>
 
@@ -45,13 +45,13 @@ QJsonObject OutlineObjects::objects() const {
 }
 
 void OutlineObjects::line(QByteArrayView text) {
+    finder_.line(text);
     if (entry_.isEmpty()) {
         if (text.startsWith("      \"obj:") || text.startsWith("      \"trailer\"")) entry_ = text.toByteArray();
         else rest_ += text;
         return;
     }
     entry_ += text;
-    if (const QByteArray map = letterMapOn(text); !map.isEmpty()) maps_.insert(QString::fromLatin1(map));
     if (!text.startsWith("      }")) return;
     static constexpr const char* wanted[] = {"/Parent\"", "/Kids\"", "/First\"", "/Next\"", "/Title\"", "/Pages\"",
                                              "/S\": \"/", "/F\"", "/UF\"", "\"trailer\"", "\"/Link\"", "/Names\"",

@@ -135,6 +135,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - "There are no changes to save" goes by itself, and a reason why a save was refused goes once a save works.
 - Scroll bars in Windows contrast themes show their thumb; the whole bar was solid white.
 - Pages are as sharp as the screen allows, at every zoom. Until now Atlas drew them a little too large and pressed them together, which made the letters soft.
+- Arabic and Urdu books made with Word give the right words. Many of them name a wrong letter for the stroke that stretches a word, or none for the vowel signs, so words you could see were not found and were copied with other letters. Atlas now asks the font inside the book. Words with vowel signs were also torn apart, because Word draws the signs by themselves; they are whole now, for searching, selecting and copying, in books with a password as well.
 - Your own page colors, changed while a page is still being drawn, are on that page too. It could keep the old ones.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.

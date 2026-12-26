@@ -90,7 +90,7 @@ ReaderViewport
 | Work | Atlas class | Engine |
 |---|---|---|
 | Open, page sizes, page pictures | `PdfRenderWorker`, `PageThumbnailProvider` | Qt PDF |
-| Text, search, selection, links, headings, outline | `DocumentTextWorker`, `PdfPlaces` | Qt PDF, with qpdf for the outline's objects; Arabic and Urdu signs that stand for several letters are read from a copy in memory with corrected letter maps, and so are lines whose spaces the engine passes over (`ReadingCopy`) |
+| Text, search, selection, links, headings, outline | `DocumentTextWorker`, `PdfPlaces` | Qt PDF, with qpdf for the outline's objects; Arabic and Urdu signs that stand for several letters are read from a copy in memory with corrected letter maps, and so are lines whose spaces the engine passes over (`ReadingCopy`). Where a map names a wrong letter or none, the letter comes from the tables of the font in the PDF (`FontLetters`); the reading with the most common words is taken. Vowel signs that Word draws by themselves, off the line, are put beside their letter (`VowelPlaces`) |
 | Title, author and state for the library | `QtPdfDocumentInspector` | Qt PDF |
 | Permissions, signatures, encryption | `DocumentCapabilityCheck` | qpdf |
 | Comments | `QpdfAnnotationReader`, `QpdfAnnotationWriter` | qpdf |

@@ -1,12 +1,12 @@
-# N2 PDF Fixture Corpus
+# Test PDFs
 
-This directory defines the tracked fixture contract for the N2 PDF engine qualification spike.
+Small PDFs made for tests, with what each one is for.
 
 Do not add arbitrary personal PDFs here. Every committed fixture must have deliberate provenance, redistribution permission, a checksum, and an expected-behavior entry.
 
 ## Goals
 
-The corpus exists to make Qt PDF, PDFium and qpdf experiments comparable and repeatable across developers/CI.
+They began as the files that compared PDF engines, and every test of Atlas uses them now.
 
 A small discriminating corpus is preferred over a large undocumented dump.
 

@@ -255,6 +255,7 @@ Item {
             visible: !selectionBar.showColors && overlay.info.count === 1
             iconName: CommentTools.isTyped(overlay.info.kind) ? "edit" : "comment"
             text: CommentTools.isTyped(overlay.info.kind) ? I18n.t("comment.editText") : I18n.t("comment.openNote")
+            shortcutHint: "Shift+O"
             onClicked: overlay.openNote(overlay.annotations.selection[0])
         }
         BarButton {
@@ -262,6 +263,7 @@ Item {
             visible: !selectionBar.showColors && overlay.info.editable === true
             iconName: "color"
             text: I18n.t("comment.color")
+            shortcutHint: "Shift+L"
             onClicked: {
                 const byKey = activeFocus
                 selectionBar.showColors = true
@@ -306,6 +308,7 @@ Item {
         }
         ColorSwatches {
             id: colorSwatches
+            withKeys: true
             name: I18n.t("comment.color")
             function leave() {
                 const byKey = overlay.Window.activeFocusItem !== overlay.view

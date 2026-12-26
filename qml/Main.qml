@@ -341,13 +341,17 @@ ApplicationWindow {
             onActivated: root.currentHub.useTool(modelData.tool)
         }
     }
-    Instantiator {   // the looks kept in the Format panel
-        model: 9
+    WindowKey { sequences: root.keys("Shift+U"); when: root.currentHub !== null; onActivated: root.currentHub.useTool(CommentTools.nextOf(CommentTools.markTurn, root.activeViewport.tool, CommentTools.lastMark)) }
+    WindowKey { sequences: root.keys("Shift+D"); when: root.currentHub !== null; onActivated: root.currentHub.useTool(CommentTools.nextOf(CommentTools.drawingTurn, root.activeViewport.tool, CommentTools.lastDrawing)) }
+    WindowKey { sequences: root.keys("Shift+L"); when: root.currentHub !== null; onActivated: root.currentHub.nextColor() }
+    WindowKey { sequences: root.keys("Shift+O"); when: root.currentHub !== null; onActivated: root.currentHub.editNote() }
+    Instantiator {   // the ten colours of the Format panel
+        model: CommentTools.colors.length
         delegate: WindowKey {
             required property int index
-            sequence: "Shift+" + (index + 1)
+            sequence: "Shift+" + (index + 1) % 10
             when: root.currentHub !== null
-            onActivated: root.currentHub.useSavedStyle(index)
+            onActivated: root.currentHub.useColor(index)
         }
     }
     // The letters of other PDF programs, for readers who turn them on. Typing keeps its letters.
@@ -362,6 +366,8 @@ ApplicationWindow {
             onActivated: root.currentHub.useTool(modelData.tool)
         }
     }
+    WindowKey { sequences: root.keys("U"); when: root.currentHub !== null && preferences.singleKeys; onActivated: root.currentHub.useTool(CommentTools.lastMark) }
+    WindowKey { sequences: root.keys("D"); when: root.currentHub !== null && preferences.singleKeys; onActivated: root.currentHub.useTool(CommentTools.lastDrawing) }
     WindowKey { sequence: "Ctrl+8"; when: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = true }
     WindowKey { sequence: "Ctrl+Shift+8"; when: root.currentHub !== null; onActivated: root.currentHub.annotations.showAll = false }
     WindowKey { sequence: "F8"; when: root.currentHub !== null; onActivated: reader.currentTab.stepComment(1) }
@@ -535,13 +541,13 @@ ApplicationWindow {
             else ribbon.menuQa(name)
         }
         else if (what.indexOf("help:") === 0) ribbon.helpQa(...what.slice(5).split(",").map(Number))
+        else if (what === "language-menu") titleBar.languageQa()
         else if (what === "autobookmarks" && reader.currentTab) { preferences.navPanel = "bookmarks"; reader.currentTab.openAutoBookmarks() }
         else if (what === "wordcount" && root.activeViewport) readerDialogs.openWordCount(root.activeViewport)
         else if (what === "zoomto" && root.activeViewport) readerDialogs.openZoomTo(root.activeViewport)
         else if (what === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
         else if (what === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
         else if (what === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
-        else if (what === "language-menu") titleBar.languageQa()
         else if (what === "close-all") readerDialogs.askCloseAll(false)
         else if (what.indexOf("library-search:") === 0) { root.searchLibrary(); libraryPanel.item.focusField(what.slice(15)); libraryPanel.item.run() }
         else if (what === "gone" && reader.currentTab) reader.currentTab.goneQa = true

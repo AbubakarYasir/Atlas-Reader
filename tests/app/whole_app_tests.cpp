@@ -501,6 +501,44 @@ void toolKeys(AppDriver& app, const Desk&) {
     toolIs(View::ReplaceTextTool, "Ctrl+Shift+R");
     app.key(Qt::Key_I, Qt::ShiftModifier);
     toolIs(View::InsertTextTool, "Shift+I");
+    // Through the marks and the drawing tools, and round again.
+    for (const int next : {View::HighlightTool, View::UnderlineTool, View::StrikeoutTool, View::SquigglyTool, View::HighlightTool}) {
+        app.key(Qt::Key_U, Qt::ShiftModifier);
+        toolIs(next, "Shift+U");
+    }
+    for (const int next : {View::PencilTool, View::EraserTool, View::CloudTool, View::ArrowTool, View::LineTool, View::RectangleTool, View::EllipseTool, View::PolylineTool,
+                           View::PolygonTool, View::ArcTool, View::PencilTool, View::EraserTool, View::CloudTool}) {
+        app.key(Qt::Key_D, Qt::ShiftModifier);
+        toolIs(next, "Shift+D");
+    }
+    app.key(Qt::Key_U, Qt::ShiftModifier);
+    toolIs(View::HighlightTool, "Shift+U takes the last mark first");
+    app.key(Qt::Key_D, Qt::ShiftModifier);
+    toolIs(View::CloudTool, "Shift+D takes the last drawing tool first");
+    // Colours: for the tool, then for the drawing that is chosen. Its note opens by key too.
+    app.key(Qt::Key_P, Qt::ShiftModifier);
+    toolIs(View::PencilTool, "Shift+P");
+    app.key(Qt::Key_4, Qt::ShiftModifier);
+    app.drag({app.at(0.2, 0.15), app.at(0.6, 0.15)});
+    AppDriver::until([&] { return app.comments()->count() == 1; }, "a drawing");
+    app.key(Qt::Key_Escape);
+    app.key(Qt::Key_F8);
+    AppDriver::until([&] { return app.comments()->selection().size() == 1; }, "F8 chooses the drawing");
+    const auto color = [&] { return app.comments()->info(app.comments()->selection().value(0)).value(QStringLiteral("color")).value<QColor>(); };
+    require(color() == QColor{QStringLiteral("#33cc00")}, "Shift+4 is green, not " + color().name().toStdString());
+    app.key(Qt::Key_L, Qt::ShiftModifier);
+    AppDriver::until([&] { return color() == QColor{QStringLiteral("#00b8a9")}; }, "Shift+L takes the next colour");
+    app.key(Qt::Key_0, Qt::ShiftModifier);
+    AppDriver::until([&] { return color() == QColor{Qt::black}; }, "Shift+0 is the tenth");
+    app.key(Qt::Key_L, Qt::ShiftModifier);
+    AppDriver::until([&] { return color() == QColor{Qt::red}; }, "and after it comes the first");
+    app.key(Qt::Key_O, Qt::ShiftModifier);
+    app.type(QStringLiteral("Look Up 1"));
+    app.key(Qt::Key_Escape);
+    AppDriver::until([&] { return app.comments()->info(app.comments()->selection().value(0)).value(QStringLiteral("contents")).toString() == QStringLiteral("Look Up 1"); }, "Shift+O writes in its note");
+    app.page()->forceActiveFocus();
+    app.key(Qt::Key_Delete);
+    AppDriver::until([&] { return app.comments()->count() == 0; }, "Delete the drawing");
     app.key(Qt::Key_6, Qt::AltModifier);
     toolIs(View::SelectTool, "Alt+6");
     app.key(Qt::Key_3, Qt::AltModifier);
@@ -871,7 +909,7 @@ void looks(AppDriver& app, const Desk&) {
     AppDriver::until([&] { return shape()->dash != before.dash; }, "a dashed line");
     const auto dashed = *shape();
     for (const Found& one : AppDriver::all(app.main)) { // of the line, not of the inside
-        if (one.name != QStringLiteral("Blue") || one.about != QStringLiteral("Color")) continue;
+        if (one.name != QStringLiteral("Blue") || !one.about.startsWith(QStringLiteral("Color"))) continue;
         app.clickAt(app.main, app.main->mapFromGlobal(one.place.center()));
         break;
     }
@@ -1133,6 +1171,13 @@ void twoBooks(AppDriver& app, const Desk& desk) {
     app.key(Qt::Key_F11);
     AppDriver::wait(400);
     require(!app.says(hint), "Out of full screen its hint is gone.");
+    // The language button in the title bar, there and back.
+    app.click(QStringLiteral("Interface Language"), QAccessible::Button);
+    app.click(QStringLiteral("اردو"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button); }, "Atlas in Urdu");
+    app.click(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button);
+    app.click(QStringLiteral("English"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("Interface Language"), QAccessible::Button); }, "Atlas in English again");
     // Preferences comes back on the page it was on, also when another language has sorted the pages anew.
     app.key(Qt::Key_K, Qt::ControlModifier);
     app.click(QStringLiteral("Languages"));
@@ -1141,6 +1186,7 @@ void twoBooks(AppDriver& app, const Desk& desk) {
     AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed");
     app.key(Qt::Key_K, Qt::ControlModifier);
     AppDriver::until([&] { return app.shows(QStringLiteral("English"), QAccessible::RadioButton); }, "the page with the languages");
+    // Enter in the list of pages is OK too.
     app.click(QStringLiteral("English"), QAccessible::RadioButton);
     app.key(Qt::Key_Backtab, Qt::ShiftModifier);
     app.key(Qt::Key_Return);
@@ -1176,13 +1222,6 @@ void oddBooks(AppDriver& app, const Desk& desk) {
         const QString copy = place + QLatin1Char('/') + source.fileName();
         require(QFile::copy(source.filePath(), copy), "A copy of " + name);
         const QByteArray before = bytes(copy);
-    // The language button in the title bar, there and back.
-    app.click(QStringLiteral("Interface Language"), QAccessible::Button);
-    app.click(QStringLiteral("اردو"));
-    AppDriver::until([&] { return app.shows(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button); }, "Atlas in Urdu");
-    app.click(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button);
-    app.click(QStringLiteral("English"));
-    AppDriver::until([&] { return app.shows(QStringLiteral("Interface Language"), QAccessible::Button); }, "Atlas in English again");
         auto* last = app.page();
         app.drop({copy}, {app.main->width() / 2, app.main->height() / 2});
         AppDriver::until([&] { return app.shows(source.completeBaseName(), QAccessible::PageTab); }, "the tab of " + name);

@@ -14,6 +14,7 @@ Row {
     property bool allowNone: false      // also offers no colour at all: "transparent"
     property string noneText: I18n.t("comment.noFill")
     property bool fromPage: true        // not in a dialog, which covers no page
+    property bool withKeys: false       // Shift+1 to Shift+0 pick its colours
     property bool mixed: false          // several things of different colours: none is the current one
     readonly property bool custom: !mixed && current.a > 0 && !choices.some(c => Qt.colorEqual(c.value, current))
     readonly property var choices: CommentTools.colors.concat(preferences.ownColors.map(own => ({ value: own })))
@@ -36,6 +37,8 @@ Row {
             delegate: AbstractButton {
                 id: swatch
                 required property var modelData
+                required property int index
+                readonly property string keys: swatches.withKeys && index < CommentTools.colors.length ? "Shift+" + (index + 1) % 10 : ""
                 implicitWidth: swatches.side
                 implicitHeight: swatches.side
                 hoverEnabled: true
@@ -46,11 +49,11 @@ Row {
                 readonly property bool on: !swatches.mixed && Qt.colorEqual(modelData.value, swatches.current)
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text
-                Accessible.description: swatches.name
+                Accessible.description: keys.length > 0 ? swatches.name + ", " + keys : swatches.name
                 Accessible.checked: on
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: text
+                ToolTip.text: keys.length > 0 ? I18n.t("comment.colorAndKeys", text, I18n.ltr(keys)) : text
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()
                 onClicked: swatches.picked(modelData.value)

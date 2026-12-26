@@ -26,7 +26,11 @@ DialogWindow {
         { id: "previousResult", key: "shortcuts.previousResult", keys: "Shift+F3" },
         { id: "deselect", key: "action.deselectAll", keys: "Ctrl+Shift+A" },
         { id: "pasteInPlace", key: "comment.pasteInPlace", keys: "Ctrl+Shift+V" },
-        { id: "savedStyle", key: "shortcuts.savedStyle", keys: "Shift+1 – 9" },
+        { id: "nextMark", key: "shortcuts.nextMark", keys: "Shift+U" },
+        { id: "nextDrawing", key: "shortcuts.nextDrawing", keys: "Shift+D" },
+        { id: "nextColor", key: "shortcuts.nextColor", keys: "Shift+L" },
+        { id: "pickColor", key: "shortcuts.pickColor", keys: "Shift+1 – 0" },
+        { id: "editNote", key: "comment.openNote", keys: "Shift+O" },
         { id: "shortcutList", key: "shortcuts.title", keys: "F1" },
         { id: "rightPanel", key: "shortcuts.rightPanel", keys: "Shift+F4" },
         { id: "nextPart", key: "shortcuts.nextPart", keys: "F6" },
@@ -34,6 +38,10 @@ DialogWindow {
         { id: "commandSearch", key: "commandCenter.open", keys: "Alt+Q" },
         { id: "menu", key: "shortcuts.menu", keys: "Shift+F10" },
         { id: "leave", key: "shortcuts.leave", keys: "Esc" }
+    ]
+    readonly property var letters: [
+        { id: "lastMark", key: "shortcuts.lastMark", keys: "U" },
+        { id: "lastDrawing", key: "shortcuts.lastDrawing", keys: "D" }
     ]
     readonly property var groups: [
         { key: "ribbon.file", ids: ["open", "addFolder", "rescan", "save", "saveAs", "closeTab", "reopenTab", "closeAll", "nextTab", "previousTab", "tabRight", "tabLeft", "preferences", "exit"] },
@@ -44,11 +52,11 @@ DialogWindow {
         { key: "ribbon.comment", ids: [] }, // the comment tools, and what is said below
         { key: "ribbon.accessibility", ids: ["shortcutList", "commandSearch", "goToRibbon", "goToThePage", "goToPanel", "nextPart", "previousPart", "menu", "leave"] }
     ]
-    readonly property var commentIds: ["nextComment", "previousComment", "showComments", "hideComments", "exportComments", "exportHighlights", "savedStyle"]
+    readonly property var commentIds: ["nextComment", "previousComment", "showComments", "hideComments", "exportComments", "exportHighlights", "nextMark", "lastMark", "nextDrawing", "lastDrawing", "nextColor", "pickColor", "editNote"]
 
     readonly property var rows: {
         const words = I18n.fold(field.text.trim())
-        const all = commands.filter(c => c.keys && c.keys.length > 0).concat(others)
+        const all = commands.filter(c => c.keys && c.keys.length > 0).concat(others, preferences.singleKeys ? letters : [])
         const left = {}
         for (const c of all) left[c.id] = c
         const out = []

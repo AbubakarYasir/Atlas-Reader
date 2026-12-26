@@ -315,7 +315,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Properties shows who wrote a comment, its subject and dates, and changes them for one comment or several.
 - Summarize Comments makes a PDF to read or print: the chapters of the book, the page, the marked words and your notes, in reading order. Comments can also be exported as a CSV table for a spreadsheet.
 - Give a color a name of your own, such as "proof" or "to check" (Preferences → Commenting, or F2 on a color in the Comments panel). The panel, the filter and exported files use it.
-- Keep the looks you use most: up to nine for each tool under My Styles in the Format panel, with Shift+1 to Shift+9.
+- Keep the looks you use most: up to nine for each tool under My Styles in the Format panel.
 - Turn drawings, shapes and typed words with the round handle above them. Shift turns in steps of 15 degrees, and the right-click menu turns by 90. Other programs show them turned too.
 - Hold the pencil still at the end of a rough line, rectangle, oval or polygon and it becomes a tidy one. Writing is left alone. You can turn this off in Preferences → Commenting.
 - A pop-up note shows the replies and has a box to answer in. Drag a lower corner to make it larger, and choose the size of its text in Preferences → Commenting.
@@ -324,7 +324,8 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Give a comment a status (Accepted, Rejected, Cancelled, Completed, Deferred, Future) or a checkmark, one or several at once. Atlas shows the ones Foxit and Acrobat set, and they see yours. Sort and filter by both. Importing a colleague's file brings their status to comments you already have.
 - Ctrl+V puts copied words on the page as text. Copied comments give their words to other programs.
 - By a setting, the note of a new highlight, underline or strikeout has the marked words in it.
-- More shortcuts: Callout Shift+C, Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A. Single letters can be turned on in Preferences → General.
+- The keys for comments are Foxit's: Shift+1 to Shift+0 pick a color, Shift+L takes the next one, Shift+O opens the note, Shift+U goes through the highlight tools and Shift+D through the drawing tools. Atlas adds Callout Shift+C, Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Arrow Shift+W and Select Comments Shift+A. Single letters, also Foxit's, can be turned on in Preferences → General.
+- A language button in the title bar, beside the search, changes the whole program between English, Arabic and Urdu.
 - Your Windows user name is written on your comments until you give another one in Preferences → Identity.
 
 **New icon**

@@ -200,10 +200,10 @@ Insert (file, folder, open files, scanner, clipboard, blank, web page) · Delete
 
 | Group | Foxit commands | Atlas |
 |---|---|---|
-| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly (Shift+U), Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Done (N6), all six |
+| Text markup | Highlight (Shift+H), Underline (Ctrl+U), Squiggly, Strikeout (Shift+S), Replace Text (Ctrl+Shift+R), Insert Text (Shift+I) | Done (N6), all six |
 | Pin | Note (Ctrl+Shift+N), File | Note Implemented (N6) · File Track D |
 | Typewriter | Typewriter (Shift+T), Textbox (Shift+E), Callout (Shift+C) | Done (N6), with font, bold, italic, underline, strikeout, alignment, border and fill |
-| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Oval Shift+O, Line Shift+L, Arrow Shift+W, Select Comments Shift+A |
+| Drawing | Line, Arrow, Rectangle, Oval, Polygon, Polyline, Cloud, Arc (kept in the PDF as a drawn line), Pencil (Shift+P), Eraser | Done (N6). Atlas adds keys where Foxit has none: Highlighter Shift+M, Eraser Shift+X, Rectangle Shift+R, Arrow Shift+W, Select Comments Shift+A |
 | Area | Area Highlight, Search & Highlight | Area Highlight and Search & Highlight Implemented (N6) |
 | Measure | Distance, Perimeter, Area, calibration; Accounting Calculator | Track D |
 | Stamp | Stamps, Custom Stamp, Dynamic Stamp, Sequential Stamp, Manage/Favourite Stamps | Track D |
@@ -418,7 +418,9 @@ Atlas adopts Foxit's default shortcuts for every command it has. Changes to Atla
 | F6 / Shift+F6 | none | Next / previous part of the window (done) |
 | Alt+Shift+arrows | Alt+arrows | Move and nest a bookmark. Alt+Left alone is always Back (done) |
 
-Single keys (H Hand, V Select Text, R Select Comments, S Note, U Highlight, D Pencil, E Eraser, X Typewriter, Q Cloud) are off by default and turned on in Preferences → General, as in Foxit (Implemented, N6).
+Comments use Foxit's keys (owner decision, 2026-12-26): Shift+L next color, Shift+1 to Shift+0 color 1 to 10, Shift+O open the note, Shift+U and Shift+D the next text markup tool and the next drawing tool. In Foxit the last two need the single keys; in Atlas they always work, because Line, Oval and Squiggly have no key of their own.
+
+Single keys (H Hand, V Select Text, R Select Comments, S Note, E Replace Text, X Textbox, Q Cloud, Z Marquee Zoom, U last text markup tool, D last drawing tool) are off by default and turned on in Preferences → General, as in Foxit (Implemented, N6).
 
 ## 5. Translation of the layout to Arabic and Urdu
 

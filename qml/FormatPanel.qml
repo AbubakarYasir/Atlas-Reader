@@ -212,8 +212,7 @@ Rectangle {
                             required property int index
                             required property var modelData
                             implicitWidth: Theme.touch ? 48 : 40
-                            readonly property string keys: I18n.ltr("Shift+" + (index + 1))
-                            text: modelData.name ? I18n.t("comment.namedStyle", I18n.content(modelData.name), keys) : I18n.t("comment.savedStyle", index + 1, keys)
+                            text: modelData.name ? I18n.content(modelData.name) : I18n.t("comment.savedStyle", index + 1)
                             onClicked: panel.savedStyleChosen(index)
                             Keys.onDeletePressed: keptStyles.remove(index)
                             Keys.onPressed: (event) => {
@@ -360,6 +359,7 @@ Rectangle {
                 Caption { visible: !panel.eraser; text: I18n.t(panel.words ? "comment.textColor" : "comment.color") }
                 ColorSwatches {
                     id: mainColor
+                    withKeys: true
                     name: I18n.t(panel.words ? "comment.textColor" : "comment.color")
                     visible: !panel.eraser
                     current: panel.style ? panel.style.color : "transparent"

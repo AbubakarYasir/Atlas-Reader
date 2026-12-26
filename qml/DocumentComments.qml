@@ -123,6 +123,7 @@ Item {
     // drag the words may still be on their way.
     property int toolWaits: -1
     function useTool(tool) {
+        CommentTools.used(tool)
         overlay.finishWriting() // a click on the ribbon leaves the keyboard where it was
         if (!annotations.canEdit && CommentTools.styleOf(tool).length > 0) { warn(CommentTools.refusal(annotations.status)); return }
         if (CommentTools.marksText(tool) && !CommentTools.marksText(view.tool) && view.selecting()) { toolWaits = tool; return }
@@ -328,14 +329,23 @@ Item {
             return indent + who + ": " + one.contents.replace(/\n/g, "\n" + indent)
         }).join("\n")
     }
-    // The nth look kept for the tool in use, or for what is chosen.
-    function useSavedStyle(index) {
+    // What the look keys and the Format panel change: what is chosen, or else the tool in use.
+    readonly property string lookOf: annotations.selectionInfo.count > 0 ? CommentTools.kind(annotations.selectionInfo.kind).style : CommentTools.styleOf(view.tool)
+    function useSavedStyle(index) { useLook((preferences.savedStyles[lookOf] || [])[index]) }
+    function useColor(index) { useLook({ color: CommentTools.colors[index].value }) }
+    function nextColor() {
         const info = annotations.selectionInfo
-        const chosen = info.count > 0
-        const tool = chosen ? CommentTools.kind(info.kind).style : CommentTools.styleOf(view.tool)
-        const look = (preferences.savedStyles[tool] || [])[index]
+        const now = info.count > 0 ? info.color : (preferences.toolStyles[lookOf] || {}).color
+        useColor(now === undefined ? 0 : (CommentTools.colors.findIndex(c => Qt.colorEqual(c.value, now)) + 1) % CommentTools.colors.length)
+    }
+    function editNote() { if (annotations.selection.length === 1) overlay.openNote(annotations.selection[0]) }
+    function useLook(look) {
+        const info = annotations.selectionInfo
         if (!look) return
-        if (!chosen) { preferences.setToolStyle(tool, look); return }
+        if (!(info.count > 0)) {
+            if (lookOf.length > 0) preferences.setToolStyle(lookOf, look)
+            return
+        }
         const mark = annotations.stepMark()
         annotations.styleSelected(look)
         if (CommentTools.isTyped(info.kind)) view.styleText(look)
@@ -392,7 +402,7 @@ Item {
             }
             AtlasMenuItem {
                 iconName: "comment"
-                text: I18n.t("comment.openNote")
+                text: I18n.t("comment.openNote") + "\tShift+O"
                 applies: !menu.several && !menu.reply && !CommentTools.isTyped(menu.about.kind)
                 onTriggered: { hub.view.selectAnnotation(menu.about.id, true); hub.overlay.openNote(menu.about.id) }
             }

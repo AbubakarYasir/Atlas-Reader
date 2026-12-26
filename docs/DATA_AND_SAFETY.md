@@ -85,7 +85,7 @@ overlay revision before another save. Late reopen/database failures attempt veri
 atomic restoration without first deleting the PDF. Unknown external revisions or
 failed restoration preserve both files and block editing. See the precise protocol
 and limits in [ADR-0009](decisions/ADR-0009-outline-safe-save.md); qualification is
-tracked in the [closure ledger](baselines/N1_N5_CLOSURE.md).
+tracked in the [closure ledger](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_N5_CLOSURE.md).
 
 **What Save writes (N5.4, [ADR-0009](decisions/ADR-0009-outline-safe-save.md)):** the PDF outline becomes the bookmark tree the reader sees. Local-only, pending and changed bookmarks are written; untouched PDF bookmarks keep every key they had; a PDF bookmark deleted in Atlas stays in the PDF unless the save preview's removal is ticked (its children move up); notes and tags stay in Atlas; a conflict blocks Save. Destinations are converted from Atlas's displayed-page fractions through the page's crop box and /Rotate. Atlas matches each PDF bookmark to its object by place and title and refuses to save if any does not match.
 
@@ -180,7 +180,7 @@ All PDFs, paths, imported bundles, legacy databases, metadata and external file 
 
 **Security tests before RC:** malformed corpus never crashes the app or causes an unsafe save · huge/deep imports are contained · odd filenames stay data · external revision blocks overwrite · passwords absent from logs, DB and exports · restricted PDFs gain no forbidden changes · signed originals stay unmodified in local-only flow · junction cycles terminate · a malformed backup can't corrupt the profile · interrupted writes leave a recoverable source.
 
-Vulnerability reporting: [SECURITY.md](../SECURITY.md).
+Vulnerability reporting: [SECURITY.md](../.github/SECURITY.md).
 
 ## Core acceptance fixtures
 

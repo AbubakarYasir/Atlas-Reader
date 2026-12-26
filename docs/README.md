@@ -8,12 +8,11 @@
 |---|---|
 | **Use Atlas** | [Getting started](GETTING_STARTED.md) |
 | See what is new | [Change history](../CHANGELOG.md) |
-| See what is done and what comes next | [Progress](../CHECKPOINTS.md) |
-| Know what Atlas wants to be | [Plan to 2.0](../PLAN.md), then [after 2.0](AFTER_2_0.md) |
-| Report a problem or help | [Contributing](../CONTRIBUTING.md) |
-| Report a security problem | [Security](../SECURITY.md) |
+| See what is done and what comes next | [Progress](ROADMAP.md) |
+| Know what Atlas wants to be | [Plan to 2.0](PLAN.md), then [after 2.0](AFTER_2_0.md) |
+| Report a problem or help | [Contributing](../.github/CONTRIBUTING.md) |
+| Report a security problem | [Security](../.github/SECURITY.md) |
 | Build Atlas from source | [Building](BUILDING.md) |
-| Try a version before release (owner) | [N6 review guide](N6_REVIEW.md), the last one |
 
 The pages below are for people who work on Atlas.
 
@@ -35,18 +34,16 @@ Each subject has one page. If two pages disagree, correct the wrong one.
 
 ## Records
 
-- [Decisions](decisions/README.md): the thirteen choices that shape the program, with their reasons.
+- [Decisions](decisions/README.md): the choices that shape the program, and the [log](decisions/LOG.md) of everything decided since.
 - [File formats](formats/atlas-bookmarks.md): the bookmarks file, the [comments file](formats/atlas-comments.md) and the [comment types](formats/annotation-types.md).
-- [Test evidence](baselines/): what was measured in each stage. The open one is [N6](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md). [N5](baselines/N5_ACCEPTANCE.md) and [N4](baselines/N4_ACCEPTANCE.md) are closed. The [N5 review guide](N5_REVIEW.md) is kept with them.
+- [Stages](RECORDS.md): what was built and tested in each one.
 - [Test PDFs](../tests/fixtures/pdf/README.md): where they come from.
-- [Research](research/LIBRERA_READER_STUDY.md): studies of other readers.
-- [History](history/README.md): earlier plans, kept unchanged.
 
 ## Which page is right
 
 1. The running program and its tests say what works.
-2. [CHECKPOINTS.md](../CHECKPOINTS.md) says the order and the status.
-3. [PLAN.md](../PLAN.md) says what belongs in Atlas.
+2. [ROADMAP.md](ROADMAP.md) says the order and the status.
+3. [PLAN.md](PLAN.md) says what belongs in Atlas.
 4. Each page above decides its own subject, and a decision record binds until another replaces it.
 
-A change to the plan, the release rules, a file format or a main tool goes into its page, the [decision log](../PLAN.md#9-decision-log) or a decision record, and the [change history](../CHANGELOG.md), all in the same commit.
+A change to the plan, the release rules, a file format or a main tool goes into its page, the [decision log](decisions/LOG.md) or a decision record, and the [change history](../CHANGELOG.md), all in the same commit.

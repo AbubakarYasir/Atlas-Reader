@@ -2,16 +2,16 @@
 param()
 
 # Documentation governance for Atlas Reader.
-# 1. Every relative Markdown link resolves (frozen docs/history is skipped).
+# 1. Every relative Markdown link resolves.
 # 2. Live status markers agree.
 # 3. Closed evidence records keep their historical status.
-# 4. CHECKPOINTS.md keeps Automated QA / Owner review / Stop gate for N4-N11.
+# 4. docs/ROADMAP.md keeps Automated QA / Owner review / Stop gate for the stages to come.
 # 5. Key cross-references exist.
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sep = [IO.Path]::DirectorySeparatorChar
-$ignoredSegments = @('artifacts', 'build', 'out', 'vendor', 'third_party', 'docs/history') |
+$ignoredSegments = @('artifacts', 'build', 'out', 'vendor', 'third_party') |
     ForEach-Object { $sep + ($_ -replace '/', $sep) + $sep }
 $markdownFiles = Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter '*.md' |
     Where-Object {
@@ -45,12 +45,11 @@ foreach ($file in $markdownFiles) {
 
 $liveStatusFiles = @(
     'README.md',
-    'PLAN.md',
-    'CHECKPOINTS.md',
+    'docs/PLAN.md',
+    'docs/ROADMAP.md',
     'AGENTS.md',
     'CHANGELOG.md',
-    'docs/README.md',
-    'docs/baselines/N7_EVERYDAY_TOOLS_EVIDENCE.md'
+    'docs/README.md'
 )
 
 $expectedStatus = $null
@@ -79,15 +78,7 @@ foreach ($relativePath in $liveStatusFiles) {
 
 # Closed evidence records keep their historical status when the active stage advances.
 $acceptedHistoryFiles = @{
-    'docs/baselines/N3_LIBRARY_INDEX_EVIDENCE.md' = 'N3|accepted'
-    'docs/baselines/N4_READER_FOUNDATION_EVIDENCE.md' = 'N4|accepted'
-    'docs/N4_REVIEW.md' = 'N4|accepted'
-    'docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md' = 'N5|accepted'
-    'docs/baselines/N5_UI_SIZE_COMPARISON.md' = 'N5|accepted'
-    'docs/baselines/N1_N5_CLOSURE.md' = 'N5|accepted'
-    'docs/N5_REVIEW.md' = 'N5|accepted'
     'docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md' = 'N6|accepted'
-    'docs/baselines/DESIGN_AUDIT.md' = 'N6|accepted'
     'docs/N6_REVIEW.md' = 'N6|accepted'
 }
 foreach ($acceptedHistory in $acceptedHistoryFiles.GetEnumerator()) {
@@ -101,21 +92,21 @@ foreach ($acceptedHistory in $acceptedHistoryFiles.GetEnumerator()) {
     }
 }
 
-$checkpointText = Get-Content -LiteralPath (Join-Path $repoRoot 'CHECKPOINTS.md') -Raw
-foreach ($number in 4..11) {
+$checkpointText = Get-Content -LiteralPath (Join-Path $repoRoot 'docs/ROADMAP.md') -Raw
+foreach ($number in 7..11) {
     $sectionMatch = [regex]::Match(
         $checkpointText,
         "(?ms)^## N$number\b.*?(?=^## |\z)"
     )
     if (-not $sectionMatch.Success) {
-        $errors.Add("Missing stage section N$number in CHECKPOINTS.md")
+        $errors.Add("Missing stage section N$number in docs/ROADMAP.md")
         continue
     }
 
     $section = $sectionMatch.Value
     foreach ($requiredHeading in @('Automated QA', 'Owner review', 'Stop gate')) {
         if ($section -notmatch "(?m)^### $([regex]::Escape($requiredHeading))\s*$") {
-            $errors.Add("N$number is missing '### $requiredHeading' in CHECKPOINTS.md")
+            $errors.Add("N$number is missing '### $requiredHeading' in docs/ROADMAP.md")
         }
     }
     if ($section -notmatch "N$number PASS") {
@@ -124,14 +115,13 @@ foreach ($number in 4..11) {
 }
 
 $requiredReferences = @(
-    @{ File = 'README.md'; Text = 'CHECKPOINTS.md' },
-    @{ File = 'PLAN.md'; Text = 'AFTER_2_0.md' },
-    @{ File = 'CHECKPOINTS.md'; Text = 'N4_REVIEW.md' },
-    @{ File = 'CHECKPOINTS.md'; Text = 'N5_REVIEW.md' },
+    @{ File = 'README.md'; Text = 'docs/GETTING_STARTED.md' },
+    @{ File = 'README.md'; Text = 'docs/ROADMAP.md' },
+    @{ File = 'docs/PLAN.md'; Text = 'AFTER_2_0.md' },
+    @{ File = 'docs/ROADMAP.md'; Text = 'RECORDS.md' },
     @{ File = 'AGENTS.md'; Text = 'DESIGN.md' },
     @{ File = 'docs/README.md'; Text = 'WORKFLOW.md' },
-    @{ File = 'docs/README.md'; Text = 'QUALITY.md' },
-    @{ File = 'docs/QUALITY.md'; Text = 'CHECKPOINTS.md' }
+    @{ File = 'docs/README.md'; Text = 'QUALITY.md' }
 )
 foreach ($reference in $requiredReferences) {
     $text = Get-Content -LiteralPath (Join-Path $repoRoot $reference.File) -Raw

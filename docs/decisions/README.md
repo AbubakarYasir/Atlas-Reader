@@ -60,4 +60,4 @@ Ordinary implementation details do not need an ADR.
 | [ADR-0012](ADR-0012-annotation-model-and-pdf-route.md) | How comments are kept and written into the PDF | Accepted |
 | [ADR-0013](ADR-0013-one-arabic-script-font.md) | One font for Arabic and Urdu | Accepted |
 
-Scope and priority decisions are in the [decision log of the plan](../../PLAN.md#9-decision-log).
+Scope and priority decisions are in the [decision log](LOG.md).

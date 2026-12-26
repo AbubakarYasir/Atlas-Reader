@@ -19,7 +19,7 @@ and what counts as proof that the write is right.
 Repair qualification, 2026-11-04: failures are reported as **unchanged**, **saved**,
 **restored**, or **recovery required**. These are distinct outcomes; an error after
 replacement must not claim the original is unchanged. The implementation and
-remaining qualification are tracked in the [closure ledger](../baselines/N1_N5_CLOSURE.md).
+remaining qualification are tracked in the [closure ledger](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_N5_CLOSURE.md).
 
 1. **What Save writes (Ctrl+S, Quick Access Save).** The PDF's outline becomes
    the bookmark tree the reader sees, in the same order and nesting:
@@ -143,7 +143,7 @@ an uncooperative writer changing bytes at the exact replacement instant.
 ## Related
 
 [DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md) (safe save, capability table),
-[QUALITY.md §3–4](../QUALITY.md), ADR-0004, ADR-0005, ADR-0008, CHECKPOINTS N5.4.
+[QUALITY.md §3–4](../QUALITY.md), ADR-0004, ADR-0005, ADR-0008, the roadmap, N5.4.
 
 ### Combined audit repair (2026-11-04)
 

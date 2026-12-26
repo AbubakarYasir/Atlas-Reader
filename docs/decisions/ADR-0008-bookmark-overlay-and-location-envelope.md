@@ -97,6 +97,6 @@ and `.atlas-bookmarks.json` (N5.5), so it constrains the future.
 
 ## Related
 
-[CHECKPOINTS.md](../../CHECKPOINTS.md#n5--bookmarks--document-safety-200-beta3) ·
+[ROADMAP.md](../ROADMAP.md#n5--bookmarks--document-safety-200-beta3) ·
 [DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md) ·
-[N5 evidence ledger](../baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md)
+[N5 evidence ledger](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md)

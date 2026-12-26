@@ -228,4 +228,4 @@ If N2 rejects one or more candidates, this ADR will record the rejection and the
 - `docs/ARCHITECTURE.md`
 - `docs/DEPENDENCIES.md` (dependencies and licensing)
 - `docs/QUALITY.md`
-- `CHECKPOINTS.md`
+- `ROADMAP.md`

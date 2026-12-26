@@ -37,7 +37,7 @@ The [evidence ledger](N6_INK_ANNOTATIONS_EVIDENCE.md) has the numbers.
 - A benchmark program for the reader, a recorded run with a library of 10,000 books, clang-tidy and a nightly run. → N10
 - "Unknown publisher" until a DerekSol certificate signs the setup. → N11
 - Beta 3.1 and earlier cannot open a library that beta 4 has used; they end without a message. Beta 4 keeps a copy from before the upgrade and the guide says how to use it.
-- Features that belong to later stages are listed in [CHECKPOINTS.md](../../CHECKPOINTS.md) and [FOXIT_PARITY.md](../FOXIT_PARITY.md).
+- Features that belong to later stages are listed in [ROADMAP.md](../ROADMAP.md) and [FOXIT_PARITY.md](../FOXIT_PARITY.md).
 
 ## Frozen boundaries
 

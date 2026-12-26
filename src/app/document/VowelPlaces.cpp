@@ -144,8 +144,7 @@ bool readPage(QByteArrayView data, const PageFonts& fonts, std::vector<Step>& st
         QByteArray mode{"0"};
     };
     constexpr std::size_t mostParts = 100'000, mostSteps = 300'000, deepest = 1000;
-    constexpr qsizetype longest = 32 * 1024 * 1024;
-    if (data.size() > longest) return false;
+    if (data.size() > kLongestPage) return false;
     constexpr double farthest = 1e7;
     State now;
     std::vector<State> kept;

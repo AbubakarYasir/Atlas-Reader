@@ -118,15 +118,34 @@ void checkCopy() {
     require(QProcess::execute(qpdf, {QStringLiteral("--encrypt"), password, password, QStringLiteral("256"), QStringLiteral("--"), path, locked}) == 0, "A protected one.");
     const QString opened = copied(locked, password, bookFonts(qpdf, locked, password));
     require(opened == kWords, "The protected book: " + opened.toStdString());
+    // As most programs write them today, and with a map that no page uses any more, left from an earlier version.
+    QByteArray left = book();
+    const QByteArray unused = "9 0 obj\n" + stream("1 beginbfchar <41> <06440627> endbfchar") + "\nendobj\n10 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /ToUnicode 9 0 R >>\nendobj\n";
+    left.insert(left.lastIndexOf("xref\n0 "), unused);
+    const QTemporaryDir other;
+    const QDir spare{other.path()};
+    const QString older = spare.filePath(QStringLiteral("older.pdf")), kept = spare.filePath(QStringLiteral("kept.pdf"));
+    QFile lefts{older};
+    require(lefts.open(QIODevice::WriteOnly) && lefts.write(left) > 0, "An older one.");
+    lefts.close();
+    require(QProcess::execute(qpdf, {QStringLiteral("--preserve-unreferenced"), older, kept}) != 2, "With a right list of its objects.");
+    for (const QString& from : {path, kept}) {
+        const QString packed = spare.filePath(QStringLiteral("packed.pdf"));
+        require(QProcess::execute(qpdf, {QStringLiteral("--object-streams=generate"), QStringLiteral("--preserve-unreferenced"), QStringLiteral("--encrypt"), password, password, QStringLiteral("256"), QStringLiteral("--"), from, packed}) == 0, "A packed one.");
+        const BookFonts found = bookFonts(qpdf, packed, password);
+        require(found.maps.size() == (from == path ? 1 : 2), "Its maps.");
+        const QString words = copied(packed, password, found);
+        require(words == kWords, "A protected book with packed objects: " + words.toStdString());
+    }
     require(bookFonts(qpdf, locked, {}).maps.isEmpty() && loadPdf(book().first(40), {}) == nullptr, "Not without its password, and nothing from half a file.");
 
     // Other ways to write the end of a file, and fonts written inside the page tree.
     const QTemporaryDir apart;
     const QDir aside{apart.path()};
     for (const char* way : {"--object-streams=generate", "--linearize", "--newline-before-endstream"}) {
-        const QString other = aside.filePath(QStringLiteral("other.pdf"));
-        require(QProcess::execute(qpdf, {QString::fromLatin1(way), QStringLiteral("--"), path, other}) == 0, way);
-        const QString same = copied(other, {}, bookFonts(qpdf, other, {}));
+        const QString another = aside.filePath(QStringLiteral("other.pdf"));
+        require(QProcess::execute(qpdf, {QString::fromLatin1(way), QStringLiteral("--"), path, another}) == 0, way);
+        const QString same = copied(another, {}, bookFonts(qpdf, another, {}));
         require(same == kWords, std::string{way} + ": " + same.toStdString());
     }
     QByteArray within = book();
@@ -420,9 +439,43 @@ void checkVowelSigns() {
         QFile file{path};
         require(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(harm) > 0, "The book.");
         file.close();
-        static_cast<void>(copied(path, {}, bookFonts(QpdfInspector::locate(), path, {})));
+        QElapsedTimer spent;
+        spent.start();
+        const BookFonts its = bookFonts(QpdfInspector::locate(), path, {});
+        static_cast<void>(copied(path, {}, its));
+        require(spent.elapsed() < 20'000, "It took " + std::to_string(spent.elapsed()) + " ms.");
         require(file.open(QIODevice::ReadOnly) && file.readAll() == harm, "The book was written over: " + instead.toStdString());
         file.close();
+    }
+    // One page draws the same four megabytes thirty thousand times. The other pages are read as usual.
+    // It is not among those looked at for a sample: there the engine itself would need all of it.
+    {
+        QByteArray many = book(words);
+        QByteArray again, pages, kids;
+        for (int i = 0; i < 30'000; ++i) again += "8 0 R ";
+        for (int i = 20; i < 66; ++i) {
+            pages += QByteArray::number(i) + " 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
+            kids += ' ' + QByteArray::number(i) + " 0 R";
+        }
+        many.replace("/Contents 8 0 R", "/Contents [" + again + "]");
+        many.replace("/Count 2 /Kids [3 0 R 4 0 R]", "/Count 48 /Kids [3 0 R 4 0 R" + kids + "]");
+        many.insert(many.lastIndexOf("xref\n0 "), pages);
+        const QByteArray old = "BT /F 20 Tf 1 0 0 1 200 200 Tm (abc) Tj 1 0 0 1 200 150 Tm (abc) Tj 1 0 0 1 157 200 Tm (abc) Tj ET";
+        require(many.contains(old), "The second page.");
+        many.replace("/Length " + QByteArray::number(old.size()), "/Length " + QByteArray::number(old.size() + 4 * 1024 * 1024));
+        many.replace(old, old + QByteArray(4 * 1024 * 1024, ' '));
+        const QString raw = folder.filePath(QStringLiteral("raw.pdf")), path = folder.filePath(QStringLiteral("many.pdf"));
+        QFile file{raw};
+        require(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(many) > 0, "The book.");
+        file.close();
+        require(QProcess::execute(QpdfInspector::locate(), {raw, path}) != 2 && QFileInfo{path}.size() < 1024 * 1024, "It is a small file.");
+        QFile packed{path};
+        require(packed.open(QIODevice::ReadOnly), "The file.");
+        const QByteArray bytes = packed.readAll();
+        const auto itself = loadPdf(bytes, {});
+        require(itself && itself->document.pageCount() == 48, "It opens.");
+        const auto copy = readingCopy(itself->document, bytes, path, {}, bookFonts(QpdfInspector::locate(), path, {}));
+        require(copy && firstPage(copy->document).count(word) == 15, "The first page is read.");
     }
     // Some programs put a thousand empty forms on a page, which all use what the page lists.
     QByteArray crowded = formed, names, empties;

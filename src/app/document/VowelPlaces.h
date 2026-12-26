@@ -26,6 +26,7 @@ using PageFonts = QHash<QByteArray, std::shared_ptr<const PageFont>>; // by plai
 // Any sign of a name can also be written as its number: /F1 is /#461.
 [[nodiscard]] QByteArray plainName(QByteArrayView name);
 
+inline constexpr qsizetype kLongestPage = 32 * 1024 * 1024; // all its streams together
 // The streams a page is drawn with, one after the other. Empty when there is nothing to move.
 [[nodiscard]] QByteArrayList withPlacedVowels(const QByteArrayList& streams, const PageFonts& fonts);
 

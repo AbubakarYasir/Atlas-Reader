@@ -129,29 +129,43 @@ int objectOf(QStringView name) { return name.sliced(4).chopped(4).toInt(); } // 
 QHash<QString, QByteArray> streams(const QString& qpdf, const QString& path, const QString& password, const QStringList& refs, qsizetype mostAtOnce,
                                    int* lastObject = nullptr) {
     QHash<QString, QByteArray> found;
-    for (qsizetype from = 0; from < refs.size(); from += mostAtOnce) {
+    std::vector<QStringList> waiting; // from the last to the first
+    for (qsizetype from = 0; from < refs.size(); from += mostAtOnce) waiting.insert(waiting.begin(), refs.mid(from, mostAtOnce));
+    constexpr qsizetype mostOutput = 256 * 1024 * 1024; // packed data can become a thousand times as large
+    constexpr qsizetype mostOfAll = 256 * 1024 * 1024;
+    qsizetype size = 0;
+    int halvings = 12; // each reads the whole book again
+    while (!waiting.empty() && size < mostOfAll) {
+        const QStringList some = std::move(waiting.back());
+        waiting.pop_back();
         QStringList arguments{QStringLiteral("--json=2"), QStringLiteral("--json-key=qpdf"), QStringLiteral("--json-stream-data=inline"),
                               QStringLiteral("--decode-level=generalized")};
         const qsizetype usual = arguments.size();
-        for (const QString& ref : refs.mid(from, mostAtOnce))
+        for (const QString& ref : some)
             if (qpdfjson::isRef(ref)) arguments << QStringLiteral("--json-object=") + ref.chopped(2).replace(u' ', u',');
         if (arguments.size() == usual) continue; // qpdf would tell everything
-        constexpr qsizetype mostOutput = 256 * 1024 * 1024; // packed data can become a thousand times as large
         QByteArray output;
         bool tooMuch = false;
         const auto read = qpdfjson::runQpdfForBytes(qpdf, arguments, {path}, password, [&](const QByteArray& piece) {
-            tooMuch = tooMuch || output.size() + piece.size() > mostOutput;
-            if (tooMuch) output.clear();
-            else output += piece;
+            tooMuch = output.size() + piece.size() > mostOutput;
+            if (!tooMuch) output += piece;
+            return !tooMuch;
         });
-        if (!read.readable() || tooMuch) return {};
+        if (tooMuch) {
+            if (some.size() < 2) continue;
+            if (--halvings < 0) return found;
+            waiting.push_back(some.mid(some.size() / 2));
+            waiting.push_back(some.first(some.size() / 2));
+            continue;
+        }
+        if (!read.readable()) return {};
         const QJsonArray parts = QJsonDocument::fromJson(qpdfjson::validUtf8(std::move(output))).object().value(QStringLiteral("qpdf")).toArray();
         if (lastObject) *lastObject = parts.at(0).toObject().value(QStringLiteral("maxobjectid")).toInt();
         const QJsonObject objects = parts.at(1).toObject();
         for (auto it = objects.begin(); it != objects.end(); ++it) {
             const QJsonObject stream = it.value().toObject().value(QStringLiteral("stream")).toObject();
             if (stream.isEmpty() || stream.value(QStringLiteral("dict")).toObject().contains(QStringLiteral("/Filter"))) continue; // could not be read
-            found.insert(it.key(), QByteArray::fromBase64(stream.value(QStringLiteral("data")).toString().toLatin1()));
+            size += found.insert(it.key(), QByteArray::fromBase64(stream.value(QStringLiteral("data")).toString().toLatin1()))->size();
         }
     }
     return found;
@@ -218,7 +232,7 @@ Streams changedMaps(const Maps& maps, const QHash<QString, QByteArray>& mended) 
 // The book with new streams written behind it, as a program does that adds to a PDF: no
 // second run of qpdf over the whole book. Nothing when that cannot be done here: a locked
 // book, or one whose end is not as it should be.
-QByteArray withStreams(const QByteArray& book, const Streams& streams, int lastObject) {
+QByteArray withStreams(QByteArray book, const Streams& streams, int lastObject) {
     constexpr qsizetype end = 2048;
     constexpr int mostObjects = 4 * 1024 * 1024; // the engine knows no higher number
     const qsizetype mark = book.lastIndexOf("startxref");
@@ -235,9 +249,8 @@ QByteArray withStreams(const QByteArray& book, const Streams& streams, int lastO
     const auto found = root.match(QString::fromLatin1(trailer));
     if (!found.hasMatch() || trailer.contains("/Encrypt") || (!plain && !trailer.contains("/XRef"))) return {};
 
-    QByteArray out;
-    out.reserve(book.size() + book.size() / 8);
-    out += book;
+    QByteArray out = std::move(book);
+    out.reserve(out.size() + out.size() / 8);
     out += '\n';
     QMap<int, qsizetype> places;
     const auto write = [&](int object, const QByteArray& dictionary, const QByteArray& data) {
@@ -280,17 +293,22 @@ constexpr QByteArrayView kThinOutline{"2 Tr 0.05 w\n"};
 // leaves the memory. The objects get other numbers in it.
 struct Anew final {
     QByteArray bytes;
+    qsizetype size{}; // without what was written behind it
     QHash<int, int> numbers; // from those of the book
     int lastObject{};
 };
 
-Anew writtenAnew(const QString& qpdf, const QString& path, const QString& password) {
-    auto run = qpdfjson::runQpdfForBytes(qpdf, {QStringLiteral("--decrypt"), QStringLiteral("--qdf"), QStringLiteral("--stream-data=preserve"), QStringLiteral("--normalize-content=n")},
-                                         {path, QStringLiteral("-")}, password);
+Anew writtenAnew(const QString& qpdf, const QString& path, const QString& password, qsizetype sizeOfBook) {
+    // The data of the book stays packed. What it says of its objects does not, and can be made to grow without end.
+    const qsizetype most = 2 * sizeOfBook + 64 * 1024 * 1024;
+    auto run = qpdfjson::runQpdfForBytes(qpdf, {QStringLiteral("--decrypt"), QStringLiteral("--qdf"), QStringLiteral("--object-streams=disable"), QStringLiteral("--preserve-unreferenced"),
+                                                QStringLiteral("--stream-data=preserve"), QStringLiteral("--normalize-content=n")},
+                                         {path, QStringLiteral("-")}, password, {}, most);
     const qsizetype mark = run.output.lastIndexOf("startxref\n");
     if (!run.readable() || mark < 0) return {};
     Anew anew;
     anew.bytes = std::move(run.output);
+    anew.size = anew.bytes.size();
     const QByteArray& book = anew.bytes;
     // "xref", "0 <how many>" and then a row of twenty signs for each object
     const qsizetype table = book.sliced(mark + 10, std::min<qsizetype>(20, book.size() - mark - 10)).split('\n').first().toLongLong();
@@ -302,12 +320,13 @@ Anew writtenAnew(const QString& qpdf, const QString& path, const QString& passwo
     // In this form qpdf writes before an object which number it had.
     constexpr QByteArrayView before{"\n%% Original object ID: "};
     for (qsizetype at = book.indexOf(before); at >= 0; at = book.indexOf(before, at + 1)) {
+        if (QThread::currentThread()->isInterruptionRequested()) return {};
         const qsizetype from = at + before.size(), end = book.indexOf('\n', from);
         if (end < 0 || end - from > 24) continue;
         const QByteArrayList was = book.sliced(from, end - from).split(' ');
         const int now = book.sliced(end + 1, std::min<qsizetype>(12, book.size() - end - 1)).split(' ').first().toInt();
         // The same words can stand in the data of a book. The table knows where the object is.
-        if (was.size() != 2 || was[1] != "0" || now <= 0 || now >= count || book.sliced(rows + now * row, 10).toLongLong() != end + 1) continue;
+        if (was.size() != 2 || now <= 0 || now >= count || book.sliced(rows + now * row, 10).toLongLong() != end + 1) continue;
         anew.numbers.insert(was[0].toInt(), now);
     }
     anew.lastObject = static_cast<int>(count) - 1;
@@ -335,7 +354,7 @@ Streams renumbered(const Streams& streams, const QHash<int, int>& numbers) {
     Streams out;
     for (auto it = streams.begin(); it != streams.end(); ++it) {
         const int now = numbers.value(it.key());
-        if (now <= 0) return {};
+        if (now <= 0) continue; // the others are still worth it
         out.insert(now, {it->data, renumbered(it->dict, numbers).toObject()});
     }
     return out;
@@ -396,18 +415,19 @@ Drawings drawingsOf(const BookFonts& fonts, const Maps& maps, const QHash<QStrin
         bool borrowed{}; // it does not say what it uses, so it uses what the page does
     };
     std::vector<Form> waiting;
-    constexpr qsizetype mostNames = 500'000; // many pages can share one long list
+    constexpr qsizetype mostNames = 500'000; // of fonts, forms and streams: many pages can share one long list
     qsizetype names = 0;
     const auto add = [&](const QStringList& contents, const QJsonObject& resources, bool form, bool borrowed) {
-        Drawing drawing{contents, {}, form, false};
         const QJsonObject listed = dictOf(resources.value(QStringLiteral("/Font")));
         // A borrowed list has been gone through where it belongs.
         const QJsonObject drawn = borrowed ? QJsonObject{} : dictOf(resources.value(QStringLiteral("/XObject")));
-        if ((names += listed.size() + drawn.size()) > mostNames) return;
+        if ((names += contents.size() + listed.size() + drawn.size()) > mostNames) return;
+        Drawing drawing{contents, {}, form, false};
         for (auto it = listed.begin(); it != listed.end(); ++it)
             if (auto font = fontOf(dictOf(it.value()))) drawing.fonts.insert(plainName(it.key().startsWith(u"n:") ? it.key().sliced(2).toUtf8() : written(it.key())), std::move(font));
         drawing.vowels = std::ranges::any_of(drawing.fonts, [](const auto& font) { return std::ranges::any_of(font->kinds, [](SignKind kind) { return kind == SignKind::vowel; }); });
         for (const QString& ref : contents) ++out.uses[ref];
+        if (QSet<QString>{contents.begin(), contents.end()}.size() < contents.size()) drawing.vowels = false; // something is drawn twice, so it has no one place
         if (!contents.isEmpty()) out.all.push_back(std::move(drawing));
         for (const QJsonValue& used : drawn) {
             if (!qpdfjson::isRef(used)) continue;
@@ -422,7 +442,7 @@ Drawings drawingsOf(const BookFonts& fonts, const Maps& maps, const QHash<QStrin
         }
     };
     for (const QJsonValue& object : objects.map) {
-        if (names > mostNames || QThread::currentThread()->isInterruptionRequested()) break;
+        if (names > mostNames || QThread::currentThread()->isInterruptionRequested()) return {}; // what is shared is not known
         const QJsonObject page = object.toObject().value(QStringLiteral("value")).toObject();
         if (page.value(QStringLiteral("/Type")).toString() != QStringLiteral("/Page")) continue;
         const QJsonValue drawn = page.value(QStringLiteral("/Contents"));
@@ -475,11 +495,12 @@ Placed placed(const QString& qpdf, const QString& path, const QString& password,
             if (enough.hasExpired() || size > kMostOfMaps) return out;
             const Drawing& part = *parts[from];
             QByteArrayList data;
+            qsizetype together = 0;
             for (const QString& ref : part.streams) {
-                if (const auto one = read.constFind(QStringLiteral("obj:") + ref); one != read.cend()) data << *one;
+                if (const auto one = read.constFind(QStringLiteral("obj:") + ref); one != read.cend()) data << *one, together += one->size();
                 if (!vowels) break;
             }
-            if (data.isEmpty() || (vowels && data.size() != part.streams.size())) continue;
+            if (data.isEmpty() || together > kLongestPage || (vowels && data.size() != part.streams.size())) continue;
             const QByteArrayList made = vowels ? withPlacedVowels(data, part.fonts) : data;
             bool shared = false; // with another page, where it may stand for something else
             for (qsizetype i = 0; i < made.size(); ++i) shared = shared || (made[i] != data[i] && drawings.uses.value(part.streams[i]) > 1);
@@ -712,6 +733,7 @@ BookFonts bookFonts(const QString& qpdf, const QString& path, const QString& pas
             from = end;
         }
         rest.remove(0, whole);
+        return true;
     });
     return finder.fonts();
 }
@@ -767,7 +789,7 @@ std::unique_ptr<LoadedPdf> loadPdf(const QByteArray& bytes, const QString& passw
     return document.status() == QPdfDocument::Status::Ready ? std::move(loaded) : nullptr;
 }
 
-std::unique_ptr<LoadedPdf> readingCopy(QPdfDocument& book, const QByteArray& bytes, const QString& path, const QString& password, const BookFonts& fonts) {
+static std::unique_ptr<LoadedPdf> made(QPdfDocument& book, const QByteArray& bytes, const QString& path, const QString& password, const BookFonts& fonts) {
     if (fonts.maps.isEmpty()) return {};
     const QString qpdf = QpdfInspector::locate();
     const Maps maps = readMaps(qpdf, path, password, fonts);
@@ -780,8 +802,13 @@ std::unique_ptr<LoadedPdf> readingCopy(QPdfDocument& book, const QByteArray& byt
     const auto withMaps = [&](const Streams& changed) -> std::unique_ptr<LoadedPdf> {
         if (changed.isEmpty()) return {};
         if (auto copy = load(withStreams(bytes, changed, maps.lastObject))) return copy;
-        if (!anew) anew = writtenAnew(qpdf, path, password);
-        return load(withStreams(anew->bytes, renumbered(changed, anew->numbers), anew->lastObject));
+        if (!anew) anew = writtenAnew(qpdf, path, password, bytes.size());
+        const Streams there = renumbered(changed, anew->numbers);
+        if (there.isEmpty()) return {};
+        // Written behind it in place, so that there is only one of it: the copy before this one is gone by now.
+        anew->bytes.truncate(anew->size);
+        anew->bytes = withStreams(std::move(anew->bytes), there, anew->lastObject);
+        return load(anew->bytes);
     };
     auto right = changedMaps(maps, {});
     auto best = withMaps(right);
@@ -833,6 +860,14 @@ std::unique_ptr<LoadedPdf> readingCopy(QPdfDocument& book, const QByteArray& byt
         }
     }
     return best ? std::move(best) : withMaps(right);
+}
+
+std::unique_ptr<LoadedPdf> readingCopy(QPdfDocument& book, const QByteArray& bytes, const QString& path, const QString& password, const BookFonts& fonts) {
+    try {
+        return made(book, bytes, path, password, fonts);
+    } catch (const std::bad_alloc&) {
+        return {}; // the book itself can still be read
+    }
 }
 
 } // namespace atlas::app

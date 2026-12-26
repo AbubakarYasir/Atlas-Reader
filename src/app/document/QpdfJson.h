@@ -37,9 +37,9 @@ struct Run final {
                              const QString& password);
 [[nodiscard]] Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password);
 // The same for a PDF on standard output: its bytes as they are.
-// `take` gets them as they come, and nothing is kept.
+// `take` gets them as they come, and nothing is kept. It says whether to go on.
 [[nodiscard]] Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password,
-                                  const std::function<void(const QByteArray&)>& take = {});
+                                  const std::function<bool(const QByteArray&)>& take = {}, qsizetype mostOutput = 1024LL * 1024 * 1024); // a PDF made to fill the memory
 
 // "12 0 R"
 [[nodiscard]] bool isRef(const QJsonValue& value);

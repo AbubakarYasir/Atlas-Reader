@@ -12,7 +12,6 @@ namespace atlas::app::qpdfjson {
 namespace {
 
 constexpr qint64 kQpdfTimeoutMs = 120000;
-constexpr qsizetype kMostOutput = 1024LL * 1024 * 1024; // a PDF made to fill the memory
 
 } // namespace
 
@@ -58,19 +57,21 @@ Run runQpdf(const QString& qpdf, QStringList arguments, const QStringList& files
 }
 
 Run runQpdfForBytes(const QString& qpdf, QStringList arguments, const QStringList& files, const QString& password,
-                    const std::function<void(const QByteArray&)>& take) {
+                    const std::function<bool(const QByteArray&)>& take, qsizetype mostOutput) {
     Run result;
     QProcess process;
     if (!startQpdf(process, qpdf, std::move(arguments), files, password)) return result;
     QElapsedTimer timer;
     timer.start();
     QByteArray output;
-    bool running = true;
+    bool running = true, goOn = true;
     while (running) {
         running = !process.waitForFinished(25) && process.state() != QProcess::NotRunning;
-        if (const QByteArray piece = process.readAllStandardOutput(); take) take(piece);
+        if (const QByteArray piece = process.readAllStandardOutput(); take) goOn = goOn && take(piece);
         else output += piece;
-        if (running && (output.size() > kMostOutput || timer.elapsed() > kQpdfTimeoutMs || QThread::currentThread()->isInterruptionRequested())) {
+        if (output.size() > mostOutput) goOn = false;
+        if (!running && !goOn) return result;
+        if (running && (!goOn || timer.elapsed() > kQpdfTimeoutMs || QThread::currentThread()->isInterruptionRequested())) {
             process.kill();
             process.waitForFinished(2000);
             return result;

@@ -262,9 +262,10 @@ int main(int argc, char** argv) {
                     return true;
                 };
                 bool found = false;
+                const QPointF place = (viewport->position() + viewport->pageFrame(0).topLeft()) * window.effectiveDevicePixelRatio() + part.topLeft();
                 for (int y = 0; y + part.height() <= seen.height() && !found; ++y)
                     for (int x = 0; x + part.width() <= seen.width() && !found; ++x)
-                        found = at(x, y);
+                        found = at(x, y) && std::abs(x - place.x()) <= 1 && std::abs(y - place.y()) <= 1; // where the page is
                 if (!found && qEnvironmentVariableIsSet("ATLAS_KEEP_PICTURES")) {
                     seen.save(qEnvironmentVariable("ATLAS_KEEP_PICTURES") + QStringLiteral("/seen.png"));
                     wanted.save(qEnvironmentVariable("ATLAS_KEEP_PICTURES") + QStringLiteral("/wanted.png"));

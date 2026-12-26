@@ -211,10 +211,10 @@ void checkBusy() {
         painter.end();
         clock.tell("writing a book beside busy programs", 20000);
     }};
-    clock.tell("opening it", 10000);
+    clock.tell("opening it", 5000); // 0.8 s; behind the others it took more than ten
     r.view->find(QStringLiteral("Page"), 0);
     waitFor([&] { return !r.view->searching(); }, "searching");
-    clock.tell("searching it", 10000);
+    clock.tell("searching it", 5000);
     require(r.view->searchHits().size() == 20, "One on every page.");
 }
 

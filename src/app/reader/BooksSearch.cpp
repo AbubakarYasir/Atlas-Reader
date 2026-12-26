@@ -216,7 +216,7 @@ void BooksSearch::start(std::vector<BooksSearchWorker::Book> books, const QStrin
     running_ = !query_.isEmpty();
     emit changed();
     if (!running_) return;
-    if (!thread_.isRunning()) thread_.start(QThread::LowPriority);
+    if (!thread_.isRunning()) thread_.start();
     QMetaObject::invokeMethod(worker_, [worker = worker_, id, books = std::move(books), folders, words = query_, flags] {
         worker->run(id, books, folders, words, flags);
     }, Qt::QueuedConnection);

@@ -795,6 +795,8 @@ add_executable(atlas_big_book_tests tests/reader/big_book_tests.cpp)
 target_link_libraries(atlas_big_book_tests PRIVATE atlas_bookmark_ui Qt6::Gui Qt6::Quick)
 atlas_enable_warnings(atlas_big_book_tests)
 add_test(NAME atlas_big_book COMMAND atlas_big_book_tests)
+add_test(NAME atlas_busy_computer COMMAND atlas_big_book_tests --busy)
+set_tests_properties(atlas_busy_computer PROPERTIES RUN_SERIAL TRUE)
 
 add_executable(atlas_long_run_tests tests/reader/long_run_tests.cpp)
 target_compile_definitions(atlas_long_run_tests PRIVATE ATLAS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pdf/generated")

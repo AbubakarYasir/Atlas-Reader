@@ -137,6 +137,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Pages are as sharp as the screen allows, at every zoom. Until now Atlas drew them a little too large and pressed them together, which made the letters soft.
 - Arabic and Urdu books made with Word give the right words. Many of them name a wrong letter for the stroke that stretches a word, or none for the vowel signs, so words you could see were not found and were copied with other letters. Atlas now asks the font inside the book. Words with vowel signs were also torn apart, because Word draws the signs by themselves; they are whole now, for searching, selecting and copying, in books with a password as well.
 - Your own page colors, changed while a page is still being drawn, are on that page too. It could keep the old ones.
+- Books open and are searched quickly while other programs keep the PC busy, such as a video being made. Opening could take ten seconds or more.
 - Three clicks take the line also when the PC is busy and the clicks arrive late.
 - Importing bookmarks skips those that are already there, also when the other program rounded their place on the page. They were added twice.
 - The chosen bookmark stays marked while you read on. A command that had nothing to do says so for a moment and no longer waits to be closed.

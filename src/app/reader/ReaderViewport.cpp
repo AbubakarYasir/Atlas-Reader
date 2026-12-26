@@ -622,7 +622,7 @@ void ReaderViewport::ensureWorker() {
                 }, Qt::QueuedConnection);
             });
     workerThread_->setObjectName(QStringLiteral("AtlasPageRenderer"));
-    workerThread_->start(QThread::LowPriority);
+    workerThread_->start();
 }
 
 namespace {

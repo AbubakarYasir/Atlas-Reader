@@ -11,8 +11,11 @@
 #include <QFontDatabase>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <numbers>
+#include <thread>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -171,13 +174,47 @@ void check(int pages, int comments, int points, qint64 slack) {
     std::cout << "  most memory: " << static_cast<int>(megabytes(true)) << " MB\n";
 }
 
+// Other programs keep every core busy: pages and search must still get their turn.
+void checkBusy() {
+    std::atomic<bool> enough{false};
+    std::vector<std::thread> others;
+    const struct Rest final {
+        std::atomic<bool>& enough;
+        std::vector<std::thread>& others;
+        ~Rest() {
+            enough = true;
+            for (std::thread& one : others) one.join();
+        }
+    } rest{enough, others};
+    for (unsigned i = 0; i < std::max(2U, std::thread::hardware_concurrency()); ++i)
+        others.emplace_back([&enough] { while (!enough) {} });
+    Clock clock;
+    Reader r{[&](const QString& path) {
+        QPdfWriter writer{path};
+        QPainter painter{&writer};
+        painter.setFont(QFont{QStringLiteral("Arial"), 10});
+        for (int page = 0; page < 20; ++page) {
+            if (page > 0) writer.newPage();
+            painter.drawText(300, 500, QStringLiteral("Page %1").arg(page + 1));
+        }
+        painter.end();
+        clock.tell("writing a book beside busy programs", 20000);
+    }};
+    clock.tell("opening it", 10000);
+    r.view->find(QStringLiteral("Page"), 0);
+    waitFor([&] { return !r.view->searching(); }, "searching");
+    clock.tell("searching it", 10000);
+    require(r.view->searchHits().size() == 20, "One on every page.");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     QGuiApplication app{argc, argv};
     QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts/arial.ttf"));
     try {
-        if (app.arguments().contains(QStringLiteral("--full"))) check(5000, 10000, 100000, 1000000);
+        if (app.arguments().contains(QStringLiteral("--busy"))) checkBusy();
+        else if (app.arguments().contains(QStringLiteral("--full"))) check(5000, 10000, 100000, 1000000);
 #ifdef NDEBUG
         else check(400, 800, 20000, 4000);
 #else

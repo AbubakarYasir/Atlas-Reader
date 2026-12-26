@@ -117,7 +117,7 @@ void ReaderViewport::ensureTextWorker() {
                 setContentX(pointsToContent(index, box).x() - layout_.settings().pageGap);
             });
     textThread_->setObjectName(QStringLiteral("AtlasDocumentText"));
-    textThread_->start(QThread::LowPriority);
+    textThread_->start();
 }
 
 void ReaderViewport::stopTextWorker() {

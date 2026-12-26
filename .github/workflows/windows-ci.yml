@@ -72,7 +72,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { git fetch --no-tags --filter=blob:none origin main }
           $base = git merge-base HEAD origin/main
           if ($LASTEXITCODE -ne 0 -or -not $base) { throw 'Could not find where this branch left main.' }
-          git log --format='%B%n' "$base..HEAD" | Set-Content -Encoding utf8 commit-messages.txt
+          # On main there is nothing since: then the file is empty, but it is there.
+          Set-Content -Encoding utf8 commit-messages.txt -Value @(git log --format='%B%n' "$base..HEAD")
           python tools/docs/check-human-writing.py --commit-message commit-messages.txt --message-only
           if ($LASTEXITCODE -ne 0) { exit 1 }
 

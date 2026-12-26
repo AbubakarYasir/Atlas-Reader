@@ -1,5 +1,7 @@
 #include "app/index/SqliteLibraryIndex.h"
 
+#include "app/index/ProfileCopies.h"
+
 #include <sqlite3.h>
 
 #include <array>
@@ -561,6 +563,8 @@ CREATE TABLE annotation_pdf_versions (
 
         const std::array<const char*, 6> migrations{migration1, migration2, migration3,
                                                     migration4, migration5, migration6};
+        // An earlier Atlas cannot read what comes now. Without room for the copy the upgrade goes on: it is whole or not at all.
+        if (version > 0 && version < currentSchemaVersion) (void)keepBeforeUpgrade(databasePath, version);
         while (version < currentSchemaVersion) {
             applyMigration(db, version + 1, migrations.at(static_cast<std::size_t>(version)));
             ++version;

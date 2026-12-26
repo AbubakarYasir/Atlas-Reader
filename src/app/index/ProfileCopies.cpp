@@ -70,22 +70,32 @@ std::vector<ProfileCopy> copies(const fs::path& database) {
 
 } // namespace
 
-bool keepDailyCopy(const fs::path& database, std::string_view today) {
-    const fs::path folder = copiesFolder(database);
-    const fs::path target = folder / (std::string{prefix} + std::string{today} + std::string{suffix});
+// Takes the place of an earlier copy only when it is whole.
+static bool copyTo(const fs::path& database, const fs::path& target) {
     fs::path part = target;
     part += ".part";
     std::error_code error;
-    if (fs::exists(target, error)) return true;
-    fs::create_directories(folder, error);
+    fs::create_directories(target.parent_path(), error);
     fs::remove(part, error);
-    if (!copyInto(database, part) || !isSound(part)) {
-        fs::remove(part, error);
+    if (copyInto(database, part) && isSound(part)) fs::rename(part, target, error);
+    else error = std::make_error_code(std::errc::io_error);
+    std::error_code ignored;
+    if (error) fs::remove(part, ignored);
+    return !error;
+}
+
+bool keepBeforeUpgrade(const fs::path& database, int version) {
+    return copyTo(database, copiesFolder(database) / (std::string{prefix} + "before-upgrade-" + std::to_string(version) + std::string{suffix}));
+}
+
+bool keepDailyCopy(const fs::path& database, std::string_view today) {
+    const fs::path target = copiesFolder(database) / (std::string{prefix} + std::string{today} + std::string{suffix});
+    std::error_code error;
+    if (fs::exists(target, error)) return true;
+    if (!copyTo(database, target)) {
         if (!isSound(database)) std::ofstream{damageMark(database)}; // for the next start
         return false; // the earlier copies stay
     }
-    fs::rename(part, target, error);
-    if (error) return false;
     const auto all = copies(database);
     for (std::size_t i = keptCopies; i < all.size(); ++i) fs::remove(all[i].path, error);
     return true;

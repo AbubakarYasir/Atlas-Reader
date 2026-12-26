@@ -12,6 +12,8 @@ namespace atlas::index {
 
 // `today` and `stamp` go into file names: "2026-12-22", "2026-12-22-153000".
 bool keepDailyCopy(const std::filesystem::path& database, std::string_view today);
+// Before a library from an earlier version of Atlas is changed for this one: the way back to that version.
+bool keepBeforeUpgrade(const std::filesystem::path& database, int version);
 // The file opens, but the last daily copy could not be made because a part of it is damaged.
 // Looked at once: the next failed copy brings it up again.
 [[nodiscard]] bool foundDamaged(const std::filesystem::path& database);

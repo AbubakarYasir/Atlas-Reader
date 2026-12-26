@@ -441,6 +441,15 @@ PRAGMA user_version = 1;
 
     atlas::index::SqliteLibraryIndex retried{databasePath};
     require(retried.schemaVersion() == 6, "A later retry must complete the remaining migrations.");
+
+    // What the earlier version could read stays beside it, and a later day takes nothing of that away.
+    const auto before = temporary.path() / "library-copies" / "library-before-upgrade-2.sqlite3";
+    for (int day = 1; day <= 7; ++day) require(atlas::index::keepDailyCopy(databasePath, "2026-12-0" + std::to_string(day)), "A daily copy.");
+    db = openRaw(before);
+    require(sqlite3_prepare_v2(db, "PRAGMA user_version", -1, &statement, nullptr) == SQLITE_OK && sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int(statement, 0) == 2,
+        "The copy from before the upgrade has the earlier version.");
+    sqlite3_finalize(statement);
+    sqlite3_close_v2(db);
 }
 
 void checkNewerSchemaIsPreserved() {

@@ -85,6 +85,12 @@ QString copied(const QString& path, const QString& password, const BookFonts& fo
     return copy ? firstPage(copy->document) : QString{};
 }
 
+#ifdef __SANITIZE_ADDRESS__
+constexpr qint64 kLongest = 100'000; // the address checker makes all of it several times slower
+#else
+constexpr qint64 kLongest = 20'000;
+#endif
+
 const QString kWords = QStringLiteral("الأنثى خلاف ffi");
 
 void checkMaps() {
@@ -285,7 +291,7 @@ void checkTraps() {
     for (int i = 0; i < 100'000; ++i) turns += "<00> <FF> <06440627> ";
     turns += "endbfrange";
     require(turnedMap(turns) == turns, "A map that would grow without end stays as it is.");
-    require(timer.elapsed() < 20000, "They took " + std::to_string(timer.elapsed()) + " ms.");
+    require(timer.elapsed() < kLongest, "They took " + std::to_string(timer.elapsed()) + " ms.");
     std::cout << "Traps: " << timer.elapsed() << " ms\n";
 }
 
@@ -414,7 +420,7 @@ void checkVowelSigns() {
     const QByteArray more = good + "-1 6 Td (,) Tj 0 0 Td (_) Tj ";
     require(!placed(more.repeated(20'000)).isEmpty() && placed(more.repeated(60'000)).isEmpty() && placed(good + QByteArray{"()'"}.repeated(12'000'000)).isEmpty(), "A very long page, and ones too long to be real.");
     for (qsizetype cut = 0; cut < good.size(); ++cut) static_cast<void>(placed(good.first(cut)));
-    require(timer.elapsed() < 20'000, "They took " + std::to_string(timer.elapsed()) + " ms.");
+    require(timer.elapsed() < kLongest, "They took " + std::to_string(timer.elapsed()) + " ms.");
 
     // In a book, on the page itself and inside a form.
     QByteArray words;
@@ -443,7 +449,7 @@ void checkVowelSigns() {
         spent.start();
         const BookFonts its = bookFonts(QpdfInspector::locate(), path, {});
         static_cast<void>(copied(path, {}, its));
-        require(spent.elapsed() < 20'000, "It took " + std::to_string(spent.elapsed()) + " ms.");
+        require(spent.elapsed() < kLongest, "It took " + std::to_string(spent.elapsed()) + " ms.");
         require(file.open(QIODevice::ReadOnly) && file.readAll() == harm, "The book was written over: " + instead.toStdString());
         file.close();
     }

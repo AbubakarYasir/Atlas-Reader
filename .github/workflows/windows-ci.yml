@@ -154,7 +154,7 @@ jobs:
           $expected = '739a57d597d864297909cc40a2411eba728490c76a0fa25e3ea299c7f6b07020'
           $archive = Join-Path $env:RUNNER_TEMP 'pdfium-win-x64-chromium-8066.tgz'
           $root = Join-Path $env:RUNNER_TEMP 'pdfium-chromium-8066'
-          Invoke-WebRequest -Uri $url -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $url -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) {
             throw "PDFium package SHA-256 mismatch: $actual != $expected"
@@ -293,7 +293,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP $env:QPDF_ASSET
           $root = Join-Path $env:RUNNER_TEMP 'qpdf-12.4.1-msvc64'
-          Invoke-WebRequest -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.1/qpdf-12.4.1-msvc64.zip' -OutFile $archive
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.1/qpdf-12.4.1-msvc64.zip' -OutFile $archive
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $env:QPDF_ASSET_SHA256) { throw "qpdf archive SHA-256 mismatch: $actual" }
           Expand-Archive -LiteralPath $archive -DestinationPath $root -Force
@@ -307,7 +307,7 @@ jobs:
             @{ Name = 'LICENSE.txt'; Url = 'https://raw.githubusercontent.com/qpdf/qpdf/v12.4.1/LICENSE.txt'; Sha = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' },
             @{ Name = 'NOTICE.md'; Url = 'https://raw.githubusercontent.com/qpdf/qpdf/v12.4.1/NOTICE.md'; Sha = 'b207f65a9e5491195ded63b2941199b19a4d30148871f2742c88eae7bfc513a6' })) {
             $path = Join-Path $compliance $file.Name
-            Invoke-WebRequest -Uri $file.Url -OutFile $path
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 10 -Uri $file.Url -OutFile $path
             if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.Sha) { throw "$($file.Name) SHA-256 mismatch" }
           }
           "ATLAS_QPDF=$($qpdf[0].FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append

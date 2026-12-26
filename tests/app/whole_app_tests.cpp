@@ -1142,7 +1142,12 @@ void twoBooks(AppDriver& app, const Desk& desk) {
     app.key(Qt::Key_K, Qt::ControlModifier);
     AppDriver::until([&] { return app.shows(QStringLiteral("English"), QAccessible::RadioButton); }, "the page with the languages");
     app.click(QStringLiteral("English"), QAccessible::RadioButton);
-    app.click(QStringLiteral("ٹھیک ہے"), QAccessible::Button);
+    app.key(Qt::Key_Backtab, Qt::ShiftModifier);
+    app.key(Qt::Key_Return);
+    AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed with Enter");
+    app.key(Qt::Key_K, Qt::ControlModifier);
+    AppDriver::until([&] { return app.shows(QStringLiteral("اردو"), QAccessible::RadioButton); }, "still the page with the languages");
+    app.click(QStringLiteral("OK"), QAccessible::Button);
     AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed again");
     for (const int which : {1, 2}) {
         app.click(title(which), QAccessible::PageTab);

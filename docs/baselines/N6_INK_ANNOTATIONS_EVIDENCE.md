@@ -89,6 +89,9 @@ Statuses: every sub-stage is **Implemented**. Nothing here is Accepted; that nee
 - The Comments panel could freeze the window for good while its width was changing.
 - A deleted answer could come back after a save, and a status set by two people could block one.
 - A half-written file could stay beside the book after a crash.
+- A locked Arabic or Urdu book whose objects are packed together, as most programs write them, was read with torn words. A made-up PDF of 184 KB could fill the memory.
+- Close was grey in the menu of the title bar, and Alt+Space offered neither Minimize nor Maximize. The flags that made a maximised start fast had taken them away.
+- Preferences forgot its page when OK was given with Enter from the list of pages.
 - Some damaged PDFs kept the spinner turning and Atlas could not be closed.
 - A library file damaged in one part went unnoticed.
 

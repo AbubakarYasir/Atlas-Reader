@@ -287,19 +287,24 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 1
-                        keyNavigationEnabled: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: win.shownCategories
-                        // Only the keys of the list choose a page this way. Pages that are sorted anew must not.
                         readonly property int chosen: win.shownCategories.findIndex(c => c.id === win.page)
                         onChosenChanged: currentIndex = chosen
                         onModelChanged: currentIndex = chosen
-                        onCurrentIndexChanged: if (activeFocus && currentIndex >= 0 && currentIndex !== chosen) win.page = win.shownCategories[currentIndex].id
                         Accessible.role: Accessible.List
                         Accessible.name: I18n.t("prefs.categories")
                         // The focus ring shows once the keyboard is used here, as in Windows.
                         property bool keyboardUsed: false
-                        Keys.onPressed: (event) => { keyboardUsed = true; event.accepted = false }
+                        // Not left to the list: it goes to its first row whenever the pages are named anew.
+                        Keys.onPressed: (event) => {
+                            keyboardUsed = true
+                            const last = win.shownCategories.length - 1
+                            const to = event.key === Qt.Key_Up ? chosen - 1 : event.key === Qt.Key_Down ? chosen + 1
+                                     : event.key === Qt.Key_Home ? 0 : event.key === Qt.Key_End ? last : -1
+                            event.accepted = last >= 0 && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key)
+                            if (event.accepted) win.page = win.shownCategories[Math.max(0, Math.min(last, to))].id
+                        }
                         delegate: ItemDelegate {
                             id: cat
                             required property var modelData

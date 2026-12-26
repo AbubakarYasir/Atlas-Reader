@@ -50,7 +50,7 @@ ApplicationWindow {
     }
     // Foxit-style custom title bar; --native-frame keeps the system caption. Qt 6.10 also draws a title
     // bar that is never seen, each time the window is maximised, and reads every font of the PC for its
-    // buttons: two seconds at the start. Without these it draws none; WindowFrame gives Windows the real ones.
+    // buttons: two seconds at the start. So Qt hears of the buttons once the fonts are read (WindowFrame).
     flags: nativeFrame ? Qt.Window : (Qt.Window | Qt.FramelessWindowHint | Qt.CustomizeWindowHint | Qt.WindowSystemMenuHint)
     readonly property bool customFrame: !nativeFrame && !AppState.fullScreen
     readonly property var activeViewport: inReader && reader.currentTab && reader.currentTab.ready ? reader.currentTab.viewport : null

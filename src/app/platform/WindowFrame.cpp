@@ -5,6 +5,8 @@
 #include <QOperatingSystemVersion>
 #include <QScreen>
 
+#include <private/qwindow_p.h>
+
 #include <cstdlib>
 
 #ifdef Q_OS_WIN
@@ -87,10 +89,19 @@ void WindowFrame::attach([[maybe_unused]] QWindow* window, [[maybe_unused]] cons
         placement.rcNormalPosition = {from.x(), from.y(), from.x() + size.width(), from.y() + size.height()};
         SetWindowPlacement(handle, &placement);
     }
+    EnableMenuItem(GetSystemMenu(handle, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_ENABLED); // Qt greys it for a window without named buttons
     drawsBorder_ = isWindows11();
     applyBorderColor();
     emit attached();
 #endif
+}
+
+// Through setFlags() Qt would give the window its own frame styles again.
+void WindowFrame::nameButtons() {
+    if (!window_) return;
+    auto& flags = QWindowPrivate::get(window_)->windowFlags;
+    flags.setFlag(Qt::CustomizeWindowHint, false);
+    flags |= Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint;
 }
 
 void WindowFrame::setBorderColor(const QColor& color) {
@@ -158,6 +169,7 @@ void WindowFrame::showSystemMenu([[maybe_unused]] bool atPicture) {
     allow(SC_SIZE, !maximized);
     allow(SC_MINIMIZE, true);
     allow(SC_MAXIMIZE, !maximized);
+    allow(SC_CLOSE, true);
     SetMenuDefaultItem(menu, maximized ? SC_RESTORE : SC_MAXIMIZE, FALSE);
     POINT at{};
     GetCursorPos(&at);

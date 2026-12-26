@@ -33,6 +33,9 @@ public:
     // For a window without a system frame; does nothing outside Windows. normalPlace is
     // where a window that opens maximised goes when it is restored.
     void attach(QWindow* window, const QRect& normalPlace = {});
+    // Tells Qt that the window has its three buttons: for Alt+Space, screen readers and voice
+    // control. Only once the fonts are read, see the flags in Main.qml.
+    void nameButtons();
 
     [[nodiscard]] bool maximizeHovered() const { return hovered_; }
     [[nodiscard]] bool maximizePressed() const { return pressed_; }

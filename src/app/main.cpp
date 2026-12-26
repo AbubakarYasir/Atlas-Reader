@@ -547,7 +547,8 @@ int run(int argc, char* argv[], std::optional<atlas::app::UpdateService::Setup>&
 
     // Font diagnostics: when the idle read finished and (ATLAS_FONT_PROBE=1)
     // what characters from other scripts cost afterwards.
-    const auto reportFonts = [&contentFonts, &metrics, systemFontFamily] {
+    const auto reportFonts = [&contentFonts, &metrics, &windowFrame, systemFontFamily] {
+        windowFrame.nameButtons();
         if (contentFonts.familiesRead() > 0) {
             metrics.recordStage(QStringLiteral("fonts.warmup_finished_ms"));
             metrics.recordValue(QStringLiteral("fonts.warmup_families"), contentFonts.familiesRead(), QStringLiteral("count"));

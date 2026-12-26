@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
     QGuiApplication app{argc, argv};
     try {
         QQuickWindow window;
-        window.setFlags(Qt::Window | Qt::FramelessWindowHint);
+        window.setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::CustomizeWindowHint | Qt::WindowSystemMenuHint); // as in Main.qml
         window.setGeometry(200, 200, 600, 400);
         QQuickItem button{window.contentItem()};
         button.setPosition({500, 0});
@@ -41,6 +41,12 @@ int main(int argc, char** argv) {
         frame.setProperty("maximizeButton", QVariant::fromValue(&button));
         frame.attach(&window);
         const auto style = GetWindowLongPtrW(handle, GWL_STYLE);
+        const auto canClose = [&] { return (GetMenuState(GetSystemMenu(handle, FALSE), SC_CLOSE, MF_BYCOMMAND) & (MF_GRAYED | MF_DISABLED)) == 0; };
+        require(canClose(), "Close can be chosen in the window's menu.");
+        require(!window.flags().testFlag(Qt::WindowMinimizeButtonHint), "Qt does not hear of the buttons before the fonts are read.");
+        frame.nameButtons();
+        require(window.flags().testFlags(Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint) && !window.flags().testFlag(Qt::CustomizeWindowHint) && canClose()
+                    && GetWindowLongPtrW(handle, GWL_STYLE) == style, "Then it does, and the window stays as it is.");
         require((style & WS_THICKFRAME) != 0 && (style & WS_CAPTION) == WS_CAPTION && (style & WS_MAXIMIZEBOX) != 0, "Windows can snap and animate the window.");
 
         RECT outer{};

@@ -31,7 +31,7 @@ DialogWindow {
                 source: Theme.icon(message.warning ? "warning" : "info")
                 sourceSize.width: 24
                 sourceSize.height: 24
-                color: message.warning ? Theme.warning : Theme.accent
+                color: message.warning ? Theme.warning : Theme.muted // the red of the skin would look like an error
             }
             ColumnLayout {
                 id: more

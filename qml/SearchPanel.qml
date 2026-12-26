@@ -115,7 +115,6 @@ Rectangle {
 
     color: Theme.panel
     Keys.onEscapePressed: closeRequested() // the field clears its text first
-    Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
 
     Connections {
         target: panel.view

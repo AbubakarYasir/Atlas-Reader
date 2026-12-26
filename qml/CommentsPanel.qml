@@ -29,7 +29,6 @@ Rectangle {
                                      || comments.statuses.length > 0 || comments.checks.length > 0 || comments.words.length > 0 || comments.days > 0
 
     color: Theme.panel
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.chromeLine }
 
     function edit(id) {
         replyingTo = ""

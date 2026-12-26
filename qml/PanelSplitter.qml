@@ -45,6 +45,14 @@ Rectangle {
         event.accepted = true
     }
 
+    // The side of the panel. In the contrast themes nothing else parts it from the page.
+    Rectangle {
+        visible: edge.open
+        anchors.left: edge.trailing ? undefined : parent.left
+        anchors.right: edge.trailing ? parent.right : undefined
+        width: 1; height: parent.height
+        color: Theme.chromeLine
+    }
     Rectangle {
         id: arrow
         anchors.centerIn: parent

@@ -44,7 +44,6 @@ Rectangle {
     readonly property string unit: I18n.t(metric ? "comment.unit.mm" : "comment.unit.inch")
 
     color: Theme.panel
-    Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.chromeLine }
 
     component Caption: Label {
         Layout.fillWidth: true

@@ -991,7 +991,7 @@ void ReaderViewport::mousePressEvent(QMouseEvent* event) {
     // By the time the hand clicked: a busy PC can bring a click long after it.
     const bool stamped = event->timestamp() > 0 && lastClickStamp_ > 0;
     const qint64 since = stamped ? static_cast<qint64>(event->timestamp() - lastClickStamp_) : lastClick_.elapsed();
-    const bool again = lastClick_.isValid() && since < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
+    const bool again = lastClick_.isValid() && since >= 0 && since < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
                        (event->position() - pressPos_).manhattanLength() < 2 * kDragThreshold;
     clicks_ = clicks_ >= 2 && again ? clicks_ + 1 : 1;
     dragUnit_ = TextUnit::letter;

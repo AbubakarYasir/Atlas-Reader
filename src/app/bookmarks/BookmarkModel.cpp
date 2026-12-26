@@ -174,14 +174,18 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
     if (mode == QStringLiteral("merge")) {
         // Skip bookmarks already here (same titles along the path and the same
         // destination); new ones under an existing bookmark go under it.
-        std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> existing; // titles along the path → places and ids
+        struct Here final {
+            std::string location, id;
+            std::optional<bookmarks::PdfDestination> place;
+        };
+        std::unordered_map<std::string, std::vector<Here>> existing; // by the titles along the path
         const auto exact = exactPlaces(editor, outline); // a file may tell either
         for (const auto* node : editor.inOrder()) {
             std::string key;
             for (const auto& title : editor.breadcrumb(node->id)) key += title + '\x1f';
             auto& here = existing[key];
-            here.emplace_back(node->location, node->id);
-            if (const auto found = exact.find(node->id); found != exact.end()) here.emplace_back(found->second, node->id);
+            here.push_back({node->location, node->id, bookmarks::placeOf(node->location)});
+            if (const auto found = exact.find(node->id); found != exact.end()) here.push_back({found->second, node->id, bookmarks::placeOf(found->second)});
         }
         std::vector<std::string> pathTitles;
         std::vector<std::optional<std::string>> matchedAt; // per level: existing id when duplicate
@@ -194,10 +198,14 @@ bookmarks::EditResult prepareImport(bookmarks::BookmarkEditor& editor,
             for (const auto& title : pathTitles) key += title + '\x1f';
             key += item.title + '\x1f';
             const auto& here = existing[key];
-            const auto found = std::find_if(here.begin(), here.end(), [&](const auto& one) { return bookmarks::samePlace(one.first, item.location); });
+            auto found = std::ranges::find(here, item.location, &Here::location);
+            if (found == here.end()) {
+                if (const auto place = bookmarks::placeOf(item.location))
+                    found = std::ranges::find_if(here, [&](const Here& one) { return one.place && bookmarks::samePlace(*one.place, *place); });
+            }
             pathTitles.push_back(item.title);
             if (found != here.end()) {
-                matchedAt.emplace_back(found->second);
+                matchedAt.emplace_back(found->id);
                 keptLevel.push_back(-1);
                 continue;
             }

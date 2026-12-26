@@ -298,17 +298,14 @@ std::optional<std::string> uriOf(std::string_view text) {
     return decoded.envelope->uri;
 }
 
-bool samePlace(std::string_view one, std::string_view other) {
-    if (one == other) return true;
-    const auto a = placeOf(one);
-    const auto b = placeOf(other);
-    if (!a || !b || a->pageIndex != b->pageIndex || a->kind != b->kind) return false;
+bool samePlace(const PdfDestination& a, const PdfDestination& b) {
+    if (a.pageIndex != b.pageIndex || a.kind != b.kind) return false;
     const auto near = [](const std::optional<double>& x, const std::optional<double>& y, double apart) {
         return x.has_value() == y.has_value() && (!x || std::abs(*x - *y) <= apart);
     };
     constexpr double kHair = 0.001; // of the page: less than a point
-    return near(a->left, b->left, kHair) && near(a->top, b->top, kHair) && near(a->right, b->right, kHair)
-           && near(a->bottom, b->bottom, kHair) && near(a->zoom, b->zoom, 0.005);
+    return near(a.left, b.left, kHair) && near(a.top, b.top, kHair) && near(a.right, b.right, kHair)
+           && near(a.bottom, b.bottom, kHair) && near(a.zoom, b.zoom, 0.005);
 }
 
 std::string encodeUri(std::string uri) {

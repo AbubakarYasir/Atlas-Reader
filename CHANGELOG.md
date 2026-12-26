@@ -137,6 +137,9 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Pages are as sharp as the screen allows, at every zoom. Until now Atlas drew them a little too large and pressed them together, which made the letters soft.
 - Arabic and Urdu books made with Word give the right words. Many of them name a wrong letter for the stroke that stretches a word, or none for the vowel signs, so words you could see were not found and were copied with other letters. Atlas now asks the font inside the book. Words with vowel signs were also torn apart, because Word draws the signs by themselves; they are whole now, for searching, selecting and copying, in books with a password as well.
 - Your own page colors, changed while a page is still being drawn, are on that page too. It could keep the old ones.
+- Three clicks take the line also when the PC is busy and the clicks arrive late.
+- Importing bookmarks skips those that are already there, also when the other program rounded their place on the page. They were added twice.
+- The chosen bookmark stays marked while you read on. A command that had nothing to do says so for a moment and no longer waits to be closed.
 - The title bar search finds settings too, says why a command is grey, shows every match on request, and starts with the commands used last.
 - A small arrow on the edge of each side panel hides and shows it, as in Foxit. The arrow keys, Home and End set its width.
 - Undo and Redo say what they will take back or bring back.
@@ -329,7 +332,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 
 - Atlas reopens the PDFs you had open last time, with the same tab in front, and opens each book where you stopped reading. Both are on by default (Preferences → General and Documents). Reading position was broken: books reopened on page 1.
 - Preferences is now its own window, like Foxit's: it moves and resizes, the reading window stays visible behind it, and nothing changes until you click OK or Apply. Settings are grouped under headings instead of boxes, wording follows Foxit, and Updates has its own page.
-- Bookmarks: every row has an icon; arrows point the right way in every language; as in Foxit, Urdu and Arabic titles sit on the right and English titles on the left; long titles show in full on hover. Make the text bigger or smaller with the new A+ and A- buttons, Ctrl+mouse wheel or a touchpad pinch; Atlas remembers the size.
+- Bookmarks: every row has an icon; arrows point the right way in every language; as in Foxit, every title starts beside its icon, whatever its language; long titles show in full on hover. Make the text bigger or smaller with the new A+ and A- buttons, Ctrl+mouse wheel or a touchpad pinch; Atlas remembers the size.
 - One font for Arabic and Urdu everywhere, the one Foxit uses: Segoe UI on Windows, at the same size as English. Where Segoe UI is missing or incomplete, Atlas uses its own Atlas Sans Arabic (built from Noto Sans Arabic). Both replace Atlas Naskh and Atlas Nastaliq, which mixed three fonts on one Urdu screen, cut off ribbon labels and drew final ہ wrongly ("اللہ") ([ADR-0013](docs/decisions/ADR-0013-one-arabic-script-font.md)).
 - Dialogs are real windows now, like Preferences: About, the welcome window, Check for Updates, Save to PDF, Export, Import and Auto Create Bookmarks. They have the system title bar and move on their own; the window behind is never dimmed.
 - One search box everywhere (Find, Search, Find a bookmark, Find a setting, Library): magnifier at the start, a clear button once you type, Esc clears first.

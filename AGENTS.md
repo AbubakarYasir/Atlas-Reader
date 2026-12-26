@@ -6,8 +6,8 @@ Read this before changing anything. AI-written code gets no lower bar than human
 
 ## 1. Start every session
 
-1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active stage (now **N7, not started**: its first sub-stage is set in CHECKPOINTS before any code).
-2. Read the stage section, the [N7 evidence ledger](docs/baselines/N7_EVERYDAY_TOOLS_EVIDENCE.md), and only the docs relevant to your change:
+1. Read [ROADMAP.md](docs/ROADMAP.md) → **Status now**. Work only on the active stage (now **N7, not started**: its first sub-stage is set in the roadmap before any code).
+2. Read the stage section, the [records](docs/RECORDS.md), and only the docs relevant to your change:
    - UI → [DESIGN.md](docs/DESIGN.md) and [FOXIT_PARITY.md](docs/FOXIT_PARITY.md) (layout, sizes, shortcuts; never Foxit's files or icons) · threads/engines/layers → [ARCHITECTURE.md](docs/ARCHITECTURE.md)
    - identity, bookmarks, saving, import/export, passwords → [DATA_AND_SAFETY.md](docs/DATA_AND_SAFETY.md)
    - tests and speed → [QUALITY.md](docs/QUALITY.md) · new library or tool → [DEPENDENCIES.md](docs/DEPENDENCIES.md)
@@ -70,4 +70,4 @@ Nothing in Atlas may read or look machine-made: not the app, the docs, the code,
 
 ## 9. Keep documents in sync
 
-When status, scope or a contract changes, update in the same commit: `README.md`, `PLAN.md` (decision log), `CHECKPOINTS.md`, `CHANGELOG.md`, the evidence ledger, and the affected `docs/` file. All live status markers must match (`<!-- atlas-status: … -->`). Files under `docs/history/` are frozen and are never edited.
+When status, scope or a contract changes, update in the same commit: `README.md`, `docs/ROADMAP.md`, `docs/decisions/LOG.md`, `CHANGELOG.md`, the evidence ledger, and the affected `docs/` file. All live status markers must match (`<!-- atlas-status: … -->`). The pages of a closed stage are never edited; they stay with its version tag ([records](docs/RECORDS.md)).

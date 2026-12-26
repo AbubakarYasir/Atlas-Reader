@@ -13,7 +13,7 @@ Checked:
 - prose (Markdown, interface strings, code comments): stock AI words and
   phrases, listed below with what to write instead.
 
-Not checked: docs/history (frozen), test fixtures (their text is data),
+Not checked: test fixtures (their text is data),
 licence texts and generated files.
 
 Usage: python tools/docs/check-human-writing.py [--commit-message FILE [--message-only]]
@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-SKIP_PREFIXES = ("docs/history/", "tests/fixtures/", "third_party/", "vcpkg/")
+SKIP_PREFIXES = ("tests/fixtures/", "third_party/", "vcpkg/")
 SKIP_NAMES = {"check-human-writing.py", "OFL.txt", "LICENSE", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"}
 TEXT_SUFFIXES = {".md", ".txt", ".qml", ".js", ".cpp", ".h", ".hpp", ".py", ".ps1", ".psm1",
                  ".cmake", ".yml", ".yaml", ".json", ".iss", ".rc", ".in"}

@@ -32,7 +32,7 @@ High-priority reports include:
 - backup/import/migration corruption that can destroy existing user data;
 - dependency/package compromise affecting distributed Atlas binaries.
 
-See the [security model](docs/DATA_AND_SAFETY.md#security-model) for the engineering threat model.
+See the [security model](../docs/DATA_AND_SAFETY.md#security-model) for the engineering threat model.
 
 ## Research/testing guidance
 

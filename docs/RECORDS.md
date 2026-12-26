@@ -1,0 +1,15 @@
+# Records
+
+What was built and tested in each stage. The pages of closed stages are kept with the version they belong to and don't change any more. The links open them there.
+
+| Stage | Accepted | Result | Pages |
+|---|---|---|---|
+| N0 Start | 2026-09-22 | How Atlas is built | [handoff](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/history/plan-v1/docs/N0_HANDOFF.md) |
+| N1 Windows shell | 2026-09-22 | Compiler, Qt, start, themes, right-to-left | [qualification](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_FINAL_QUALIFICATION.md) · [numbers](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_WINDOWS_BASELINE.md) |
+| N2 PDF engines | 2026-09-27 | Qt PDF reads and draws, qpdf checks and writes | [acceptance](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N2_ACCEPTANCE.md) · [comparison](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N2_PDF_ENGINE_MATRIX.md) |
+| N3 Library | 2026-09-27 | `2.0.0-beta.1` | [acceptance](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N3_ACCEPTANCE.md) · [evidence](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N3_LIBRARY_INDEX_EVIDENCE.md) |
+| N4 Reader | 2026-11-02 | `2.0.0-beta.2` | [acceptance](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N4_ACCEPTANCE.md) · [evidence](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N4_READER_FOUNDATION_EVIDENCE.md) · [guide](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/N4_REVIEW.md) |
+| N5 Bookmarks and safe saving | 2026-12-05 | `2.0.0-beta.3`, `2.0.0-beta.3.1` | [acceptance](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N5_ACCEPTANCE.md) · [evidence](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N5_BOOKMARKS_SAFETY_EVIDENCE.md) · [second look at N1 to N5](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N1_N5_CLOSURE.md) · [sizes beside Foxit](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/baselines/N5_UI_SIZE_COMPARISON.md) · [guide](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/N5_REVIEW.md) |
+| N6 Pen and comments | 2026-12-26 | `2.0.0-beta.4` | [acceptance](baselines/N6_ACCEPTANCE.md) · [evidence](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md) · [guide](N6_REVIEW.md) |
+
+Also kept there: the [first plan](https://github.com/AbubakarYasir/Atlas-Reader/tree/v2.0.0-beta.4/docs/history), the [roadmap with every closed stage](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/CHECKPOINTS.md), the [full change history](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/CHANGELOG.md), the [experiments that chose the PDF engines](https://github.com/AbubakarYasir/Atlas-Reader/tree/v2.0.0-beta.4/tools/pdf) and the [study of Librera Reader](https://github.com/AbubakarYasir/Atlas-Reader/blob/v2.0.0-beta.4/docs/research/LIBRERA_READER_STUDY.md).

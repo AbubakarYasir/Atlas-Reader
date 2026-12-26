@@ -96,7 +96,7 @@ Colourful title-bar choices: **DerekSol** `#0b1014` (default), **Atlas Blue** `#
 **Owner direction (2026-11-01):** Atlas will cover **every feature** of Foxit PDF Editor 2026.1 at some point. This section lists all of them, from the owner's reference package (11 ribbon tabs, the classic menu bar, 114 menus, 159 core dialogs, 107 modules and 62 plug-ins) plus the manual, and gives each one a home:
 
 - **Done**: shipped in N4.1–N4.3.
-- **N4.4 … N10**: a stage before Windows 2.0 ([CHECKPOINTS.md](../CHECKPOINTS.md)).
+- **N4.4 … N10**: a stage before Windows 2.0 ([ROADMAP.md](ROADMAP.md)).
 - **Track A–K**: after 2.0, in the tracks of [AFTER_2_0.md](AFTER_2_0.md). Track order is decided at N11 from user value.
 
 A command appears in Atlas only when it works; until then its group is absent, never greyed out as a promise. Every feature keeps Atlas's rules: offline by default, nothing changes a PDF without the safe-save path, protected files are never bypassed, all three languages, keyboard and Narrator.

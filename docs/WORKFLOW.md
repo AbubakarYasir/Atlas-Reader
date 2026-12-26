@@ -10,7 +10,7 @@ How a change gets from an idea into a release. Atlas is built stage by stage ([C
 |---|---|
 | `main` | Default branch. Accepted stage state only. Permanent name. |
 | `legacy/flutter` | Stopped Flutter app, kept as a reference. Permanent name. Never revived. |
-| `native-v2-n<#>-<name>` | The **one** active stage branch, created from the exact accepted `main` commit. Today: `native-v2-n6-ink-annotations`. |
+| `native-v2-n<#>-<name>` | The **one** active stage branch, created from the exact accepted `main` commit. None at the moment: N6 is merged and N7 has not started. |
 | `<area>/<short-name>` | Short-lived task branch from the stage branch, merged back into it (for example `docs/focused-2-0-plan`, `reader/viewport-cache`). |
 | `spike/<name>` | Experiments, never merged silently into production architecture. |
 
@@ -47,7 +47,7 @@ Documentation-only changes don't bump the product version, but they still need t
 ## 4. Push, pull requests and merge
 
 1. Push the branch. It is not "on GitHub" until `git rev-parse HEAD` equals `git rev-parse origin/<branch>`.
-2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6 and N5 was PR #8, both merged. N6 is PR #10.
+2. The stage PR stays **Draft** until the stage's owner review passes. N4 was PR #6, N5 PR #8 and N6 PR #10, all merged.
 3. CI must pass on the **exact** head; an older green run doesn't count.
 4. After **`N# PASS`**: update the ADR and status files, merge stage → `main`, verify ancestry, tag the release, delete the stage branch, then open the next stage branch from the merge commit. The owner may direct an earlier merge when a stage's build is complete (N4, 2026-11-02); the review then runs on `main`, and the release tag still waits for `N# PASS`.
 5. Never force-push a published branch without explicit owner permission; prefer corrective commits.
@@ -98,6 +98,6 @@ Every pushed handoff states: branch and PR · local and remote SHA (equal) · wo
 
 ## 11. Review builds
 
-Review builds are made only on request. The package version must equal the ProductVersion of the program, and the package lists its source commit, checksums and open points. N6 review builds call themselves `2.0.0-beta.3.1-n6-review.N`. They
-count as newer than `beta.3.1` and older than `beta.4`, so an installed review build is offered
+Review builds are made only on request. The package version must equal the ProductVersion of the program, and the package lists its source commit, checksums and open points. The review builds of N6 called themselves `2.0.0-beta.3.1-n6-review.N`. They
+counted as newer than `beta.3.1` and older than `beta.4`, so an installed review build is offered
 the release.

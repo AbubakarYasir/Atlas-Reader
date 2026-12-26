@@ -1,14 +1,14 @@
 # Changelog
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 All notable changes to Atlas Reader Native are documented here.
 
-**Which one do I have?** Help, About Atlas Reader shows the version. The current download is [`2.0.0-beta.3.1`](#200-beta31-update-to-beta-3-2026-12-06).
+**Which one do I have?** Help, About Atlas Reader shows the version. The current download is [`2.0.0-beta.4`](#200-beta4-pen-and-comments-2026-12-26).
 
-## Next beta, `2.0.0-beta.4`: in short
+## 2.0.0-beta.4: pen and comments (2026-12-26)
 
-Not released yet. The three sections after this one give the details.
+In short. The three sections after this one give the details.
 
 - **Comments and a pen:** highlight, underline, notes, typed text, shapes and drawing, saved into the PDF so that Foxit and other readers show them.
 - **A Comments panel** to sort, filter, search and answer them, and to export them or make a summary.
@@ -17,9 +17,10 @@ Not released yet. The three sections after this one give the details.
 - **Safer saving:** the whole file is compared before the new one takes its place.
 - **Your books open where you stopped.**
 - **Updates install in the background,** and messages have "Don't show this again".
+- **Your library is copied before it is changed for this version.** Beta 3.1 cannot read a library that beta 4 has used; the [guide](docs/GETTING_STARTED.md#common-questions) says how to go back.
 - **A new icon.**
 
-## Comments, repairs and new icon (unreleased) (2026-12-22)
+## Comments, repairs and new icon (2026-12-22, for 2.0.0-beta.4)
 
 Earlier work was checked again, against the code and against Foxit in use. These faults were found and repaired.
 
@@ -333,7 +334,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Atlas has a new icon, an open doorway, in the app, the installer and on PDF files. It is as large on the taskbar as the icons beside it.
 - Toolbar icons are larger, the size Foxit uses. The toolbar's height is the same.
 
-## Design correction (unreleased) (2026-12-10)
+## Design correction (2026-12-10, for 2.0.0-beta.4)
 
 - Atlas reopens the PDFs you had open last time, with the same tab in front, and opens each book where you stopped reading. Both are on by default (Preferences → General and Documents). Reading position was broken: books reopened on page 1.
 - Preferences is now its own window, like Foxit's: it moves and resizes, the reading window stays visible behind it, and nothing changes until you click OK or Apply. Settings are grouped under headings instead of boxes, wording follows Foxit, and Updates has its own page.
@@ -349,7 +350,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - New default skin in DerekSol's colours: near-black title bar and DerekSol red, with DerekSol's dark greys in dark mode. The Atlas colours stay in Skins; a colour chosen in beta 3 is kept. New icons: `font_increase` and `font_decrease` from the pinned Fluent commit, for the bookmark text size.
 - A shared English/Arabic/Urdu terminology list ([docs/TERMINOLOGY.md](docs/TERMINOLOGY.md)).
 
-## N6 started: annotation core (unreleased) (2026-12-10)
+## N6 started: annotation core (2026-12-10, for 2.0.0-beta.4)
 
 - A **Comment** tab with highlight, underline, strikeout, area highlight, note, typewriter, pencil, highlighter, eraser, shapes, select and lasso. Each tool remembers its colour, width and opacity, in the Format panel.
 - A **Comments** panel lists every comment of the book. Sort, filter, search, reply, hide and export (JSON, Markdown, highlighted text).

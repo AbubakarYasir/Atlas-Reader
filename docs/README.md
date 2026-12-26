@@ -1,6 +1,6 @@
 # Atlas Reader documentation
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 ## I want to…
 
@@ -13,7 +13,7 @@
 | Report a problem or help | [Contributing](../CONTRIBUTING.md) |
 | Report a security problem | [Security](../SECURITY.md) |
 | Build Atlas from source | [Building](BUILDING.md) |
-| Try the next version before release (owner) | [N6 review guide](N6_REVIEW.md) |
+| Try a version before release (owner) | [N6 review guide](N6_REVIEW.md), the last one |
 
 The pages below are for people who work on Atlas.
 

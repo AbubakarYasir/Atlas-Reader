@@ -1,6 +1,6 @@
 # Atlas Reader: Checkpoints to Windows 2.0
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 This page says what is done, what is being built and what comes next. [PLAN.md](PLAN.md) says why.
 
@@ -10,13 +10,13 @@ Atlas is built in twelve stages, N0 to N11. Each stage ends with a version you c
 
 | | |
 |---|---|
-| Active stage | **N6: Ink + annotations**, planned `2.0.0-beta.4` |
-| Active sub-stage | N6.1 to N6.5 are Implemented. Now the wider scope the owner asked for on 2026-12-22: every feature area from N1 to N6 at the level of Foxit or better, then the full check of N1 to N6 by machine and by real use |
-| Done | N5 Bookmarks + document safety **Accepted** (owner, 2026-12-05; [acceptance](docs/baselines/N5_ACCEPTANCE.md)) |
-| Branch | `native-v2-n6-ink-annotations`, opened from `main` at `212edfb` (2026-12-10) |
-| Released | `2.0.0-beta.3.1` (update to beta 3: owner-found repairs), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
-| Next owner review | End of N6, with one review build and one short guide |
-| Evidence | [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md) |
+| Active stage | **N7: Everyday tools**, planned `2.0.0-beta.5` |
+| Active sub-stage | **Not started.** The first N7 sub-stage is set here before any code |
+| Done | N6 Ink + annotations **Accepted** (owner, 2026-12-26; [acceptance](docs/baselines/N6_ACCEPTANCE.md)) |
+| Branch | `main` after the `2.0.0-beta.4` release; the N7 stage branch is opened from it |
+| Released | `2.0.0-beta.4` (Pen and comments), 2026-12-26 · `2.0.0-beta.3.1` (update to beta 3), 2026-12-06 · `2.0.0-beta.3` (Bookmarks + document safety, first installer), 2026-12-05 · `2.0.0-beta.2` (Reader), 2026-11-02 · `2.0.0-beta.1` (Library), 2026-09-28 |
+| Next owner review | End of N7, with one review build and one short guide |
+| Evidence | [N7 evidence ledger](docs/baselines/N7_EVERYDAY_TOOLS_EVIDENCE.md) |
 
 ## Roadmap
 
@@ -28,8 +28,8 @@ Atlas is built in twelve stages, N0 to N11. Each stage ends with a version you c
 | N3 | Library and index | `2.0.0-beta.1` | **Accepted; Released** 2026-09-28 |
 | N4 | Reader | `2.0.0-beta.2` | **Accepted; Released** 2026-11-02 |
 | N5 | Bookmarks + document safety | `2.0.0-beta.3` | **Accepted; Released** 2026-12-05 |
-| N6 | Ink + annotations | `2.0.0-beta.4` | **In progress** (N6.1 to N6.5 implemented, full check under way) |
-| N7 | Everyday tools | `2.0.0-beta.5` | Not started |
+| N6 | Ink + annotations | `2.0.0-beta.4` | **Accepted; Released** 2026-12-26 |
+| N7 | Everyday tools | `2.0.0-beta.5` | **Next** (not started) |
 | N8 | Backup, restore + migration | `2.0.0-beta.6` | Not started |
 | N9 | English/Arabic/Urdu + accessibility qualification | `2.0.0-beta.7` | Not started |
 | N10 | Speed, hardware + release candidate | `2.0.0-rc.1` | Not started |
@@ -190,7 +190,9 @@ Using the [N5 review guide](docs/N5_REVIEW.md). Run each fixture through edit �
 
 ---
 
-## N6: Ink + annotations (`2.0.0-beta.4`) ← **active**
+## N6: Ink + annotations (`2.0.0-beta.4`), Accepted 2026-12-26 and Released
+
+Accepted by the owner on 2026-12-26 ([acceptance](docs/baselines/N6_ACCEPTANCE.md)); open items carried forward are listed there.
 
 **Goal:** writing that feels direct and saves as standard PDF annotations where permitted.
 
@@ -227,7 +229,7 @@ Using the [N6 review guide](docs/N6_REVIEW.md). On real pen/touch hardware, draw
 
 ---
 
-## N7: Everyday tools (`2.0.0-beta.5`)
+## N7: Everyday tools (`2.0.0-beta.5`) ← **active**
 
 **Goal:** the essential desktop utilities, without turning Atlas into an office suite.
 

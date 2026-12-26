@@ -2,7 +2,7 @@
 
 ## Which versions get fixes
 
-The newest release on the [releases page](https://github.com/AbubakarYasir/Atlas-Reader/releases), today `2.0.0-beta.3.1`. Older betas and the earlier Flutter app get none.
+The newest release on the [releases page](https://github.com/AbubakarYasir/Atlas-Reader/releases), today `2.0.0-beta.4`. Older betas and the earlier Flutter app get none.
 
 ## Report a security problem
 

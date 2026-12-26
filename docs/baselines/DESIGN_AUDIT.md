@@ -1,6 +1,6 @@
 # Product design audit (owner directive, 2026-12-10)
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N6|accepted -->
 
 The owner found that Atlas's screens were built as separate pieces instead of one Windows application that follows Foxit: Preferences sat inside the main window as an overlay, settings were boxed and oddly named, Urdu bookmarks were misaligned and switched fonts, and two everyday features (reopen last PDFs, reopen where you stopped) did not work. This ledger records each finding, its cause, the fix and how it was checked. Severity: **S1** breaks a task or loses work · **S2** wrong behaviour or misleading · **S3** visual or wording.
 

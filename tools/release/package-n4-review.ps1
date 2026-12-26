@@ -8,7 +8,7 @@ param(
     [string]$PackageName = 'atlas-reader-review-windows-x64',
     [string]$QpdfBin = '',
     [string]$QpdfCompliance = '',
-    [string]$Version = '2.0.0-beta.3.1-n6-review.1',
+    [string]$Version = '2.0.0-beta.4',
     [string]$Checkpoint = 'N6',
     [string]$Purpose = 'Owner review build'
 )
@@ -53,7 +53,16 @@ foreach ($doc in @($reviewGuide, 'DEPENDENCIES.md')) {
 }
 New-Item -ItemType Directory -Force (Join-Path $docs 'baselines') | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo "docs/baselines/$ledger") -Destination (Join-Path $docs 'baselines')
-@"
+$start = if ($Purpose -like 'Accepted beta*') { @"
+# Atlas Reader $Version
+
+Unpack the whole folder and run **atlas_reader.exe**. It needs no setup.
+The guide for readers: https://github.com/AbubakarYasir/Atlas-Reader/blob/main/docs/GETTING_STARTED.md
+It is a beta, so keep a copy of PDFs that matter to you.
+
+What was tested, and what not: docs/baselines/$ledger and docs/$reviewGuide.
+The build identity is in BUILD-INFO.json; file hashes are in SHA256SUMS.txt.
+"@ } else { @"
 # Atlas Reader: $Checkpoint review
 
 Version: $Version. This is an inspection build, not a newly accepted release.
@@ -63,7 +72,8 @@ Read the [plain-language review guide](docs/$reviewGuide) before testing saves.
 The build identity is in BUILD-INFO.json; file hashes are in SHA256SUMS.txt.
 The samples are synthetic, redistributable fixtures; their provenance is in samples/PROVENANCE.md.
 What remains for your review is listed in the guide and in docs/baselines/$ledger.
-"@ | Set-Content -LiteralPath (Join-Path $stage 'START-HERE.md') -Encoding utf8
+"@ }
+$start | Set-Content -LiteralPath (Join-Path $stage 'START-HERE.md') -Encoding utf8
 foreach ($fixture in @('A001_simple_text.pdf','A002_geometry_labels.pdf','A003_outlines_links.pdf','A006_unicode_semantics.pdf','A008_password_rc4_40.pdf','A015_encrypted_outline_rc4_40.pdf','A010_certification_structure.pdf','A012_xyz_destinations.pdf','A016_malformed_outline.pdf','A017_signed_approval.pdf','A018_self_signed.pdf','A020_annotations.pdf')) {
     Copy-Item -LiteralPath (Join-Path $repo "tests/fixtures/pdf/generated/$fixture") -Destination $samples
 }

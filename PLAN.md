@@ -1,6 +1,6 @@
 # Atlas Reader: Plan to 2.0
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 This page says what Atlas is, what version 2.0 must have, and what comes later.
 
@@ -8,8 +8,8 @@ This page says what Atlas is, what version 2.0 must have, and what comes later.
 |---|---|
 | **Made for** | People who read and study many long books, often in Arabic, Urdu and English together |
 | **Runs on** | Windows. Other systems come after 2.0 |
-| **Released now** | `2.0.0-beta.3.1` |
-| **Being built** | N6, pen and comments, for `2.0.0-beta.4` |
+| **Released now** | `2.0.0-beta.4` |
+| **Next** | N7, everyday tools, for `2.0.0-beta.5` |
 | **Progress** | [CHECKPOINTS.md](CHECKPOINTS.md) |
 | **Owner** | Abu Bakar ([AbubakarYasir](https://github.com/AbubakarYasir)), [DerekSol](https://dereksol.com) |
 
@@ -250,6 +250,7 @@ At the end of each stage we run the same tasks on the same files in a relevant m
 | **2026-12-23** | **Easier pages on GitHub, with the new name and icon.** Owner: "make sure git has new branding online with new and more easier and better", for "the instructions and the md files and plans". The README and this page were rewritten in plain words, readers have a [getting started guide](docs/GETTING_STARTED.md), and pages that still described beta 2 and N5 were brought up to date. |
 | **2026-12-26** | **Comment shortcuts are Foxit's.** The owner chose Foxit's keys over one letter for each tool: Shift+L and Shift+1 to Shift+0 for the color, Shift+O for the note, Shift+U and Shift+D to go through the tools. Line, Oval and Squiggly lose their own keys. See [FOXIT_PARITY §4](docs/FOXIT_PARITY.md). |
 | **2026-12-26** | **A language button in the title bar.** Chosen by the owner from pictures of both. Foxit has none, because it has no Arabic or Urdu. Arabic and Urdu bookmark titles stay beside their icon in the English interface, as in Foxit; this replaces the note of 2026-12-10 that put them on the right. |
+| **2026-12-26** | **N6 accepted, `2.0.0-beta.4` released.** Owner: "i pass the n6 when you pass it", with all checks to be finished first. They are listed in the [N6 acceptance](docs/baselines/N6_ACCEPTANCE.md), with what nobody could test. |
 
 Every change to scope, priority or release gates is added here with its reason.
 

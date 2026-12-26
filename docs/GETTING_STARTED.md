@@ -2,11 +2,11 @@
 
 This guide is for readers, not developers. It takes about five minutes.
 
-Lines marked **next beta** are finished in the code but not in the current download, `2.0.0-beta.3.1`.
+It describes the current download, `2.0.0-beta.4`.
 
 ## 1. Install
 
-1. Get the file that ends in `setup-x64.exe` from the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.3.1).
+1. Get the file that ends in `setup-x64.exe` from the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4).
 2. Run it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**. The setup is not signed yet, so Windows doesn't know its maker.
 3. Choose who it is for. For yourself alone, no administrator password is needed.
 
@@ -16,7 +16,7 @@ A newer setup goes over the old one. Your books, bookmarks and settings stay.
 
 ## 2. Choose your language
 
-Press the button with two letters beside the search, at the top right. Choose English, Arabic (العربية) or Urdu (اردو), and the whole app changes. In beta 3.1, which has no such button, press **Ctrl+K** and go to **Languages**.
+Press the button with two letters beside the search, at the top right. Choose English, Arabic (العربية) or Urdu (اردو), and the whole app changes.
 
 ## 3. Add your books
 
@@ -49,15 +49,15 @@ Search finds Arabic and Urdu words with or without vowel signs. A scanned book h
 
 1. Go to the page and press **Ctrl+B**.
 2. Type a name that says what is there.
-3. To put it under the bookmark above it, right-click it and choose **Nest Under Bookmark Above**. In the **next beta** this is **Move**, then **Demote**.
+3. To put it under the bookmark above it, right-click it and choose **Move**, then **Demote**.
 
-The **next beta** also has notes and tags for each bookmark, in **Properties**. They stay in Atlas and are not written into the PDF.
+Each bookmark can have notes and tags, in **Properties**. They stay in Atlas and are not written into the PDF.
 
-## 6. Mark and write (next beta)
+## 6. Mark and write
 
 ![Comments on a page](images/comments.png)
 
-Select words, then press **Shift+H** to highlight or **Ctrl+U** to underline. **Ctrl+Shift+N** adds a note, **Shift+P** is the pencil and **Shift+X** the eraser. All the tools are on the **Comment** tab, and the Comments panel lists everything you marked.
+Select words, then press **Shift+H** to highlight or **Ctrl+U** to underline. **Ctrl+Shift+N** adds a note, **Shift+P** is the pencil and **Shift+X** the eraser. **Shift+1** to **Shift+0** pick a color. All the tools are on the **Comment** tab, and the Comments panel lists everything you marked.
 
 ## 7. Save
 
@@ -74,6 +74,8 @@ Your work is kept in Atlas as you make it. It goes into the PDF only when you pr
 **Does Atlas send anything about me?** No. It only asks GitHub whether there is a newer version, and you can turn that off in Preferences, General.
 
 **A book says Missing or Folder offline.** The file was moved, or its drive is not connected. Connect the drive and press Rescan. Atlas doesn't delete your work on that book.
+
+**Can I go back to beta 3.1?** Not with the same library as it is: beta 4 changes it, and beta 3.1 cannot read it any more. Beta 4 keeps a copy from before. Close Atlas, open the folder named above, rename `library.sqlite3`, and copy `library-before-upgrade-5.sqlite3` from `library-copies` to its place under the name `library.sqlite3`. Comments you made in beta 4 and did not save into a PDF are not in that copy.
 
 **What if I remove Atlas?** Your books and your work stay on the computer.
 

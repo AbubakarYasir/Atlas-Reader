@@ -1,13 +1,13 @@
 # Atlas Reader: Rules for Coding Agents and Contributors
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 Read this before changing anything. AI-written code gets no lower bar than human code.
 
 ## 1. Start every session
 
-1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active stage (now **N6**: its parts are built, and N1 to N6 are being checked in full).
-2. Read the stage section, the [N6 evidence ledger](docs/baselines/N6_INK_ANNOTATIONS_EVIDENCE.md), and only the docs relevant to your change:
+1. Read [CHECKPOINTS.md](CHECKPOINTS.md) → **Status now**. Work only on the active stage (now **N7, not started**: its first sub-stage is set in CHECKPOINTS before any code).
+2. Read the stage section, the [N7 evidence ledger](docs/baselines/N7_EVERYDAY_TOOLS_EVIDENCE.md), and only the docs relevant to your change:
    - UI → [DESIGN.md](docs/DESIGN.md) and [FOXIT_PARITY.md](docs/FOXIT_PARITY.md) (layout, sizes, shortcuts; never Foxit's files or icons) · threads/engines/layers → [ARCHITECTURE.md](docs/ARCHITECTURE.md)
    - identity, bookmarks, saving, import/export, passwords → [DATA_AND_SAFETY.md](docs/DATA_AND_SAFETY.md)
    - tests and speed → [QUALITY.md](docs/QUALITY.md) · new library or tool → [DEPENDENCIES.md](docs/DEPENDENCIES.md)

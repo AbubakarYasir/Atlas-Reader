@@ -1,6 +1,6 @@
 # N6 Ink + Annotations: Owner Review Guide
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N6|accepted -->
 
 Ten checks, about 45 minutes. The machine tests are done and listed in the [evidence ledger](baselines/N6_INK_ANNOTATIONS_EVIDENCE.md). This review is for what only you can judge: how writing feels, whether the words and screens are right, and your own pen, screen and books.
 

@@ -1,6 +1,6 @@
 # ADR-0012: Annotation model, local layer and the route into the PDF
 
-- **Status:** Proposed (becomes Accepted with `N6 PASS`)
+- **Status:** Accepted (owner, 2026-12-26, with N6)
 - **Date:** 2026-12-10
 - **Checkpoint:** N6 Ink + annotations (`2.0.0-beta.4`), set at N6.1
 

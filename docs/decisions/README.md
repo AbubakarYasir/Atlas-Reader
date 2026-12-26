@@ -57,7 +57,7 @@ Ordinary implementation details do not need an ADR.
 | [ADR-0009](ADR-0009-outline-safe-save.md) | What Save writes into the PDF, and the checks before it counts as saved | Accepted |
 | [ADR-0010](ADR-0010-screen-reader-interfaces.md) | How screen readers are told about lists, trees and windows | Accepted |
 | [ADR-0011](ADR-0011-installer-updates-default-app.md) | The installer, updates, and Atlas as the default PDF reader | Accepted |
-| [ADR-0012](ADR-0012-annotation-model-and-pdf-route.md) | How comments are kept and written into the PDF | Proposed, until `N6 PASS` |
-| [ADR-0013](ADR-0013-one-arabic-script-font.md) | One font for Arabic and Urdu | Proposed, until `N6 PASS` |
+| [ADR-0012](ADR-0012-annotation-model-and-pdf-route.md) | How comments are kept and written into the PDF | Accepted |
+| [ADR-0013](ADR-0013-one-arabic-script-font.md) | One font for Arabic and Urdu | Accepted |
 
 Scope and priority decisions are in the [decision log of the plan](../../PLAN.md#9-decision-log).

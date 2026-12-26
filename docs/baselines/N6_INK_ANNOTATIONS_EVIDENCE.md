@@ -1,6 +1,6 @@
 # N6 Ink and Annotations: Evidence Ledger
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N6|accepted -->
 
 Evidence for N6 ([CHECKPOINTS.md](../../CHECKPOINTS.md#n6--ink--annotations-200-beta4)); contract in [DATA_AND_SAFETY.md](../DATA_AND_SAFETY.md). Entries are added as work lands; statuses use Planned · Implemented · Verified · Accepted · Released.
 

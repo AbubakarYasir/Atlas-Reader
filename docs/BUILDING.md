@@ -61,7 +61,7 @@ cmake --build --preset windows-release   # VS 2026: windows-2026-release
 ctest  --preset windows-release
 ```
 
-Run: `.\build\windows-msvc2022\Release\atlas_reader.exe` (or `build\windows-msvc2026\…`). The preset names the build (`ATLAS_PRERELEASE`), today `beta.3.1-n6-review.1`.
+Run: `.\build\windows-msvc2022\Release\atlas_reader.exe` (or `build\windows-msvc2026\…`). The preset names the build (`ATLAS_PRERELEASE`), today `beta.4`.
 
 Both Debug and Release must pass. CI adds `ATLAS_WARNINGS_AS_ERRORS=ON` (`/W4 /permissive- /Zc:__cplusplus /WX` on Atlas targets); accepted code must pass that strict configuration.
 

@@ -1,6 +1,6 @@
 # Atlas Reader terminology (English · العربية · اردو)
 
-<!-- atlas-status: N6|in-progress -->
+<!-- atlas-status: N7|planned -->
 
 One word per concept, in every screen, tooltip, menu and message. English follows Foxit PDF Reader and Windows wording; Arabic is clear modern professional Arabic; Urdu is everyday software Urdu with the loanwords people already use (فائل, ٹیب, زوم). A new string uses the term below or adds it here first. Owner directive, 2026-12-10 ([PLAN.md decision log](../PLAN.md#9-decision-log)).
 

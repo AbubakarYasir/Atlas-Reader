@@ -290,8 +290,11 @@ ApplicationWindow {
                         keyNavigationEnabled: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: win.shownCategories
-                        currentIndex: win.shownCategories.findIndex(c => c.id === win.page)
-                        onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < count) win.page = win.shownCategories[currentIndex].id
+                        // Only the keys of the list choose a page this way. Pages that are sorted anew must not.
+                        readonly property int chosen: win.shownCategories.findIndex(c => c.id === win.page)
+                        onChosenChanged: currentIndex = chosen
+                        onModelChanged: currentIndex = chosen
+                        onCurrentIndexChanged: if (activeFocus && currentIndex >= 0 && currentIndex !== chosen) win.page = win.shownCategories[currentIndex].id
                         Accessible.role: Accessible.List
                         Accessible.name: I18n.t("prefs.categories")
                         // The focus ring shows once the keyboard is used here, as in Windows.

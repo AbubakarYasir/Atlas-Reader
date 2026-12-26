@@ -5,6 +5,7 @@
 #include "app/reader/ReaderController.h"
 
 #include <QClipboard>
+#include <QAccessibilityHints>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
@@ -1607,6 +1608,7 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     for (auto page = static_cast<int>(band->first); page <= static_cast<int>(band->last); ++page) {
         if (const auto on = hitsOn_.find(page); on != hitsOn_.end()) for (const int hit : on->second) hitsHere.emplace_back(page, hit);
     }
+    const bool contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
     for (const auto& [page, h] : hitsHere) {
         const bool current = h == searchIndex_;
         if (!current && !highlightAllHits_) continue;
@@ -1614,8 +1616,8 @@ QSGNode* ReaderViewport::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         for (const QVariant& r : placeOf(spotOf(hit, spotOf(hit).page != page))) {
             const QRectF at = pointsToContent(static_cast<std::size_t>(page), r.toRectF()).translated(shift);
             addRect(at, current ? QColor{255, 140, 0, 130} : QColor{255, 214, 0, 90});
-            if (!current) continue;
-            // A line round the one in turn tells it from the others without the colour.
+            if (!current || !contrast) continue;
+            // In the contrast themes a line tells the one in turn from the others. Else it is the darker one.
             const QRectF out = at.adjusted(-2, -2, 2, 2);
             const QColor line = isDarkPaper(readingColors_) ? Qt::white : QColor{0x33, 0x1f, 0x00};
             for (const QRectF& side : {QRectF{out.x(), out.y(), out.width(), 1.5}, QRectF{out.x(), out.bottom() - 1.5, out.width(), 1.5},

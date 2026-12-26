@@ -29,6 +29,7 @@ Item {
         if (problems.indexOf(text) < 0) problems = problems.concat([text])
         problemBar.announce(text, true)
     }
+    function takeBack(text) { if (passing === text) passing = "" } // it is not so any more
     function closeProblem() { problems = problems.slice(1) }
     // It was put right, so nobody has to close it.
     function solved(text) { problems = problems.filter(p => p !== text) }

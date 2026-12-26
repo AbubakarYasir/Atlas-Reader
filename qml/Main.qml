@@ -37,8 +37,9 @@ ApplicationWindow {
             if (AppState.fullScreen) {
                 root.beforeFullScreen = root.visibility === Window.Maximized ? Window.Maximized : Window.Windowed
                 root.visibility = Window.FullScreen
-            } else if (root.visibility === Window.FullScreen) {
-                root.visibility = root.beforeFullScreen
+            } else {
+                readerDialogs.notices.takeBack(I18n.t("view.hiddenTabs"))
+                if (root.visibility === Window.FullScreen) root.visibility = root.beforeFullScreen
             }
         }
     }

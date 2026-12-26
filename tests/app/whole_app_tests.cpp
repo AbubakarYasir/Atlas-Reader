@@ -1127,6 +1127,23 @@ void twoBooks(AppDriver& app, const Desk& desk) {
     app.click(title(2), QAccessible::PageTab);
     app.bookIsOpen();
     require(app.comments()->count() == 3, "The second book keeps its three.");
+    const QString hint = QStringLiteral("Press Ctrl+Tab");
+    app.key(Qt::Key_F11);
+    AppDriver::until([&] { return app.says(hint); }, "how to go on in full screen");
+    app.key(Qt::Key_F11);
+    AppDriver::wait(400);
+    require(!app.says(hint), "Out of full screen its hint is gone.");
+    // Preferences comes back on the page it was on, also when another language has sorted the pages anew.
+    app.key(Qt::Key_K, Qt::ControlModifier);
+    app.click(QStringLiteral("Languages"));
+    app.click(QStringLiteral("اردو"));
+    app.click(QStringLiteral("OK"), QAccessible::Button);
+    AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed");
+    app.key(Qt::Key_K, Qt::ControlModifier);
+    AppDriver::until([&] { return app.shows(QStringLiteral("English"), QAccessible::RadioButton); }, "the page with the languages");
+    app.click(QStringLiteral("English"), QAccessible::RadioButton);
+    app.click(QStringLiteral("ٹھیک ہے"), QAccessible::Button);
+    AppDriver::until([&] { return app.front() == app.main; }, "Preferences closed again");
     for (const int which : {1, 2}) {
         app.click(title(which), QAccessible::PageTab);
         app.bookIsOpen();

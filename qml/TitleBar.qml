@@ -41,6 +41,7 @@ Rectangle {
 
     implicitHeight: Theme.titleBarHeight
     color: Theme.titleBar
+    function languageQa() { languageButton.openMenu() } // visual QA (--show)
     Accessible.role: Accessible.TitleBar
     Accessible.name: I18n.t("app.name")
 
@@ -197,6 +198,34 @@ Rectangle {
             onBookRequested: (documentId, path) => bar.bookRequested(documentId, path)
             onBookmarkRequested: (found) => bar.bookmarkRequested(found)
             onTextRequested: (words) => bar.textRequested(words)
+        }
+        AtlasIconButton {
+            id: languageButton
+            Layout.rightMargin: bar.customFrame ? 6 : 10
+            implicitWidth: Theme.qatButton
+            implicitHeight: Theme.qatButton
+            iconSize: 20
+            iconName: "local_language"
+            iconColor: Theme.titleBarText
+            hoverColor: Theme.titleBarHover
+            cornerRadius: Theme.radiusSmall
+            text: I18n.t("prefs.languageGroup")
+            onClicked: openMenu()
+            function openMenu() { languageMenu.popup(languageButton, 0, height) }
+            AtlasMenu {
+                id: languageMenu
+                objectName: "languageMenu"
+                Repeater {
+                    model: I18n.languages
+                    delegate: AtlasMenuItem {
+                        required property var modelData
+                        text: modelData.name
+                        choice: true
+                        on: I18n.language === modelData.code
+                        onTriggered: preferences.language = modelData.code
+                    }
+                }
+            }
         }
         // An update waits for the reader. It stays until the update is installed or skipped.
         AtlasIconButton {

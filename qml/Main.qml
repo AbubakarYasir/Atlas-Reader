@@ -541,6 +541,7 @@ ApplicationWindow {
         else if (what === "unstored" && reader.currentTab) readerDialogs.askUnstored(reader.currentTab)
         else if (what === "closing" && reader.currentTab) readerDialogs.askSave(reader.currentTab)
         else if (what === "revert" && reader.currentTab) readerDialogs.askRevert(reader.currentTab)
+        else if (what === "language-menu") titleBar.languageQa()
         else if (what === "close-all") readerDialogs.askCloseAll(false)
         else if (what.indexOf("library-search:") === 0) { root.searchLibrary(); libraryPanel.item.focusField(what.slice(15)); libraryPanel.item.run() }
         else if (what === "gone" && reader.currentTab) reader.currentTab.goneQa = true

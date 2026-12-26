@@ -1171,6 +1171,13 @@ void oddBooks(AppDriver& app, const Desk& desk) {
         const QString copy = place + QLatin1Char('/') + source.fileName();
         require(QFile::copy(source.filePath(), copy), "A copy of " + name);
         const QByteArray before = bytes(copy);
+    // The language button in the title bar, there and back.
+    app.click(QStringLiteral("Interface Language"), QAccessible::Button);
+    app.click(QStringLiteral("اردو"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button); }, "Atlas in Urdu");
+    app.click(QStringLiteral("انٹرفیس کی زبان"), QAccessible::Button);
+    app.click(QStringLiteral("English"));
+    AppDriver::until([&] { return app.shows(QStringLiteral("Interface Language"), QAccessible::Button); }, "Atlas in English again");
         auto* last = app.page();
         app.drop({copy}, {app.main->width() / 2, app.main->height() / 2});
         AppDriver::until([&] { return app.shows(source.completeBaseName(), QAccessible::PageTab); }, "the tab of " + name);

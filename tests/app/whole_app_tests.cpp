@@ -23,6 +23,13 @@
 #include <map>
 #include <random>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+
 namespace {
 
 using namespace atlas::testing;
@@ -62,9 +69,12 @@ QString title(int which) { return QStringLiteral("book %1").arg(which); }
 
 int countIn(const QString& path) {
     // While Atlas puts a saved file in place, Windows may refuse to open it for a moment.
-    // Whatever can be opened has to be whole.
-    QFile file{path};
-    AppDriver::until([&] { return file.open(QIODevice::ReadOnly); }, "the file can be opened", 3000);
+    // Whatever can be opened has to be whole. Asked again and again, it must not keep Atlas from the file.
+    QFile file;
+    AppDriver::until([&] {
+        const HANDLE handle = CreateFileW(QDir::toNativeSeparators(path).toStdWString().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        return handle != INVALID_HANDLE_VALUE && file.open(_open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY), QIODevice::ReadOnly, QFileDevice::AutoCloseHandle);
+    }, "the file can be opened", 3000);
     const QTemporaryDir aside;
     QFile seen{aside.filePath(QStringLiteral("seen.pdf"))};
     require(seen.open(QIODevice::WriteOnly) && seen.write(file.readAll()) == file.size() && seen.flush(), "A copy of it.");

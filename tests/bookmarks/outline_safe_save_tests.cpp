@@ -284,7 +284,7 @@ void checkBusyFile() {
                                       OPEN_EXISTING, 0, nullptr);
     require(reader != INVALID_HANDLE_VALUE, "Another reader.");
     std::thread ends{[reader] {
-        Sleep(500);
+        Sleep(3000); // a slow virus scanner
         CloseHandle(reader);
     }};
     const bool replaced = atlas::app::replaceFile(target, next);

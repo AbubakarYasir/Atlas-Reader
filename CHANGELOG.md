@@ -168,7 +168,7 @@ Earlier work was checked again, against the code and against Foxit in use. These
 - Updates come in the background and are installed when you close Atlas. No window opens for them. Preferences → Updates can turn this off or let you choose the moment.
 - Import reads the bookmark files (XML) that Foxit exports, with colours, bold and italic.
 - "Don't show this again" in the Welcome window and in the question before the first save, and "Don't ask again for" a site when a web link is opened. Preferences brings each question back.
-- A save waits up to two seconds when another program is just reading the book, and has the new file written to the disk before it replaces the old one.
+- A save waits up to five seconds when another program is just reading the book, and has the new file written to the disk before it replaces the old one.
 - What an interrupted save left beside a book is removed by the next save, and the Library no longer lists it.
 - Opening a book no longer writes a second copy of it into the Windows temporary folder.
 - The problem log no longer names your folders and books.

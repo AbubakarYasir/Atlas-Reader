@@ -56,7 +56,9 @@ bool replaceFile(const QString& target, const QString& replacement) {
     const QFileInfo before{target};
     const auto size = before.size();
     const auto changed = before.lastModified();
-    for (int attempt = 0; attempt < 20; ++attempt) {
+    // A virus scanner or a program that copies files to the cloud lets go again soon.
+    constexpr int attempts = 50; // five seconds
+    for (int attempt = 0; attempt < attempts; ++attempt) {
         if (ReplaceFileW(to.c_str(), from.c_str(), old.c_str(), REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) != 0) {
             QFile::remove(aside);
             return true;

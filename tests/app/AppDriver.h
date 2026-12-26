@@ -168,18 +168,19 @@ public:
     // In the window for choosing a file, which is in the folder of the book: a name, then its button.
     void chooseFile(const QString& name) {
         until([this] { return isFileWindow(front()); }, "the window for choosing a file");
-        for (const Found& one : all(front())) {
-            if (one.role != QAccessible::EditableText || one.state.invisible) continue;
-            clickAt(one.window, one.window->mapFromGlobal(one.place.center()));
-            key(Qt::Key_A, Qt::ControlModifier);
-            type(name);
-            key(Qt::Key_Return);
-            break;
-        }
-        QDeadlineTimer end{3000};
-        while (isFileWindow(front())) {
-            if (end.hasExpired()) { click(shows(QStringLiteral("Save")) ? QStringLiteral("Save") : QStringLiteral("Open")); break; }
-            wait(50);
+        // The window of Qt, which only tests use, forgets the name when the list of files comes late.
+        for (int times = 0; times < 3 && isFileWindow(front()); ++times) {
+            for (const Found& one : all(front())) {
+                if (one.role != QAccessible::EditableText || one.state.invisible) continue;
+                clickAt(one.window, one.window->mapFromGlobal(one.place.center()));
+                key(Qt::Key_A, Qt::ControlModifier);
+                type(name);
+                key(Qt::Key_Return);
+                break;
+            }
+            for (const QDeadlineTimer end{3000}; isFileWindow(front()) && !end.hasExpired();) wait(50);
+            if (isFileWindow(front())) click(shows(QStringLiteral("Save")) ? QStringLiteral("Save") : QStringLiteral("Open"));
+            for (const QDeadlineTimer end{1000}; isFileWindow(front()) && !end.hasExpired();) wait(50);
         }
         until([this] { return !isFileWindow(front()); }, "the file window closed, there is " + names(), 5000);
     }

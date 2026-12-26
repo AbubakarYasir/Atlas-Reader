@@ -603,13 +603,13 @@ add_executable(atlas_reader_viewport_render_tests tests/reader/reader_viewport_r
 target_link_libraries(atlas_reader_viewport_render_tests PRIVATE atlas_reader_ui Qt6::Gui Qt6::Quick)
 atlas_enable_warnings(atlas_reader_viewport_render_tests)
 add_test(NAME atlas_reader_viewport_render COMMAND atlas_reader_viewport_render_tests)
+add_test(NAME atlas_reader_viewport_render_125 COMMAND atlas_reader_viewport_render_tests)
+set_tests_properties(atlas_reader_viewport_render_125 PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=1.25")
 
 add_executable(atlas_heading_scan_tests tests/reader/heading_scan_tests.cpp)
 target_link_libraries(atlas_heading_scan_tests PRIVATE atlas_reader_ui Qt6::Gui)
 atlas_enable_warnings(atlas_heading_scan_tests)
 add_test(NAME atlas_heading_scan COMMAND atlas_heading_scan_tests)
-add_test(NAME atlas_reader_viewport_render_125 COMMAND atlas_reader_viewport_render_tests)
-set_tests_properties(atlas_reader_viewport_render_125 PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=1.25")
 
 add_executable(atlas_library_controller_tests tests/index/library_controller_tests.cpp)
 target_link_libraries(atlas_library_controller_tests PRIVATE atlas_library_ui)
@@ -1342,3 +1342,7 @@ if(ATLAS_ENABLE_PDFIUM_PROBE)
             "${ATLAS_N2_PDF_FIXTURE_DIR}/A008_password_rc4_40.pdf"
     )
 endif()
+
+# Other programs put a Qt of their own on the PATH, and Windows would take the first one it finds.
+get_property(atlas_tests DIRECTORY PROPERTY TESTS)
+set_property(TEST ${atlas_tests} APPEND PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")

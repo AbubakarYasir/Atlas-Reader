@@ -2,11 +2,11 @@
 
 This guide is for readers, not developers. It takes about five minutes.
 
-It describes the current download, `2.0.0-beta.4`.
+It describes `2.0.0-beta.4`. There is no download at the moment: a new version is being made.
 
 ## 1. Install
 
-1. Get the file that ends in `setup-x64.exe` from the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4).
+1. Get the file that ends in `setup-x64.exe` from the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases).
 2. Run it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**. The setup is not signed yet, so Windows doesn't know its maker.
 3. Choose who it is for. For yourself alone, no administrator password is needed.
 

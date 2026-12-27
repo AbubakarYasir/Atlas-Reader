@@ -2,7 +2,7 @@
 
 All notable changes to Atlas Reader are documented here.
 
-**Which one do I have?** Help, About Atlas Reader shows the version. The current download is [`2.0.0-beta.4`](#200-beta4-pen-and-comments-2026-12-26).
+**Which one do I have?** Help, About Atlas Reader shows the version. The newest one is [`2.0.0-beta.4`](#200-beta4-pen-and-comments-2026-12-26).
 
 ## 2.0.0-beta.4: pen and comments (2026-12-26)
 

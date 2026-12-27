@@ -7,7 +7,9 @@
 
 A PDF reader and book library for Windows, for people who read many long books. The whole app is in English, Arabic (العربية) and Urdu (اردو). Free, no account, no tracking.
 
-**[Download for Windows](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4)** · [Getting started](docs/GETTING_STARTED.md) · [What's new](CHANGELOG.md) · [Report a problem](https://github.com/AbubakarYasir/Atlas-Reader/issues)
+**A new version is being made. There is no download at the moment.**
+
+[Getting started](docs/GETTING_STARTED.md) · [What's new](CHANGELOG.md) · [Report a problem](https://github.com/AbubakarYasir/Atlas-Reader/issues)
 
 ![Highlights and notes on a page in Atlas Reader, listed in the Comments panel](docs/images/comments.png)
 
@@ -26,11 +28,7 @@ A PDF reader and book library for Windows, for people who read many long books. 
 
 ## Install
 
-1. Open the [download page](https://github.com/AbubakarYasir/Atlas-Reader/releases/tag/v2.0.0-beta.4) and get the file that ends in `setup-x64.exe`.
-2. Run it. Windows may say "Windows protected your PC", because the setup is not signed yet. Choose **More info**, then **Run anyway**.
-3. Press **Add Folder** and choose the folder where your books are.
-
-It is a beta, so keep a copy of PDFs that matter to you. The [getting started guide](docs/GETTING_STARTED.md) takes five minutes.
+The betas have been taken down while the next version is being made. If you have Atlas already, it goes on working, and it will tell you when the new version is here.
 
 ## More pictures
 
